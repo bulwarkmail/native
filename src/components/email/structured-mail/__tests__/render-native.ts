@@ -163,6 +163,12 @@ export interface HookResult<T> {
  * or store update renders again, effects run after each render and clean up
  * on deps change and unmount.
  */
+const mountedHooks = new Set<() => void>();
+
+export function unmountHooks(): void {
+  for (const unmount of [...mountedHooks]) unmount();
+}
+
 export function renderHook<T>(hook: () => T): HookResult<T> {
   const slots: any[] = [];
   let index = 0;
@@ -290,17 +296,22 @@ export function renderHook<T>(hook: () => T): HookResult<T> {
     } while (dirty);
   }
 
+  const unmount = () => {
+    if (!mounted) return;
+    mounted = false;
+    mountedHooks.delete(unmount);
+    for (const slot of slots) {
+      slot?.cleanup?.();
+      slot?.unsubscribe?.();
+    }
+  };
+  mountedHooks.add(unmount);
+
   run();
   return {
     get current() { return result; },
     rerender: () => run(),
-    unmount: () => {
-      mounted = false;
-      for (const slot of slots) {
-        slot?.cleanup?.();
-        slot?.unsubscribe?.();
-      }
-    },
+    unmount,
     renders: () => count,
   };
 }
