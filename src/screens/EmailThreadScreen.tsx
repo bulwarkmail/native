@@ -69,6 +69,7 @@ import { MODAL_ORIENTATIONS } from '../lib/modal-orientations';
 import { useSheetInsets } from '../lib/use-layout';
 import { useSheetBottomInset } from '../lib/sheet-bottom-inset';
 import { Watermark } from '../components/Watermark';
+import { createPaneSwipeGuard } from '../lib/body-swipe';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'EmailThread'> & {
   /** Shown in a split view's detail pane: no back button. */
@@ -1249,6 +1250,17 @@ function EmailPane({
     if (revealTimerRef.current) clearTimeout(revealTimerRef.current);
   }, []);
   React.useEffect(() => stopReveal, [stopReveal]);
+  // A flick the body reports while this pane was being dragged was a scroll:
+  // on iOS the drag moves the body under the finger, so the body can't tell
+  // the two apart itself (#185).
+  const [swipeGuard] = React.useState(createPaneSwipeGuard);
+  const onPaneDragBegin = React.useCallback(() => {
+    swipeGuard.noteDrag();
+    stopReveal();
+  }, [swipeGuard, stopReveal]);
+  const onBodySwipe = React.useCallback((dir: 'prev' | 'next', durationMs?: number) => {
+    if (swipeGuard.accept(durationMs)) onSwipe(dir);
+  }, [swipeGuard, onSwipe]);
   React.useEffect(() => {
     if (kbObstruction > 0 && isInputFocused.current) {
       setTimeout(() => {
@@ -1330,7 +1342,7 @@ function EmailPane({
       contentContainerStyle={[styles.paneContent, { paddingBottom: bottomPadding }]}
       keyboardShouldPersistTaps="handled"
       keyboardDismissMode="on-drag"
-      onScrollBeginDrag={stopReveal}
+      onScrollBeginDrag={onPaneDragBegin}
       onLayout={(e) => { viewportHeightRef.current = e.nativeEvent.layout.height; }}
       scrollEnabled={!pinching}
     >
@@ -1397,7 +1409,7 @@ function EmailPane({
               themeOverride={themeOverrides[m.id] ?? null}
               plainView={plainOverrides[m.id] ?? null}
               onShowFormatted={onShowFormatted}
-              onSwipe={onSwipe}
+              onSwipe={onBodySwipe}
               onZoomChange={onPaneZoom}
               onToggleStar={onToggleStar}
               onAddressPress={onAddressPress}

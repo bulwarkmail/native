@@ -31,7 +31,7 @@ export interface MessageContentProps {
   plainView?: boolean | null;
   /** Turn the per-message plain-text view off ("Show formatted"). */
   onShowFormatted?: (email: Email) => void;
-  onSwipe?: (direction: 'prev' | 'next') => void;
+  onSwipe?: (direction: 'prev' | 'next', durationMs?: number) => void;
   onZoomChange?: (zoom: { pinching: boolean; zoomed: boolean }) => void;
   onToggleStar?: (email: Email) => void;
   onAddressPress: (address: EmailAddress) => void;

@@ -41,7 +41,9 @@ interface EmailBodyViewProps {
   // The body is a native WebView, which on Android swallows horizontal touches
   // before the surrounding pager can see them. We detect a clear horizontal
   // swipe inside the page and report it here so the pager can change messages.
-  onSwipe?: (direction: 'prev' | 'next') => void;
+  // `durationMs` is how long the flick took, so the host can tell it from a
+  // drag of its own scroll view that moved the page under the finger (#185).
+  onSwipe?: (direction: 'prev' | 'next', durationMs?: number) => void;
   // Pinch-zoom state from inside the page: `pinching` while two fingers are
   // down, `zoomed` while the content is scaled in. The hosts use it to freeze
   // the surrounding vertical scroll / horizontal pager so a zoom gesture can't
@@ -321,7 +323,7 @@ const SWIPE_DETECTOR = `
     var dx = t.clientX - x0, dy = t.clientY - y0, dt = Date.now() - t0;
     if (dt < 700 && Math.abs(dx) > 55 && Math.abs(dx) > Math.abs(dy) * 1.8) {
       if (window.ReactNativeWebView) {
-        window.ReactNativeWebView.postMessage(JSON.stringify({ type: 'swipe', dir: dx < 0 ? 'next' : 'prev' }));
+        window.ReactNativeWebView.postMessage(JSON.stringify({ type: 'swipe', dir: dx < 0 ? 'next' : 'prev', ms: dt }));
       }
     }
   }, { passive: true, capture: true }]);
@@ -694,7 +696,7 @@ export default function EmailBodyView({
       try {
         const msg = JSON.parse(data);
         if (msg.type === 'swipe' && (msg.dir === 'prev' || msg.dir === 'next')) {
-          onSwipe?.(msg.dir);
+          onSwipe?.(msg.dir, typeof msg.ms === 'number' ? msg.ms : undefined);
         } else if (msg.type === 'zoom') {
           zoomedRef.current = !!msg.pinching || (typeof msg.scale === 'number' && msg.scale > 1.01);
           onZoomChange?.({
