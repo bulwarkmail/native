@@ -141,6 +141,8 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import {
   setupPushNotifications,
   deviceClientIdKey,
+  getStoredPushTransport,
+  setStoredPushTransport,
   disablePushForAccount,
   enablePushFromSettings,
   forgetPushServerState,
@@ -503,11 +505,44 @@ describe('setupPushNotifications subscription shape', () => {
   });
 
   it('tags a Firebase token failure with the token phase', async () => {
+    // Picked in the settings: a failure doesn't switch to UnifiedPush.
+    await setStoredPushTransport('fcm');
     const native = (NativeModules as { BulwarkFcm: { getToken: ReturnType<typeof vi.fn> } }).BulwarkFcm;
     native.getToken.mockRejectedValueOnce(new Error('SERVICE_NOT_AVAILABLE'));
     const err = await setupPushNotifications({ relayBaseUrl: RELAY }).catch((e) => e);
     expect(err.phase).toBe('token');
     expect(err.message).toContain('SERVICE_NOT_AVAILABLE');
+    expect(await getStoredPushTransport()).toBe('fcm');
+  });
+
+  // #186: a phone without Google Play services, with ntfy installed, got
+  // "Push over FCM needs Google Play services" from the push prompt.
+  it('goes through UnifiedPush when Firebase has no token and nobody picked a method', async () => {
+    const native = (NativeModules as { BulwarkFcm: { getToken: ReturnType<typeof vi.fn> } }).BulwarkFcm;
+    native.getToken.mockRejectedValueOnce(new Error('SERVICE_NOT_AVAILABLE'));
+    await setupPushNotifications({ relayBaseUrl: RELAY });
+    const urls = (global.fetch as ReturnType<typeof vi.fn>).mock.calls.map(([u]) => String(u));
+    expect(urls).toContain(`${RELAY}/api/push/register/unifiedpush`);
+    expect(urls).not.toContain(`${RELAY}/api/push/register`);
+    expect(createMock).toHaveBeenCalledTimes(1);
+    expect(await getStoredPushTransport()).toBe('unifiedpush');
+  });
+
+  it('keeps the Firebase error when no UnifiedPush distributor is installed', async () => {
+    const modules = NativeModules as {
+      BulwarkFcm: { getToken: ReturnType<typeof vi.fn> };
+      BulwarkUnifiedPush: { getDistributors: ReturnType<typeof vi.fn> };
+    };
+    modules.BulwarkFcm.getToken.mockRejectedValueOnce(new Error('SERVICE_NOT_AVAILABLE'));
+    modules.BulwarkUnifiedPush.getDistributors.mockResolvedValue([]);
+    try {
+      const err = await setupPushNotifications({ relayBaseUrl: RELAY }).catch((e) => e);
+      expect(err.phase).toBe('token');
+      expect(err.message).toContain('SERVICE_NOT_AVAILABLE');
+      expect(await getStoredPushTransport()).toBeNull();
+    } finally {
+      modules.BulwarkUnifiedPush.getDistributors.mockImplementation(async () => ['io.heckel.ntfy']);
+    }
   });
 });
 

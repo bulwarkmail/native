@@ -1008,6 +1008,13 @@ async function getFcmTokenOrThrow(native: BulwarkFcmNative): Promise<string> {
   return token;
 }
 
+// Whether a failed FCM token should hand over to UnifiedPush: only while the
+// delivery method is the default, never one the user chose.
+async function fallsBackToUnifiedPush(): Promise<boolean> {
+  if ((await getStoredPushTransport()) !== null || !isUnifiedPushSupported()) return false;
+  return (await getUnifiedPushDistributors()).length > 0;
+}
+
 // The APNs device token (hex). iOS hands it out once notifications are
 // allowed; expo-notifications asks the OS for it.
 async function getApnsTokenOrThrow(): Promise<string> {
@@ -1517,7 +1524,18 @@ async function setupPushNotificationsInner(
   } else if (transport === 'apns') {
     apnsToken = await getApnsTokenOrThrow();
   } else {
-    fcmToken = await getFcmTokenOrThrow(native!);
+    try {
+      fcmToken = await getFcmTokenOrThrow(native!);
+    } catch (err) {
+      // FCM is only the default here, nobody picked it, and Firebase can't
+      // issue a token: a phone without Google Play services (#186). Go
+      // through a UnifiedPush distributor when one is installed, and keep
+      // that choice so the settings show it (and its distributor picker).
+      if (!(await fallsBackToUnifiedPush())) throw err;
+      logPhase('token', 'unifiedpush, Firebase unavailable');
+      await setStoredPushTransport('unifiedpush');
+      upEndpoint = await getUnifiedPushEndpointOrThrow(relayBaseUrl);
+    }
   }
 
   // setupPushNotifications operates on the currently-loaded jmapClient. We
