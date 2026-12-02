@@ -17,7 +17,7 @@ import { isSenderContentTrusted, isTrustedSendersSyncOn } from '../lib/trusted-s
 import { senderVerificationOf } from '../lib/email-headers';
 import { isPhishingMarked, turnOffLinks } from '../lib/phishing-links';
 import { plainTextReading } from '../lib/html-to-readable-text';
-import { buildMailTextSizeScript, mailTextFactor } from '../lib/mail-reading';
+import { buildMailTextSizeScript, mailTextFactor, type ReadingColumn } from '../lib/mail-reading';
 import { buildPauseAnimatedImagesScript, withReducedMotion } from '../lib/mail-motion';
 import { PAGE_DOM_SOURCE } from '../lib/page-dom';
 import { useHasContacts } from '../lib/capabilities';
@@ -64,6 +64,7 @@ interface EmailBodyViewProps {
    * page below the header) rather than a guessed height.
    */
   fill?: boolean;
+  readingColumn?: ReadingColumn;
   /**
    * Per-message "Show as plain text" from the More sheet; null or undefined
    * follows the "Plain Text Only" setting.
@@ -126,6 +127,7 @@ const IMG_FIXUP_SCRIPT = `
 const HEIGHT_REPORTER = `
 (function () {
   ${PAGE_DOM_SOURCE}
+  var MEASURE_RELEASED = 'data-bulwark-measure-released';
   // The body, taken once by its place in the tree, not by a name the mail
   // can use too.
   var bodyEl = null;
@@ -193,18 +195,56 @@ const HEIGHT_REPORTER = `
       w.style.transform = 'none';
     }
   }
+  function declaredPx(el) {
+    var style = nodePart(el, 'style');
+    var width = String((style && style.width) || nodeCall(el, 'getAttribute', ['width']) || '').trim().replace(/px$/, '');
+    return width !== '' && !isNaN(width) ? Number(width) : 0;
+  }
+  function shown(el) {
+    var check = el.checkVisibility;
+    if (typeof check === 'function') return check.call(el, { visibilityProperty: true, contentVisibilityAuto: true });
+    if (window.getComputedStyle(el).visibility === 'hidden') return false;
+    var closed = nodeCall(el, 'closest', ['details:not([open])']);
+    while (closed) {
+      var summary = nodeCall(closed, 'querySelector', [':scope > summary']);
+      if (!summary || !nodeCall(summary, 'contains', [el])) return false;
+      var up = nodePart(closed, 'parentElement');
+      closed = up ? nodeCall(up, 'closest', ['details:not([open])']) : null;
+    }
+    return nodePart(el, 'offsetWidth') > 0;
+  }
+  function growsWhenReleased(b) {
+    var els = nodeCall(b, 'querySelectorAll', ['table, img']);
+    var wide = [], before = [];
+    for (var i = 0; i < els.length; i++) {
+      var px = declaredPx(els[i]), now = nodePart(els[i], 'offsetWidth');
+      if (px > now + 1 && shown(els[i])) { wide.push(els[i]); before.push(now); }
+    }
+    if (!wide.length) return false;
+    nodeCall(b, 'setAttribute', [MEASURE_RELEASED, '']);
+    var grows = false;
+    for (var j = 0; j < wide.length && !grows; j++) grows = nodePart(wide[j], 'offsetWidth') > before[j] + 1;
+    nodeCall(b, 'removeAttribute', [MEASURE_RELEASED]);
+    return grows;
+  }
   // Shrink-to-fit: emails authored at a fixed width (e.g. 600px tables) overflow
   // a phone viewport and force horizontal scrolling. Lay the content out at its
   // natural width, then scale the whole block down so its widest element fits
   // the screen — the way native mail clients do. No sideways scrolling.
   function fitToWidth(w) {
     if (!w) return;
-    var avail = availWidth();
-    if (avail <= 0) return;
     // Reset to full width so wrapping content reports its true overflow extent
     // (the widest unbreakable element) rather than a previously-scaled box.
     w.style.width = '100%';
     w.style.marginRight = '';
+    var b = pageBody();
+    nodeCall(b, 'setAttribute', [MEASURE_RELEASED, '']);
+    var lifted = availWidth();
+    nodeCall(b, 'removeAttribute', [MEASURE_RELEASED]);
+    var column = availWidth();
+    if (lifted > column + 1 && (w.scrollWidth > column + 1 || growsWhenReleased(b))) nodeCall(b, 'setAttribute', [MEASURE_RELEASED, '']);
+    var avail = availWidth();
+    if (avail <= 0) return;
     var content = w.scrollWidth;
     Z.avail = avail;
     Z.layoutW = content > avail + 1 ? content : avail;
@@ -277,6 +317,7 @@ const HEIGHT_REPORTER = `
         // otherwise scaling would re-trigger a measure and loop indefinitely.
         var rec = records[i];
         if (rec.target === wrapperEl && rec.type === 'attributes') continue;
+        if (rec.type === 'attributes' && rec.attributeName === MEASURE_RELEASED) continue;
         report();
         return;
       }
@@ -377,6 +418,11 @@ const PINCH_ZOOM = `
       hook('__rnReport');
     });
   }
+  function originX() {
+    var b = pagePart(document, 'body');
+    var cs = window.getComputedStyle(b);
+    return nodeCall(b, 'getBoundingClientRect', []).left + nodePart(b, 'clientLeft') + (parseFloat(cs.paddingLeft) || 0);
+  }
   function dist(t0, t1) {
     var dx = t1.clientX - t0.clientX, dy = t1.clientY - t0.clientY;
     return Math.sqrt(dx * dx + dy * dy);
@@ -385,11 +431,13 @@ const PINCH_ZOOM = `
   pageCall(document, 'addEventListener', ['touchstart', function (e) {
     if (e.touches.length === 2) {
       var t0 = e.touches[0], t1 = e.touches[1];
+      var ox = originX();
       pinch = {
         d0: dist(t0, t1) || 1,
         s0: Z.scale,
-        cx0: (t0.clientX + t1.clientX) / 2,
+        cx0: (t0.clientX + t1.clientX) / 2 - ox,
         tx0: Z.tx,
+        ox: ox,
       };
       pan = null;
       if (!Z.pinching) {
@@ -414,7 +462,7 @@ const PINCH_ZOOM = `
       // Keep the content under the fingers' midpoint stationary horizontally:
       // the wrapper-local point that started under cx0 must map back to the
       // current midpoint at the new scale. (applyTransform clamps the result.)
-      var cx = (t0.clientX + t1.clientX) / 2;
+      var cx = (t0.clientX + t1.clientX) / 2 - pinch.ox;
       var local = (pinch.cx0 - pinch.tx0) / (Z.fit * pinch.s0);
       Z.scale = z;
       Z.tx = cx - local * (Z.fit * z);
@@ -452,7 +500,7 @@ const PINCH_ZOOM = `
 `;
 
 export default function EmailBodyView({
-  email, senderEmail, jmapAccountId, onSwipe, onZoomChange, themeOverride, bodyOverride, onSettled, fill,
+  email, senderEmail, jmapAccountId, onSwipe, onZoomChange, themeOverride, bodyOverride, onSettled, fill, readingColumn,
   plainView: plainViewOverride, onShowFormatted,
 }: EmailBodyViewProps) {
   const c = useColors();
@@ -556,7 +604,7 @@ export default function EmailBodyView({
   // had the last time it was shown, else (see `fill`) an estimate. Never a
   // fixed strip that then grows in steps.
   const { width: windowWidth, height: windowHeight } = useWindowDimensions();
-  const heightKey = `${jmapAccountId ?? ''}|${email.id}`;
+  const heightKey = `${jmapAccountId ?? ''}|${email.id}${readingColumn ? `|${readingColumn}` : ''}`;
   const [measured, setMeasured] = React.useState<{ key: string; height: number } | null>(null);
   const knownHeight = measured?.key === heightKey
     ? measured.height
@@ -642,9 +690,10 @@ export default function EmailBodyView({
     textFactor,
     plainDarkColors,
     appFont,
+    readingColumn,
   }), [
     jmapAccountId, email.id, rawHtml, text, email.preview, emptyLabel, shouldBlock, cidMap, renderAsDark, darkCanvas,
-    messageSpacing, plainTextFont, quoteLabels, textFactor, plainDarkColors, appFont,
+    messageSpacing, plainTextFont, quoteLabels, textFactor, plainDarkColors, appFont, readingColumn,
   ]);
 
   // Reported as phishing ($phishing, on this device or elsewhere): every
