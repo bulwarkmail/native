@@ -3,7 +3,8 @@ import {
   View, Text, StyleSheet, TextInput, Pressable, ScrollView,
   Keyboard, Platform, ActivityIndicator, Alert, Modal, useWindowDimensions, Image,
 } from 'react-native';
-import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { SafeAreaView } from '../lib/window-controls';
 import { usePreventRemove } from '@react-navigation/native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import {

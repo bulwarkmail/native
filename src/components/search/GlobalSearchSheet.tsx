@@ -1,6 +1,6 @@
 import React from 'react';
 import { ActivityIndicator, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaView } from '../../lib/window-controls';
 import { AlertTriangle, ArrowLeft, CalendarDays, Clock, FileText, Folder, Repeat, Search, X } from '../icons';
 import SenderAvatar from '../SenderAvatar';
 import { SafeAreaModal } from '../SafeAreaModal';

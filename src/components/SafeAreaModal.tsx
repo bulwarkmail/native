@@ -1,6 +1,7 @@
 import React from 'react';
 import { Modal, type ModalProps } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { WindowControlsSafeArea } from '../lib/window-controls';
 
 /**
  * A Modal with its own safe-area provider. A Modal is a separate native
@@ -15,7 +16,9 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 export function SafeAreaModal({ children, ...props }: ModalProps) {
   return (
     <Modal {...props}>
-      <SafeAreaProvider>{children}</SafeAreaProvider>
+      <SafeAreaProvider>
+        <WindowControlsSafeArea>{children}</WindowControlsSafeArea>
+      </SafeAreaProvider>
     </Modal>
   );
 }

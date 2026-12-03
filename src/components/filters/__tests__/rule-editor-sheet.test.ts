@@ -14,6 +14,7 @@ vi.mock('react-native-safe-area-context', () => ({
   SafeAreaProvider: 'SafeAreaProvider',
   useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }),
 }));
+vi.mock('../../../lib/window-controls', () => ({ WindowControlsSafeArea: ({ children }: { children: unknown }) => children, SafeAreaView: 'SafeAreaView' }));
 vi.mock('@react-native-community/datetimepicker', () => ({ default: 'DateTimePicker', DateTimePickerAndroid: { open: vi.fn() } }));
 vi.mock('../../icons', () => Object.fromEntries(['Check', 'CheckSquare', 'ChevronDown', 'Plus', 'Square', 'X'].map((name) => [name, name])));
 vi.mock('../../email/ActionSheet', () => ({ ActionSheet: 'ActionSheet' }));

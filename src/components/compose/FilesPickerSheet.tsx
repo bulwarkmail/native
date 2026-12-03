@@ -1,6 +1,6 @@
 import React from 'react';
 import { View, Text, StyleSheet, Pressable, FlatList, ActivityIndicator } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaView } from '../../lib/window-controls';
 import { ArrowLeft, X, Folder, FileText, Check, ChevronRight } from '../icons';
 import { getAllFileNodes, fileNodeKind } from '../../api/files';
 import type { FileNode } from '../../api/types';

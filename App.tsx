@@ -1,7 +1,7 @@
 import React from 'react';
 import { ActivityIndicator, AppState, Linking, Platform, StyleSheet, Text, View } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
-import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
+import { SafeAreaProvider, initialWindowMetrics, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useColorScheme } from 'react-native';
 import {
   DarkTheme, DefaultTheme, NavigationContainer, createNavigationContainerRef, useIsFocused,
@@ -65,6 +65,7 @@ import { startPolicySync, usePolicyFeature } from './src/stores/policy-store';
 import { startScreenPrivacySync } from './src/lib/screen-privacy';
 import { useLocaleStore } from './src/stores/locale-store';
 import { useLayout } from './src/lib/use-layout';
+import { BesideWindowControls, WindowControlsSafeArea } from './src/lib/window-controls';
 import { toast } from './src/stores/toast-store';
 import { useNetworkStore } from './src/stores/network-store';
 import { useUpdatesStore } from './src/stores/updates-store';
@@ -266,6 +267,10 @@ function MainTabsNavigator({ navigation }: NativeStackScreenProps<RootStackParam
   // A bottom tab bar keeps the screens clear of the gesture bar or taskbar;
   // with the tabs in a side rail the whole tab area has to.
   const bottomInset = useSafeAreaInsets().bottom;
+  const besideRail = React.useCallback(
+    ({ children }: { children: React.ReactElement }) => <BesideWindowControls beside={isSplit}>{children}</BesideWindowControls>,
+    [isSplit],
+  );
 
   return (
     <View style={{ flex: 1, backgroundColor: c.background, paddingBottom: isSplit ? bottomInset : 0 }}>
@@ -275,6 +280,7 @@ function MainTabsNavigator({ navigation }: NativeStackScreenProps<RootStackParam
       <AppIconBadge />
       <SessionTimeoutGuard />
     <Tab.Navigator
+      screenLayout={besideRail}
       screenListeners={perfMarksEnabled() ? ({ route }) => ({
         tabPress: () => perfStart('tab-switch'),
         focus: () => perfEndAfterPaint('tab-switch', { to: route.name }),
@@ -934,58 +940,64 @@ export default function App() {
         {/* No navigator here to provide the window's insets (LoginFrame). The
             provider draws nothing until it has them: its background fills that frame. */}
         <SafeAreaProvider style={{ backgroundColor: background }}>
-          <LoginScreen />
+          <WindowControlsSafeArea>
+            <LoginScreen />
+          </WindowControlsSafeArea>
         </SafeAreaProvider>
       </>
     );
   }
 
   return (
-    <NavigationContainer ref={navigationRef} theme={navigationTheme}>
-      <StatusBar style={statusBarStyle} />
-      {/* On Fabric, native-stack keeps the screen right below the top live and
-          freezes the ones further down. */}
-      <Stack.Navigator screenOptions={{ headerShown: false, freezeOnBlur: true }} screenLayout={withHosts}>
-        <Stack.Screen name="MainTabs" component={MainTabsNavigator} />
-        <Stack.Screen name="EmailThread" component={EmailThreadScreen} />
-        <Stack.Screen name="EmailSource" getComponent={() => require('./src/screens/EmailSourceScreen').default} />
-        <Stack.Screen
-          name="Compose"
-          getComponent={() => require('./src/screens/ComposeScreen').default}
-          // A tablet shows the composer as a panel over the screen it came
-          // from, so that screen stays drawn behind the dimmed backdrop.
-          options={isSplit
-            ? { presentation: 'transparentModal', animation: 'fade' }
-            : { presentation: 'modal', animation: 'slide_from_bottom' }}
-        />
-        <Stack.Screen name="ContactDetail" component={ContactDetailScreen} />
-        <Stack.Screen
-          name="ContactForm"
-          getComponent={() => require('./src/screens/ContactFormScreen').default}
-          options={{
-            presentation: 'modal',
-            animation: 'slide_from_bottom',
-          }}
-        />
-        <Stack.Screen name="GroupDetail" component={GroupDetailScreen} />
-        <Stack.Screen name="Scheduled" getComponent={() => require('./src/screens/ScheduledScreen').default} />
-        <Stack.Screen
-          name="AddAccount"
-          options={{
-            presentation: 'modal',
-            animation: 'slide_from_bottom',
-          }}
-        >
-          {({ navigation }) => (
-            <LoginScreen
-              isAddMode
-              onCancel={() => navigation.goBack()}
-              onLogin={() => navigation.goBack()}
+    <SafeAreaProvider initialMetrics={initialWindowMetrics} style={{ backgroundColor: background }}>
+      <WindowControlsSafeArea>
+        <NavigationContainer ref={navigationRef} theme={navigationTheme}>
+          <StatusBar style={statusBarStyle} />
+          {/* On Fabric, native-stack keeps the screen right below the top live and
+              freezes the ones further down. */}
+          <Stack.Navigator screenOptions={{ headerShown: false, freezeOnBlur: true }} screenLayout={withHosts}>
+            <Stack.Screen name="MainTabs" component={MainTabsNavigator} />
+            <Stack.Screen name="EmailThread" component={EmailThreadScreen} />
+            <Stack.Screen name="EmailSource" getComponent={() => require('./src/screens/EmailSourceScreen').default} />
+            <Stack.Screen
+              name="Compose"
+              getComponent={() => require('./src/screens/ComposeScreen').default}
+              // A tablet shows the composer as a panel over the screen it came
+              // from, so that screen stays drawn behind the dimmed backdrop.
+              options={isSplit
+                ? { presentation: 'transparentModal', animation: 'fade' }
+                : { presentation: 'modal', animation: 'slide_from_bottom' }}
             />
-          )}
-        </Stack.Screen>
-      </Stack.Navigator>
-    </NavigationContainer>
+            <Stack.Screen name="ContactDetail" component={ContactDetailScreen} />
+            <Stack.Screen
+              name="ContactForm"
+              getComponent={() => require('./src/screens/ContactFormScreen').default}
+              options={{
+                presentation: 'modal',
+                animation: 'slide_from_bottom',
+              }}
+            />
+            <Stack.Screen name="GroupDetail" component={GroupDetailScreen} />
+            <Stack.Screen name="Scheduled" getComponent={() => require('./src/screens/ScheduledScreen').default} />
+            <Stack.Screen
+              name="AddAccount"
+              options={{
+                presentation: 'modal',
+                animation: 'slide_from_bottom',
+              }}
+            >
+              {({ navigation }) => (
+                <LoginScreen
+                  isAddMode
+                  onCancel={() => navigation.goBack()}
+                  onLogin={() => navigation.goBack()}
+                />
+              )}
+            </Stack.Screen>
+          </Stack.Navigator>
+        </NavigationContainer>
+      </WindowControlsSafeArea>
+    </SafeAreaProvider>
   );
 }
 

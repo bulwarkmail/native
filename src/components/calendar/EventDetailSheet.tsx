@@ -17,7 +17,7 @@ import { toast } from '../../stores/toast-store';
 import { ToastHost } from '../ToastHost';
 import { splitTextLinks } from '../../lib/linkify-text';
 import { findMeetingLink, locationAction, mapsUrl, primaryLocationName } from '../../lib/event-links';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaView } from '../../lib/window-controls';
 import {
   AlignLeft,
   Bell,

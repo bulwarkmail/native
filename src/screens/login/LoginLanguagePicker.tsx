@@ -1,6 +1,6 @@
 import React from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaView } from '../../lib/window-controls';
 import { SafeAreaModal } from '../../components/SafeAreaModal';
 import { Check, Languages, X } from '../../components/icons';
 import { spacing, radius, typography, componentSizes, type ThemePalette } from '../../theme/tokens';

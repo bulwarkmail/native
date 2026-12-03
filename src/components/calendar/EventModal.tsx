@@ -10,7 +10,8 @@ import {
   Alert as NativeAlert,
   type LayoutChangeEvent,
 } from 'react-native';
-import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { SafeAreaView } from '../../lib/window-controls';
 import DateTimePicker from '@react-native-community/datetimepicker';
 import {
   X,

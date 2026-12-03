@@ -3,7 +3,7 @@ import {
   AccessibilityInfo, Alert, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text,
   useWindowDimensions, View,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaView } from '../../lib/window-controls';
 import DateTimePicker, { DateTimePickerAndroid, type DateTimePickerEvent } from '@react-native-community/datetimepicker';
 import { Check, CheckSquare, ChevronDown, Plus, Square, X } from '../icons';
 import { radius, spacing, typography, componentSizes, type ThemePalette } from '../../theme/tokens';
