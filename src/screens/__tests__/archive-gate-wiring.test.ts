@@ -28,7 +28,7 @@ describe('archive gate wiring', () => {
     expect(src).toMatch(/const swipeLeftAction = swipeActionShown\(useSettingsStore\(\(s\) => s\.swipeLeftAction\), archiveEnabled\);/);
     expect(src).toMatch(/const swipeRightAction = swipeActionShown\(useSettingsStore\(\(s\) => s\.swipeRightAction\), archiveEnabled\);/);
     expect(src).toMatch(/\{archiveEnabled && role !== 'archive' && \(\s+<Pressable\s+onPress=\{\(\) => \{ void archive\(selectedEmails\)/);
-    expect(src).toMatch(/case 'archive': if \(archiveEnabled && role !== 'archive'\)/);
+    expect(src).toMatch(/case 'archive':\s+if \(!archiveEnabled\) break;/);
     expect(src).toMatch(/rowHoverActions\(archiveEnabled && role !== 'archive' && /);
   });
 

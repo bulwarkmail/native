@@ -555,24 +555,25 @@ export type UnifiedMoveTarget = 'archive' | 'trash' | 'junk' | 'inbox';
 export async function moveUnifiedEmails(
   emails: UnifiedEmail[],
   target: UnifiedMoveTarget,
-  opts: { markRead?: boolean } = {},
+  opts: { markRead?: boolean; from?: UnifiedRole } = {},
 ): Promise<void> {
   for (const g of groupByOwner(emails).values()) {
     const entry = await entryFor(g.accountId);
     const mailboxes = await mailboxesFor(entry, g.jmapAccountId);
     const dest = findByRole(mailboxes, target);
     if (!dest) throw new Error(`No ${target} folder in this account`);
+    const source = opts.from ? findByRole(mailboxes, opts.from) : undefined;
     const update: Record<string, Record<string, unknown>> = {};
     for (const e of g.emails) {
       const patch: Record<string, unknown> = {};
       for (const id of Object.keys(e.mailboxIds ?? {})) {
-        if (id !== dest.id) patch[mailboxPointer(id)] = null;
+        if (id !== dest.id && (!opts.from || id === source?.id)) patch[mailboxPointer(id)] = null;
       }
       patch[mailboxPointer(dest.id)] = true;
-      if (target === 'junk') {
+      if (target === 'junk' && !opts.from) {
         patch[keywordPointer('$junk')] = true;
         patch[keywordPointer('$notjunk')] = null;
-      } else if (target === 'inbox') {
+      } else if (target === 'inbox' && !opts.from) {
         patch[keywordPointer('$junk')] = null;
         patch[keywordPointer('$notjunk')] = true;
       }
