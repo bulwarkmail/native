@@ -42,7 +42,7 @@ export function topFromContext(edges: SafeAreaViewProps['edges'], isPad: boolean
   return list.filter((edge) => edge !== 'top');
 }
 
-const CornerContext = createContext<{ regular: EdgeInsets; leading: number } | null>(null);
+const CornerContext = createContext<{ regular: EdgeInsets; cleared: EdgeInsets; leading: number } | null>(null);
 const LeadingContext = createContext(0);
 
 export function WindowControlsSafeArea({ children }: { children: React.ReactNode }) {
@@ -51,7 +51,7 @@ export function WindowControlsSafeArea({ children }: { children: React.ReactNode
   const horizontal = useSafeAreaInsets({ cornerAdaptation: 'horizontal' });
   const cleared = useMemo(() => clearOfWindowControls(regular, vertical, IS_PAD), [regular, vertical]);
   const leading = leadingBesideWindowControls(regular, horizontal, IS_PAD);
-  const corner = useMemo(() => ({ regular, leading }), [regular, leading]);
+  const corner = useMemo(() => ({ regular, cleared, leading }), [regular, cleared, leading]);
   return (
     <CornerContext.Provider value={corner}>
       <LeadingContext.Provider value={0}>
@@ -70,6 +70,16 @@ export function BesideWindowControls({ shiftHeaders, children }: { shiftHeaders:
       <SafeAreaInsetsContext.Provider value={beside.insets}>{children}</SafeAreaInsetsContext.Provider>
     </LeadingContext.Provider>
   );
+}
+
+export function useHeaderLeading() {
+  return useContext(LeadingContext);
+}
+
+export function useInsetsBelowWindowControls() {
+  const corner = useContext(CornerContext);
+  const current = useSafeAreaInsets();
+  return corner ? corner.cleared : current;
 }
 
 export function useHeaderBesideWindowControls() {

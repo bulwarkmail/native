@@ -111,6 +111,7 @@ describe('window controls wiring', () => {
     for (const screen of ['EmailListScreen', 'CalendarScreen', 'ContactsScreen', 'FilesScreen', 'SettingsScreen', 'UnifiedInboxScreen', 'EmailThreadScreen', 'EmailSourceScreen', 'ContactDetailScreen', 'GroupDetailScreen', 'ScheduledScreen']) {
       expect(read(`src/screens/${screen}.tsx`)).toMatch(/style=\{besideControls\(/);
     }
+    expect(read('src/components/compose/ScheduledMessageView.tsx')).toMatch(/style=\{besideControls\(/);
   });
 
   it('gives every native SafeAreaView the window controls rule', () => {

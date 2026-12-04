@@ -6,7 +6,7 @@ import {
 } from 'react-native';
 import type { LayoutChangeEvent, NativeSyntheticEvent, NativeScrollEvent } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { SafeAreaView, useHeaderBesideWindowControls } from '../lib/window-controls';
+import { SafeAreaView, useHeaderBesideWindowControls, useHeaderLeading } from '../lib/window-controls';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import {
   ArrowLeft, Star, Trash2, MoreVertical, Reply, ReplyAll, Forward,
@@ -72,6 +72,8 @@ import { useSheetBottomInset } from '../lib/sheet-bottom-inset';
 import { Watermark } from '../components/Watermark';
 import { createPaneSwipeGuard } from '../lib/body-swipe';
 
+const TOOLBAR_ACTION_MIN = 48;
+
 type Props = NativeStackScreenProps<RootStackParamList, 'EmailThread'> & {
   /** Shown in a split view's detail pane: no back button. */
   embedded?: boolean;
@@ -113,6 +115,7 @@ export default function EmailThreadScreen(props: Props) {
 
 function EmailViewer({ route, navigation, embedded = false, onActiveChange }: Props) {
   const besideControls = useHeaderBesideWindowControls();
+  const headerLeading = useHeaderLeading();
   const c = useColors();
   const scaledType = useTypography();
   const styles = React.useMemo(() => makeStyles(c, scaledType), [c, scaledType]);
@@ -826,8 +829,11 @@ function EmailViewer({ route, navigation, embedded = false, onActiveChange }: Pr
   const kbObstruction = useKeyboardObstruction(insets.bottom);
 
   // Drop optional toolbar buttons on narrow screens.
-  const showMarkUnread = windowWidth >= 340;
-  const showArchive = windowWidth >= 400 && canArchive;
+  const toolbarWidth = windowWidth - headerLeading;
+  const toolbarFits = (optional: number) => headerLeading === 0
+    || spacing.sm * 2 + (embedded ? 0 : componentSizes.buttonLg) + (relocatedActions.length + 3 + optional) * TOOLBAR_ACTION_MIN <= toolbarWidth;
+  const showMarkUnread = toolbarWidth >= 340 && toolbarFits(1);
+  const showArchive = toolbarWidth >= 400 && canArchive && toolbarFits(showMarkUnread ? 2 : 1);
 
   // The active message read as plain text, and whether it has HTML to switch from.
   const activePlainView = email ? plainOverrides[email.id] ?? plainTextMode : false;
@@ -1896,7 +1902,7 @@ function makeStyles(c: ThemePalette, typography: ScaledTypography = tokenTypogra
   },
   toolbarAction: {
     flexShrink: 1,
-    minWidth: 48,
+    minWidth: TOOLBAR_ACTION_MIN,
     alignItems: 'center',
     justifyContent: 'center',
     gap: 2,
