@@ -1,5 +1,5 @@
-import React, { createContext, useContext, useMemo } from 'react';
-import { Platform, StyleSheet } from 'react-native';
+import React, { createContext, useCallback, useContext, useMemo } from 'react';
+import { Platform, StyleSheet, type StyleProp, type ViewStyle } from 'react-native';
 import {
   SafeAreaInsetsContext,
   SafeAreaView as BaseSafeAreaView,
@@ -17,6 +17,24 @@ export function clearOfWindowControls(regular: EdgeInsets, adapted: EdgeInsets, 
   return { ...regular, top: adapted.top };
 }
 
+export function leadingBesideWindowControls(regular: EdgeInsets, horizontal: EdgeInsets, isPad: boolean): number {
+  if (!isPad) return 0;
+  return Math.max(0, horizontal.left - regular.left);
+}
+
+export function besideInsets(regular: EdgeInsets, pushedDown: EdgeInsets, leading: number, shiftHeaders: boolean) {
+  if (!shiftHeaders) return { insets: regular, leading: 0 };
+  if (leading > 0) return { insets: regular, leading };
+  return { insets: pushedDown, leading: 0 };
+}
+
+export function withLeading(style: StyleProp<ViewStyle>, leading: number): StyleProp<ViewStyle> {
+  if (leading <= 0) return style;
+  const flat = StyleSheet.flatten(style) ?? {};
+  const own = flat.paddingLeft ?? flat.paddingHorizontal ?? flat.padding;
+  return [style, { paddingLeft: (typeof own === 'number' ? own : 0) + leading }];
+}
+
 export function topFromContext(edges: SafeAreaViewProps['edges'], isPad: boolean): Edge[] | null {
   if (!isPad) return null;
   const list = edges ?? ALL_EDGES;
@@ -24,25 +42,39 @@ export function topFromContext(edges: SafeAreaViewProps['edges'], isPad: boolean
   return list.filter((edge) => edge !== 'top');
 }
 
-const RegularInsetsContext = createContext<EdgeInsets | null>(null);
+const CornerContext = createContext<{ regular: EdgeInsets; leading: number } | null>(null);
+const LeadingContext = createContext(0);
 
 export function WindowControlsSafeArea({ children }: { children: React.ReactNode }) {
   const regular = useSafeAreaInsets();
-  const adapted = useSafeAreaInsets({ cornerAdaptation: 'vertical' });
-  const cleared = useMemo(() => clearOfWindowControls(regular, adapted, IS_PAD), [regular, adapted]);
+  const vertical = useSafeAreaInsets({ cornerAdaptation: 'vertical' });
+  const horizontal = useSafeAreaInsets({ cornerAdaptation: 'horizontal' });
+  const cleared = useMemo(() => clearOfWindowControls(regular, vertical, IS_PAD), [regular, vertical]);
+  const leading = leadingBesideWindowControls(regular, horizontal, IS_PAD);
+  const corner = useMemo(() => ({ regular, leading }), [regular, leading]);
   return (
-    <RegularInsetsContext.Provider value={regular}>
-      <SafeAreaInsetsContext.Provider value={cleared}>{children}</SafeAreaInsetsContext.Provider>
-    </RegularInsetsContext.Provider>
+    <CornerContext.Provider value={corner}>
+      <LeadingContext.Provider value={0}>
+        <SafeAreaInsetsContext.Provider value={cleared}>{children}</SafeAreaInsetsContext.Provider>
+      </LeadingContext.Provider>
+    </CornerContext.Provider>
   );
 }
 
-export function BesideWindowControls({ beside, children }: { beside: boolean; children: React.ReactNode }) {
-  const regular = useContext(RegularInsetsContext);
+export function BesideWindowControls({ shiftHeaders, children }: { shiftHeaders: boolean; children: React.ReactNode }) {
+  const corner = useContext(CornerContext);
   const current = useSafeAreaInsets();
+  const beside = corner ? besideInsets(corner.regular, current, corner.leading, shiftHeaders) : { insets: current, leading: 0 };
   return (
-    <SafeAreaInsetsContext.Provider value={beside && regular ? regular : current}>{children}</SafeAreaInsetsContext.Provider>
+    <LeadingContext.Provider value={beside.leading}>
+      <SafeAreaInsetsContext.Provider value={beside.insets}>{children}</SafeAreaInsetsContext.Provider>
+    </LeadingContext.Provider>
   );
+}
+
+export function useHeaderBesideWindowControls() {
+  const leading = useContext(LeadingContext);
+  return useCallback((style: StyleProp<ViewStyle>) => withLeading(style, leading), [leading]);
 }
 
 export function SafeAreaView({ edges, style, ...props }: SafeAreaViewProps) {

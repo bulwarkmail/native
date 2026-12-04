@@ -9,7 +9,7 @@ vi.mock('react-native-safe-area-context', () => ({
   useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }),
 }));
 
-import { clearOfWindowControls, topFromContext } from '../window-controls';
+import { besideInsets, clearOfWindowControls, leadingBesideWindowControls, topFromContext, withLeading } from '../window-controls';
 
 const WINDOWED = { top: 0, right: 0, bottom: 20, left: 0 };
 const BELOW_CONTROLS = { top: 44, right: 0, bottom: 20, left: 0 };
@@ -31,6 +31,45 @@ describe('clearOfWindowControls', () => {
   it('takes only the top from the adapted insets', () => {
     const adapted = { top: 44, right: 9, bottom: 9, left: 9 };
     expect(clearOfWindowControls(WINDOWED, adapted, true)).toEqual({ ...WINDOWED, top: 44 });
+  });
+});
+
+const BESIDE_CONTROLS = { top: 0, right: 0, bottom: 20, left: 72 };
+
+describe('leadingBesideWindowControls', () => {
+  it('measures how far a header row has to start right of the window buttons', () => {
+    expect(leadingBesideWindowControls(WINDOWED, BESIDE_CONTROLS, true)).toBe(72);
+  });
+
+  it('is zero full screen and on phones', () => {
+    expect(leadingBesideWindowControls(WINDOWED, WINDOWED, true)).toBe(0);
+    expect(leadingBesideWindowControls(WINDOWED, BESIDE_CONTROLS, false)).toBe(0);
+  });
+});
+
+describe('besideInsets', () => {
+  it('keeps a narrow window screen on the top row and moves its header right of the buttons', () => {
+    expect(besideInsets(WINDOWED, BELOW_CONTROLS, 72, true)).toEqual({ insets: WINDOWED, leading: 72 });
+  });
+
+  it('keeps the panes beside the tab rail at the top without moving their headers', () => {
+    expect(besideInsets(WINDOWED, BELOW_CONTROLS, 72, false)).toEqual({ insets: WINDOWED, leading: 0 });
+  });
+
+  it('falls back to below the buttons when the system reports no room beside them', () => {
+    expect(besideInsets(WINDOWED, BELOW_CONTROLS, 0, true)).toEqual({ insets: BELOW_CONTROLS, leading: 0 });
+  });
+});
+
+describe('withLeading', () => {
+  it('adds the room beside the buttons to the header row\'s own start padding', () => {
+    expect(withLeading({ paddingHorizontal: 8 }, 72)).toEqual([{ paddingHorizontal: 8 }, { paddingLeft: 80 }]);
+    expect(withLeading({ paddingLeft: 4, padding: 12 }, 72)).toEqual([{ paddingLeft: 4, padding: 12 }, { paddingLeft: 76 }]);
+  });
+
+  it('returns the style untouched when no room is needed', () => {
+    const style = { paddingHorizontal: 8 };
+    expect(withLeading(style, 0)).toBe(style);
   });
 });
 
@@ -60,7 +99,18 @@ describe('window controls wiring', () => {
   it('keeps the panes beside the tab rail at their usual top, without remounting tabs on resize', () => {
     const app = read('App.tsx');
     expect(app).toContain('screenLayout={besideRail}');
-    expect(app).toContain('<BesideWindowControls beside={isSplit}>');
+    expect(app).toContain('<BesideWindowControls shiftHeaders={!isSplit}>');
+  });
+
+  it('moves the header rows of tab and pushed screens beside the buttons', () => {
+    const app = read('App.tsx');
+    expect(app).toContain('<BesideWindowControls shiftHeaders>');
+    for (const route of ['EmailThread', 'EmailSource', 'ContactDetail', 'GroupDetail', 'Scheduled']) {
+      expect(app).toMatch(new RegExp(`HEADERS_BESIDE_WINDOW_CONTROLS = new Set\\([^)]*'${route}'`));
+    }
+    for (const screen of ['EmailListScreen', 'CalendarScreen', 'ContactsScreen', 'FilesScreen', 'SettingsScreen', 'UnifiedInboxScreen', 'EmailThreadScreen', 'EmailSourceScreen', 'ContactDetailScreen', 'GroupDetailScreen', 'ScheduledScreen']) {
+      expect(read(`src/screens/${screen}.tsx`)).toMatch(/style=\{besideControls\(/);
+    }
   });
 
   it('gives every native SafeAreaView the window controls rule', () => {

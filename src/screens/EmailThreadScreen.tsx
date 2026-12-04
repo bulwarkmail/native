@@ -6,7 +6,7 @@ import {
 } from 'react-native';
 import type { LayoutChangeEvent, NativeSyntheticEvent, NativeScrollEvent } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { SafeAreaView } from '../lib/window-controls';
+import { SafeAreaView, useHeaderBesideWindowControls } from '../lib/window-controls';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import {
   ArrowLeft, Star, Trash2, MoreVertical, Reply, ReplyAll, Forward,
@@ -112,6 +112,7 @@ export default function EmailThreadScreen(props: Props) {
 }
 
 function EmailViewer({ route, navigation, embedded = false, onActiveChange }: Props) {
+  const besideControls = useHeaderBesideWindowControls();
   const c = useColors();
   const scaledType = useTypography();
   const styles = React.useMemo(() => makeStyles(c, scaledType), [c, scaledType]);
@@ -840,7 +841,7 @@ function EmailViewer({ route, navigation, embedded = false, onActiveChange }: Pr
   return (
     <SafeAreaView style={styles.container} edges={['top', 'left', 'right']}>
       {/* Toolbar */}
-      <View style={[styles.toolbar, embedded && styles.toolbarEmbedded]}>
+      <View style={besideControls([styles.toolbar, embedded && styles.toolbarEmbedded])}>
         {!embedded && (
           <Pressable
             onPress={() => navigation.goBack()}

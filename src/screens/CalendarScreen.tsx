@@ -10,7 +10,7 @@ import {
   ActivityIndicator,
   useWindowDimensions,
 } from 'react-native';
-import { SafeAreaView } from '../lib/window-controls';
+import { SafeAreaView, useHeaderBesideWindowControls } from '../lib/window-controls';
 import { useFocusEffect } from '@react-navigation/native';
 import { monthButtonAccessibilityLabel } from '../lib/calendar-a11y';
 import { useBackWhileFocused } from '../lib/use-back-while-focused';
@@ -164,6 +164,7 @@ export function headerTitle(date: Date, locale: Locale, system: CalendarSystem):
 }
 
 export default function CalendarScreen() {
+  const besideControls = useHeaderBesideWindowControls();
   const c = useColors();
   const styles = React.useMemo(() => makeStyles(c), [c]);
   const t = useLocaleStore((s) => s.t);
@@ -1074,7 +1075,7 @@ export default function CalendarScreen() {
 
   return (
     <SafeAreaView style={styles.container} edges={['top', 'left', 'right']}>
-      <View style={styles.header}>
+      <View style={besideControls(styles.header)}>
         {showBackToMonth ? (
           <Pressable
             onPress={backToMonth}

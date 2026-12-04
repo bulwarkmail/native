@@ -206,10 +206,14 @@ function FocusedHosts({ undo }: { undo: boolean }) {
   );
 }
 
+const HEADERS_BESIDE_WINDOW_CONTROLS = new Set(['EmailThread', 'EmailSource', 'ContactDetail', 'GroupDetail', 'Scheduled']);
+
 function withHosts({ route, children }: { route: { name: string }; children: React.ReactElement }) {
   return (
     <>
-      {children}
+      {HEADERS_BESIDE_WINDOW_CONTROLS.has(route.name)
+        ? <BesideWindowControls shiftHeaders>{children}</BesideWindowControls>
+        : children}
       <FocusedHosts undo={route.name !== 'Compose'} />
     </>
   );
@@ -268,7 +272,7 @@ function MainTabsNavigator({ navigation }: NativeStackScreenProps<RootStackParam
   // with the tabs in a side rail the whole tab area has to.
   const bottomInset = useSafeAreaInsets().bottom;
   const besideRail = React.useCallback(
-    ({ children }: { children: React.ReactElement }) => <BesideWindowControls beside={isSplit}>{children}</BesideWindowControls>,
+    ({ children }: { children: React.ReactElement }) => <BesideWindowControls shiftHeaders={!isSplit}>{children}</BesideWindowControls>,
     [isSplit],
   );
 

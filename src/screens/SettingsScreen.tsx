@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { View, Text, StyleSheet, ScrollView, Pressable, TextInput, Keyboard, Dimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { SafeAreaView } from '../lib/window-controls';
+import { SafeAreaView, useHeaderBesideWindowControls } from '../lib/window-controls';
 import { useKeyboardObstruction } from '../lib/use-keyboard-obstruction';
 import { useLayout } from '../lib/use-layout';
 import { confirmSignOut } from '../lib/sign-out-confirm';
@@ -224,6 +224,7 @@ interface SettingsScreenProps {
 }
 
 export default function SettingsScreen({ onLogout, onBack, onTabSelect }: SettingsScreenProps) {
+  const besideControls = useHeaderBesideWindowControls();
   const c = useColors();
   const styles = React.useMemo(() => makeStyles(c), [c]);
   const [selectedTab, setSelectedTab] = useState<Tab | null>(null);
@@ -488,7 +489,7 @@ export default function SettingsScreen({ onLogout, onBack, onTabSelect }: Settin
 
     return (
       <SafeAreaView style={styles.container} edges={isSplit ? ['top', 'right'] : ['top', 'left', 'right']}>
-        <View style={[styles.header, (!isSplit || tabDef.parent) && styles.headerWithBack]}>
+        <View style={besideControls([styles.header, (!isSplit || tabDef.parent) && styles.headerWithBack])}>
           {(!isSplit || tabDef.parent) && (
             <Pressable
               onPress={closePane}
@@ -541,7 +542,7 @@ export default function SettingsScreen({ onLogout, onBack, onTabSelect }: Settin
     <SafeAreaView style={styles.container} edges={isSplit ? ['top', 'left'] : ['top', 'left', 'right']}>
       {/* Settings is a tab root, so the back button is only rendered when a
           parent passes onBack (it'd otherwise lead nowhere). */}
-      <View style={[styles.header, onBack && styles.headerWithBack]}>
+      <View style={besideControls([styles.header, onBack && styles.headerWithBack])}>
         {onBack && (
           <Pressable
             onPress={onBack}

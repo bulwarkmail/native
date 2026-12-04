@@ -14,7 +14,7 @@ import {
 } from 'react-native';
 import * as FileSystem from 'expo-file-system/legacy';
 import * as Sharing from 'expo-sharing';
-import { SafeAreaView } from '../lib/window-controls';
+import { SafeAreaView, useHeaderBesideWindowControls } from '../lib/window-controls';
 import { useNavigation } from '@react-navigation/native';
 import { useBackWhileFocused } from '../lib/use-back-while-focused';
 import { listBackStep } from '../lib/list-back';
@@ -124,6 +124,7 @@ interface ContactsScreenProps {
 }
 
 export default function ContactsScreen({ onOpenContact, activeContactId = null }: ContactsScreenProps = {}) {
+  const besideControls = useHeaderBesideWindowControls();
   const c = useColors();
   const collectionNames = useCollectionNames();
   const styles = React.useMemo(() => makeStyles(c), [c]);
@@ -458,7 +459,7 @@ export default function ContactsScreen({ onOpenContact, activeContactId = null }
     <SafeAreaView style={styles.container} edges={['top', 'left', 'right']}>
       <ContactsSidebarDrawer visible={drawerOpen} onClose={() => setDrawerOpen(false)} />
 
-      <View style={styles.header}>
+      <View style={besideControls(styles.header)}>
         {selectionMode ? (
           <>
             <Pressable
