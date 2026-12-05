@@ -10,7 +10,7 @@ import {
   TextInput,
   View,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaView } from '../../lib/window-controls';
 import { Info, X } from '../icons';
 import Button from '../Button';
 import SenderAvatar from '../SenderAvatar';

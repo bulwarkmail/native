@@ -2,7 +2,7 @@ import React from 'react';
 import {
   View, Text, StyleSheet, ScrollView, ActivityIndicator, Pressable, Alert,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaView, useHeaderBesideWindowControls } from '../lib/window-controls';
 import { ArrowLeft, Share2, Copy, Check } from '../components/icons';
 import * as Clipboard from 'expo-clipboard';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
@@ -19,6 +19,7 @@ type Props = NativeStackScreenProps<RootStackParamList, 'EmailSource'>;
 const MAX_DISPLAY_BYTES = 1024 * 1024;
 
 export default function EmailSourceScreen({ route, navigation }: Props) {
+  const besideControls = useHeaderBesideWindowControls();
   const c = useColors();
   const styles = React.useMemo(() => makeStyles(c), [c]);
   const t = useLocaleStore((s) => s.t);
@@ -66,7 +67,7 @@ export default function EmailSourceScreen({ route, navigation }: Props) {
 
   return (
     <SafeAreaView style={styles.container} edges={['top', 'left', 'right']}>
-      <View style={styles.header}>
+      <View style={besideControls(styles.header)}>
         <Pressable
           onPress={() => navigation.goBack()}
           style={styles.headerBtn}

@@ -12,7 +12,7 @@ import {
   TextInput,
   View,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaView } from '../../lib/window-controls';
 import DateTimePicker from '@react-native-community/datetimepicker';
 import {
   Calendar as CalendarIcon,

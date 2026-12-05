@@ -2,7 +2,7 @@ import React from 'react';
 import {
   View, Text, StyleSheet, Pressable, FlatList, Alert,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaView, useHeaderBesideWindowControls } from '../lib/window-controls';
 import { useInPane } from '../navigation/pane';
 import { useNavigation, useRoute, type RouteProp } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
@@ -31,6 +31,7 @@ type Nav = NativeStackNavigationProp<RootStackParamList, 'GroupDetail'>;
 type Route = RouteProp<RootStackParamList, 'GroupDetail'>;
 
 export default function GroupDetailScreen() {
+  const besideControls = useHeaderBesideWindowControls();
   const c = useColors();
   const styles = React.useMemo(() => makeStyles(c), [c]);
   const navigation = useNavigation<Nav>();
@@ -63,7 +64,7 @@ export default function GroupDetailScreen() {
   if (!group) {
     return (
       <SafeAreaView style={styles.container} edges={['top', 'left', 'right']}>
-        <View style={styles.header}>
+        <View style={besideControls(styles.header)}>
           <Pressable
             onPress={() => navigation.goBack()}
             style={styles.headerBtn}
@@ -134,7 +135,7 @@ export default function GroupDetailScreen() {
 
   return (
     <SafeAreaView style={styles.container} edges={['top', 'left', 'right']}>
-      <View style={[styles.header, inPane && styles.headerInPane]}>
+      <View style={besideControls([styles.header, inPane && styles.headerInPane])}>
         {/* In a split view's pane the list is right next to it: no back. */}
         {!inPane && (
           <Pressable

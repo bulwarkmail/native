@@ -1,6 +1,6 @@
 import React from 'react';
 import { KeyboardAvoidingView, Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaView } from '../../lib/window-controls';
 import { ArrowLeft } from '../icons';
 import { SafeAreaModal } from '../SafeAreaModal';
 import { useColors } from '../../theme/colors';

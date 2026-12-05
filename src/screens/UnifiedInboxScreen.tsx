@@ -2,7 +2,7 @@ import React from 'react';
 import {
   View, Text, StyleSheet, FlatList, ActivityIndicator, Pressable, TextInput, Alert, AppState,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaView, useHeaderBesideWindowControls } from '../lib/window-controls';
 import { useDensity, useTypography } from '../theme/dynamic';
 import { useFocusEffect } from '@react-navigation/native';
 import {
@@ -93,6 +93,7 @@ function rowKey(e: UnifiedEmail): string {
  * the tab bar stays, and the menu button opens the same folder drawer.
  */
 export default function UnifiedInboxScreen({ navigation, role = 'inbox', view, width, sidebarDocked }: Props) {
+  const besideControls = useHeaderBesideWindowControls();
   const c = useColors();
   const styles = React.useMemo(() => makeStyles(c), [c]);
   const t = useLocaleStore((s) => s.t);
@@ -631,7 +632,7 @@ export default function UnifiedInboxScreen({ navigation, role = 'inbox', view, w
   const listColumn = (
     <>
       {selectionMode ? (
-        <View style={styles.header}>
+        <View style={besideControls(styles.header)}>
           <Pressable
             onPress={clearSelection}
             style={styles.headerBtn}
@@ -697,7 +698,7 @@ export default function UnifiedInboxScreen({ navigation, role = 'inbox', view, w
           </Pressable>
         </View>
       ) : (
-        <View style={styles.header}>
+        <View style={besideControls(styles.header)}>
           {!sidebarDocked && (
             <Pressable
               onPress={() => setDrawerOpen(true)}

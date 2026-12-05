@@ -2,7 +2,8 @@ import React from 'react';
 import {
   View, Text, StyleSheet, FlatList, ActivityIndicator, Pressable, Alert, Modal, Platform,
 } from 'react-native';
-import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { SafeAreaView, useHeaderBesideWindowControls } from '../lib/window-controls';
 import { ArrowLeft, Clock, MoreHorizontal } from '../components/icons';
 import DateTimePicker, { type DateTimePickerEvent } from '@react-native-community/datetimepicker';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
@@ -39,6 +40,7 @@ import type { Email } from '../api/types';
 type Props = NativeStackScreenProps<RootStackParamList, 'Scheduled'>;
 
 export default function ScheduledScreen({ navigation }: Props) {
+  const besideControls = useHeaderBesideWindowControls();
   const c = useColors();
   const styles = React.useMemo(() => makeStyles(c), [c]);
   const t = useLocaleStore((s) => s.t);
@@ -438,7 +440,7 @@ export default function ScheduledScreen({ navigation }: Props) {
         />
       ) : (
       <>
-      <View style={styles.header}>
+      <View style={besideControls(styles.header)}>
         <Pressable
           onPress={() => navigation.goBack()}
           style={styles.headerBtn}

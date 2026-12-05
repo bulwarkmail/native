@@ -5,7 +5,7 @@ import {
 } from 'react-native';
 import * as FileSystem from 'expo-file-system/legacy';
 import * as Sharing from 'expo-sharing';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaView, useHeaderBesideWindowControls } from '../lib/window-controls';
 import { useInPane } from '../navigation/pane';
 import { useNavigation, useRoute, type RouteProp } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
@@ -135,6 +135,7 @@ function buildAddressLines(a: {
 }
 
 export default function ContactDetailScreen() {
+  const besideControls = useHeaderBesideWindowControls();
   const c = useColors();
   const styles = React.useMemo(() => makeStyles(c), [c]);
   const navigation = useNavigation<Nav>();
@@ -174,7 +175,7 @@ export default function ContactDetailScreen() {
   if (!contact) {
     return (
       <SafeAreaView style={styles.container}>
-        <View style={styles.header}>
+        <View style={besideControls(styles.header)}>
           <Pressable
             onPress={() => navigation.goBack()}
             style={styles.headerBtn}
@@ -381,7 +382,7 @@ export default function ContactDetailScreen() {
 
   return (
     <SafeAreaView style={styles.container} edges={['top', 'left', 'right']}>
-      <View style={[styles.header, inPane && styles.headerInPane]}>
+      <View style={besideControls([styles.header, inPane && styles.headerInPane])}>
         {/* In a split view's pane the list is right next to it: no back. */}
         {!inPane && (
           <Pressable

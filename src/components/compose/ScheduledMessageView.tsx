@@ -8,6 +8,7 @@ import { useColors } from '../../theme/colors';
 import { useLocaleStore } from '../../stores/locale-store';
 import { useSettingsStore } from '../../stores/settings-store';
 import { MessageContent } from '../email/MessageContent';
+import { useHeaderBesideWindowControls } from '../../lib/window-controls';
 
 interface Props {
   item: ScheduledEmail;
@@ -39,6 +40,7 @@ export function ScheduledMessageView({
   const styles = React.useMemo(() => makeStyles(c), [c]);
   const t = useLocaleStore((s) => s.t);
   const identities = useSettingsStore((s) => s.identities);
+  const besideControls = useHeaderBesideWindowControls();
 
   const actions = [
     { key: 'send', label: t('email_viewer.send_now', 'Send now'), icon: Send, onPress: onSendNow },
@@ -49,7 +51,7 @@ export function ScheduledMessageView({
 
   return (
     <View style={styles.container}>
-      <View style={styles.header}>
+      <View style={besideControls(styles.header)}>
         <Pressable
           onPress={onBack}
           style={styles.headerBtn}
