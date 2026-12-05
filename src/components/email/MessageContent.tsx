@@ -18,6 +18,7 @@ import { deriveHeaderInfo } from '../../lib/email-headers';
 import { isPhishingMarked } from '../../lib/phishing-links';
 import { calendarBannerShownFor } from '../../lib/attachment-display';
 import { hidesPgpMimeControlParts, pgpMimeControlParts } from '../../lib/pgp-mime-parts';
+import type { ReadingColumn } from '../../lib/mail-reading';
 
 export interface MessageContentProps {
   email: Email;
@@ -52,6 +53,7 @@ export interface MessageContentProps {
    * the body starts at the full page height instead of growing into it.
    */
   fill?: boolean;
+  readingColumn?: ReadingColumn;
 }
 
 /**
@@ -62,7 +64,7 @@ export interface MessageContentProps {
  */
 export function MessageContent({
   email, jmapAccountId, identities, currentMailboxRole, active, themeOverride, plainView, onShowFormatted,
-  onSwipe, onZoomChange, onToggleStar, onAddressPress, onEmailPatched, compact, deferBody, onBodySettled, fill,
+  onSwipe, onZoomChange, onToggleStar, onAddressPress, onEmailPatched, compact, deferBody, onBodySettled, fill, readingColumn,
 }: MessageContentProps) {
   const c = useColors();
   const styles = React.useMemo(() => makeStyles(c), [c]);
@@ -168,6 +170,7 @@ export function MessageContent({
             bodyOverride={bodyOverride}
             onSettled={onBodySettled}
             fill={fill}
+            readingColumn={readingColumn}
           />
         )}
       </View>

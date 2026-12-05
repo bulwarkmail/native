@@ -6,6 +6,26 @@
  */
 
 import { PAGE_DOM_SOURCE } from './page-dom';
+import type { ReadingWidth } from '../stores/settings-store';
+import type { Layout } from './use-layout';
+
+export const READING_CARD_GUTTER = 20;
+export const READING_MEASURE = '60ch';
+export const MEASURE_RELEASED_ATTR = 'data-bulwark-measure-released';
+
+export type ReadingColumn = 'fill' | 'measure';
+
+export interface ReadingLayout {
+  cardWidth: number;
+  column: ReadingColumn;
+}
+
+export function readingLayout(readingWidth: ReadingWidth, layout: Layout, textFactor: number): ReadingLayout | null {
+  if (!layout.isSplit) return null;
+  if (readingWidth === 'centered') return { cardWidth: 882, column: 'fill' };
+  if (readingWidth === 'comfortable') return { cardWidth: Math.round(mailBaseFontPx(textFactor) * 44 + 32), column: 'measure' };
+  return null;
+}
 
 /** Size of body text in a message, in CSS px at 100 %: what mail used to be fixed at. */
 export const MAIL_BASE_FONT_PX = 14;
