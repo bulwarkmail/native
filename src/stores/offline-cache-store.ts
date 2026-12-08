@@ -141,10 +141,44 @@ interface OfflineCacheState {
   consumeAbort: () => boolean;
 }
 
+// The index is one row holding every entry, so a sync writing it after each
+// message rewrote a blob of up to a few hundred KB thousands of times. One
+// write per account is under way at a time; the index changed meanwhile is
+// written once after it, the newest version only.
+interface IndexWrite {
+  next: CacheIndex | null;
+  done: Promise<void>;
+}
+const indexWrites = new Map<string, IndexWrite>();
+
 function persistIndex(accountId: string, index: CacheIndex): void {
-  void AsyncStorage.setItem(indexKey(accountId), JSON.stringify(index)).catch((err) => {
-    console.warn('[offline-cache] persist index failed', err);
-  });
+  const underWay = indexWrites.get(accountId);
+  if (underWay) {
+    underWay.next = index;
+    return;
+  }
+  const write: IndexWrite = { next: index, done: Promise.resolve() };
+  write.done = (async () => {
+    while (write.next) {
+      const current = write.next;
+      write.next = null;
+      try {
+        await AsyncStorage.setItem(indexKey(accountId), JSON.stringify(current));
+      } catch (err) {
+        console.warn('[offline-cache] persist index failed', err);
+      }
+    }
+    indexWrites.delete(accountId);
+  })();
+  indexWrites.set(accountId, write);
+}
+
+/** Wait for the index writes of an account under way, and drop the queued one. */
+async function settleIndexWrites(accountId: string): Promise<void> {
+  const write = indexWrites.get(accountId);
+  if (!write) return;
+  write.next = null;
+  await write.done;
 }
 
 async function loadIndex(accountId: string): Promise<CacheIndex> {
@@ -422,6 +456,8 @@ export const useOfflineCacheStore = create<OfflineCacheState>((set, get) => ({
     }
     // The stored index as well: the loaded one may not have been read yet,
     // or may not have been written yet.
+    // A write still under way would bring the index back after its removal.
+    await settleIndexWrites(accountId);
     for (const key of Object.keys((await loadIndex(accountId)).entries)) keys.add(key);
     await Promise.all(
       [...keys].map((key) => AsyncStorage.removeItem(entryKey(accountId, key)).catch(() => undefined)),

@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach } from 'vitest';
+import { describe, it, expect, beforeEach, vi } from 'vitest';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useOfflineCacheStore } from '../offline-cache-store';
 
@@ -89,5 +89,30 @@ describe('buckets that change under a write or a read', () => {
     expect(useOfflineCacheStore.getState().totalCount()).toBe(0);
     expect(await useOfflineCacheStore.getState().get('e1')).toBeNull();
     expect(await AsyncStorage.getItem(indexKey(OTHER))).toBeNull();
+  });
+});
+
+describe('index writes', () => {
+  const indexKey = `webmail:offline-cache:index:v2:${ACCOUNT}`;
+  const body = (id: string) => ({ id, receivedAt: '2026-01-01T00:00:00Z', keywords: {}, mailboxIds: { inbox: true } } as any);
+
+  it('writes the index once per batch of puts instead of after every message', async () => {
+    const setItem = AsyncStorage.setItem as unknown as ReturnType<typeof vi.fn>;
+    const write = setItem.getMockImplementation() as (key: string, value: string) => Promise<void>;
+    // A device's storage takes a while to write a row.
+    setItem.mockImplementation((key: string, value: string) =>
+      new Promise((resolve) => setTimeout(() => resolve(write(key, value)), key === indexKey ? 5 : 0)));
+    try {
+      setItem.mockClear();
+      for (let i = 0; i < 20; i++) await useOfflineCacheStore.getState().put(body(`e${i}`), 100);
+      await vi.waitFor(async () => {
+        const stored = JSON.parse((await AsyncStorage.getItem(indexKey))!);
+        expect(Object.keys(stored.entries)).toHaveLength(20);
+      });
+      const indexWrites = setItem.mock.calls.filter(([key]) => key === indexKey).length;
+      expect(indexWrites).toBeLessThan(10);
+    } finally {
+      setItem.mockImplementation(write);
+    }
   });
 });
