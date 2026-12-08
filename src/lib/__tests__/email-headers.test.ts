@@ -181,6 +181,19 @@ describe('deriveHeaderInfo', () => {
     expect(fromSecondValue.spamScore).toEqual({ status: 'yes', score: 7.5 });
   });
 
+  it("prefers Stalwart's X-Spam-Score over an upstream X-Spam-Status on forwarded mail", () => {
+    const info = deriveHeaderInfo({
+      headers: [
+        { name: 'X-Spam-Status', value: 'Yes' },
+        { name: 'X-Spam-Result', value: 'BAYES_SPAM (5.1)' },
+        { name: 'X-Spam-Score', value: 'spam, score=5.89, avg_confidence=0.00' },
+        { name: 'X-Spam-Status', value: 'No, score=-17.3 required=3.0 tests=ALL_TRUSTED' },
+      ],
+      messageId: null,
+    });
+    expect(info.spamScore).toEqual({ status: 'spam', score: 5.89 });
+  });
+
   it('copes with no headers', () => {
     const info = deriveHeaderInfo({ headers: undefined, messageId: null });
     expect(info.readReceiptRequestedBy).toBeNull();

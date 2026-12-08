@@ -582,7 +582,10 @@ export function deriveHeaderInfo(email: Pick<Email, 'headers' | 'messageId'>): E
   // receiving server's own verdict; the parser trusts only that one.
   const auth = authHeaders.length ? parseAuthenticationResults(authHeaders) : undefined;
 
-  const spamScore = ['X-Spam-Status', 'X-Spam-Result', 'X-Spam-Score']
+  // Same order as the webmail: Stalwart writes its own score into
+  // X-Spam-Score, while X-Spam-Status may still carry an upstream server's
+  // verdict on forwarded mail.
+  const spamScore = ['X-Spam-Score', 'X-Spam-Status', 'X-Spam-Result', 'X-Rspamd-Score']
     .flatMap((name) => headerValues(headers, name))
     .map(parseSpamScore)
     .find((x) => x !== null) ?? null;
