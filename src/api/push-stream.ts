@@ -540,7 +540,15 @@ export async function startLiveUpdates(opts: LiveUpdatesOptions): Promise<LiveUp
     },
     reconnect: () => {
       if (closed) return;
-      if (mode === 'polling') return; // polling keeps running on its own
+      if (mode === 'polling') {
+        // No stream to go back to: polling keeps running on its own.
+        if (!template || certAlias) return;
+        // The stream was given up on after failed connects (a spell
+        // offline): try it again, and catch up once it opens.
+        stopPolling?.();
+        stopPolling = null;
+        mode = 'closed';
+      }
       if (reconnectTimer) { clearTimeout(reconnectTimer); reconnectTimer = null; }
       consecutiveFailures = 0;
       dropStream();

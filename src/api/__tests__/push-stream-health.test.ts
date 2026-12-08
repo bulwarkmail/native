@@ -79,4 +79,25 @@ describe('live updates health', () => {
     handle.close();
     expect(handle.healthy).toBe(false);
   });
+
+  it('goes back to the stream on reconnect after giving up on it while offline', async () => {
+    const handle = await startLiveUpdates({ onStateChange: () => undefined });
+    // Every connect fails while the device is offline, until the stream is
+    // given up on for polling.
+    for (let i = 0; i < 6; i++) {
+      sources[sources.length - 1].emit('error', { xhrStatus: 0 });
+      await vi.advanceTimersByTimeAsync(60_000);
+    }
+    expect(handle.mode).toBe('polling');
+    const before = sources.length;
+
+    // The network is back: the app asks for a reconnect.
+    handle.reconnect();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(sources.length).toBe(before + 1);
+    sources[sources.length - 1].emit('open');
+    expect(handle.mode).toBe('sse');
+    expect(handle.healthy).toBe(true);
+    handle.close();
+  });
 });
