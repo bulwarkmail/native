@@ -32,6 +32,7 @@ vi.mock('../../api/email', () => ({
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useOutboxStore, applyOrQueue } from '../outbox-store';
 import { useNetworkStore } from '../network-store';
+import { JMAPSetError } from '../../api/jmap-result';
 
 const ACCOUNT = 'user1@mail.example.org';
 
@@ -206,6 +207,20 @@ describe('flush', () => {
     // MAX_ATTEMPTS is 5; flush bumps one attempt per run.
     for (let i = 0; i < 5; i++) await useOutboxStore.getState().flush();
     expect(useOutboxStore.getState().entries).toHaveLength(0);
+  });
+
+  it('drops an op on a message deleted elsewhere meanwhile, without counting it as failed', async () => {
+    useNetworkStore.setState({ online: false });
+    useOutboxStore.getState().enqueue({ kind: 'keywords', emailId: 'e1', patch: { $seen: true } });
+    useOutboxStore.getState().enqueue({ kind: 'mailboxes', emailId: 'e2', mailboxIds: { archive: true } });
+    useNetworkStore.setState({ online: true });
+
+    patchKeywordsForEmails.mockRejectedValueOnce(new JMAPSetError('notFound', 'Failed to update email e1: notFound'));
+    setEmailMailboxes.mockRejectedValueOnce(new JMAPSetError('notFound', 'Failed to update email e2: notFound'));
+
+    await useOutboxStore.getState().flush();
+    expect(useOutboxStore.getState().entries).toHaveLength(0);
+    expect(useOutboxStore.getState().failed).toHaveLength(0);
   });
 });
 

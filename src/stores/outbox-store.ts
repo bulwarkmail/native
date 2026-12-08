@@ -30,6 +30,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { generateUUID } from '../lib/uuid';
 import { generateAccountId } from '../lib/account-utils';
 import { isTransientNetworkError, isAuthError } from '../lib/network-error';
+import { isJMAPSetError } from '../api/jmap-result';
 import { useNetworkStore } from './network-store';
 import { jmapClient } from '../api/jmap-client';
 import {
@@ -481,7 +482,13 @@ export const useOutboxStore = create<OutboxState>((set, get) => ({
         if (!entry) continue;                                // removed/coalesced
 
         try {
-          await runOp(entry.op);
+          try {
+            await runOp(entry.op);
+          } catch (err) {
+            // The message was deleted elsewhere while the op waited: there
+            // is nothing left to apply it to, so it is done, not failed.
+            if (!(isJMAPSetError(err) && err.type === 'notFound')) throw err;
+          }
           // An edit queued meanwhile was merged into this entry (an Undo of
           // the star being sent): dropping the entry would lose it.
           if (!removeEntry(accountId, entry.id, entry.op)) changedInFlight = true;
