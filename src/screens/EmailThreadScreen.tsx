@@ -1277,19 +1277,22 @@ function EmailPane({
     }
   }, [kbObstruction]);
 
+  // Mark-as-read is scheduled here, not in the state updater: React may run
+  // an updater twice, and the read mark re-renders the viewer, which must
+  // not happen while this pane renders. Collapsing a card before the delay
+  // is up leaves it unread, like swiping away from a message.
   const toggleCard = (mid: string) => {
+    const opening = !(expanded?.has(mid) ?? false);
+    readTimers.get(mid)?.();
+    readTimers.delete(mid);
+    if (opening && mid !== id) {
+      const m = threadId ? memberOf(threadId, mid) : undefined;
+      if (m) readTimers.set(mid, scheduleMarkRead(m));
+    }
     setExpanded((prev) => {
       const next = new Set(prev ?? []);
-      if (next.has(mid)) {
-        next.delete(mid);
-      } else {
-        next.add(mid);
-        const m = threadId ? memberOf(threadId, mid) : undefined;
-        if (m && mid !== id) {
-          readTimers.get(mid)?.();
-          readTimers.set(mid, scheduleMarkRead(m));
-        }
-      }
+      if (opening) next.add(mid);
+      else next.delete(mid);
       return next;
     });
   };
