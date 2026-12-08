@@ -386,6 +386,10 @@ export default function UnifiedInboxScreen({ navigation, role = 'inbox', view, w
     moveUnifiedEmails(targets, 'archive').catch(fail);
     return true;
   };
+  const toInbox = (targets: UnifiedEmail[]) => {
+    removeRows(targets);
+    moveUnifiedEmails(targets, 'inbox', { from: 'archive' }).catch(fail);
+  };
   const spam = (targets: UnifiedEmail[]) => {
     removeRows(targets);
     moveUnifiedEmails(targets, role === 'junk' ? 'inbox' : 'junk', {
@@ -414,7 +418,11 @@ export default function UnifiedInboxScreen({ navigation, role = 'inbox', view, w
 
   const handleSwipe = (email: UnifiedEmail, action: SwipeAction) => {
     switch (action) {
-      case 'archive': if (archiveEnabled && role !== 'archive') void archive([email]); break;
+      case 'archive':
+        if (!archiveEnabled) break;
+        if (role === 'archive') toInbox([email]);
+        else void archive([email]);
+        break;
       case 'delete': void remove([email]); break;
       case 'spam': if (role !== 'sent' && role !== 'drafts') spam([email]); break;
       case 'read': setRead([email], !email.keywords?.$seen); break;
@@ -515,7 +523,7 @@ export default function UnifiedInboxScreen({ navigation, role = 'inbox', view, w
         leftAction={selectionMode ? 'none' : swipeLeftAction}
         rightAction={selectionMode ? 'none' : swipeRightAction}
         mode={swipeMode}
-        context={{ unread, starred, pinned: !!item.keywords?.$pinned, inJunk: role === 'junk' }}
+        context={{ unread, starred, pinned: !!item.keywords?.$pinned, inJunk: role === 'junk', inArchive: role === 'archive' }}
         onAction={(action) => handleSwipe(item, action)}
       >
         <RowHoverActions

@@ -419,6 +419,7 @@ const EmailListItem = React.memo(function EmailListItem({
   swipeRightAction,
   swipeMode,
   inJunk,
+  archiveOpen,
   onSwipe,
   hoverActions,
   appearing,
@@ -428,6 +429,7 @@ const EmailListItem = React.memo(function EmailListItem({
   swipeRightAction: SwipeAction;
   swipeMode: SwipeMode;
   inJunk: boolean;
+  archiveOpen: boolean;
   onSwipe: (id: string, action: SwipeAction) => void;
   /** Quick actions shown under a mouse pointer; handled like swipes. */
   hoverActions: readonly RowHoverAction[];
@@ -437,9 +439,10 @@ const EmailListItem = React.memo(function EmailListItem({
   const unread = isUnread(item);
   const starred = isStarred(item);
   const pinned = isPinned(item);
+  const inArchive = archiveOpen && !item.jmapAccountId;
   const context = React.useMemo(
-    () => ({ unread, starred, pinned, inJunk }),
-    [unread, starred, pinned, inJunk],
+    () => ({ unread, starred, pinned, inJunk, inArchive }),
+    [unread, starred, pinned, inJunk, inArchive],
   );
   const key = rowKeyOf(item);
   const onAction = React.useCallback(
@@ -773,6 +776,12 @@ export default function EmailListScreen({
     () => findArchiveMailbox(scopedMailboxes)?.id ?? null,
     [scopedMailboxes],
   );
+  const inboxMailboxId = React.useMemo(
+    () => scopedMailboxes.find((m) => m.role === 'inbox')?.id ?? null,
+    [scopedMailboxes],
+  );
+  const archiveOpen = archiveMailboxId != null && currentMailboxId === archiveMailboxId && inboxMailboxId != null
+    && (rowScope === 'current' || rowScope === archiveMailboxId);
   // As the Archive swipe: without an Archive folder the store makes one (#1176).
   const hoverActions = React.useMemo(
     () => rowHoverActions(archiveEnabled && currentMailboxId !== archiveMailboxId),
@@ -957,8 +966,10 @@ export default function EmailListScreen({
     };
     switch (action) {
       case 'archive':
-        // Without an Archive folder the store makes one (webmail #1176).
-        if (currentMailboxId !== archiveMailboxId) {
+        if (archiveOpen && inboxMailboxId && !email.jmapAccountId) {
+          reportFailure(leave(moveEmailsToMailbox(idsForRow(id), inboxMailboxId)));
+        } else if (currentMailboxId !== archiveMailboxId) {
+          // Without an Archive folder the store makes one (webmail #1176).
           const ids = idsForRow(id);
           reportFailure(leave(confirmMailRemoval('archive', ids.length, t).then((ok) => {
             if (!ok) return undefined;
@@ -999,8 +1010,8 @@ export default function EmailListScreen({
         break;
     }
   }, [
-    currentMailboxId, archiveMailboxId, junkMailboxId, currentRole, inJunk,
-    archiveEmailAction, archiveEmailsBatch, deleteIds, markSpam, unmarkSpam, idsForRow,
+    currentMailboxId, archiveMailboxId, archiveOpen, inboxMailboxId, junkMailboxId, currentRole, inJunk,
+    archiveEmailAction, archiveEmailsBatch, moveEmailsToMailbox, deleteIds, markSpam, unmarkSpam, idsForRow,
     markRead, markUnread, toggleStar, togglePin, t, departures,
   ]);
 
@@ -1024,6 +1035,7 @@ export default function EmailListScreen({
           swipeRightAction={selectionMode ? 'none' : swipeRightAction}
           swipeMode={swipeMode}
           inJunk={inJunk}
+          archiveOpen={archiveOpen}
           onSwipe={handleRowSwipe}
           appearing={isAppearing(rowKeyOf(item))}
           hoverActions={selectionMode ? NO_HOVER_ACTIONS : hoverActions}
@@ -1051,7 +1063,7 @@ export default function EmailListScreen({
       selectedIds, activeRowKey, selectionMode, handleRowPress, toggleSelect, swipeLeftAction, swipeRightAction,
       swipeMode, handleRowSwipe, hoverActions, disableThreading, rowFlags, rowTagIds, threadCountFor,
       showPreview, showRecipientFor, formatAddress, keywordDefsByAccount, folderKeywordDefs, inJunk, showAvatarsInJunk,
-      loadAttachments, openAttachment, showAttachmentChips, isAppearing,
+      loadAttachments, openAttachment, showAttachmentChips, isAppearing, archiveOpen,
     ],
   );
   const handleEndReached = React.useCallback(() => { void loadMoreEmails(); }, [loadMoreEmails]);
