@@ -4,12 +4,13 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import DateTimePicker, { type DateTimePickerEvent } from '@react-native-community/datetimepicker';
 import * as DocumentPicker from 'expo-document-picker';
 import {
-  Search, SquarePen, Filter, Square, SquareCheck, Minus, X,
+  Search, Filter, Square, SquareCheck, Minus, X,
   Star, Paperclip, Mail as MailIcon, MailOpen, Trash2, RotateCcw, CalendarDays,
   Archive, FolderInput, Tag, Import, ArrowDownWideNarrow, ArrowUpNarrowWide,
   Pin, Reply, Forward, ShieldAlert, ShieldCheck, Folder, ArrowUpDown, Check, Globe, MoreVertical,
 } from '../components/icons';
 import { HeaderMenuButton, screenHeaderRow } from '../components/ScreenHeader';
+import { ComposeFab, LIST_BOTTOM_CLEARANCE } from '../components/ComposeFab';
 import { GlobalSearchSheet } from '../components/search/GlobalSearchSheet';
 import { ActionSheet } from '../components/email/ActionSheet';
 import { SORT_CHOICES, sortChoiceChanges, sortChoiceFor, type SortChoiceKey } from '../lib/sort-choices';
@@ -62,7 +63,6 @@ import { ROW_PRESS_DELAY_MS } from '../components/swipe-gesture';
 import { usePullRefresh } from '../lib/pull-refresh';
 import { refreshWithSession } from '../lib/session-recovery';
 import { useLayout } from '../lib/use-layout';
-import { useSendUndoStore } from '../stores/send-undo-store';
 import { useLocaleStore } from '../stores/locale-store';
 import { useSearchHistoryStore } from '../stores/search-history-store';
 import { useContactsStore } from '../stores/contacts-store';
@@ -510,9 +510,6 @@ function EmailRowSeparator() {
 // Rows of a list spanning accounts can share an id (#1082).
 const emailKeyExtractor = rowKeyOf;
 
-/** Height of the undo bar plus a gap, for lifting the compose button. */
-const UNDO_BAR_CLEARANCE = 60;
-
 const LOGO_ON_LIGHT = require('../../assets/logos/Bulwark Logo Dark.png');
 const LOGO_ON_DARK = require('../../assets/logos/Bulwark Logo White.png');
 
@@ -548,8 +545,6 @@ export default function EmailListScreen({
   const insets = useSafeAreaInsets();
   const { t } = useLocaleStore();
   const resolvedTheme = useResolvedTheme();
-  // The undo bar floats over the list's bottom right on a phone (on a split
-  // layout it sits over the reading pane instead).
   const windowLayout = useLayout();
   const { shortHeight, widthClass } = windowLayout;
   // In a split view the push prompt floats in this column, not over the
@@ -570,9 +565,6 @@ export default function EmailListScreen({
     return () => setPromptListColumn(null);
   }, [reportListColumn]);
   const selectionCountOnly = isSplit || widthClass === 'compact';
-  const listUndo = useEmailStore((s) => s.pendingUndo != null);
-  const sendUndo = useSendUndoStore((s) => s.pending != null);
-  const undoBarUp = !isSplit && (listUndo || sendUndo);
   const [drawerOpen, setDrawerOpen] = React.useState(false);
   const [filterMenuOpen, setFilterMenuOpen] = React.useState(false);
   const emails = useEmailStore((s) => s.emails);
@@ -2085,24 +2077,7 @@ export default function EmailListScreen({
         />
       )}
 
-      {/* Compose FAB - matches webmail mobile: PenSquare, h-14 w-14, rounded-full, shadow-lg */}
-      <Pressable
-        onPress={() => {
-          perfStart('compose-open');
-          onComposePress?.();
-        }}
-        style={({ pressed }) => [
-          styles.fab,
-          // Lifted over the phone's undo bar, which used to cover it.
-          undoBarUp && { bottom: spacing.lg + UNDO_BAR_CLEARANCE },
-          { right: spacing.lg + insets.right },
-          pressed && styles.fabPressed,
-        ]}
-        accessibilityRole="button"
-        accessibilityLabel={t('sidebar.mobile.compose', 'Compose')}
-      >
-        <SquarePen size={24} color={c.background} />
-      </Pressable>
+      <ComposeFab onPress={() => onComposePress?.()} split={isSplit} />
 
       {!sidebarDocked && <SidebarDrawer visible={drawerOpen} onClose={() => setDrawerOpen(false)} />}
       <GlobalSearchSheet
@@ -2953,7 +2928,7 @@ function makeStyles(c: ThemePalette) {
   },
 
   // Email list - matches web email-list-item
-  listContent: { paddingBottom: 100 },
+  listContent: { paddingBottom: LIST_BOTTOM_CLEARANCE },
   emailRow: {
     flexDirection: 'row',
     paddingHorizontal: spacing.lg,      // px-4 = 16px
@@ -3073,27 +3048,6 @@ function makeStyles(c: ThemePalette) {
   tagText: { ...typography.small, fontWeight: '500' },
   separator: { height: 0 }, // borders are on rows now
 
-  // Compose FAB - matches webmail: absolute bottom-4 right-4, h-14 w-14, rounded-full, bg-primary, shadow-lg
-  fab: {
-    position: 'absolute',
-    right: spacing.lg,               // right-4
-    bottom: spacing.lg,              // bottom-4
-    width: componentSizes.fab,       // 56px (h-14)
-    height: componentSizes.fab,      // 56px (w-14)
-    borderRadius: radius.full,       // rounded-full (circle)
-    backgroundColor: c.text,    // white - matches webmail mobile FAB
-    alignItems: 'center',
-    justifyContent: 'center',
-    elevation: 6,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.3,
-    shadowRadius: 4.65,
-    zIndex: 40,                      // z-40
-  },
-  fabPressed: {
-    opacity: 0.9,
-  },
   loadingContainer: {
     flex: 1,
     justifyContent: 'center',

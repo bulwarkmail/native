@@ -14,6 +14,7 @@ import type { RootStackParamList } from '../navigation/types';
 import SenderAvatar from '../components/SenderAvatar';
 import MessagePane from '../components/MessagePane';
 import SidebarDrawer from '../components/SidebarDrawer';
+import { ComposeFab, LIST_BOTTOM_CLEARANCE } from '../components/ComposeFab';
 import { SwipeableRow } from '../components/SwipeableRow';
 import { SwipeLockedFlatList } from '../components/SwipeLockedFlatList';
 import { usePullRefresh } from '../lib/pull-refresh';
@@ -66,6 +67,8 @@ interface Props {
   width: number;
   /** The folder list is docked next to this one, so there is no drawer to open. */
   sidebarDocked: boolean;
+  /** The Mail tab's compose button, as on a folder (#194): writes from the active account. */
+  onComposePress: () => void;
 }
 
 const PAGE_SIZE = 25;
@@ -92,7 +95,7 @@ function rowKey(e: UnifiedEmail): string {
  * A unified view, shown by the Mail tab in place of the folder list (#119):
  * the tab bar stays, and the menu button opens the same folder drawer.
  */
-export default function UnifiedInboxScreen({ navigation, role = 'inbox', view, width, sidebarDocked }: Props) {
+export default function UnifiedInboxScreen({ navigation, role = 'inbox', view, width, sidebarDocked, onComposePress }: Props) {
   const besideControls = useHeaderBesideWindowControls();
   const c = useColors();
   const styles = React.useMemo(() => makeStyles(c), [c]);
@@ -806,6 +809,7 @@ export default function UnifiedInboxScreen({ navigation, role = 'inbox', view, w
           {...rowHoverListProps}
         />
       )}
+      <ComposeFab onPress={onComposePress} split={layout.isSplit} />
       {!sidebarDocked && <SidebarDrawer visible={drawerOpen} onClose={() => setDrawerOpen(false)} />}
     </>
   );
@@ -881,7 +885,7 @@ function makeStyles(c: ThemePalette) {
     center: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: spacing.sm },
     loadingText: { ...typography.body, color: c.textSecondary },
     separator: { height: StyleSheet.hairlineWidth, backgroundColor: c.border },
-    listContent: { paddingBottom: 40 },
+    listContent: { paddingBottom: LIST_BOTTOM_CLEARANCE },
     row: {
       flexDirection: 'row',
       gap: spacing.md,

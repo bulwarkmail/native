@@ -97,9 +97,12 @@ export default function MailTab({ navigation }: { navigation: RootNav }) {
     setActiveKey(row ? rowKeyOf(row) : id);
   }, [setActiveKey]);
 
+  // From a folder or a unified view, a new message from the active account.
+  const compose = React.useCallback(() => navigation.navigate('Compose'), [navigation]);
+
   const list = (
     <EmailListScreen
-      onComposePress={() => navigation.navigate('Compose')}
+      onComposePress={compose}
       onEmailPress={openEmail}
       activeRowKey={layout.isSplit ? pane.activeKey : null}
       split={layout.isSplit}
@@ -131,6 +134,7 @@ export default function MailTab({ navigation }: { navigation: RootNav }) {
             view={unified.view}
             width={roomWidth}
             sidebarDocked={layout.hasSidebar}
+            onComposePress={compose}
           />
         </View>
       )}
