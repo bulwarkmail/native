@@ -55,14 +55,48 @@ interface SyncTarget {
   ids: string[];
 }
 
-export async function runOfflineSync(defaults: RunOptions): Promise<void> {
-  const cache = useOfflineCacheStore.getState();
-  // If a sync is in flight, request its abort and wait for the next caller
-  // to start fresh. We don't queue — the most recent intent wins.
-  if (cache.sync.phase === 'scanning' || cache.sync.phase === 'fetching') {
-    cache.requestAbort();
-    return;
+// The run under way, and the request that came in while it ran.
+let running: Promise<void> | null = null;
+let next: { opts: RunOptions; done: Promise<void> } | null = null;
+
+/**
+ * Fill the offline cache. A call while a sync runs stops that one at its
+ * next chunk and starts afresh with the newest options once it has stopped:
+ * the most recent intent wins.
+ */
+export function runOfflineSync(defaults: RunOptions): Promise<void> {
+  if (!running) {
+    running = syncOnce(defaults)
+      .catch((err) => {
+        console.warn('[offline-sync] sync failed:', err);
+        const phase = useOfflineCacheStore.getState().sync.phase;
+        if (phase === 'scanning' || phase === 'fetching') {
+          useOfflineCacheStore.getState().setSyncState({
+            phase: 'error',
+            message: err instanceof Error ? err.message : 'Sync failed',
+            finishedAt: Date.now(),
+          });
+        }
+      })
+      .finally(() => { running = null; });
+    return running;
   }
+  useOfflineCacheStore.getState().requestAbort();
+  if (next) {
+    next.opts = defaults;
+    return next.done;
+  }
+  const queued: { opts: RunOptions; done: Promise<void> } = { opts: defaults, done: Promise.resolve() };
+  queued.done = running.then(() => {
+    next = null;
+    return runOfflineSync(queued.opts);
+  });
+  next = queued;
+  return queued.done;
+}
+
+async function syncOnce(defaults: RunOptions): Promise<void> {
+  const cache = useOfflineCacheStore.getState();
   if (!cache.hydrated) await cache.hydrate();
   const account = useOfflineCacheStore.getState().activeAccountId;
   if (!account || !onAccount(account)) return;

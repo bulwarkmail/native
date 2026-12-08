@@ -79,6 +79,23 @@ describe('runOfflineSync', () => {
     expect(useOfflineCacheStore.getState().sync.phase).toBe('idle');
   });
 
+  it('runs a sync asked for while another one is under way, once that one has stopped', async () => {
+    let open!: () => void;
+    client.fetchGate = new Promise<void>((resolve) => { open = resolve; });
+
+    const first = runOfflineSync({ days: 30 });
+    await vi.waitFor(() => expect(getFullEmails).toHaveBeenCalled());
+    // The window changes in Settings while the first sync downloads.
+    queryEmailsByFilter.mockResolvedValueOnce(['m1', 'm2', 'm3']);
+    const second = runOfflineSync({ days: 7 });
+    open();
+    await Promise.all([first, second]);
+
+    expect(queryEmailsByFilter).toHaveBeenCalledTimes(2);
+    expect(useOfflineCacheStore.getState().totalCount()).toBe(3);
+    expect(useOfflineCacheStore.getState().sync.phase).toBe('done');
+  });
+
   it('does not start while the client still serves the account being left', async () => {
     await useOfflineCacheStore.getState().setAccount(B);
 
