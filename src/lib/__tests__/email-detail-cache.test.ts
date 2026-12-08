@@ -211,6 +211,21 @@ describe('loading a message', () => {
     expect((await useOfflineCacheStore.getState().get('e1'))?.keywords).toEqual({ $flagged: true });
   });
 
+  it('opens the offline copy of a message opened before the cache index was read', async () => {
+    await useOfflineCacheStore.getState().put(full('e1'), 100);
+    // A cold start: the cache is attached to the account, its index not read yet.
+    await useOfflineCacheStore.getState().setAccount(null);
+    void useOfflineCacheStore.getState().setAccount('login-1');
+    expect(useOfflineCacheStore.getState().hydrated).toBe(false);
+    fullGet.mockRejectedValue(new Error('Network request failed'));
+    flagsGet.mockRejectedValue(new Error('Network request failed'));
+
+    const email = await loadDetail('e1');
+
+    expect(email.bodyValues).toEqual(full('e1').bodyValues);
+    expect(fullGet).not.toHaveBeenCalled();
+  });
+
   it('takes the inline image of an offline copy saved from Stalwart 1.0 into its attachments', async () => {
     const image = { partId: '4', blobId: 'b-img', type: 'image/png', disposition: 'inline', cid: 'logo@x' };
     const offline = { ...full('e1'), attachments: [], htmlBody: [{ partId: '1', type: 'text/html' }, image] } as Email;

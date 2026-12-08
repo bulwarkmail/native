@@ -411,6 +411,17 @@ function startLoads(
   if (waiting.size === 0) return results;
 
   void (async () => {
+    // Until its index is read the offline cache knows no message: a message
+    // opened right after launch or an account switch (offline, say) would
+    // otherwise be downloaded, or fail, although a copy is on the device.
+    if (missing.length > 0 && !offline.hydrated) {
+      await offline.hydrate().catch(() => undefined);
+      const held = useOfflineCacheStore.getState();
+      for (const id of missing.splice(0)) {
+        if (held.has(id, accountId)) fromOffline.push(id);
+        else missing.push(id);
+      }
+    }
     // An offline copy is shown right away, then checked like a held one.
     if (fromOffline.length > 0) {
       const gen = generation;
