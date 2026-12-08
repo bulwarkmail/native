@@ -34,22 +34,67 @@ export async function refreshWithSession<T>(load: () => Promise<T>): Promise<T> 
   return load();
 }
 
+// Waits between tries while the app is in the foreground and online but the
+// session still isn't up (a server error, a login page in front of it). The
+// last one repeats.
+export const SESSION_RETRY_DELAYS_MS = [5_000, 15_000, 30_000, 60_000, 120_000, 300_000];
+
 /**
  * Tries again whenever the app comes to the foreground or the network comes
- * back, while signed in. Returns the stop function.
+ * back, while signed in, and meanwhile on a backoff (SESSION_RETRY_DELAYS_MS)
+ * as long as the app is in the foreground and online. Returns the stop
+ * function.
  */
 export function watchSessionRecovery(): () => void {
   let last: AppStateStatus = AppState.currentState;
+  let attempt = 0;
+  let timer: ReturnType<typeof setTimeout> | null = null;
+  let stopped = false;
+
+  const cancel = () => {
+    if (timer) clearTimeout(timer);
+    timer = null;
+  };
+  const wanted = () => {
+    const { isAuthenticated, activeAccountId, session, reauth } = useAuthStore.getState();
+    return !stopped && isAuthenticated && !!activeAccountId && !session && !reauth
+      && last === 'active' && useNetworkStore.getState().online;
+  };
+  const schedule = () => {
+    if (timer || !wanted()) return;
+    const delay = SESSION_RETRY_DELAYS_MS[Math.min(attempt, SESSION_RETRY_DELAYS_MS.length - 1)];
+    timer = setTimeout(() => {
+      timer = null;
+      if (!wanted()) return;
+      attempt += 1;
+      void recoverSession().then(schedule);
+    }, delay);
+  };
+
   const appState = AppState.addEventListener('change', (next) => {
     const cameBack = next === 'active' && last !== 'active';
     last = next;
-    if (cameBack) void recoverSession();
+    if (next !== 'active') cancel();
+    if (cameBack) void recoverSession().then(schedule);
   });
   const stopNetwork = useNetworkStore.subscribe((state, prev) => {
-    if (state.online && !prev.online) void recoverSession();
+    if (!state.online) cancel();
+    if (state.online && !prev.online) void recoverSession().then(schedule);
   });
+  const stopAuth = useAuthStore.subscribe((state, prev) => {
+    if (state.session) {
+      attempt = 0;
+      cancel();
+    } else if (prev.session || state.activeAccountId !== prev.activeAccountId || prev.reauth !== state.reauth) {
+      schedule();
+    }
+  });
+  schedule();
   return () => {
+    stopped = true;
+    cancel();
     appState.remove();
     stopNetwork();
+    stopAuth();
   };
 }

@@ -41,7 +41,7 @@ import { jmapClient } from '../../api/jmap-client';
 import { useAuthStore } from '../../stores/auth-store';
 import { useAccountStore } from '../../stores/account-store';
 import { useNetworkStore } from '../../stores/network-store';
-import { recoverSession, refreshWithSession, watchSessionRecovery } from '../session-recovery';
+import { recoverSession, refreshWithSession, SESSION_RETRY_DELAYS_MS, watchSessionRecovery } from '../session-recovery';
 
 const mockLoadAccount = jmapClient.loadAccount as ReturnType<typeof vi.fn>;
 const mockLoadFromCache = jmapClient.loadAccountFromCache as ReturnType<typeof vi.fn>;
@@ -149,5 +149,46 @@ describe('a session that failed to come up', () => {
     await refreshWithSession(async () => undefined);
 
     expect(mockLoadAccount).toHaveBeenCalledTimes(1);
+  });
+  it('tries again on a backoff while the app stays in the foreground', async () => {
+    await startWithRefusedSessionDiscovery();
+    vi.useFakeTimers();
+    try {
+      mockLoadAccount.mockRejectedValueOnce(new Error('Session discovery failed: 502 Bad Gateway'));
+      stop = watchSessionRecovery();
+
+      await vi.advanceTimersByTimeAsync(SESSION_RETRY_DELAYS_MS[0] - 1);
+      expect(mockLoadAccount).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(1);
+      expect(mockLoadAccount).toHaveBeenCalledTimes(1);
+      expect(useAuthStore.getState().session).toBeNull();
+
+      // The second try waits longer.
+      mockLoadAccount.mockResolvedValue(true);
+      await vi.advanceTimersByTimeAsync(SESSION_RETRY_DELAYS_MS[1] - 1);
+      expect(mockLoadAccount).toHaveBeenCalledTimes(1);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(mockLoadAccount).toHaveBeenCalledTimes(2);
+      expect(useAuthStore.getState().session).not.toBeNull();
+
+      // Up: no more tries.
+      await vi.advanceTimersByTimeAsync(SESSION_RETRY_DELAYS_MS[5] * 2);
+      expect(mockLoadAccount).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('does not try on a timer in the background', async () => {
+    await startWithRefusedSessionDiscovery();
+    vi.useFakeTimers();
+    try {
+      stop = watchSessionRecovery();
+      setAppState('background');
+      await vi.advanceTimersByTimeAsync(SESSION_RETRY_DELAYS_MS[5] * 2);
+      expect(mockLoadAccount).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
