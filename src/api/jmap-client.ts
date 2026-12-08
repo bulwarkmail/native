@@ -192,7 +192,14 @@ export class JMAPClient {
   // API requests and session fetches in flight, kept within the server's
   // maxConcurrentRequests (#172). A refusal that still comes - another
   // process of the app, a request of the webmail - is replayed.
-  private requestSlots = new RequestSlots(() => this.coreCapability?.maxConcurrentRequests);
+  // The limit outlives the session: requests still waiting when it is
+  // dropped (a session check or reload under way) would otherwise all go out
+  // at once and get refused.
+  private requestSlots = new RequestSlots(() => {
+    if (this.session) this.concurrencyLimit = this.coreCapability?.maxConcurrentRequests;
+    return this.concurrencyLimit;
+  });
+  private concurrencyLimit: number | undefined;
   private rateLimitedUntil = 0;
   private authFailureListeners = new Set<(err: AuthenticationError) => void>();
   private rateLimitListeners = new Set<(retryAfterMs: number) => void>();
