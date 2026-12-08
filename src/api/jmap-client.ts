@@ -1170,7 +1170,7 @@ export class JMAPClient {
       throw new Error(`Session discovery failed: ${response.status} ${response.statusText}`);
     }
 
-    let session = (await response.json()) as JMAPSession;
+    let session = await readSessionDocument(response);
 
     // Stalwart 307-redirects /.well-known/jmap to /jmap/session and answers
     // the header-less redirected request with a 200 empty session.
@@ -1185,7 +1185,7 @@ export class JMAPClient {
       if (!response.ok) {
         throw new Error(`Session discovery failed: ${response.status} ${response.statusText}`);
       }
-      session = (await response.json()) as JMAPSession;
+      session = await readSessionDocument(response);
     }
 
     if (!fetchSessionDescribes(session)) {
@@ -1631,6 +1631,21 @@ export function rewriteSessionUrl(
   }
   if (origin === serverOrigin) return url;
   return serverOrigin + url.slice(origin.length);
+}
+
+/**
+ * The session document of a 200. A body that isn't JSON is a sign-in page or
+ * proxy in front of the server (a VPN-only server reached without the VPN),
+ * which is a connection problem, not "JSON Parse error".
+ */
+async function readSessionDocument(response: Response): Promise<JMAPSession> {
+  try {
+    return (await response.json()) as JMAPSession;
+  } catch {
+    throw new NetworkError(
+      'Session discovery failed: the server answered with something other than JMAP, such as a sign-in page of a proxy or VPN',
+    );
+  }
 }
 
 async function readBodyText(response: Response): Promise<string> {

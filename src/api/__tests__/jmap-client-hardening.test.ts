@@ -392,6 +392,14 @@ describe('JMAPClient hardening', () => {
     expect(client.accountId).toBe('acc-1');
   });
 
+  it('reports a web page in place of the session as a connection problem (#172)', async () => {
+    mockFetch([{ status: 200, text: '<!DOCTYPE html><html><body>Sign in</body></html>', headers: { 'Content-Type': 'text/html' } }]);
+    const client = new JMAPClient();
+    const err = await client.connect('https://mail.example.com', 'user', 'pass').catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(NetworkError);
+    expect((err as Error).message).toContain('something other than JMAP');
+  });
+
   it('fails session discovery on any other 400 without replaying it', async () => {
     const fetch = mockFetch([{ status: 400, json: { type: 'urn:ietf:params:jmap:error:notRequest' } }]);
     const client = new JMAPClient();
