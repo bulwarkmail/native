@@ -3296,8 +3296,9 @@ async function refreshEmailsImpl(): Promise<void> {
               ? delta.changes
               : await getEmailChanges(since, undefined, ref.accountId);
             if (!ec) {
-              // cannotCalculateChanges → forget the state so the next
-              // refresh re-queries the list and records a fresh one.
+              // cannotCalculateChanges (the state is too old, as after a
+              // long spell offline): the rows held may be stale, so the
+              // list is re-read below.
               nextEmailState = undefined;
               break;
             }
@@ -3308,88 +3309,90 @@ async function refreshEmailsImpl(): Promise<void> {
             since = ec.hasMoreChanges && ec.newState !== since ? ec.newState : undefined;
           }
 
-          // Every added id is fetched, including ones the list already
-          // holds: `inMailbox` is a mutable filter, so the server reports
-          // each updated message as removed and re-added, and that row has
-          // to come back at its new index with fresh keywords. The delta
-          // brought them unless there were more than one Email/get takes.
-          // `updatedIds` refreshes rows Email/changes saw change in place;
-          // only those the delta didn't bring cost another request.
-          const existingById = new Map(baseEmails.map((e) => [e.id, e]));
-          const brought = new Set(delta.added.map((e) => e.id));
-          const idsToFetch = Array.from(new Set([
-            ...(delta.addedFetched ? [] : addedIds),
-            ...updatedIds.filter((id) => existingById.has(id) && !brought.has(id)),
-          ]));
-          let fetched: Email[] = delta.added;
-          if (idsToFetch.length > 0) {
-            fetched = [...fetched, ...(await getEmailsWithState(idsToFetch, ref.accountId)).list];
-          }
+          if (nextEmailState !== undefined) {
+            // Every added id is fetched, including ones the list already
+            // holds: `inMailbox` is a mutable filter, so the server reports
+            // each updated message as removed and re-added, and that row has
+            // to come back at its new index with fresh keywords. The delta
+            // brought them unless there were more than one Email/get takes.
+            // `updatedIds` refreshes rows Email/changes saw change in place;
+            // only those the delta didn't bring cost another request.
+            const existingById = new Map(baseEmails.map((e) => [e.id, e]));
+            const brought = new Set(delta.added.map((e) => e.id));
+            const idsToFetch = Array.from(new Set([
+              ...(delta.addedFetched ? [] : addedIds),
+              ...updatedIds.filter((id) => existingById.has(id) && !brought.has(id)),
+            ]));
+            let fetched: Email[] = delta.added;
+            if (idsToFetch.length > 0) {
+              fetched = [...fetched, ...(await getEmailsWithState(idsToFetch, ref.accountId)).list];
+            }
 
-          // Rebuild the visible window order: start with existing emails,
-          // drop removed/destroyed, then splice added at their indices.
-          // Added ids are dropped too, so a row the server re-adds without
-          // also listing it as removed can't end up in the list twice.
-          const allDestroyed = new Set([...destroyedExtra, ...removed, ...addedIds]);
-          const kept = baseEmails.filter((e) => !allDestroyed.has(e.id));
-          // Map updated entries onto kept array
-          const fetchedById = new Map(fetched.map((e) => [e.id, e]));
-          const updatedKept = kept.map((e) => fetchedById.get(e.id) ?? e);
+            // Rebuild the visible window order: start with existing emails,
+            // drop removed/destroyed, then splice added at their indices.
+            // Added ids are dropped too, so a row the server re-adds without
+            // also listing it as removed can't end up in the list twice.
+            const allDestroyed = new Set([...destroyedExtra, ...removed, ...addedIds]);
+            const kept = baseEmails.filter((e) => !allDestroyed.has(e.id));
+            // Map updated entries onto kept array
+            const fetchedById = new Map(fetched.map((e) => [e.id, e]));
+            const updatedKept = kept.map((e) => fetchedById.get(e.id) ?? e);
 
-          // Insert added entries at the indices the server gave us. Sort
-          // ascending by index so each splice lands at the right offset.
-          const sortedAdded = [...queryChanges.added].sort((a, b) => a.index - b.index);
-          const out = [...updatedKept];
-          for (const entry of sortedAdded) {
-            const email = fetchedById.get(entry.id);
-            // An index past the end of the loaded window belongs to a page
-            // load-more hasn't fetched; clamping it onto the end would skip
-            // the rows in between.
-            if (!email || entry.index > out.length) continue;
-            out.splice(entry.index, 0, email);
-          }
-          // Keep the window at what the user had scrolled to (at least one
-          // page) — Email/queryChanges can push entries past the original
-          // window when many were added; `total` still drives load-more.
-          const trimmed = out.slice(0, Math.max(limit, baseEmails.length));
+            // Insert added entries at the indices the server gave us. Sort
+            // ascending by index so each splice lands at the right offset.
+            const sortedAdded = [...queryChanges.added].sort((a, b) => a.index - b.index);
+            const out = [...updatedKept];
+            for (const entry of sortedAdded) {
+              const email = fetchedById.get(entry.id);
+              // An index past the end of the loaded window belongs to a page
+              // load-more hasn't fetched; clamping it onto the end would skip
+              // the rows in between.
+              if (!email || entry.index > out.length) continue;
+              out.splice(entry.index, 0, email);
+            }
+            // Keep the window at what the user had scrolled to (at least one
+            // page) — Email/queryChanges can push entries past the original
+            // window when many were added; `total` still drives load-more.
+            const trimmed = out.slice(0, Math.max(limit, baseEmails.length));
 
-          const nextQueryState = queryChanges.newQueryState;
-          // Without a total from the server, a window of at least a page
-          // may go on past it.
-          const nextTotal = pagingTotal(queryChanges.total, trimmed.length, trimmed.length, limit);
+            const nextQueryState = queryChanges.newQueryState;
+            // Without a total from the server, a window of at least a page
+            // may go on past it.
+            const nextTotal = pagingTotal(queryChanges.total, trimmed.length, trimmed.length, limit);
 
-          if (viewChanged()) return;
+            if (viewChanged()) return;
 
-          set({
-            emails: trimmed,
-            totalEmails: nextTotal,
-            queryState: nextQueryState,
-            emailStates: withEmailState(
-              get().emailStates,
-              currentMailboxId,
-              nextEmailState,
-            ),
-            threadCounts: withThreadCounts(get().threadCounts, delta.threads),
-            loading: false,
-            mailboxSnapshots: {
-              ...get().mailboxSnapshots,
-              [currentMailboxId]: {
-                emails: trimmed,
-                total: nextTotal,
-                queryState: nextQueryState,
+            set({
+              emails: trimmed,
+              totalEmails: nextTotal,
+              queryState: nextQueryState,
+              emailStates: withEmailState(
+                get().emailStates,
+                currentMailboxId,
+                nextEmailState,
+              ),
+              threadCounts: withThreadCounts(get().threadCounts, delta.threads),
+              loading: false,
+              mailboxSnapshots: {
+                ...get().mailboxSnapshots,
+                [currentMailboxId]: {
+                  emails: trimmed,
+                  total: nextTotal,
+                  queryState: nextQueryState,
+                },
               },
-            },
-          });
-          // A message destroyed, or created anywhere but in these rows,
-          // may have changed the size of a conversation shown here although
-          // none of its rows changed: read them all again.
-          const onScreen = new Set(trimmed.map((e) => e.id));
-          const cameOrWent = destroyedExtra.length > 0 || createdIds.some((id) => !onScreen.has(id));
-          void fillThreadCounts(trimmed, ref.accountId, cameOrWent);
-          return;
+            });
+            // A message destroyed, or created anywhere but in these rows,
+            // may have changed the size of a conversation shown here although
+            // none of its rows changed: read them all again.
+            const onScreen = new Set(trimmed.map((e) => e.id));
+            const cameOrWent = destroyedExtra.length > 0 || createdIds.some((id) => !onScreen.has(id));
+            void fillThreadCounts(trimmed, ref.accountId, cameOrWent);
+            return;
+          }
         }
-        // queryChanges === null → cannotCalculateChanges. Drop our queryState
-        // and fall through to a full re-query, which will repopulate it.
+        // queryChanges or Email/changes === null → cannotCalculateChanges.
+        // Fall through to a full re-query, which records fresh states.
       }
 
       // Full re-query path. Used when there's no prior queryState, when the
