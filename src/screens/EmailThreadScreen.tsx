@@ -1400,7 +1400,6 @@ function EmailPane({
           const full = peekDetail(m.id, jmapAccountId);
           const card = (
             <ThreadMessageCard
-              key={m.id}
               bare={!asConversation}
               fill={!asConversation}
               email={full ?? m}
@@ -1429,9 +1428,20 @@ function EmailPane({
           // open card into view once, like Gmail, instead of opening on the
           // oldest message. Only collapsed rows sit above it, so its place
           // doesn't move as message bodies load.
-          return conversation && m.id === firstOpenId ? (
-            <View key={m.id} onLayout={(e) => revealOpenedCard(e.nativeEvent.layout.y)}>{card}</View>
-          ) : card;
+          // Every card sits in the same wrapper, whichever is the first open
+          // one: a card whose element type changed would remount, and with it
+          // its WebView (a reload and a flash when the conversation arrives).
+          return (
+            <View
+              key={m.id}
+              style={asConversation ? undefined : styles.paneFill}
+              onLayout={conversation && m.id === firstOpenId
+                ? (e) => revealOpenedCard(e.nativeEvent.layout.y)
+                : undefined}
+            >
+              {card}
+            </View>
+          );
         })}
       </View>
 
