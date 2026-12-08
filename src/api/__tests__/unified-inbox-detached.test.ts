@@ -122,4 +122,34 @@ describe('a detached account in the unified inbox', () => {
       vi.useRealTimers();
     }
   });
+  it('lists from the folders it read before while it reads them again after a minute', async () => {
+    vi.useFakeTimers();
+    try {
+      let folderReads = 0;
+      let hangFolders = false;
+      server.fetch.mockImplementation(async (url, init) => {
+        if (url === 'https://other.example/jmap/session') return json(200, SESSION);
+        const calls = JSON.parse(String(init?.body)).methodCalls;
+        if (calls[0][0] === 'Mailbox/get') {
+          folderReads += 1;
+          if (hangFolders) await new Promise(() => undefined);
+        }
+        return json(200, { methodResponses: answer(calls) });
+      });
+
+      expect((await fetchUnifiedInbox(['bob@other.example'])).emails).toHaveLength(1);
+      expect(folderReads).toBe(1);
+
+      vi.setSystemTime(Date.now() + 61_000);
+      hangFolders = true;
+      // The folder read never answers: the list must not wait for it.
+      const second = await fetchUnifiedInbox(['bob@other.example']);
+
+      expect(second.errors).toEqual({});
+      expect(second.emails.map((e) => e.id)).toEqual(['m1']);
+      expect(folderReads).toBe(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });

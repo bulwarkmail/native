@@ -317,20 +317,54 @@ async function entryFor(accountId: string): Promise<AccountEntry> {
   return entry;
 }
 
-async function mailboxesFor(entry: AccountEntry, jmapAccountId: string, force = false): Promise<Mailbox[]> {
+// Folder reads under way, so a list load and a background re-read of the
+// same account share one request.
+const mailboxReads = new WeakMap<AccountEntry, Map<string, Promise<Mailbox[]>>>();
+
+function readMailboxes(entry: AccountEntry, jmapAccountId: string): Promise<Mailbox[]> {
+  let reads = mailboxReads.get(entry);
+  if (!reads) mailboxReads.set(entry, (reads = new Map()));
+  const running = reads.get(jmapAccountId);
+  if (running) return running;
+  const read = (async () => {
+    const res = await entry.transport.post([
+      ['Mailbox/get', {
+        accountId: jmapAccountId,
+        properties: ['id', 'role', 'name', 'parentId', 'unreadEmails', 'totalEmails', 'myRights'],
+      }, '0'],
+    ]);
+    const [name, body] = res[0] ?? [];
+    if (name !== 'Mailbox/get') throw new Error(body?.description || 'Mailbox/get failed');
+    const list = ((body.list as Mailbox[]) ?? []).map((m) => ({ ...m, accountId: jmapAccountId }));
+    entry.mailboxes.set(jmapAccountId, { list, at: Date.now() });
+    return list;
+  })().finally(() => reads!.delete(jmapAccountId));
+  reads.set(jmapAccountId, read);
+  return read;
+}
+
+/**
+ * The folders of one JMAP account, from the cache while it is fresh. With
+ * `stale`, an expired list is used as it is and read again in the
+ * background: a list load only needs the folder ids, which rarely change,
+ * and waiting for the folders first put a second round trip before every
+ * load after a minute.
+ */
+async function mailboxesFor(
+  entry: AccountEntry,
+  jmapAccountId: string,
+  force = false,
+  stale = false,
+): Promise<Mailbox[]> {
   const cached = entry.mailboxes.get(jmapAccountId);
-  if (cached && !force && Date.now() - cached.at < MAILBOX_CACHE_TTL_MS) return cached.list;
-  const res = await entry.transport.post([
-    ['Mailbox/get', {
-      accountId: jmapAccountId,
-      properties: ['id', 'role', 'name', 'parentId', 'unreadEmails', 'totalEmails', 'myRights'],
-    }, '0'],
-  ]);
-  const [name, body] = res[0] ?? [];
-  if (name !== 'Mailbox/get') throw new Error(body?.description || 'Mailbox/get failed');
-  const list = ((body.list as Mailbox[]) ?? []).map((m) => ({ ...m, accountId: jmapAccountId }));
-  entry.mailboxes.set(jmapAccountId, { list, at: Date.now() });
-  return list;
+  if (cached && !force) {
+    if (Date.now() - cached.at < MAILBOX_CACHE_TTL_MS) return cached.list;
+    if (stale) {
+      void readMailboxes(entry, jmapAccountId).catch(() => undefined);
+      return cached.list;
+    }
+  }
+  return readMailboxes(entry, jmapAccountId);
 }
 
 /** Cached mailbox lists per JMAP account of one registry account (for counts). */
@@ -420,7 +454,7 @@ async function fetchTarget(
   position: number,
   limit: number,
 ): Promise<{ emails: UnifiedEmail[]; hasMore: boolean; snippets?: Promise<SearchSnippetResult[] | undefined> }> {
-  const mailboxes = await mailboxesFor(entry, target.jmapId);
+  const mailboxes = await mailboxesFor(entry, target.jmapId, false, true);
   const filter = buildFilter(mailboxes, opts);
   if (!filter) return { emails: [], hasMore: false };
 
