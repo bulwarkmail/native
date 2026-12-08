@@ -100,6 +100,20 @@ let byIdPush = NewMail.claim(later, key: "creds-c/acc", lookUp: false, now: now,
 check(byIdPush.map(\.id) == ["e4", "e3", "e2"] && NewMail.claim(later, key: "creds-c/acc", lookUp: true, now: date("2026-11-24T15:00:05Z"), defaults: defaults).isEmpty, "mail shown from a push with ids is not shown again by a push without")
 defaults.removePersistentDomain(forName: suite)
 
+let refreshRequest = Jmap.refreshTokenRequest(
+  url: URL(string: "https://webmail.example.org/api/auth/pair/token")!,
+  refreshToken: "ab+cd/ef==&g%h i-j_k.l~m",
+  clientId: "client+id&1=2"
+)
+let refreshBody = refreshRequest.httpBody.flatMap { String(data: $0, encoding: .utf8) } ?? ""
+check(refreshRequest.httpMethod == "POST", "refresh request uses POST")
+check(refreshRequest.value(forHTTPHeaderField: "Content-Type") == "application/x-www-form-urlencoded", "refresh request sets form content type")
+check(refreshRequest.value(forHTTPHeaderField: "Accept") == "application/json", "refresh request accepts JSON")
+check(
+  refreshBody == "grant_type=refresh_token&refresh_token=ab%2Bcd%2Fef%3D%3D%26g%25h%20i-j_k.l~m&client_id=client%2Bid%261%3D2",
+  "refresh body form-encodes base64 and reserved characters"
+)
+
 if failures > 0 {
   print("\(failures) failed")
   exit(1)
