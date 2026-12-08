@@ -5,7 +5,7 @@
 // OfflineCacheBanner and the Settings screen can show live updates.
 
 import { jmapClient } from '../api/jmap-client';
-import { queryEmailsByFilter, getFullEmails } from '../api/email';
+import { queryEmailsByFilter, getFullEmails, getEmailFlags } from '../api/email';
 import { useOfflineCacheStore, cacheKey } from '../stores/offline-cache-store';
 import type { Email } from '../api/types';
 import { generateAccountId } from './account-utils';
@@ -170,6 +170,25 @@ async function syncOnce(defaults: RunOptions): Promise<void> {
   const toFetchCount = work.reduce((n, tgt) => n + tgt.ids.length, 0);
   const skipped = total - toFetchCount;
   cache.setSyncState({ completed: skipped });
+
+  // A cached body never changes, but its keywords and folders do: bring the
+  // copies already held up to date with what other clients did meanwhile.
+  for (const tgt of targets) {
+    const held = tgt.ids.filter((id) => cache.has(id, tgt.accountId));
+    if (held.length === 0) continue;
+    let flags: Awaited<ReturnType<typeof getEmailFlags>>;
+    try {
+      flags = await getEmailFlags(held, tgt.accountId);
+    } catch (err) {
+      console.warn('[offline-sync] flag refresh failed:', err);
+      continue;
+    }
+    if (!onAccount(account)) return;
+    for (const f of flags.list) {
+      await cache.patch(f.id, { allKeywords: f.keywords ?? {}, mailboxIds: f.mailboxIds ?? {} }, tgt.accountId);
+    }
+  }
+  if (!onAccount(account)) return;
 
   if (toFetchCount === 0) {
     if (opts.maxMB) await cache.evictToFit(opts.maxMB * 1024 * 1024);

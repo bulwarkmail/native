@@ -28,9 +28,15 @@ const getFullEmails = vi.fn(async (ids: string[]) => {
   await client.fetchGate;
   return ids.map((id) => ({ id, receivedAt: '2026-09-20T10:00:00Z', mailboxIds: { a: true }, keywords: {} }));
 });
+const serverFlags = new Map<string, { keywords: Record<string, boolean>; mailboxIds: Record<string, boolean> }>();
+const getEmailFlags = vi.fn(async (ids: string[]) => ({
+  list: ids.map((id) => ({ id, ...(serverFlags.get(id) ?? { keywords: {}, mailboxIds: { a: true } }) })),
+  notFound: [] as string[],
+}));
 vi.mock('../../api/email', () => ({
   queryEmailsByFilter: (...args: unknown[]) => queryEmailsByFilter(...args),
   getFullEmails: (ids: string[]) => getFullEmails(ids),
+  getEmailFlags: (ids: string[]) => getEmailFlags(ids),
 }));
 
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -44,6 +50,7 @@ const entryKeys = async (account: string) =>
 
 beforeEach(async () => {
   vi.clearAllMocks();
+  serverFlags.clear();
   await AsyncStorage.clear();
   client.served = A;
   client.fetchGate = Promise.resolve();
@@ -94,6 +101,21 @@ describe('runOfflineSync', () => {
     expect(queryEmailsByFilter).toHaveBeenCalledTimes(2);
     expect(useOfflineCacheStore.getState().totalCount()).toBe(3);
     expect(useOfflineCacheStore.getState().sync.phase).toBe('done');
+  });
+
+  it('brings the keywords and folders of mail cached earlier up to date', async () => {
+    await runOfflineSync({ days: 30 });
+    // Read and moved to another folder on another device since.
+    serverFlags.set('m1', { keywords: { $seen: true }, mailboxIds: { b: true } });
+
+    await runOfflineSync({ days: 30 });
+
+    expect(getFullEmails).toHaveBeenCalledTimes(1);
+    const m1 = await useOfflineCacheStore.getState().get('m1');
+    expect(m1?.keywords).toEqual({ $seen: true });
+    expect(m1?.mailboxIds).toEqual({ b: true });
+    const m2 = await useOfflineCacheStore.getState().get('m2');
+    expect(m2?.mailboxIds).toEqual({ a: true });
   });
 
   it('does not start while the client still serves the account being left', async () => {

@@ -108,10 +108,12 @@ interface OfflineCacheState {
   // Apply a change to a cached email (no-op when not cached). Used to keep the
   // cached body consistent with an optimistic/queued mutation so a re-open
   // while offline reflects the new keywords / mailboxIds. `keywords` is a
-  // patch (only the keywords it names change); `mailboxIds` replaces the map.
+  // patch (only the keywords it names change); `allKeywords` and `mailboxIds`
+  // replace the map (the server's copy, read by the sync). Unchanged copies
+  // are not written again.
   patch: (
     id: string,
-    changes: { keywords?: KeywordPatch; mailboxIds?: Record<string, boolean> },
+    changes: { keywords?: KeywordPatch; allKeywords?: Record<string, boolean>; mailboxIds?: Record<string, boolean> },
     jmapAccountId?: string,
   ) => Promise<void>;
   remove: (ids: string[], jmapAccountId?: string) => Promise<void>;
@@ -158,6 +160,12 @@ async function loadIndex(accountId: string): Promise<CacheIndex> {
     console.warn('[offline-cache] hydrate failed', err);
   }
   return { entries: {} };
+}
+
+function sameSet(a: Record<string, boolean> | undefined, b: Record<string, boolean> | undefined): boolean {
+  const ak = Object.keys(a ?? {}).filter((k) => a![k]);
+  const bk = Object.keys(b ?? {}).filter((k) => b![k]);
+  return ak.length === bk.length && ak.every((k) => !!b?.[k]);
 }
 
 function positiveInt(value: unknown): number | undefined {
@@ -335,8 +343,10 @@ export const useOfflineCacheStore = create<OfflineCacheState>((set, get) => ({
       const updated: Email = {
         ...email,
         ...(changes.mailboxIds ? { mailboxIds: changes.mailboxIds } : {}),
+        ...(changes.allKeywords ? { keywords: changes.allKeywords } : {}),
         ...(changes.keywords ? { keywords: applyKeywordPatch(email.keywords, changes.keywords) } : {}),
       };
+      if (sameSet(updated.keywords, email.keywords) && sameSet(updated.mailboxIds, email.mailboxIds)) return;
       if (epoch !== bucketEpoch || get().activeAccountId !== accountId) return;
       await AsyncStorage.setItem(entryKey(accountId, key), JSON.stringify(updated));
     } catch (err) {
