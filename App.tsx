@@ -516,6 +516,9 @@ export default function App() {
   const offlineCacheDays = useSettingsStore((s) => s.offlineCacheDays);
   const offlineCacheMaxMB = useSettingsStore((s) => s.offlineCacheMaxMB);
   const haveLiveSession = useAuthStore((s) => s.session != null);
+  // The account with a live session: a switch keeps a session up throughout,
+  // and the account switched to needs a sync of its own.
+  const liveAccountId = useAuthStore((s) => (s.session != null ? s.activeAccountId : null));
   React.useEffect(() => {
     void useOfflineCacheStore.getState().hydrate();
     // Attachments shared out of the app linger in the cache dir; drop the
@@ -523,13 +526,13 @@ export default function App() {
     void sweepStaleExportFiles();
   }, []);
   React.useEffect(() => {
-    if (!offlineCacheEnabled || !haveLiveSession) return;
+    if (!offlineCacheEnabled || !liveAccountId) return;
     // Slight delay so cold start doesn't compete with the inbox load.
     const t = setTimeout(() => {
       void runOfflineSync({ days: offlineCacheDays, maxMB: offlineCacheMaxMB });
     }, 2000);
     return () => clearTimeout(t);
-  }, [offlineCacheEnabled, offlineCacheDays, offlineCacheMaxMB, haveLiveSession]);
+  }, [offlineCacheEnabled, offlineCacheDays, offlineCacheMaxMB, liveAccountId]);
 
   // Drain the offline action queue (outbox) as soon as we have a live session,
   // and again whenever the network comes back. The flush itself no-ops when
