@@ -226,6 +226,8 @@ export function startPolling(
   onStateChange: StateChangeHandler,
   interval = POLL_INTERVAL_MS,
   isActive: () => boolean = () => true,
+  /** The last known state per type, so the first poll reports what changed since. */
+  knownStates: (accountId: string) => Record<string, string | undefined> = () => ({}),
 ): () => void {
   let accountId: string;
   try {
@@ -234,6 +236,9 @@ export function startPolling(
     return () => undefined;
   }
   const stateCache: Record<string, string> = {};
+  for (const [type, state] of Object.entries(knownStates(accountId))) {
+    if (state) stateCache[type] = state;
+  }
   let inFlight = false;
   let stopped = false;
 
@@ -369,7 +374,20 @@ export async function startLiveUpdates(opts: LiveUpdatesOptions): Promise<LiveUp
     if (mode !== 'polling') {
       mode = 'polling';
       opts.onFallback?.(reason);
-      stopPolling = startPolling(safeOnStateChange, SLOW_POLL_INTERVAL_MS, isActive);
+      // From the states the stream knew: what changed while it was failing
+      // is reported by the first poll, and only once.
+      stopPolling = startPolling(
+        (change) => {
+          const fresh = filterReportedStates(baseline, change);
+          if (fresh) safeOnStateChange(fresh);
+        },
+        SLOW_POLL_INTERVAL_MS,
+        isActive,
+        (accountId) => ({
+          Mailbox: baseline.known[`${accountId}:Mailbox`],
+          Email: baseline.known[`${accountId}:Email`],
+        }),
+      );
     }
   };
 

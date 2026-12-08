@@ -288,4 +288,25 @@ describe('catch-up after a reconnect', () => {
     expect(requests.map((r) => r.calls.length)).toEqual([4, 4, 2]);
     handle.close();
   });
+
+  it('reports what changed while the stream was failing once polling takes over', async () => {
+    const seen: StateChange[] = [];
+    const handle = await startLiveUpdates({ onStateChange: (c) => seen.push(c) });
+    sources[0].emit('open');
+    await vi.advanceTimersByTimeAsync(0);
+
+    // The server goes away; mail arrives meanwhile, and the stream is given
+    // up on after repeated failed connects.
+    setServer({ ...initial, 'a:Email': 'e2' });
+    for (let i = 0; i < 6; i++) {
+      sources[sources.length - 1].emit('error', { xhrStatus: 0 });
+      await vi.advanceTimersByTimeAsync(60_000);
+    }
+    expect(handle.mode).toBe('polling');
+    await vi.advanceTimersByTimeAsync(20_000);
+
+    expect(seen).toEqual([{ '@type': 'StateChange', changed: { a: { Email: 'e2' } } }]);
+    handle.close();
+  });
 });
+
