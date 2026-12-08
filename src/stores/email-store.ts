@@ -2988,9 +2988,8 @@ async function fetchMailboxesImpl(activeAccountId: string): Promise<void> {
           set({ mailboxState: changes.newState });
         } else {
           const toFetch = [...changes.created, ...changes.updated];
-          const fetched = toFetch.length > 0
-            ? (await getMailboxesByIds(toFetch)).list
-            : [];
+          const fetched = changes.fetched
+            ?? (toFetch.length > 0 ? (await getMailboxesByIds(toFetch)).list : []);
           if (get().activeAccountId !== activeAccountId) return;
           const destroyed = new Set(changes.destroyed);
           const byId = new Map<string, Mailbox>();

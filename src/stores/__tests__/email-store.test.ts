@@ -269,6 +269,21 @@ describe('email-store', () => {
         expect(state.mailboxes.map((m) => [m.id, m.name])).toEqual([['a', 'Inbox (renamed)'], ['n', 'New']]);
       });
 
+      it('takes the folders the changes request brought without another request', async () => {
+        mockGetMailboxChanges.mockResolvedValueOnce({
+          ...page('sbq', 'sca', false, { created: ['n'], updated: ['a'] }),
+          fetched: [folder('n', 'New'), folder('a', 'Inbox (renamed)')],
+        });
+
+        await useEmailStore.getState().fetchMailboxes();
+
+        expect(mockGetMailboxesByIds).not.toHaveBeenCalled();
+        expect(mockGetMailboxesWithState).not.toHaveBeenCalled();
+        const state = useEmailStore.getState();
+        expect(state.mailboxState).toBe('sca');
+        expect(state.mailboxes.map((m) => [m.id, m.name])).toEqual([['a', 'Inbox (renamed)'], ['x', 'Old project'], ['n', 'New']]);
+      });
+
       it('stores each page before asking for the next one', async () => {
         const seen: Array<string | undefined> = [];
         mockGetMailboxChanges

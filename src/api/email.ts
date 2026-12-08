@@ -367,22 +367,47 @@ export interface MailboxChangesResult {
   created: string[];
   updated: string[];
   destroyed: string[];
+  /**
+   * The created and updated folders, read in the same request by result
+   * reference. Absent when either Mailbox/get failed (more ids than one get
+   * takes): the caller reads them with getMailboxesByIds.
+   */
+  fetched?: Mailbox[];
 }
 
 // Returns null when the server can't compute the diff (typically
 // `cannotCalculateChanges`, or a state that went back); callers should fall
-// back to a full Mailbox/get.
+// back to a full Mailbox/get. The folders that changed come in the same
+// request (`fetched`), so a sync after new mail is one round trip, not two.
 export async function getMailboxChanges(
   sinceState: string,
   accountIdOverride?: string,
 ): Promise<MailboxChangesResult | null> {
   const accountId = accountIdOverride ?? jmapClient.accountId;
-  const res = await jmapClient.request(
-    [['Mailbox/changes', { accountId, sinceState }, '0']],
-  );
-  const [name, body] = res.methodResponses[0];
+  const isShared = accountId !== jmapClient.accountId;
+  const res = await jmapClient.request([
+    ['Mailbox/changes', { accountId, sinceState }, '0'],
+    ['Mailbox/get', {
+      accountId,
+      '#ids': { resultOf: '0', name: 'Mailbox/changes', path: '/created' },
+      properties: MAILBOX_PROPERTIES,
+    }, 'c'],
+    ['Mailbox/get', {
+      accountId,
+      '#ids': { resultOf: '0', name: 'Mailbox/changes', path: '/updated' },
+      properties: MAILBOX_PROPERTIES,
+    }, 'u'],
+  ]);
+  const responses = res.methodResponses ?? [];
+  const [name, body] = responses.find((r) => r[2] === '0') ?? responses[0];
   if (name === 'error') return null;
   if (stateWentBack(accountId, sinceState, body.newState)) return null;
+  const created = methodBody(responses, 'c', 'Mailbox/get');
+  const updated = methodBody(responses, 'u', 'Mailbox/get');
+  const fetched = created && updated
+    ? [...((created.list as Mailbox[]) ?? []), ...((updated.list as Mailbox[]) ?? [])].map((m) =>
+      tagMailbox(m, accountId, jmapClient.getAccountName(accountId), isShared))
+    : undefined;
   return {
     oldState: body.oldState as string,
     newState: body.newState as string,
@@ -390,6 +415,7 @@ export async function getMailboxChanges(
     created: (body.created as string[]) ?? [],
     updated: (body.updated as string[]) ?? [],
     destroyed: (body.destroyed as string[]) ?? [],
+    ...(fetched ? { fetched } : {}),
   };
 }
 

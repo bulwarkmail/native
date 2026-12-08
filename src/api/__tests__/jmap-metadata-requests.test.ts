@@ -176,11 +176,12 @@ describe('JMAP Metadata never reaches the server', () => {
 
     expect(MAILBOX_PROPERTIES).toEqual(RFC_MAILBOX_PROPERTIES);
     const mailboxGets = callsOf('Mailbox/get');
-    // getMailboxes, getMailboxesWithState, getSharedMailboxes, getMailboxesByIds, the poll.
-    expect(mailboxGets).toHaveLength(5);
-    expect(mailboxGets.slice(0, 4).map(([, args]) => args.properties)).toEqual(Array(4).fill(RFC_MAILBOX_PROPERTIES));
+    // getMailboxes, getMailboxesWithState, getSharedMailboxes, getMailboxesByIds,
+    // the two chained to getMailboxChanges, the poll.
+    expect(mailboxGets).toHaveLength(7);
+    expect(mailboxGets.slice(0, 6).map(([, args]) => args.properties)).toEqual(Array(6).fill(RFC_MAILBOX_PROPERTIES));
     // The poll only reads the state.
-    expect(mailboxGets[4][1]).toEqual({ accountId: 'f', ids: [], properties: ['id'] });
+    expect(mailboxGets[6][1]).toEqual({ accountId: 'f', ids: [], properties: ['id'] });
 
     const sieveGets = callsOf('SieveScript/get');
     expect(sieveGets).toHaveLength(1);
