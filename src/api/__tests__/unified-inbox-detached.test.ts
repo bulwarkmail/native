@@ -26,7 +26,11 @@ import { fetchUnifiedInbox, resetUnifiedCache } from '../unified-inbox';
 const SESSION = {
   apiUrl: 'https://other.example/jmap/',
   primaryAccounts: { 'urn:ietf:params:jmap:mail': 'b' },
-  accounts: { b: { name: 'bob', isPersonal: true, isReadOnly: false, accountCapabilities: { 'urn:ietf:params:jmap:mail': {} } } },
+  accounts: {
+    b: { name: 'bob', isPersonal: true, isReadOnly: false, accountCapabilities: { 'urn:ietf:params:jmap:mail': {} } },
+    g1: { name: 'Support', isPersonal: false, isReadOnly: false, accountCapabilities: { 'urn:ietf:params:jmap:mail': {} } },
+    g2: { name: 'Sales', isPersonal: false, isReadOnly: false, accountCapabilities: { 'urn:ietf:params:jmap:mail': {} } },
+  },
   capabilities: { 'urn:ietf:params:jmap:core': { maxConcurrentRequests: 4 } },
 };
 
@@ -83,5 +87,39 @@ describe('a detached account in the unified inbox', () => {
 
     expect(result.errors).toEqual({});
     expect(result.emails.map((e) => e.id)).toEqual(['m1']);
+  });
+  it("keeps its requests within the server's maxConcurrentRequests and replays a refused one (#172)", async () => {
+    vi.useFakeTimers();
+    try {
+      const session = { ...SESSION, capabilities: { 'urn:ietf:params:jmap:core': { maxConcurrentRequests: 1 } } };
+      const refusal = { type: 'urn:ietf:params:jmap:error:limit', status: 400, limit: 'maxConcurrentRequests' };
+      let inFlight = 0;
+      let most = 0;
+      let refused = 0;
+      server.fetch.mockImplementation(async (url, init) => {
+        if (url === 'https://other.example/jmap/session') return json(200, session);
+        inFlight += 1;
+        most = Math.max(most, inFlight);
+        await new Promise((r) => setTimeout(r, 5));
+        inFlight -= 1;
+        // The first API request finds the server busy with another client.
+        if (refused === 0) {
+          refused += 1;
+          return json(400, refusal);
+        }
+        return json(200, { methodResponses: answer(JSON.parse(String(init?.body)).methodCalls) });
+      });
+
+      const p = fetchUnifiedInbox(['bob@other.example'], 25, { includeGroup: true });
+      await vi.advanceTimersByTimeAsync(5000);
+      const result = await p;
+
+      expect(result.errors).toEqual({});
+      expect(result.emails).toHaveLength(3);
+      expect(refused).toBe(1);
+      expect(most).toBe(1);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

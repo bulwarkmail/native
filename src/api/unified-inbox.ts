@@ -2,8 +2,10 @@ import { CAPABILITIES } from './types';
 import type { Email, JMAPSession, JMAPMethodCall, Mailbox } from './types';
 import {
   jmapClient, rewriteSessionUrl, extractOrigin, parseRetryAfter, REQUEST_TIMEOUT_MS,
+  isConcurrentRequestRefusal, concurrentRequestBackOff, CONCURRENT_REQUEST_RETRY_DELAYS_MS,
   type StoredCredentials,
 } from './jmap-client';
+import { RequestSlots } from './request-slots';
 import { keywordPointer, mailboxPointer } from './patch-pointer';
 import { secureFetch } from '../lib/client-cert';
 import { freshStoredCredentials } from '../lib/stored-token-refresh';
@@ -112,30 +114,53 @@ export class UnifiedRateLimitError extends Error {
 /**
  * `fetch` with the same deadline the live client applies
  * (`jmapClient.authenticatedFetch`): an AbortController-backed timeout, 401
- * → "Session expired", 429 → rate-limit error carrying Retry-After.
+ * → "Session expired", 429 → rate-limit error carrying Retry-After. A request
+ * the server refused as one too many in parallel (maxConcurrentRequests,
+ * #172) ran nothing there and is replayed after a short back-off, as the live
+ * client does.
  */
 export async function fetchWithDeadline(
   url: string,
   init: RequestInit,
   timeoutMs = REQUEST_TIMEOUT_MS,
 ): Promise<Response> {
-  const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
-  const timer = setTimeout(() => controller?.abort(), timeoutMs);
-  try {
-    const response = await secureFetch(url, { ...init, signal: controller?.signal });
-    if (response.status === 401) throw new Error('Session expired');
-    if (response.status === 429) {
-      const retryAfter = response.headers?.get?.('Retry-After') ?? null;
-      throw new UnifiedRateLimitError(parseRetryAfter(retryAfter));
+  for (let attempt = 0; ; attempt++) {
+    const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    const timer = setTimeout(() => controller?.abort(), timeoutMs);
+    try {
+      const response = await secureFetch(url, { ...init, signal: controller?.signal });
+      if (response.status === 401) throw new Error('Session expired');
+      if (response.status === 429) {
+        const retryAfter = response.headers?.get?.('Retry-After') ?? null;
+        throw new UnifiedRateLimitError(parseRetryAfter(retryAfter));
+      }
+      if (
+        response.status === 400 &&
+        attempt < CONCURRENT_REQUEST_RETRY_DELAYS_MS.length &&
+        isConcurrentRequestRefusal(400, await response.text().catch(() => ''))
+      ) {
+        clearTimeout(timer);
+        await concurrentRequestBackOff(attempt);
+        continue;
+      }
+      if (!response.ok) throw new Error(`JMAP request failed: ${response.status}`);
+      return response;
+    } catch (err) {
+      if ((err as Error)?.name === 'AbortError') throw new Error(`Request timed out after ${Math.round(timeoutMs / 1000)}s`);
+      throw err;
+    } finally {
+      clearTimeout(timer);
     }
-    if (!response.ok) throw new Error(`JMAP request failed: ${response.status}`);
-    return response;
-  } catch (err) {
-    if ((err as Error)?.name === 'AbortError') throw new Error(`Request timed out after ${Math.round(timeoutMs / 1000)}s`);
-    throw err;
-  } finally {
-    clearTimeout(timer);
   }
+}
+
+/**
+ * At most the session's maxConcurrentRequests at a time for an account read
+ * outside the live client, which keeps its own (RequestSlots).
+ */
+export function detachedRequestSlots(session: JMAPSession): RequestSlots {
+  const core = session.capabilities?.[CAPABILITIES.CORE] as { maxConcurrentRequests?: number } | undefined;
+  return new RequestSlots(() => core?.maxConcurrentRequests);
 }
 
 /**
@@ -267,6 +292,7 @@ async function entryFor(accountId: string): Promise<AccountEntry> {
   const apiUrl = rewriteSessionUrl(session.apiUrl, extractOrigin(baseUrl)) ?? session.apiUrl;
   const primaryJmapId = resolveJmapAccountId(session);
   if (!primaryJmapId) throw new Error('No mail account in session');
+  const slots = detachedRequestSlots(session);
 
   const entry: AccountEntry = {
     accountId,
@@ -274,7 +300,7 @@ async function entryFor(accountId: string): Promise<AccountEntry> {
     transport: {
       post: async (calls) => {
         try {
-          return await jmapPost(apiUrl, authHeader, calls);
+          return await slots.run(() => jmapPost(apiUrl, authHeader, calls));
         } catch (err) {
           // A dead session must not be reused for the next refresh.
           if (err instanceof Error && err.message === 'Session expired') entries.delete(accountId);

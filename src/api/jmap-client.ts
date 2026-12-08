@@ -35,10 +35,10 @@ export const BLOB_TIMEOUT_MS = 300_000;
 
 // Base back-off per attempt when the server refuses a request for being one
 // too many in parallel (maxConcurrentRequests, #780).
-const CONCURRENT_REQUEST_RETRY_DELAYS_MS = [200, 400, 800];
+export const CONCURRENT_REQUEST_RETRY_DELAYS_MS = [200, 400, 800];
 
 /** The wait before replay `attempt` of a refused request: its base plus up to as much jitter. */
-function concurrentRequestBackOff(attempt: number): Promise<void> {
+export function concurrentRequestBackOff(attempt: number): Promise<void> {
   const base = CONCURRENT_REQUEST_RETRY_DELAYS_MS[attempt];
   return new Promise((r) => setTimeout(r, base + Math.random() * base));
 }

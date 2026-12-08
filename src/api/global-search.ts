@@ -9,7 +9,7 @@
 
 import { jmapClient, rewriteSessionUrl, extractOrigin, type StoredCredentials } from './jmap-client';
 import { CAPABILITIES, type CalendarEvent, type ContactCard, type Email, type FileNode, type JMAPMethodCall, type JMAPSession } from './types';
-import { fetchDetachedSession, fetchWithDeadline } from './unified-inbox';
+import { detachedRequestSlots, fetchDetachedSession, fetchWithDeadline } from './unified-inbox';
 import { getAllFileNodesAcrossAccounts, fileNodeKind } from './files';
 import { namespaceId } from './contacts';
 import { findTrashFolder, trashSubtreeIds } from '../lib/files-trash';
@@ -102,18 +102,21 @@ async function openDetached(localAccountId: string): Promise<LoginSession> {
   const auth = authHeader(creds);
   const session = await fetchDetachedSession(base, auth);
   const apiUrl = rewriteSessionUrl(session.apiUrl, extractOrigin(base)) ?? session.apiUrl;
+  const slots = detachedRequestSlots(session);
   return {
     session,
     live: false,
     post: async (calls, using) => {
       try {
-        const res = await fetchWithDeadline(apiUrl, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json', Authorization: auth },
-          body: JSON.stringify({ using, methodCalls: calls }),
+        return await slots.run(async () => {
+          const res = await fetchWithDeadline(apiUrl, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', Authorization: auth },
+            body: JSON.stringify({ using, methodCalls: calls }),
+          });
+          const body = await res.json();
+          return (body.methodResponses ?? []) as MethodResponses;
         });
-        const body = await res.json();
-        return (body.methodResponses ?? []) as MethodResponses;
       } catch (err) {
         // A dead session must not be reused for the next search.
         if (err instanceof Error && err.message === 'Session expired') sessions.delete(localAccountId);
