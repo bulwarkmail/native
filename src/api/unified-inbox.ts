@@ -138,6 +138,25 @@ export async function fetchWithDeadline(
   }
 }
 
+/**
+ * The session document of an account that isn't the live client's. Asks
+ * /jmap/session first, as the live client does: Stalwart's /.well-known/jmap
+ * redirects there, and iOS drops the Authorization header on that redirect,
+ * so the answer was an empty session ("No mail account in session", #39).
+ * Servers without /jmap/session get the well-known path.
+ */
+export async function fetchDetachedSession(baseUrl: string, authHeader: string): Promise<JMAPSession> {
+  const init: RequestInit = { headers: { Authorization: authHeader, Accept: 'application/json' } };
+  let response: Response;
+  try {
+    response = await fetchWithDeadline(`${baseUrl}/jmap/session`, init);
+  } catch (err) {
+    if (!(err instanceof Error && err.message === 'JMAP request failed: 404')) throw err;
+    response = await fetchWithDeadline(`${baseUrl}/.well-known/jmap`, init);
+  }
+  return (await response.json()) as JMAPSession;
+}
+
 type MethodResponses = Array<[string, Record<string, any>, string]>;
 
 interface Transport {
@@ -241,11 +260,7 @@ async function entryFor(accountId: string): Promise<AccountEntry> {
   const baseUrl = creds.serverUrl.replace(/\/+$/, '');
   const authHeader = authHeaderFor(creds);
 
-  // Session discovery.
-  const sessionRes = await fetchWithDeadline(`${baseUrl}/.well-known/jmap`, {
-    headers: { Authorization: authHeader, Accept: 'application/json' },
-  });
-  const session = (await sessionRes.json()) as JMAPSession;
+  const session = await fetchDetachedSession(baseUrl, authHeader);
   // Point the advertised apiUrl at the origin we actually connected to
   // (servers often self-report unreachable container-internal hosts) and
   // resolve relative URLs — same as the live client does.

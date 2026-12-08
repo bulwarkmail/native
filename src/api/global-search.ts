@@ -9,7 +9,7 @@
 
 import { jmapClient, rewriteSessionUrl, extractOrigin, type StoredCredentials } from './jmap-client';
 import { CAPABILITIES, type CalendarEvent, type ContactCard, type Email, type FileNode, type JMAPMethodCall, type JMAPSession } from './types';
-import { fetchWithDeadline } from './unified-inbox';
+import { fetchDetachedSession, fetchWithDeadline } from './unified-inbox';
 import { getAllFileNodesAcrossAccounts, fileNodeKind } from './files';
 import { namespaceId } from './contacts';
 import { findTrashFolder, trashSubtreeIds } from '../lib/files-trash';
@@ -100,10 +100,7 @@ async function openDetached(localAccountId: string): Promise<LoginSession> {
   creds = await freshStoredCredentials(localAccountId, creds);
   const base = creds.serverUrl.replace(/\/+$/, '');
   const auth = authHeader(creds);
-  const sessionRes = await fetchWithDeadline(`${base}/.well-known/jmap`, {
-    headers: { Authorization: auth, Accept: 'application/json' },
-  });
-  const session = (await sessionRes.json()) as JMAPSession;
+  const session = await fetchDetachedSession(base, auth);
   const apiUrl = rewriteSessionUrl(session.apiUrl, extractOrigin(base)) ?? session.apiUrl;
   return {
     session,
