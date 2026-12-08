@@ -85,4 +85,19 @@ describe('viewer fetches', () => {
     const [[[, args]]] = mockRequest.mock.calls[0];
     expect(args.fetchHTMLBodyValues).toBe(true);
   });
+
+  // A message with a large text attachment (a log, a CSV) opened slowly: its
+  // content came down with the body although only the blob is ever used.
+  it('downloads the shown body parts but not the text of attachments', async () => {
+    mockRequest.mockResolvedValue({
+      methodResponses: [['Email/get', { state: 's3', list: [{ id: 'a', bodyValues: {} }], notFound: [] }, '0']],
+    });
+
+    await getFullEmailsWithState(['a']);
+
+    const [[[, args]]] = mockRequest.mock.calls[0];
+    expect(args.fetchHTMLBodyValues).toBe(true);
+    expect(args.fetchTextBodyValues).toBe(true);
+    expect(args.fetchAllBodyValues).toBeUndefined();
+  });
 });

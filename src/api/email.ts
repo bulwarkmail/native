@@ -1042,11 +1042,14 @@ export async function getEmailChanges(
   };
 }
 
+// Only the parts the viewer shows. `fetchAllBodyValues` also downloaded
+// every text/* attachment (logs, CSVs, calendar files) with the body, up to
+// 512 KB each, on every open; nothing reads those values, and attachments
+// are fetched by their blob when opened.
 const FULL_BODY_ARGS = {
   properties: EMAIL_FULL_PROPERTIES,
   fetchHTMLBodyValues: true,
   fetchTextBodyValues: true,
-  fetchAllBodyValues: true,
   maxBodyValueBytes: 512000,
 };
 
