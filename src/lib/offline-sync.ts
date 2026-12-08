@@ -249,6 +249,18 @@ async function syncOnce(defaults: RunOptions): Promise<void> {
       completed += chunk.length - emails.length;
 
       cache.setSyncState({ completed, fetched, bytes });
+
+      // Over the size cap the oldest mail goes. When that is mail just
+      // fetched, the rest of this account's ids are older still and would
+      // only be downloaded to be thrown away, on every sync.
+      if (opts.maxMB) {
+        await cache.evictToFit(opts.maxMB * 1024 * 1024);
+        if (!onAccount(account)) return;
+        if (emails.some((email) => !cache.has(email.id, tgt.accountId))) {
+          completed += tgt.ids.length - (i + chunk.length);
+          break;
+        }
+      }
     }
   }
 
