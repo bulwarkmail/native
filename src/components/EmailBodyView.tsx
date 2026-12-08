@@ -264,31 +264,36 @@ const HEIGHT_REPORTER = `
     window.addEventListener('load', scheduleReports);
     pageCall(document, 'addEventListener', ['DOMContentLoaded', reportWhenReady]);
   }
-  try {
-    var ro = new ResizeObserver(report);
-    var root = pagePart(document, 'documentElement');
-    if (root) ro.observe(root);
-    if (pageBody()) ro.observe(pageBody());
-  } catch (e) {}
-  try {
-    var mo = new MutationObserver(function (records) {
-      for (var i = 0; i < records.length; i++) {
-        // Ignore the style mutations fitToWidth() applies to the wrapper itself,
-        // otherwise scaling would re-trigger a measure and loop indefinitely.
-        var rec = records[i];
-        if (rec.target === wrapperEl && rec.type === 'attributes') continue;
-        report();
-        return;
-      }
-    });
-    if (pageBody()) mo.observe(pageBody(), { childList: true, subtree: true, attributes: true, characterData: true });
-  } catch (e) {}
-  try {
-    Array.prototype.forEach.call(pageCall(document, 'querySelectorAll', ['img']), function (img) {
-      if (!img.complete) img.addEventListener('load', report);
-      img.addEventListener('error', report);
-    });
-  } catch (e) {}
+  // The view injects this script again after load: the observers and image
+  // listeners go on once per document (each extra set measured the whole
+  // page again on every change), as soon as there is a body to watch.
+  if (pageBody() && pageOnce(document, 'heightObservers')) {
+    try {
+      var ro = new ResizeObserver(report);
+      var root = pagePart(document, 'documentElement');
+      if (root) ro.observe(root);
+      ro.observe(pageBody());
+    } catch (e) {}
+    try {
+      var mo = new MutationObserver(function (records) {
+        for (var i = 0; i < records.length; i++) {
+          // Ignore the style mutations fitToWidth() applies to the wrapper itself,
+          // otherwise scaling would re-trigger a measure and loop indefinitely.
+          var rec = records[i];
+          if (rec.target === wrapperEl && rec.type === 'attributes') continue;
+          report();
+          return;
+        }
+      });
+      mo.observe(pageBody(), { childList: true, subtree: true, attributes: true, characterData: true });
+    } catch (e) {}
+    try {
+      Array.prototype.forEach.call(pageCall(document, 'querySelectorAll', ['img']), function (img) {
+        if (!img.complete) img.addEventListener('load', report);
+        img.addEventListener('error', report);
+      });
+    } catch (e) {}
+  }
   // Hooks for the pinch-zoom handler script.
   window.__rnApplyZoom = function () { var w = ensureWrapper(); if (w) applyTransform(w); };
   window.__rnReport = report;

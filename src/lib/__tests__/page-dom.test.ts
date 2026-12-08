@@ -176,3 +176,42 @@ describe('the injected scripts', () => {
     expect(reporter).not.toMatch(/__rn_email_body_wrap__/);
   });
 });
+
+describe('the height reporter injected again after load', () => {
+  // The view injects its scripts a second time once the page has loaded.
+  // The reporter put a second ResizeObserver, MutationObserver and image
+  // listeners on the page each time, so every change measured it twice.
+  function runTwice(withBody: boolean[]) {
+    const reporter = componentScript('HEIGHT_REPORTER');
+    const counts = { resize: 0, mutation: 0, imgListeners: 0 };
+    class FakeResizeObserver { constructor() { counts.resize++; } observe() {} }
+    class FakeMutationObserver { constructor() { counts.mutation++; } observe() {} }
+    const img = { complete: false, addEventListener: () => { counts.imgListeners++; } };
+    const body = { firstChild: null, appendChild: () => undefined };
+    const doc: Record<string, unknown> = {
+      readyState: 'loading',
+      documentElement: {},
+      body: null,
+      addEventListener: () => undefined,
+      querySelectorAll: () => [img],
+    };
+    const win: Record<string, unknown> = { addEventListener: () => undefined };
+    const run = new Function(
+      'window', 'document', 'ResizeObserver', 'MutationObserver', 'requestAnimationFrame', 'setTimeout',
+      reporter,
+    );
+    for (const has of withBody) {
+      doc.body = has ? body : null;
+      run(win, doc, FakeResizeObserver, FakeMutationObserver, () => 0, () => 0);
+    }
+    return counts;
+  }
+
+  it('watches the page once', () => {
+    expect(runTwice([true, true])).toEqual({ resize: 1, mutation: 1, imgListeners: 2 });
+  });
+
+  it('still watches it when the first run came before the body', () => {
+    expect(runTwice([false, true])).toEqual({ resize: 1, mutation: 1, imgListeners: 2 });
+  });
+});
