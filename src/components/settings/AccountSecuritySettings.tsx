@@ -44,6 +44,7 @@ import {
   type AuthInfo,
   type CryptoInfo,
   type EncryptionType,
+  encryptionSchema,
   type PublicKeyInfo,
 } from '../../api/account-security';
 import { generateTotpEnrolment, type TotpEnrolment } from '../../lib/totp';
@@ -736,6 +737,7 @@ function EncryptionSection({
     setAllowSpamTraining(info.allowSpamTraining);
   }, [info, keys]);
 
+  const schema = encryptionSchema(info, keys);
   const enabled = type !== 'Disabled';
   const dirty =
     type !== info.type
@@ -764,11 +766,16 @@ function EncryptionSection({
     }
   };
 
-  const algorithms: { value: EncryptionType; label: string }[] = [
-    { value: 'Disabled', label: t('settings.security.encryption.inactive', 'Disabled') },
-    { value: 'Aes128', label: 'AES-128' },
-    { value: 'Aes256', label: 'AES-256' },
-  ];
+  const disabledOption = { value: 'Disabled' as EncryptionType, label: t('settings.security.encryption.inactive', 'Disabled') };
+  const algorithms: { value: EncryptionType; label: string }[] = schema === 'enabled'
+    ? [disabledOption, { value: 'Enabled', label: t('settings.security.encryption.on', 'On') }]
+    : [
+      disabledOption,
+      { value: 'Aes128', label: 'AES-128' },
+      { value: 'Aes256', label: 'AES-256' },
+      ...(info.type === 'Aes256Gcm' ? [{ value: 'Aes256Gcm' as EncryptionType, label: t('settings.security.encryption.aes256gcm', 'AES-256-GCM') }] : []),
+      ...(info.type === 'ChaCha20Poly1305' ? [{ value: 'ChaCha20Poly1305' as EncryptionType, label: t('settings.security.encryption.chacha20', 'ChaCha20-Poly1305') }] : []),
+    ];
 
   return (
     <View style={{ gap: spacing.md }}>
@@ -779,7 +786,9 @@ function EncryptionSection({
       <Text style={styles.panelHint}>
         {t('settings.security.encryption.description', 'Encrypt stored emails on the server for additional privacy')}
         {' '}
-        {info.type !== 'Disabled'
+        {info.type === 'Enabled'
+          ? t('settings.security.encryption.enabled_success', 'Encryption at rest enabled')
+          : info.type !== 'Disabled'
           ? t('settings.security.encryption.active', '{type} encryption enabled', { type: info.type })
           : t('settings.security.encryption.inactive', 'Disabled')}
       </Text>

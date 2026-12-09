@@ -12,7 +12,7 @@ import { CAPABILITIES } from './types';
 const STALWART_CAPABILITY = 'urn:stalwart:jmap';
 const STALWART_USING = [CAPABILITIES.CORE, STALWART_CAPABILITY];
 
-export type EncryptionType = 'Disabled' | 'Aes128' | 'Aes256';
+export type EncryptionType = 'Disabled' | 'Enabled' | 'Aes128' | 'Aes256' | 'Aes256Gcm' | 'ChaCha20Poly1305';
 
 export interface AppCredentialInfo {
   id: string;
@@ -39,6 +39,8 @@ export interface AuthInfo {
 
 export interface CryptoInfo {
   type: EncryptionType;
+  /** 'enabled' = 1.0.2+ `@type: Enabled`; 'legacy' = named cipher; 'unknown' = off or unset. */
+  schema: 'enabled' | 'legacy' | 'unknown';
   publicKeyId: string | null;
   encryptOnAppend: boolean;
   allowSpamTraining: boolean;
@@ -52,6 +54,8 @@ export interface PublicKeyInfo {
   expiresAt: string | null;
   // Key material (PEM / armored). Only returned by some server versions.
   key?: string;
+  /** The server described the key itself (`keyType` / `fingerprints`, 1.0.2+). */
+  serverDescribed: boolean;
 }
 
 export interface PublicKeyInput {
@@ -128,8 +132,25 @@ function buildCreateBody(input: AppCredentialInput): Record<string, unknown> {
 function extractEncryptionType(raw: unknown): EncryptionType {
   if (!raw || typeof raw !== 'object') return 'Disabled';
   const type = (raw as { ['@type']?: string })['@type'];
-  if (type === 'Aes128' || type === 'Aes256') return type;
+  if (type === 'Enabled' || type === 'Aes128' || type === 'Aes256' || type === 'Aes256Gcm' || type === 'ChaCha20Poly1305') {
+    return type;
+  }
   return 'Disabled';
+}
+
+function schemaOf(type: EncryptionType): CryptoInfo['schema'] {
+  if (type === 'Enabled') return 'enabled';
+  if (type === 'Disabled') return 'unknown';
+  return 'legacy';
+}
+
+/**
+ * Which encryption-at-rest schema the server speaks: the stored one when
+ * known, else 1.0.2+ if any public key carries server-described fields.
+ */
+export function encryptionSchema(info: Pick<CryptoInfo, 'schema'>, keys: PublicKeyInfo[]): 'enabled' | 'legacy' {
+  if (info.schema !== 'unknown') return info.schema;
+  return keys.some((k) => k.serverDescribed) ? 'enabled' : 'legacy';
 }
 
 // ── Reads ─────────────────────────────────────────────────
@@ -187,8 +208,10 @@ export async function fetchCryptoInfo(): Promise<CryptoInfo> {
     encryptOnAppend?: boolean;
     allowSpamTraining?: boolean;
   };
+  const type = extractEncryptionType(result.list?.[0]?.encryptionAtRest);
   return {
-    type: extractEncryptionType(result.list?.[0]?.encryptionAtRest),
+    type,
+    schema: schemaOf(type),
     publicKeyId: typeof raw.publicKey === 'string' ? raw.publicKey : null,
     encryptOnAppend: raw.encryptOnAppend === true,
     allowSpamTraining: raw.allowSpamTraining === true,
@@ -241,6 +264,7 @@ function publicKeyFromResult(raw: Record<string, unknown>): PublicKeyInfo {
     createdAt: typeof raw.createdAt === 'string' ? raw.createdAt : null,
     expiresAt: typeof raw.expiresAt === 'string' ? raw.expiresAt : null,
     key: typeof raw.key === 'string' ? raw.key : undefined,
+    serverDescribed: raw.keyType !== undefined || raw.fingerprints !== undefined,
   };
 }
 
@@ -264,12 +288,20 @@ export async function createPublicKey(input: PublicKeyInput): Promise<string> {
     emailAddresses: ipsToMap(input.emailAddresses) ?? {},
   };
   if (input.expiresAt) payload.expiresAt = input.expiresAt;
-  const responses = await send([['x:PublicKey/set', { accountId, create: { [tmpId]: payload } }, '0']]);
-  const result = resultFor<{
+  type SetResult = {
     created?: Record<string, { id: string }>;
-    notCreated?: Record<string, { type?: string; description?: string }>;
-  }>(responses, '0');
-  const notCreated = result.notCreated?.[tmpId];
+    notCreated?: Record<string, { type?: string; description?: string; properties?: string[] }>;
+  };
+  const create = async (body: Record<string, unknown>) =>
+    resultFor<SetResult>(await send([['x:PublicKey/set', { accountId, create: { [tmpId]: body } }, '0']]), '0');
+  let result = await create(payload);
+  let notCreated = result.notCreated?.[tmpId];
+  // 1.0.2+ fills the addresses from the key and refuses them from the client.
+  if (notCreated?.type === 'invalidPatch' && notCreated.properties?.includes('emailAddresses')) {
+    const { emailAddresses: _omit, ...withoutEmails } = payload;
+    result = await create(withoutEmails);
+    notCreated = result.notCreated?.[tmpId];
+  }
   if (notCreated) throw new Error(notCreated.description || notCreated.type || 'Failed to add public key');
   const created = result.created?.[tmpId];
   if (!created?.id) throw new Error('Server did not return the created public key');

@@ -1189,7 +1189,10 @@
         "error_title": "Update failed"
       },
       "encryption": {
-        "no_keys": "Add a public key first - encryption at rest needs one."
+        "aes256gcm": "AES-256-GCM",
+        "chacha20": "ChaCha20-Poly1305",
+        "no_keys": "Add a public key first - encryption at rest needs one.",
+        "on": "On"
       },
       "load_error": "Failed to load security settings.",
       "not_supported": "Account security management requires a Stalwart server. These features are not available for this account.",
