@@ -201,6 +201,92 @@ describe('filter-store and the server vacation script', () => {
     expect(activate).toBe(true);
   });
 
+  describe('on Stalwart 1.2 (managed)', () => {
+    const PLAIN = /^include :personal :optional "managed";$/m;
+    const AUDIENCE = { only: 'internal' as const, domains: ['example.com'] };
+    const EXT = { ...WITH_INCLUDE, sieveExtensions: ['fileinto', 'include', 'envelope'] };
+
+    function serveManaged(content: string, managedActive = false, filtersActive = true) {
+      api.getSieveCapabilities.mockReturnValue(EXT);
+      api.getSieveScripts.mockResolvedValue([
+        { id: 'm1', name: 'managed', blobId: 'bm', isActive: managedActive },
+        { id: 's1', name: 'filters', blobId: 'b1', isActive: filtersActive },
+      ]);
+      api.getSieveScriptContent.mockResolvedValue(content);
+    }
+
+    it('saves filters with the include while the auto-reply is off', async () => {
+      serveManaged(generateScript([makeRule()]));
+      await useFilterStore.getState().selectAccount(null);
+      expect(useFilterStore.getState().includeVacation).toBe(false);
+      await useFilterStore.getState().saveFilters();
+      expect(api.updateSieveScript).toHaveBeenCalledTimes(1);
+      const [id, content] = api.updateSieveScript.mock.calls[0];
+      expect(id).toBe('s1');
+      expect(content).toMatch(PLAIN);
+    });
+
+    it('keeps the include plain on save while the auto-reply is off with an audience stored', async () => {
+      serveManaged(generateScript([makeRule()], undefined, {
+        includeManaged: true, vacationScriptName: 'managed', vacationAudience: AUDIENCE,
+      }));
+      await useFilterStore.getState().selectAccount(null);
+      await useFilterStore.getState().saveFilters();
+      const content = api.updateSieveScript.mock.calls[0][1];
+      expect(content).toMatch(PLAIN);
+      expect(content).not.toContain('if envelope');
+    });
+
+    it('keeps the include, unwrapped, when the auto-reply is turned off', async () => {
+      serveManaged(generateScript([makeRule()], undefined, {
+        includeVacation: true, vacationScriptName: 'managed', vacationAudience: AUDIENCE,
+        extensions: EXT.sieveExtensions,
+      }));
+      await syncVacationWithFilters({ enabled: false });
+      expect(api.updateSieveScript).toHaveBeenCalledTimes(1);
+      const [id, content, activate] = api.updateSieveScript.mock.calls[0];
+      expect(id).toBe('s1');
+      expect(content).toMatch(PLAIN);
+      expect(content).not.toContain('if envelope');
+      expect(activate).toBe(true);
+    });
+
+    it('keeps the include when the auto-reply is turned off and everyone got it', async () => {
+      serveManaged(generateScript([makeRule()], undefined, { includeVacation: true, vacationScriptName: 'managed' }));
+      await syncVacationWithFilters({ enabled: false });
+      for (const call of api.updateSieveScript.mock.calls) expect(call[1]).toMatch(PLAIN);
+    });
+
+    it('leaves a script that already includes managed alone when the auto-reply is turned off', async () => {
+      serveManaged(generateScript([makeRule()], undefined, { includeManaged: true, vacationScriptName: 'managed' }));
+      await syncVacationWithFilters({ enabled: false });
+      expect(api.updateSieveScript).not.toHaveBeenCalled();
+      expect(api.createSieveScript).not.toHaveBeenCalled();
+    });
+
+    it('adds the include to the active filters when the auto-reply is turned off', async () => {
+      serveManaged(generateScript([makeRule()]));
+      await syncVacationWithFilters({ enabled: false });
+      expect(api.updateSieveScript).toHaveBeenCalledTimes(1);
+      expect(api.updateSieveScript.mock.calls[0][1]).toMatch(PLAIN);
+    });
+
+    it('narrows the include to the audience when the auto-reply is turned on', async () => {
+      serveManaged(generateScript([makeRule()], undefined, {
+        includeManaged: true, vacationScriptName: 'managed', vacationAudience: AUDIENCE,
+      }));
+      await syncVacationWithFilters({ enabled: true });
+      expect(api.updateSieveScript).toHaveBeenCalledTimes(1);
+      const content = api.updateSieveScript.mock.calls[0][1];
+      expect(content).toContain('if envelope :domain :is "from" ["example.com"] {\n    include :personal :optional "managed";\n}');
+    });
+
+    it('tells the vacation card which script the server runs', async () => {
+      serveManaged(generateScript([makeRule()], undefined, { includeManaged: true, vacationScriptName: 'managed' }));
+      expect((await readVacationFilters(undefined)).vacationScriptName).toBe('managed');
+    });
+  });
+
   it('saves a webmail script that includes the vacation script unchanged', async () => {
     const script = webmailFixture('vacation-include.sieve');
     api.getSieveCapabilities.mockReturnValue(WITH_INCLUDE);

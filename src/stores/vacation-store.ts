@@ -10,6 +10,7 @@ import { isCurrentScope, type OpScope } from '../api/op-scope';
 import type { VacationAudience, VacationForward } from '../lib/sieve/types';
 import { isValidVacationForward, withVacationPeriod } from '../lib/sieve/vacation-forward';
 import { isValidVacationAudience } from '../lib/sieve/vacation-audience';
+import { MANAGED_SCRIPT_NAME } from '../lib/sieve/server-scripts';
 import { isStaleLoad } from '../lib/network-error';
 import {
   checkVacationSync,
@@ -185,9 +186,13 @@ export const useVacationStore = create<VacationState>((set, get) => ({
       let filters: VacationFilters | null = null;
       if (isSieveSupported(accountId)) {
         filters = await readVacationFilters(accountId, at).catch(() => null);
-        // Running from the filters script leaves the vacation script itself
-        // inactive, so VacationResponse reports it as off.
-        if (filters) isEnabled = isEnabled || filters.includesVacation;
+        // Before 1.2, running from the filters script leaves the vacation
+        // script itself inactive, so VacationResponse reports it as off. On
+        // 1.2 (`managed`) the filters include it either way and
+        // VacationResponse reports the real state.
+        if (filters && filters.vacationScriptName !== MANAGED_SCRIPT_NAME) {
+          isEnabled = isEnabled || filters.includesVacation;
+        }
       }
       if (stale()) return;
       set({

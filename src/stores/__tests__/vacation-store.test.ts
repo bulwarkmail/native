@@ -44,6 +44,7 @@ const FILTERS = vi.hoisted(() => ({
   filtersStopped: false,
   filtersOpaque: false,
   includeAvailable: true,
+  vacationScriptName: 'vacation',
 }));
 
 import * as vacation from '../../api/vacation';
@@ -128,6 +129,28 @@ describe('vacation-store account scoping', () => {
     await teamLoad;
 
     expect(useVacationStore.getState()).toMatchObject({ accountId: null, subject: 'Mine' });
+  });
+});
+
+describe('vacation-store on Stalwart 1.2 (managed)', () => {
+  // The filters always include managed there, and VacationResponse reports
+  // the auto-reply's real state.
+  const MANAGED = { ...FILTERS, includesVacation: true, vacationScriptName: 'managed' };
+
+  it('reads the auto-reply as off while the filters include managed', async () => {
+    sieveApi.isSieveSupported.mockReturnValue(true);
+    filterStore.readVacationFilters.mockResolvedValue(MANAGED);
+    api.getVacationResponse.mockResolvedValue(responder({ isEnabled: false }));
+    await useVacationStore.getState().fetch();
+    expect(useVacationStore.getState().isEnabled).toBe(false);
+  });
+
+  it('reads the auto-reply as on when the server says so', async () => {
+    sieveApi.isSieveSupported.mockReturnValue(true);
+    filterStore.readVacationFilters.mockResolvedValue(MANAGED);
+    api.getVacationResponse.mockResolvedValue(responder({ isEnabled: true }));
+    await useVacationStore.getState().fetch();
+    expect(useVacationStore.getState().isEnabled).toBe(true);
   });
 });
 

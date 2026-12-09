@@ -403,6 +403,30 @@ describe('generateScript', () => {
       expect(parsed.rules.some((r) => r.origin === 'external')).toBe(false);
     });
 
+    it('includes managed as a plain include while the auto-reply is off (Stalwart 1.2)', () => {
+      const audience = { only: 'internal' as const, domains: ['example.com'] };
+      const script = generateScript([makeRule()], undefined, {
+        includeManaged: true, vacationScriptName: 'managed', vacationAudience: audience,
+      });
+      expect(script).toContain('require ["fileinto", "include"];');
+      expect(script).toMatch(/^include :personal :optional "managed";$/m);
+      expect(script).not.toContain('envelope');
+      const parsed = parseScript(script);
+      expect(parsed.includeVacation).toBeUndefined();
+      expect(parsed.vacationAudience).toEqual(audience);
+      expect(parsed.rules).toHaveLength(1);
+      expect(parsed.rules.some((r) => r.origin === 'external')).toBe(false);
+    });
+
+    it('narrows the managed include to the audience only while the auto-reply is on', () => {
+      const audience = { only: 'internal' as const, domains: ['example.com'] };
+      const script = generateScript([makeRule()], undefined, {
+        includeVacation: true, includeManaged: true, vacationScriptName: 'managed', vacationAudience: audience,
+      });
+      expect(script).toContain('if envelope :domain :is "from" ["example.com"] {\n    include :personal :optional "managed";\n}');
+      expect(script.match(/include :personal/g)).toHaveLength(1);
+    });
+
     it('round-trips the flag and drops "include" once it is turned off', () => {
       const parsed = parseScript(generateScript([makeRule()], undefined, { includeVacation: true }));
       expect(parsed.includeVacation).toBe(true);

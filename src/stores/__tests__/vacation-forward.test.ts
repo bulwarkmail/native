@@ -121,7 +121,7 @@ const HAND_EDITED = '/* @metadata:begin\n{not json\n@metadata:end */\nkeep;\n';
 
 const stalwart = (
   initial: Parameters<typeof mockStalwartAccount>[2],
-  options: { extensions?: string[]; maxNumberRedirects?: number } = {},
+  options: { extensions?: string[]; maxNumberRedirects?: number; managed?: boolean } = {},
 ) => {
   const server = mockStalwartAccount(env.router, 'b', initial, options.extensions ?? EXTENSIONS, options);
   env.server = server as never;
@@ -360,6 +360,7 @@ describe('readVacationFilters', () => {
     ]);
     expect(await read()).toEqual({
       includesVacation: true,
+      vacationScriptName: 'vacation',
       forward: forward(),
       forwardAvailable: true,
       audience: null,
@@ -657,6 +658,47 @@ describe('vacation store', () => {
     answer(other);
     await beforeSwitch;
     expect(useVacationStore.getState()).toMatchObject({ subject: '', forward: null, isLoading: false });
+  });
+});
+
+describe('the vacation card on Stalwart 1.2 (managed)', () => {
+  const MANAGED_INCLUDE = /^include :personal :optional "managed";$/m;
+  const AUDIENCE = { only: 'internal' as const, domains: ['example.com'] };
+
+  it('keeps managed included with the auto-reply on and off, and reads its real state', async () => {
+    const server = stalwart([
+      { name: 'managed', content: VACATION_SCRIPT, isActive: false },
+      { name: 'filters', content: filters([rule('a')], { includeManaged: true, vacationScriptName: 'managed' }), isActive: true },
+    ], { managed: true });
+
+    await useVacationStore.getState().fetch();
+    expect(useVacationStore.getState().isEnabled).toBe(false);
+
+    await useVacationStore.getState().save({ isEnabled: true, audience: AUDIENCE });
+    expect(server.active()).toBe('filters');
+    expect(server.content('filters')).toContain('if envelope :domain :is "from" ["example.com"] {\n    include :personal :optional "managed";\n}');
+    await useVacationStore.getState().fetch();
+    expect(useVacationStore.getState().isEnabled).toBe(true);
+
+    await useVacationStore.getState().save({ isEnabled: false });
+    expect(server.active()).toBe('filters');
+    expect(server.content('filters')).toMatch(MANAGED_INCLUDE);
+    expect(server.content('filters')).not.toContain('if envelope');
+    expect(server.scripts.some((s) => s.name === 'managed')).toBe(true);
+    await useVacationStore.getState().fetch();
+    expect(useVacationStore.getState().isEnabled).toBe(false);
+    expect(useVacationStore.getState().audience).toEqual(AUDIENCE);
+  });
+
+  it('does not rewrite filters that already include managed when the auto-reply is turned off', async () => {
+    const server = stalwart([
+      { name: 'managed', content: VACATION_SCRIPT, isActive: false },
+      { name: 'filters', content: filters([rule('a')], { includeManaged: true, vacationScriptName: 'managed' }), isActive: true },
+    ], { managed: true });
+    await useVacationStore.getState().fetch();
+    await useVacationStore.getState().save({ isEnabled: false });
+    expect(server.writes()).toBe(0);
+    expect(server.content('filters')).toMatch(MANAGED_INCLUDE);
   });
 });
 

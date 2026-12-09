@@ -166,27 +166,49 @@ interface VacationFields {
  * update that leaves isEnabled out switches that script off, and one
  * redirect per message is the default limit. Its `vacation` calls go through
  * the router's checks like the Sieve ones.
+ *
+ * `managed: true` behaves like Stalwart 1.2: the script is named "managed"
+ * and stays listed once written, the response reads its real state, and
+ * turning it on activates "managed" only when the active script does not
+ * include it.
  */
 export function mockStalwartAccount(
   router: SieveRouter,
   accountId: string,
   initial: Parameters<typeof mockSieveAccount>[1],
   extensions: string[],
-  options: { maxNumberRedirects?: number; vacation?: Partial<VacationFields> } = {},
+  options: { maxNumberRedirects?: number; vacation?: Partial<VacationFields>; managed?: boolean } = {},
 ) {
   const account = router.register(mockSieveAccount(accountId, initial, extensions));
   let vacation: VacationFields = { fromDate: null, toDate: null, subject: '', textBody: 'away', htmlBody: null, ...options.vacation };
   const maxNumberRedirects = 'maxNumberRedirects' in options ? options.maxNumberRedirects : 1;
   account.api.getSieveCapabilities.mockImplementation(() => ({ sieveExtensions: extensions, maxNumberRedirects }) as never);
+  let managedOn = account.active() === 'managed';
+  const includesManaged = () => /^\s*include :personal :optional "managed";/m.test(account.content());
   const vacationApi = {
     getVacationResponse: vi.fn(async (a?: unknown) => {
       router.pick(a);
-      return { id: 'singleton', ...vacation, isEnabled: account.active() === 'vacation' };
+      const isEnabled = options.managed ? managedOn : account.active() === 'vacation';
+      return { id: 'singleton', ...vacation, isEnabled };
     }),
     setVacationResponse: vi.fn(async (updates: Record<string, unknown>, a?: unknown) => {
       router.pick(a);
       const { isEnabled, ...fields } = updates;
       vacation = { ...vacation, ...fields };
+      if (options.managed) {
+        managedOn = isEnabled === true;
+        let own = account.scripts.find((s) => s.name === 'managed');
+        if (!own) {
+          await account.api.createSieveScript('managed', STALWART_VACATION_SCRIPT, false);
+          own = account.scripts.find((s) => s.name === 'managed')!;
+        }
+        if (managedOn && account.active() !== 'managed' && !includesManaged()) {
+          await account.api.activateSieveScript(own.id);
+        } else if (!managedOn && account.active() === 'managed') {
+          await account.api.deactivateSieveScript();
+        }
+        return;
+      }
       if (isEnabled === true) {
         const own = account.scripts.find((s) => s.name === 'vacation');
         if (own) await account.api.activateSieveScript(own.id);

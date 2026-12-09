@@ -14,6 +14,7 @@ import { isValidVacationForward, withVacationPeriod } from '../lib/sieve/vacatio
 import { isValidVacationAudience, normalizeVacationAudience } from '../lib/sieve/vacation-audience';
 import {
   dependsOnCapabilities,
+  includesManaged,
   OpaqueFiltersError,
   SieveCapabilitiesUnknownError,
   supportsInclude,
@@ -255,7 +256,10 @@ export const useFilterStore = create<FilterStore>()((set, get) => ({
       }
       // Without them the forwarding block and folder moves would lose their
       // spam guard, and moves their folder ids: wait for them instead.
-      if (!isOpaque && !sieveCapabilities && dependsOnCapabilities(rules, vacationForward, includeVacation)) {
+      // On Stalwart 1.2 the script always includes `managed` (see includesManaged).
+      const includeManaged = includesManaged(vacationScriptName, sieveCapabilities);
+      if (!isOpaque && !sieveCapabilities &&
+        dependsOnCapabilities(rules, vacationForward, includeVacation || includeManaged)) {
         throw new SieveCapabilitiesUnknownError();
       }
       // Both writes (upload and set) on the connection the rules came from.
@@ -266,6 +270,7 @@ export const useFilterStore = create<FilterStore>()((set, get) => ({
         : generateScript(rules, vacationSettings || undefined, {
           externalRequires,
           includeVacation,
+          includeManaged,
           vacationScriptName,
           vacationForward,
           vacationAudience,
@@ -401,19 +406,25 @@ async function loadManagedScript(at: OpScope) {
   const scripts = await getSieveScripts(at);
   const { vacationScript, vacationScriptName, filters } = splitServerScripts(scripts);
   const target = filters.find((s) => s.isActive) || filters[0];
-  if (!target) return { vacationScript, vacationScriptName, target: undefined, parsed: undefined };
-  const parsed = parseScript(await getSieveScriptContent(target.blobId, at));
-  return { vacationScript, vacationScriptName, target, parsed: parsed.isOpaque ? undefined : parsed };
+  if (!target) return { vacationScript, vacationScriptName, target: undefined, parsed: undefined, content: '' };
+  const content = await getSieveScriptContent(target.blobId, at);
+  const parsed = parseScript(content);
+  return { vacationScript, vacationScriptName, target, parsed: parsed.isOpaque ? undefined : parsed, content };
 }
 
 /** What the vacation card needs from the account's filters script. */
 export interface VacationFilters {
   /**
-   * The filters script runs the server's vacation script. VacationResponse
-   * .isEnabled reads false in that case, because the vacation script itself
-   * is not the active one.
+   * The filters script runs the auto-reply by including the server's
+   * vacation script. Before 1.2 (`vacation`) VacationResponse.isEnabled
+   * reads false in that case, because the vacation script itself is not the
+   * active one. On 1.2 (`managed`) the filters include it with the
+   * auto-reply on or off, and VacationResponse.isEnabled reads its real
+   * state: there this says nothing about the auto-reply.
    */
   includesVacation: boolean;
+  /** The server's vacation script: `managed` on Stalwart 1.2+, else `vacation`. */
+  vacationScriptName: string;
   /** The forwarding as stored, on or off; null when none is set up. */
   forward: VacationForward | null;
   /**
@@ -494,12 +505,13 @@ function canForward(capabilities: SieveCapabilities | null | undefined): boolean
 export async function readVacationFilters(accountId: string | undefined, at?: OpScope): Promise<VacationFilters> {
   const scope = at ? sieveScopeIn(at, accountId) : sieveScope(accountId);
   const capabilities = getSieveCapabilities(scope);
-  const { vacationScript, target, parsed } = await loadManagedScript(scope);
+  const { vacationScript, vacationScriptName, target, parsed } = await loadManagedScript(scope);
   const filtersUsable = supportsInclude(capabilities) && !(target && !parsed);
   const forward = parsed?.vacationForward ?? null;
   const audience = parsed?.vacationAudience ?? null;
   return {
     includesVacation: !!(vacationScript && target?.isActive && parsed?.includeVacation),
+    vacationScriptName,
     forward,
     forwardAvailable: filtersUsable && (canForward(capabilities) || !!forward?.enabled),
     audience,
@@ -555,7 +567,8 @@ export interface VacationSync {
 async function planVacationSync(sync: VacationSync, at: OpScope) {
   const capabilities = getSieveCapabilities(at);
   const canInclude = supportsInclude(capabilities);
-  const { vacationScript, vacationScriptName, target, parsed } = await loadManagedScript(at);
+  const { vacationScript, vacationScriptName, target, parsed, content } = await loadManagedScript(at);
+  const includeManaged = includesManaged(vacationScriptName, capabilities);
   const opaque = !!target && !parsed;
   const storedForward = parsed?.vacationForward ?? null;
   const storedAudience = parsed?.vacationAudience ?? null;
@@ -582,10 +595,40 @@ async function planVacationSync(sync: VacationSync, at: OpScope) {
     if (nextForward && !isValidVacationForward(nextForward)) throw new Error('Unusable vacation forwarding');
     if (nextAudience && !isValidVacationAudience(nextAudience)) throw new Error('Unusable vacation reply recipients');
   }
-  return { capabilities, canInclude, vacationScript, vacationScriptName, target, parsed, opaque, nextForward, nextAudience, changed };
+  return {
+    capabilities, canInclude, vacationScript, vacationScriptName, includeManaged, target, parsed, content, opaque,
+    nextForward, nextAudience, changed,
+  };
 }
 
 type VacationSyncPlan = Awaited<ReturnType<typeof planVacationSync>>;
+
+/** The filters script the sync writes, `enabled` saying whether the auto-reply is on. */
+function renderSync(plan: VacationSyncPlan, enabled: boolean): string {
+  return generateScript(plan.parsed?.rules ?? [], plan.parsed?.vacation, {
+    externalRequires: plan.parsed?.externalRequires,
+    includeVacation: enabled,
+    includeManaged: plan.includeManaged,
+    vacationScriptName: plan.vacationScriptName,
+    vacationForward: plan.nextForward,
+    vacationAudience: plan.nextAudience,
+    extensions: plan.capabilities?.sieveExtensions,
+  });
+}
+
+/**
+ * Stalwart 1.2 (`managed`): the readable filters script is not what the sync
+ * would write, so the include of `managed` is missing, or narrowed to the
+ * audience while the auto-reply is off, or not narrowed while it is on. Only
+ * the active script counts, but one whose include still says the
+ * auto-reply is on is set right too when it is turned off.
+ */
+function managedOutOfDate(plan: VacationSyncPlan, enabled: boolean): boolean {
+  const { includeManaged, target, parsed, content } = plan;
+  if (!includeManaged || !target || !parsed) return false;
+  if (!target.isActive && (enabled || !parsed.includeVacation)) return false;
+  return renderSync(plan, enabled) !== content;
+}
 
 /** Whether the sync rewrites a readable script, `enabled` saying whether the auto-reply is on. */
 function syncWrites(plan: VacationSyncPlan, enabled: boolean): boolean {
@@ -599,17 +642,21 @@ function syncWrites(plan: VacationSyncPlan, enabled: boolean): boolean {
     // only must run from the filters script: on its own it answers everyone.
     const tookOver = !!vacationScript?.isActive && !target?.isActive;
     const needsFilters = rules.length > 0 || forwarding || !!nextAudience;
-    return changed || (tookOver && needsFilters);
+    return changed || (tookOver && needsFilters) || managedOutOfDate(plan, enabled);
   }
   // Forwarding also runs without the auto-reply, from an active filters
   // script; turning the auto-reply off can leave no script active.
   const forwardingIdle = forwarding && !target?.isActive;
+  // Before 1.2 the include goes with the auto-reply. On 1.2 it stays: the
+  // script is rewritten only where it is not what the sync would write.
+  if (plan.includeManaged) return changed || forwardingIdle || managedOutOfDate(plan, enabled);
   return changed || !!parsed?.includeVacation || forwardingIdle;
 }
 
 /** The sync would have to write a script it cannot generate without the server's capabilities. */
 function lacksCapabilities(plan: VacationSyncPlan, enabled: boolean): boolean {
-  return !plan.capabilities && dependsOnCapabilities(plan.parsed?.rules ?? [], plan.nextForward, enabled);
+  return !plan.capabilities &&
+    dependsOnCapabilities(plan.parsed?.rules ?? [], plan.nextForward, enabled || plan.includeManaged);
 }
 
 /**
@@ -659,7 +706,7 @@ export async function syncVacationWithFilters(sync: VacationSync, at: OpScope = 
   if (enabled && !supportsInclude(getSieveCapabilities(at)) && forward === undefined && audience === undefined) return;
 
   const plan = await planVacationSync(sync, at);
-  const { capabilities, vacationScript, vacationScriptName, target, parsed, opaque, nextForward, nextAudience } = plan;
+  const { vacationScript, target, parsed, opaque, nextForward } = plan;
   if (opaque) {
     // The vacation script took over from it, and it cannot include that.
     if (enabled && vacationScript?.isActive && !target?.isActive) throw new OpaqueFiltersError();
@@ -668,19 +715,12 @@ export async function syncVacationWithFilters(sync: VacationSync, at: OpScope = 
   if (!syncWrites(plan, enabled)) return;
   // Only turning the auto-reply off gets here without capabilities (on, it
   // needs `include`): the include stays. It is `:optional`, and with the
-  // response off it runs nothing, so nothing is lost.
+  // response off it runs no reply (on 1.2 it runs the server's mail rules,
+  // as it should), so nothing is lost.
   if (lacksCapabilities(plan, enabled)) return;
 
-  const rules = parsed?.rules ?? [];
   const forwarding = !!nextForward?.enabled;
-  const content = generateScript(rules, parsed?.vacation, {
-    externalRequires: parsed?.externalRequires,
-    includeVacation: enabled,
-    vacationScriptName,
-    vacationForward: nextForward,
-    vacationAudience: nextAudience,
-    extensions: capabilities?.sieveExtensions,
-  });
+  const content = renderSync(plan, enabled);
   const activate = enabled || forwarding || !!target?.isActive;
   if (target) {
     await updateSieveScript(target.id, content, activate, at);
