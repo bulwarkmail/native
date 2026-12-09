@@ -30,6 +30,13 @@ describe('stripDangerousTags', () => {
     expect(out).toContain('href="https://x"');
   });
 
+  it('drops contenteditable so links in the body stay tappable', () => {
+    const out = stripDangerousTags('<td align="left" contenteditable="true" valign="top"><a href="https://x">l</a></td>');
+    expect(out).not.toMatch(/contenteditable/i);
+    expect(out).toContain('href="https://x"');
+    expect(stripDangerousTags('<div ContentEditable>x</div>')).not.toMatch(/contenteditable/i);
+  });
+
   it('allows only raster data: image URIs', () => {
     expect(stripDangerousTags('<img src="data:image/png;base64,AAAA">')).toContain('data:image/png');
     expect(stripDangerousTags('<img src="data:image/svg+xml;base64,AAAA">')).toContain('#blocked');
