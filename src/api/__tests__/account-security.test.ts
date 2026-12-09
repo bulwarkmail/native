@@ -129,6 +129,16 @@ describe('fetchCryptoInfo', () => {
     expect(info).toMatchObject({ type: 'Enabled', schema: 'enabled', publicKeyId: 'k1', encryptOnAppend: true, allowSpamTraining: false });
   });
 
+  it('keeps headerProtection so a save does not reset it (1.0.2+)', async () => {
+    mockRequest.mockResolvedValue(got({ '@type': 'Enabled', publicKey: 'k1', headerProtection: 'baseline' }));
+    expect(await fetchCryptoInfo()).toMatchObject({ headerProtection: 'baseline' });
+  });
+
+  it('leaves headerProtection unset when the server does not send it', async () => {
+    mockRequest.mockResolvedValue(got({ '@type': 'Aes256', publicKey: 'k1' }));
+    expect((await fetchCryptoInfo()).headerProtection).toBeUndefined();
+  });
+
   it('reads the legacy cipher types as on', async () => {
     mockRequest.mockResolvedValue(got({ '@type': 'Aes256Gcm', publicKey: 'k1' }));
     expect(await fetchCryptoInfo()).toMatchObject({ type: 'Aes256Gcm', schema: 'legacy' });
@@ -176,5 +186,21 @@ describe('updateEncryptionAtRest', () => {
     expect(mockRequest.mock.calls[0][0][0][1].update.singleton.encryptionAtRest).toEqual({
       '@type': 'Enabled', publicKey: 'k1', encryptOnAppend: true, allowSpamTraining: false,
     });
+  });
+
+  it('sends the known headerProtection back with @type Enabled', async () => {
+    mockRequest.mockResolvedValue({ methodResponses: [['x:AccountSettings/set', {}, '0']] });
+    await updateEncryptionAtRest({
+      type: 'Enabled', publicKeyId: 'k1', encryptOnAppend: false, allowSpamTraining: true, headerProtection: 'baseline',
+    });
+    expect(mockRequest.mock.calls[0][0][0][1].update.singleton.encryptionAtRest).toEqual({
+      '@type': 'Enabled', publicKey: 'k1', encryptOnAppend: false, allowSpamTraining: true, headerProtection: 'baseline',
+    });
+  });
+
+  it('never sends headerProtection with a legacy cipher type (pre-1.0.2)', async () => {
+    mockRequest.mockResolvedValue({ methodResponses: [['x:AccountSettings/set', {}, '0']] });
+    await updateEncryptionAtRest({ type: 'Aes256', publicKeyId: 'k1', headerProtection: 'baseline' });
+    expect(mockRequest.mock.calls[0][0][0][1].update.singleton.encryptionAtRest).not.toHaveProperty('headerProtection');
   });
 });

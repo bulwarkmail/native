@@ -44,6 +44,11 @@ export interface CryptoInfo {
   publicKeyId: string | null;
   encryptOnAppend: boolean;
   allowSpamTraining: boolean;
+  /**
+   * 1.0.2+ `Enabled` only: `none | noConfidentiality | baseline`. Kept so a
+   * save sends it back; the server resets an omitted one to `noConfidentiality`.
+   */
+  headerProtection?: string;
 }
 
 export interface PublicKeyInfo {
@@ -207,29 +212,36 @@ export async function fetchCryptoInfo(): Promise<CryptoInfo> {
     publicKey?: string | null;
     encryptOnAppend?: boolean;
     allowSpamTraining?: boolean;
+    headerProtection?: unknown;
   };
   const type = extractEncryptionType(result.list?.[0]?.encryptionAtRest);
-  return {
+  const info: CryptoInfo = {
     type,
     schema: schemaOf(type),
     publicKeyId: typeof raw.publicKey === 'string' ? raw.publicKey : null,
     encryptOnAppend: raw.encryptOnAppend === true,
     allowSpamTraining: raw.allowSpamTraining === true,
   };
+  if (typeof raw.headerProtection === 'string') info.headerProtection = raw.headerProtection;
+  return info;
 }
 
 /**
  * Configure Stalwart's encryption at rest (`x:AccountSettings/set`
- * `encryptionAtRest`). `Aes128`/`Aes256` need a public key id from
- * {@link fetchPublicKeys}; `encryptOnAppend` also encrypts mail the user
+ * `encryptionAtRest`). Any type but `Disabled` needs a public key id from
+ * {@link fetchPublicKeys}: `Enabled` on 1.0.2+ (the server picks the cipher
+ * from the key), or a named cipher (`Aes128`, `Aes256`, `Aes256Gcm`,
+ * `ChaCha20Poly1305`) before. `encryptOnAppend` also encrypts mail the user
  * files (sent/imported), `allowSpamTraining` lets the classifier read a
- * message before it is encrypted.
+ * message before it is encrypted. `headerProtection` is sent back with
+ * `Enabled` only when known (the legacy schema has no such field).
  */
 export async function updateEncryptionAtRest(input: {
   type: EncryptionType;
   publicKeyId?: string | null;
   encryptOnAppend?: boolean;
   allowSpamTraining?: boolean;
+  headerProtection?: string;
 }): Promise<void> {
   const accountId = jmapClient.accountId;
   let payload: Record<string, unknown>;
@@ -243,6 +255,7 @@ export async function updateEncryptionAtRest(input: {
       encryptOnAppend: input.encryptOnAppend ?? false,
       allowSpamTraining: input.allowSpamTraining ?? false,
     };
+    if (input.type === 'Enabled' && input.headerProtection) payload.headerProtection = input.headerProtection;
   }
   const responses = await send([
     ['x:AccountSettings/set', { accountId, update: { singleton: { encryptionAtRest: payload } } }, '0'],

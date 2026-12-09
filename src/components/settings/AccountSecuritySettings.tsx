@@ -748,7 +748,9 @@ function EncryptionSection({
   const save = async () => {
     setSaving(true);
     try {
-      await updateEncryptionAtRest({ type, publicKeyId: keyId, encryptOnAppend, allowSpamTraining });
+      await updateEncryptionAtRest({
+        type, publicKeyId: keyId, encryptOnAppend, allowSpamTraining, headerProtection: info.headerProtection,
+      });
       await onChanged();
       Alert.alert(
         t('settings.security.encryption.section_title', 'Encryption at Rest'),
