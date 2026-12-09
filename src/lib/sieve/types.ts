@@ -154,9 +154,12 @@ export interface FilterMetadata {
   /** See VacationForward; kept while switched off, so the card remembers it. */
   vacationForward?: VacationForward;
   /**
-   * The script runs the server-managed "vacation" script via `include`.
-   * Servers like Stalwart keep one active script, so a VacationResponse
-   * that activates its own script would otherwise switch the filters off.
+   * The auto-reply runs from this script via an `include` of the server's
+   * vacation script (`vacation`, or `managed` on Stalwart 1.2+). Servers like
+   * Stalwart keep one active script, so a VacationResponse that activates
+   * its own script would otherwise switch the filters off. On 1.2 the
+   * include of `managed` is there with the auto-reply off too; this flag
+   * says only that the auto-reply runs from it.
    */
   includeVacation?: boolean;
 }

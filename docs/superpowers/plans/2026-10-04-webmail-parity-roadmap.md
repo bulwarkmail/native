@@ -899,6 +899,8 @@ Plan: `docs/superpowers/plans/2026-12-09-stalwart-1.2.md`. The quota, OAuth scop
 **Left open:**
 - **Existing OAuth sign-ins lack the new scopes.** An account signed in straight to Stalwart 1.0.3+ before this fix gets Security only after signing in again, and nothing prompts for it.
 - **The OAuth consent flow wasn't run end to end.** The scopes were checked in the server's source and its metadata, not through its login and consent pages.
-- **Stalwart's mail rules aren't shown.** `x:MailRule` rules run from the `managed` script beside the app's filters, but the filters screen doesn't list them.
+- **Stalwart's mail rules aren't shown.** `x:MailRule` rules and the blocked and safe sender lists (set in Stalwart's WebUI or Exchange/Outlook junk settings) run from the `managed` script, which the app's filters always include on 1.2, but the filters screen doesn't list or edit them.
+- **An auto-reply for some senders narrows `managed` too.** On 1.2, while the auto-reply is on and limited to internal or external senders, the include of `managed` is inside that sender test, so Stalwart's mail rules and sender lists also run only for those senders. With the auto-reply off, or for everyone, the include is plain.
+- **The server's script is found by name only.** On 0.16 and 1.0 a user's own script named `managed` (any case) would be taken for the server's script: the filters would include it and never edit it.
 - **A legacy `vacation` script on an upgraded server.** A 1.2 server upgraded from 1.0 keeps its old `vacation` script as an ordinary one. The app still includes it until `managed` exists, so an old auto-reply set there keeps running.
 - **Not used yet:** `MDN/send` (1.2.0), masked email (1.1.1) and working hours (1.2.0, shown as busy).

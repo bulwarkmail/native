@@ -23,7 +23,7 @@ export interface ParseResult {
   isOpaque: boolean;
   vacation?: VacationSieveConfig;
   externalRequires: string[];
-  /** The script runs the server's "vacation" script via `include`. */
+  /** The auto-reply runs from the script via an `include` of the server's script (see FilterMetadata). */
   includeVacation?: boolean;
   /** Forwarding from the vacation card, on or off. */
   vacationForward?: VacationForward;

@@ -689,9 +689,11 @@ export async function checkVacationSync(sync: VacationSync, at: OpScope): Promis
  * VacationResponse/set (webmail stores/filter-store.ts).
  *
  * Stalwart allows one active Sieve script and turns the auto-reply on by
- * activating its own "vacation" script, which switches every filter off.
- * When that happened, re-activate the filters script with an `include` of
- * the vacation script. When the auto-reply is turned off, drop the include.
+ * activating its own script (`vacation`, or `managed` on 1.2+), which
+ * switches every filter off. When that happened, re-activate the filters
+ * script with an `include` of the server's script. When the auto-reply is
+ * turned off, drop the include before 1.2; on 1.2 keep it, un-narrowed,
+ * since `managed` also runs the server's mail rules and sender lists.
  *
  * Forwarding runs with or without the auto-reply, but only from an active
  * filters script, so for it the script is activated even without rules, and

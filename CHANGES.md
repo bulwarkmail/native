@@ -10,10 +10,10 @@ Branch `fix/stalwart-1.2`. Plan: `docs/superpowers/plans/2026-12-09-stalwart-1.2
 
 ### Fixes
 - The storage bar shows the mail quota again on Stalwart 1.2.3 and later, which lists quotas only for the services a request names. The widget no longer depends on vacation support for it (df0485d).
-- Settings → Security works when you sign in straight to Stalwart 1.0.3 or later. The app also asks for Stalwart's security and settings scopes, which app passwords, API keys, the password, two-factor sign-in, encryption at rest and public keys now need. It doesn't ask for full access (c0df0e0).
+- Settings → Security works for new sign-ins straight to Stalwart 1.0.3 or later. The app also asks for Stalwart's security and settings scopes, which app passwords, API keys, the password, two-factor sign-in, encryption at rest and public keys now need. It doesn't ask for full access. An account already signed in that way must sign in again to get them, as the README says (c0df0e0).
 - Encryption at rest works on Stalwart 1.0.2 and later, where it is on or off and the server picks the cipher from your key. Before, the setting showed as off while it was on, and saving was refused. Older servers keep the cipher choice (ab8895e).
 - Adding a public key works on Stalwart 1.0.2 and later, which reads the key's addresses from the key itself (ab8895e).
-- Filters and the auto-reply keep running together on Stalwart 1.2 and later. There the server's auto-reply script is named `managed` and can't be edited. The filters include it by that name and never take it for your own filters script. Before, saving filters could switch the auto-reply off (0f59aaf).
+- Filters and the auto-reply keep running together on Stalwart 1.2 and later. There the server's auto-reply script is named `managed` and can't be edited. The filters always include it by that name, with the auto-reply on or off, so its auto-reply and Stalwart's own mail rules and blocked and safe sender lists keep running beside them, and they never take it for your own filters script. The vacation card shows the auto-reply's real state. Before, saving filters could switch the auto-reply off (0f59aaf, eea7f1c).
 - Signatures are no longer limited to 2 KB in the app. Stalwart 1.2.2 allows 100 KB by default, and its admin can change that. A signature the server refuses as too large says so (dd4c832).
 
 ## Stalwart 1.0 (#27)
