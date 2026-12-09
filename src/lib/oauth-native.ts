@@ -14,7 +14,9 @@
 // the OAuth profile for open public clients: it refuses a client id it does
 // not know, and a token reaches only the services its scopes name. There the
 // app registers itself first (RFC 7591, a stateless `swc1.` id) and asks for
-// those scopes.
+// those scopes. Since 1.0.3 the Security screen's `x:` objects also need the
+// security and settings scopes, which the app asks for when they are listed;
+// `full` is not requested.
 
 import * as WebBrowser from 'expo-web-browser';
 import { secureFetch } from './client-cert';
@@ -41,6 +43,12 @@ export const SERVICE_SCOPES = [
   'urn:ietf:params:oauth:scope:contacts',
   'urn:ietf:params:oauth:scope:calendars',
   'urn:ietf:params:oauth:scope:files',
+] as const;
+
+// Stalwart's scopes for the account objects of the Security screen (1.0.3+).
+export const STALWART_ACCOUNT_SCOPES = [
+  'urn:stalwart:oauth:scope:security',
+  'urn:stalwart:oauth:scope:settings',
 ] as const;
 
 // The redirect of a dynamically registered client. Stalwart registers only a
@@ -194,11 +202,12 @@ export async function loginWithPkce(
   opts?: { clientId?: string; scopes?: string; redirectUri?: string; addAccount?: boolean },
 ): Promise<OAuthTokens & { idToken?: string }> {
   const serviceScopes = SERVICE_SCOPES.filter((s) => metadata.scopes_supported?.includes(s));
+  const accountScopes = STALWART_ACCOUNT_SCOPES.filter((s) => metadata.scopes_supported?.includes(s));
   const registers = !opts?.clientId && serviceScopes.length > 0 && !!metadata.registration_endpoint;
   const redirectUri = opts?.redirectUri ?? (registers ? REGISTERED_REDIRECT_URI : HANDOFF_REDIRECT_URI);
   const scope = opts?.scopes
     ?? (registers
-      ? [...serviceScopes, ...['openid', 'offline_access'].filter((s) => metadata.scopes_supported!.includes(s))].join(' ')
+      ? [...serviceScopes, ...accountScopes, ...['openid', 'offline_access'].filter((s) => metadata.scopes_supported!.includes(s))].join(' ')
       : metadata.scopes_supported?.length
         ? ['openid', 'email', 'profile', 'offline_access'].filter((s) => metadata.scopes_supported!.includes(s)).join(' ') || metadata.scopes_supported.join(' ')
         : 'openid email profile offline_access');

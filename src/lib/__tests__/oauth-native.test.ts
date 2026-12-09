@@ -150,6 +150,27 @@ describe('loginWithPkce on a server with service scopes', () => {
     expect(params.get('scope')).not.toContain('files');
   });
 
+  it('also asks for the Stalwart security and settings scopes the server offers (1.0.3+)', async () => {
+    registers();
+    const STALWART = ['urn:stalwart:oauth:scope:security', 'urn:stalwart:oauth:scope:settings'];
+    const withAccount = {
+      ...stalwart,
+      scopes_supported: [...SERVICE_SCOPES, ...STALWART, 'urn:stalwart:oauth:scope:full', 'openid', 'offline_access'],
+    };
+    const { params } = await openedSession(withAccount);
+    const body = JSON.parse((fetchMock.mock.calls[0][1] as RequestInit).body as string);
+    for (const scope of [body.scope.split(' '), params.get('scope')!.split(' ')]) {
+      expect(scope).toEqual(expect.arrayContaining(STALWART));
+      expect(scope).not.toContain('urn:stalwart:oauth:scope:full');
+    }
+  });
+
+  it('leaves the Stalwart scopes out where the server does not list them (1.0.0-1.0.2)', async () => {
+    registers();
+    const { params } = await openedSession(stalwart);
+    expect(params.get('scope')).not.toContain('urn:stalwart:');
+  });
+
   it('keeps the registered client id in the token bundle, for refresh and revocation', async () => {
     registers('swc1.kept');
     mockOpenAuthSession.mockImplementationOnce(async (authUrl: string) => {
