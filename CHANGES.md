@@ -1,10 +1,22 @@
 # Changes since 4 October 2026
 
-The webmail parity work from 4 to 8 October 2026: 349 commits (72 features, 237 fixes, and docs, tests and chores) in eleven merged pull requests, plus phases 6e and 7, merged afterwards, and the first follow-up cleanup (#17, 35 commits: 34 fixes and a plan), merged afterwards, and a second follow-up cleanup (#18, 20 commits: 18 fixes, a test and a plan), merged afterwards, and a third follow-up cleanup (#19), device check pass 2 (#20), a shared-account mail hotfix (#21), merged afterwards, and shared-account sending (#22), merged afterwards, and its follow-ups (#23), and smaller follow-ups for language, the week view, icons and font size (#24), merged afterwards, and their minor follow-ups (#25), merged afterwards, and a fix for event participants (#26), merged afterwards, and Stalwart 1.0 support on `fix/stalwart-1.0`, which is not merged yet. At the start, 380 of the 489 tracked webmail parity items were done and 109 were open ([roadmap](docs/superpowers/plans/2026-10-04-webmail-parity-roadmap.md)). Now 487 of 494 are done and 7 are open ([PARITY_CHECKLIST.md](PARITY_CHECKLIST.md)); five items were added during the work.
+The webmail parity work from 4 to 8 October 2026: 349 commits (72 features, 237 fixes, and docs, tests and chores) in eleven merged pull requests, plus phases 6e and 7, merged afterwards, and the first follow-up cleanup (#17, 35 commits: 34 fixes and a plan), merged afterwards, and a second follow-up cleanup (#18, 20 commits: 18 fixes, a test and a plan), merged afterwards, and a third follow-up cleanup (#19), device check pass 2 (#20), a shared-account mail hotfix (#21), merged afterwards, and shared-account sending (#22), merged afterwards, and its follow-ups (#23), and smaller follow-ups for language, the week view, icons and font size (#24), merged afterwards, and their minor follow-ups (#25), merged afterwards, and a fix for event participants (#26), merged afterwards, and Stalwart 1.0 support (#27), merged afterwards, and support for Stalwart 1.0.1 to 1.2.4 on `fix/stalwart-1.2`, which is not merged yet. At the start, 380 of the 489 tracked webmail parity items were done and 109 were open ([roadmap](docs/superpowers/plans/2026-10-04-webmail-parity-roadmap.md)). Now 487 of 494 are done and 7 are open ([PARITY_CHECKLIST.md](PARITY_CHECKLIST.md)); five items were added during the work.
 
 The phases are listed newest first. Short hashes are in parentheses. What each phase left open is in the roadmap's follow-up sections.
 
-## Stalwart 1.0 (unmerged)
+## Stalwart 1.2 (unmerged)
+
+Branch `fix/stalwart-1.2`. Plan: `docs/superpowers/plans/2026-12-09-stalwart-1.2.md`. Stalwart shipped eleven releases after 1.0.0, from 1.0.1 (28 October 2026) to 1.2.4 (7 December 2026). The JMAP and OAuth changes among them were checked against the server's source and a local 1.2.4. Servers on 0.16 and 1.0.0 keep working as before.
+
+### Fixes
+- The storage bar shows the mail quota again on Stalwart 1.2.3 and later, which lists quotas only for the services a request names. The widget no longer depends on vacation support for it (df0485d).
+- Settings → Security works when you sign in straight to Stalwart 1.0.3 or later. The app also asks for Stalwart's security and settings scopes, which app passwords, API keys, the password, two-factor sign-in, encryption at rest and public keys now need. It doesn't ask for full access (c0df0e0).
+- Encryption at rest works on Stalwart 1.0.2 and later, where it is on or off and the server picks the cipher from your key. Before, the setting showed as off while it was on, and saving was refused. Older servers keep the cipher choice (ab8895e).
+- Adding a public key works on Stalwart 1.0.2 and later, which reads the key's addresses from the key itself (ab8895e).
+- Filters and the auto-reply keep running together on Stalwart 1.2 and later. There the server's auto-reply script is named `managed` and can't be edited. The filters include it by that name and never take it for your own filters script. Before, saving filters could switch the auto-reply off (0f59aaf).
+- Signatures are no longer limited to 2 KB in the app. Stalwart 1.2.2 allows 100 KB by default, and its admin can change that. A signature the server refuses as too large says so (dd4c832).
+
+## Stalwart 1.0 (#27)
 
 Branch `fix/stalwart-1.0`. Stalwart 1.0.0 (26 October 2026) changes OAuth and moves to newer File Storage and Calendars drafts. Servers on 0.16 keep working as before.
 

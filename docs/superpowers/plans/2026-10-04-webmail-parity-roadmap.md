@@ -891,3 +891,14 @@ Run on the user's Galaxy S24+ (SM-S926U, Android 16) over wireless debugging, si
 - **Tab badge covers the icon at a large font.** At 2.0 the Mail tab's unread badge (chrome, capped at 1.3) covers about half the envelope; its offset doesn't grow with it.
 - **Two-dot truncation.** One sender at 2.0 ended "noreply-dmarc-s.." instead of an ellipsis.
 - **The list header stays in English after a switch to Arabic.** After the restart the Inbox header read "Inbox" while the drawer read البريد الوارد. `EmailListScreen.tsx` localizes the header with `t` (`headerTitle`, keyed on `[currentMailbox, t]`), so this is likely the known stale-`t` issue (Device checks 2), not a missing string. Unconfirmed. — confirmed and fixed in #24: the saved language loaded after the first render and the header memo never recomputed (161b5ff, 4340852)
+
+## Stalwart 1.0.1–1.2.4 (2026-12-09)
+
+Plan: `docs/superpowers/plans/2026-12-09-stalwart-1.2.md`. The quota, OAuth scope, encryption-at-rest, public-key, `managed` Sieve script and signature-size changes were checked live on a throwaway local Stalwart 1.2.4.
+
+**Left open:**
+- **Existing OAuth sign-ins lack the new scopes.** An account signed in straight to Stalwart 1.0.3+ before this fix gets Security only after signing in again, and nothing prompts for it.
+- **The OAuth consent flow wasn't run end to end.** The scopes were checked in the server's source and its metadata, not through its login and consent pages.
+- **Stalwart's mail rules aren't shown.** `x:MailRule` rules run from the `managed` script beside the app's filters, but the filters screen doesn't list them.
+- **A legacy `vacation` script on an upgraded server.** A 1.2 server upgraded from 1.0 keeps its old `vacation` script as an ordinary one. The app still includes it until `managed` exists, so an old auto-reply set there keeps running.
+- **Not used yet:** `MDN/send` (1.2.0), masked email (1.1.1) and working hours (1.2.0, shown as busy).

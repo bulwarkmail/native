@@ -118,11 +118,14 @@ The app covers 487 of the 494 webmail features and fixes tracked in [PARITY_CHEC
 - Calendar: new calendars don't pin which components they hold (needs a CalDAV client); reminders refresh on launch, resume and device sync, not in the background; the Jalali grid covers the month view only
 - Fixed-width tables in mail may shrink instead of wrapping on iOS (unchecked on a device)
 
+**Stalwart**
+- An account signed in straight to Stalwart 1.0.3 or later over OAuth with an earlier app version can't reach Settings → Security until you sign in again: only a new sign-in asks for the security and settings scopes
+
 **Waiting on other projects**
 - iOS push needs an APNs transport in the push relay
 - The admin's list of push relays and default sidebar apps can't be read: webmail's `/api/admin/policy` blanks both for clients without a webmail cookie. A free-text relay per account works.
 - Stalwart (0.16.25) neither stamps nor strips its sender-check header on a message a local user sends to another, so on a server with untrusted local users one of them can forge a passing result. No client can close this; the request to Stalwart is to stamp on submission, or strip its own id (RFC 8601 section 5)
-- Stalwart's built-in OIDC advertises no end-session endpoint, so signing out can't end that session; it works with external providers such as Keycloak and Authentik
+- Stalwart's built-in OIDC before 1.0 advertises no end-session endpoint, so signing out can't end that session there; Stalwart 1.0 and later, Keycloak and Authentik advertise one
 
 The roadmap lists the smaller follow-ups and the device checks still to run: [docs/superpowers/plans/2026-10-04-webmail-parity-roadmap.md](docs/superpowers/plans/2026-10-04-webmail-parity-roadmap.md).
 
