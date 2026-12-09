@@ -1,6 +1,7 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { Email, Mailbox } from '../../api/types';
-import { folderCounts, rankPeople, toMailItem } from '../jmap';
+import { fetchAccountStatus, folderCounts, rankPeople, toMailItem } from '../jmap';
+import type { JMAPClient } from '../../api/jmap-client';
 
 function email(id: string, from: string, name: string, seen: boolean, receivedAt = '2026-09-28T08:00:00Z'): Email {
   return {
@@ -59,5 +60,27 @@ describe('folderCounts', () => {
       ['drafts', 0, 2],
       ['junk', 3, 3],
     ]);
+  });
+});
+
+describe('fetchAccountStatus', () => {
+  it('asks for quota with the mail capability even without vacation support', async () => {
+    const request = vi.fn().mockResolvedValue({
+      methodResponses: [['Quota/get', {
+        list: [{ resourceType: 'octets', used: 10, hardLimit: 100, types: ['Email'] }],
+      }, 'q']],
+    });
+    const client = {
+      accountId: 'acc-1',
+      hasAccountCapability: (cap: string) => cap === 'urn:ietf:params:jmap:quota',
+      request,
+    } as unknown as JMAPClient;
+
+    const status = await fetchAccountStatus(client);
+
+    expect(status.quota).toEqual({ used: 10, limit: 100 });
+    const using = request.mock.calls[0][1] as string[];
+    expect(using).toContain('urn:ietf:params:jmap:mail');
+    expect(new Set(using).size).toBe(using.length);
   });
 });

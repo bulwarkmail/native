@@ -36,7 +36,8 @@ export async function fetchMailQuota(): Promise<MailQuota | null> {
   try {
     const res = await jmapClient.request(
       [['Quota/get', { accountId: jmapClient.accountId }, '0']],
-      [CAPABILITIES.CORE, CAPABILITIES.QUOTA],
+      // Stalwart 1.2.3 lists quotas only for data types whose capability is in `using`.
+      [CAPABILITIES.CORE, CAPABILITIES.QUOTA, CAPABILITIES.MAIL],
     );
     const [name, body] = res.methodResponses[0] ?? [];
     if (name !== 'Quota/get') return null;

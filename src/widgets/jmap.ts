@@ -300,21 +300,22 @@ async function fetchTagCounts(
   return out;
 }
 
-async function fetchAccountStatus(client: JMAPClient): Promise<{ quota: QuotaState | null; vacation: VacationState | null }> {
+export async function fetchAccountStatus(client: JMAPClient): Promise<{ quota: QuotaState | null; vacation: VacationState | null }> {
   const accountId = client.accountId;
   const calls: Call[] = [];
-  const using: string[] = [CAPABILITIES.CORE];
+  const using = new Set<string>([CAPABILITIES.CORE]);
   if (client.hasAccountCapability(CAPABILITIES.QUOTA)) {
     calls.push(['Quota/get', { accountId }, 'q']);
-    using.push(CAPABILITIES.QUOTA);
+    // Stalwart 1.2.3 lists quotas only for data types whose capability is in `using`.
+    using.add(CAPABILITIES.QUOTA).add(CAPABILITIES.MAIL);
   }
   if (client.hasAccountCapability(CAPABILITIES.VACATION)) {
     calls.push(['VacationResponse/get', { accountId, ids: ['singleton'] }, 'v']);
-    using.push(CAPABILITIES.MAIL, CAPABILITIES.VACATION);
+    using.add(CAPABILITIES.MAIL).add(CAPABILITIES.VACATION);
   }
   if (calls.length === 0) return { quota: null, vacation: null };
   try {
-    const res = await client.request(calls, using);
+    const res = await client.request(calls, [...using]);
     const quotas = (responseOf(res, 'q')?.list ?? []) as Array<{
       resourceType?: string; scope?: string; used?: number; hardLimit?: number; limit?: number; types?: string[];
     }>;
