@@ -30,3 +30,23 @@ describe('the cards a conversation opens with', () => {
     expect(effect).toMatch(/openCardsScheduled\.current\) return;\s*openCardsScheduled\.current = true;/);
   });
 });
+
+// A conversation held from an earlier open showed at once and its cards were
+// chosen from it, with the read state of then: messages marked unread since
+// (in the webmail) stayed closed, and the choice was not made again once the
+// conversation was read from the server.
+describe('choosing the cards a conversation opens with', () => {
+  const seedStart = src.indexOf("// Seeded once the message itself is known");
+  const seed = src.slice(seedStart, src.indexOf('\n  }, [', seedStart));
+
+  it('waits until the conversation was read from the server for this open', () => {
+    expect(seedStart).toBeGreaterThan(0);
+    expect(seed).toMatch(/freshThreadId !== threadId\) return;/);
+    expect(src).toMatch(/ensureThread\(threadId\)\.then\(\(\) => \{ if \(!gone\) setFreshThreadId\(threadId\); \}\)/);
+  });
+
+  it('also when the server could not be asked', () => {
+    // The fetch failing settles too, so the cards open from what is held.
+    expect(src).toMatch(/loadThread\(threadId, ownerAccountId\)\.then\(\(\) => undefined, \(err\) => \{/);
+  });
+});

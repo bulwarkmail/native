@@ -281,14 +281,16 @@ function EmailViewer({ route, navigation, embedded = false, onActiveChange }: Pr
   // The conversation's members without bodies; the cards fetch bodies only
   // when opened (ensureDetails). The neighbouring pages ask in the same tick
   // once they are let go, which the cache sends as one Thread/get.
-  const ensureThread = React.useCallback((threadId: string): void => {
-    void loadThread(threadId, ownerAccountId).catch((err) => {
+  // Settles once the conversation was checked against the server (or that
+  // failed): what its pages decide from its members' read state waits for it.
+  const ensureThread = React.useCallback((threadId: string): Promise<void> => (
+    loadThread(threadId, ownerAccountId).then(() => undefined, (err) => {
       console.warn('[thread] fetch failed', err);
       // Show the single message instead of a spinner that never ends.
       failedThreads.add(threadId);
       bumpCache();
-    });
-  }, [ownerAccountId, failedThreads, bumpCache]);
+    })
+  ), [ownerAccountId, failedThreads, bumpCache]);
   const threadIdsOf = React.useCallback((threadId: string): string[] | null => {
     const view = peekThread(threadId, ownerAccountId);
     if (view) return view.ids;
@@ -1139,7 +1141,7 @@ interface EmailPaneProps {
   onShowFormatted: (email: Email) => void;
   ensureDetail: (id: string) => Promise<Email | null>;
   ensureDetails: (ids: string[]) => void;
-  ensureThread: (threadId: string) => void;
+  ensureThread: (threadId: string) => Promise<void>;
   scheduleMarkRead: (email: Email) => () => void;
   styles: ReturnType<typeof makeStyles>;
   bottomBarHeight: number;
@@ -1193,14 +1195,22 @@ function EmailPane({
   // Also run for a conversation already held: it is checked against the
   // account's Email state (and refetched only when that moved on).
   const threadId = email?.threadId ?? threadIdHint;
+  // The conversation this page has seen loaded from the server for this open.
+  const [freshThreadId, setFreshThreadId] = React.useState<string | null>(null);
   React.useEffect(() => {
-    if (threading && threadId && bodyEnabled) ensureThread(threadId);
+    if (!threading || !threadId || !bodyEnabled) return;
+    let gone = false;
+    void ensureThread(threadId).then(() => { if (!gone) setFreshThreadId(threadId); });
+    return () => { gone = true; };
   }, [threading, threadId, bodyEnabled, ensureThread]);
 
   // Seeded once the message itself is known: before that `threadId` may be
-  // a guess (a page handed over by id only carries the opened one's).
+  // a guess (a page handed over by id only carries the opened one's). And
+  // once the conversation was read from the server for this open: a copy
+  // held from an earlier one shows at once, but with the read state of then,
+  // so messages marked unread elsewhere since stayed closed (and unread).
   React.useEffect(() => {
-    if (!email || !threadIds || !threadId || expanded) return;
+    if (!email || !threadIds || !threadId || expanded || freshThreadId !== threadId) return;
     const seed = new Set<string>();
     for (const mid of threadIds) {
       const m = memberOf(threadId, mid);
@@ -1209,7 +1219,7 @@ function EmailPane({
     seed.add(id);
     if (threadIds.length > 0) seed.add(threadIds[threadIds.length - 1]);
     setExpanded(seed);
-  }, [email, threadIds, threadId, expanded, memberOf, id]);
+  }, [email, threadIds, threadId, expanded, freshThreadId, memberOf, id]);
 
   // Bodies of the open cards, in one request.
   React.useEffect(() => {
