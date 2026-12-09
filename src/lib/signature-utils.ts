@@ -9,6 +9,7 @@
 
 import { stripDangerousTags } from './email-html';
 import { htmlToPlainText } from './compose-html';
+import { JMAPMethodError } from '../api/jmap-result';
 
 export type SignatureSource = {
   textSignature?: string;
@@ -258,4 +259,14 @@ export function insertSignatureAboveQuote(html: string, signatureHtml: string, q
   const idx = quoteStartMarker ? html.indexOf(quoteStartMarker) : -1;
   if (idx === -1) return `${html}${signatureHtml}`;
   return `${html.slice(0, idx)}${signatureHtml}${html.slice(idx)}`;
+}
+
+/**
+ * The server refused an identity's signature (Stalwart 1.2.2+ makes the size
+ * limit configurable and does not advertise it, answering invalidProperties).
+ */
+export function isSignatureTooLarge(err: unknown): boolean {
+  return err instanceof JMAPMethodError
+    && err.type === 'invalidProperties'
+    && !!err.properties?.some((p) => p === 'textSignature' || p === 'htmlSignature');
 }

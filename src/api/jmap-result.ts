@@ -13,10 +13,13 @@ type MethodResponse = [string, Record<string, any>, string];
 
 export class JMAPMethodError extends Error {
   type: string;
-  constructor(type: string, description?: string) {
+  /** The properties a /set SetError refused, when it names any. */
+  properties?: string[];
+  constructor(type: string, description?: string, properties?: string[]) {
     super(description || type || 'JMAP method error');
     this.name = 'JMAPMethodError';
     this.type = type;
+    this.properties = properties;
   }
 }
 
@@ -76,6 +79,7 @@ export function assertSetResult(
     throw new JMAPMethodError(
       err?.type ?? 'setError',
       `Failed to ${verb} ${what} ${id}${more}: ${detail.join(' – ')}`,
+      err?.properties,
     );
   }
 }

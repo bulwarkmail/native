@@ -524,6 +524,10 @@
     "badge": {
       "to": "to {identity}",
       "via": "via {identity}"
+    },
+    "form": {
+      "signature_byte_count": "{bytes} bytes",
+      "signature_too_large": "The signature is larger than this server allows."
     }
   },
   "login": {

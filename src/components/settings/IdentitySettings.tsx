@@ -26,7 +26,7 @@ import type { EmailAddress, Identity } from '../../api/types';
 import { useLocaleStore } from '../../stores/locale-store';
 import { isValidEmail, parseRecipientList, formatRecipient } from '../../lib/recipients';
 import { sanitizeDisplayName } from '../../lib/rfc5322-mailbox';
-import { sanitizeSignatureHtml } from '../../lib/signature-utils';
+import { sanitizeSignatureHtml, isSignatureTooLarge } from '../../lib/signature-utils';
 import { buildSendIdentities, groupSendIdentities, type SendIdentity } from '../../lib/send-identities';
 import { resolveIdentityAlias } from '../../lib/composer-route';
 
@@ -41,9 +41,6 @@ type DraftIdentity = {
   htmlSignature: string;
   mayDelete: boolean;
 };
-
-// Stalwart caps signatures at 2047 bytes (webmail identity-form.tsx).
-const SIGNATURE_MAX_BYTES = 2047;
 
 function utf8Bytes(s: string): number {
   let n = 0;
@@ -160,15 +157,6 @@ export function IdentitySettings() {
       return;
     }
     const htmlSignature = sanitizeSignatureHtml(editing.htmlSignature);
-    if (utf8Bytes(htmlSignature) > SIGNATURE_MAX_BYTES || utf8Bytes(editing.textSignature) > SIGNATURE_MAX_BYTES) {
-      Alert.alert(
-        t('identities.form.signature_byte_limit_reached', 'Server limit reached'),
-        t('identities.form.signature_byte_counter', '{bytes} / {max} bytes', {
-          bytes: Math.max(utf8Bytes(htmlSignature), utf8Bytes(editing.textSignature)), max: SIGNATURE_MAX_BYTES,
-        }),
-      );
-      return;
-    }
     setSaving(true);
     try {
       const patch: Partial<Identity> = {
@@ -199,6 +187,13 @@ export function IdentitySettings() {
       closeEditor();
       await fetchIdentities();
     } catch (err) {
+      if (isSignatureTooLarge(err)) {
+        Alert.alert(
+          t('identities.form.signature_byte_limit_reached', 'Server limit reached'),
+          t('identities.form.signature_too_large', 'The signature is larger than this server allows.'),
+        );
+        return;
+      }
       Alert.alert(t('settings.identities.save_failed', "Save failed"), err instanceof Error ? err.message : String(err));
     } finally {
       setSaving(false);
@@ -408,8 +403,8 @@ export function IdentitySettings() {
                 multiline
                 style={[styles.input, styles.bodyInput]}
               />
-              <Text style={[styles.hint, textBytes > SIGNATURE_MAX_BYTES && styles.hintError]}>
-                {t('identities.form.signature_byte_counter', '{bytes} / {max} bytes', { bytes: textBytes, max: SIGNATURE_MAX_BYTES })}
+              <Text style={styles.hint}>
+                {t('identities.form.signature_byte_count', '{bytes} bytes', { bytes: textBytes })}
               </Text>
               <Text style={styles.fieldLabel}>{t('identities.form.html_signature_label', "HTML Signature")}</Text>
               <TextInput
@@ -422,8 +417,8 @@ export function IdentitySettings() {
                 autoCorrect={false}
                 style={[styles.input, styles.bodyInput, styles.mono]}
               />
-              <Text style={[styles.hint, htmlBytes > SIGNATURE_MAX_BYTES && styles.hintError]}>
-                {t('identities.form.signature_byte_counter', '{bytes} / {max} bytes', { bytes: htmlBytes, max: SIGNATURE_MAX_BYTES })}
+              <Text style={styles.hint}>
+                {t('identities.form.signature_byte_count', '{bytes} bytes', { bytes: htmlBytes })}
               </Text>
             </ScrollView>
             <View style={styles.modalActions}>
@@ -494,7 +489,6 @@ function makeStyles(c: ThemePalette) {
     bodyInput: { minHeight: 100, textAlignVertical: 'top' },
     mono: { fontFamily: 'monospace', fontSize: fontPx(13) },
     hint: { ...typography.caption, color: c.mutedForeground },
-    hintError: { color: c.error },
     modalActions: {
       flexDirection: 'row', justifyContent: 'flex-end', gap: spacing.sm,
       padding: spacing.lg, borderTopWidth: 1, borderTopColor: c.border,

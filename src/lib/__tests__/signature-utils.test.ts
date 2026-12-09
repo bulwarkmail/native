@@ -12,7 +12,9 @@ import {
   insertSignatureAboveQuote,
   signatureIdentityFor,
   signPlainTextReply,
+  isSignatureTooLarge,
 } from '../signature-utils';
+import { JMAPMethodError } from '../../api/jmap-result';
 
 describe('sanitizeSignatureHtml', () => {
   it('keeps formatting, links and https images', () => {
@@ -113,5 +115,16 @@ describe('signPlainTextReply', () => {
 
   it('leaves the reply alone without a signature', () => {
     expect(signPlainTextReply('Thanks', 'q', null, { position: 'above_quote', separator: true })).toBe('Thanks\n\nq');
+  });
+});
+
+describe('isSignatureTooLarge', () => {
+  it('is true for invalidProperties on a signature property', () => {
+    expect(isSignatureTooLarge(new JMAPMethodError('invalidProperties', 'x', ['htmlSignature']))).toBe(true);
+    expect(isSignatureTooLarge(new JMAPMethodError('invalidProperties', 'x', ['textSignature']))).toBe(true);
+  });
+  it('is false for other properties and other errors', () => {
+    expect(isSignatureTooLarge(new JMAPMethodError('invalidProperties', 'x', ['name']))).toBe(false);
+    expect(isSignatureTooLarge(new Error('boom'))).toBe(false);
   });
 });
