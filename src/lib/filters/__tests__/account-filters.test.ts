@@ -31,6 +31,7 @@ import {
   FiltersChangedError,
   OpaqueFiltersError,
   readAccountFilters,
+  renderFiltersScript,
   restoreAccountFilters,
   SieveCapabilitiesUnknownError,
   SwitchedAwayError,
@@ -296,6 +297,31 @@ describe('account scoping and store refresh', () => {
     expect(filters.content).toBe(bulwarkScript([rule('old')]));
     expect(filters.activeScriptId).toBe('v');
     expect(filters.includeVacation).toBe(true);
+  });
+
+  it('never takes the managed script as the filters script', async () => {
+    makeAccount('b', [
+      { id: 'm', name: 'managed', content: 'require "vacation"; vacation "away";', isActive: true },
+      { id: 'f', name: 'filters', content: bulwarkScript([rule('old')]), isActive: false },
+    ]);
+    const filters = await readAccountFilters('b');
+    expect(filters.script?.id).toBe('f');
+    expect(filters.includeVacation).toBe(true);
+    expect(filters.vacationScriptName).toBe('managed');
+  });
+
+  it('rewrites an old vacation include to managed', async () => {
+    const old = generateScript([rule('old')], undefined, { includeVacation: true });
+    expect(old).toContain('"vacation"');
+    makeAccount('b', [
+      { id: 'm', name: 'managed', content: 'require "vacation"; vacation "away";', isActive: false },
+      { id: 'f', name: 'filters', content: old, isActive: true },
+    ]);
+    const filters = await readAccountFilters('b');
+    expect(filters.includeVacation).toBe(true);
+    const out = renderFiltersScript([rule('old')], filters);
+    expect(out).toContain('"managed"');
+    expect(out).not.toContain('"vacation"');
   });
 
   it('refreshes the filter store after a write and an undo for the account it shows', async () => {

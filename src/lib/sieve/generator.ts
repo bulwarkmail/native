@@ -9,6 +9,7 @@ import type {
 } from './types';
 import { PERIOD_REQUIRES, hasPeriod, periodTests } from './period';
 import { VACATION_FORWARD_MARKER, isValidVacationForward, normalizeVacationForward } from './vacation-forward';
+import { LEGACY_VACATION_SCRIPT_NAME } from './server-scripts';
 import { isValidVacationAudience, normalizeVacationAudience } from './vacation-audience';
 
 // Ported from the webmail's lib/sieve/generator.ts. Emits an RFC 5228 Sieve
@@ -279,7 +280,7 @@ export interface GenerateOptions {
    */
   externalRequires?: string[];
   /**
-   * Run the server-managed "vacation" script (VacationResponse) from this
+   * Run the server's vacation script (`vacation`, or `managed` on Stalwart 1.2+) (VacationResponse) from this
    * one. Only one script can be active, so this keeps the auto-reply working
    * while the filters stay active.
    */
@@ -299,10 +300,12 @@ export interface GenerateOptions {
    * lists "mailboxid"; without it they target the folder path only.
    */
   extensions?: string[];
+  /**
+   * Name of the server's vacation script that `includeVacation` includes:
+   * `vacation`, or `managed` on Stalwart 1.2+. Default `vacation`.
+   */
+  vacationScriptName?: string;
 }
-
-/** Name of the script a server builds for VacationResponse (RFC 9661). */
-export const VACATION_SCRIPT_NAME = 'vacation';
 
 export function generateScript(
   rules: FilterRule[],
@@ -388,7 +391,7 @@ export function generateScript(
     // the parser does not re-import it as an external rule.
     lines.push('');
     lines.push('# Vacation auto-reply');
-    const include = `include :personal :optional "${VACATION_SCRIPT_NAME}";`;
+    const include = `include :personal :optional "${options.vacationScriptName ?? LEGACY_VACATION_SCRIPT_NAME}";`;
     const audience = metadata.vacationAudience;
     if (audience) {
       // Only senders from (or not from) the account's own domains. The reply

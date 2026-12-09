@@ -7,7 +7,8 @@ import type {
   VacationSieveConfig,
 } from '../lib/sieve/types';
 import { parseScript } from '../lib/sieve/parser';
-import { generateScript, supportsSpamGuard, VACATION_SCRIPT_NAME } from '../lib/sieve/generator';
+import { generateScript, supportsSpamGuard } from '../lib/sieve/generator';
+import { LEGACY_VACATION_SCRIPT_NAME, splitServerScripts } from '../lib/sieve/server-scripts';
 import { supportsPeriods } from '../lib/sieve/period';
 import { isValidVacationForward, withVacationPeriod } from '../lib/sieve/vacation-forward';
 import { isValidVacationAudience, normalizeVacationAudience } from '../lib/sieve/vacation-audience';
@@ -78,6 +79,8 @@ interface FilterStore {
   externalRequires: string[];
   /** The script runs the server's vacation script via `include`. */
   includeVacation: boolean;
+  /** The name that include uses: `managed` on Stalwart 1.2+, else `vacation`. */
+  vacationScriptName: string;
   /** The vacation card's forwarding and reply audience, kept through every save. */
   vacationForward: VacationForward | null;
   vacationAudience: VacationAudience | null;
@@ -133,6 +136,7 @@ export const useFilterStore = create<FilterStore>()((set, get) => ({
   vacationSettings: null,
   externalRequires: [],
   includeVacation: false,
+  vacationScriptName: LEGACY_VACATION_SCRIPT_NAME,
   vacationForward: null,
   vacationAudience: null,
   selectedAccountId: null,
@@ -162,15 +166,14 @@ export const useFilterStore = create<FilterStore>()((set, get) => ({
       const allScripts = await getSieveScripts(at);
       if (stale()) return;
 
-      // Skip the server-managed 'vacation' script (RFC 9661 §4) - it can only
-      // be modified via VacationResponse/set, not SieveScript/set.
-      const scripts = allScripts.filter((s) => s.name !== VACATION_SCRIPT_NAME);
+      // Skip the server's vacation script (`vacation`, or `managed` on
+      // Stalwart 1.2+; RFC 9661 §4) - it can only be modified via
+      // VacationResponse/set, not SieveScript/set.
+      const { vacationScript, vacationScriptName, filters: scripts } = splitServerScripts(allScripts);
 
       // Saving activates the filters script, which switches off an active
       // server vacation script. Include it instead so both keep working.
-      const vacationActive =
-        allScripts.some((s) => s.name === VACATION_SCRIPT_NAME && s.isActive) &&
-        supportsInclude(capabilities);
+      const vacationActive = !!vacationScript?.isActive && supportsInclude(capabilities);
 
       const activeScript = scripts.find((s) => s.isActive) || scripts[0];
       if (!activeScript) {
@@ -181,6 +184,7 @@ export const useFilterStore = create<FilterStore>()((set, get) => ({
           rawScript: '',
           isOpaque: false,
           includeVacation: vacationActive,
+          vacationScriptName,
           vacationForward: null,
           vacationAudience: null,
         });
@@ -203,6 +207,7 @@ export const useFilterStore = create<FilterStore>()((set, get) => ({
         vacationSettings: result.vacation || null,
         externalRequires: result.externalRequires,
         includeVacation: !result.isOpaque && (!!result.includeVacation || vacationActive),
+        vacationScriptName,
         vacationForward: result.vacationForward ?? null,
         vacationAudience: result.vacationAudience ?? null,
       });
@@ -230,6 +235,7 @@ export const useFilterStore = create<FilterStore>()((set, get) => ({
       vacationSettings: null,
       externalRequires: [],
       includeVacation: false,
+      vacationScriptName: LEGACY_VACATION_SCRIPT_NAME,
       vacationForward: null,
       vacationAudience: null,
     });
@@ -242,7 +248,7 @@ export const useFilterStore = create<FilterStore>()((set, get) => ({
     try {
       const {
         isOpaque, rawScript, rules, activeScriptId, vacationSettings, externalRequires, includeVacation,
-        vacationForward, vacationAudience, selectedAccountId, sieveCapabilities,
+        vacationScriptName, vacationForward, vacationAudience, selectedAccountId, sieveCapabilities,
       } = get();
       if (!loaded || loaded.epoch !== epoch || loaded.at.accountId !== selectedAccountId) {
         throw new FiltersNotLoadedError();
@@ -260,6 +266,7 @@ export const useFilterStore = create<FilterStore>()((set, get) => ({
         : generateScript(rules, vacationSettings || undefined, {
           externalRequires,
           includeVacation,
+          vacationScriptName,
           vacationForward,
           vacationAudience,
           extensions: sieveCapabilities?.sieveExtensions,
@@ -382,6 +389,7 @@ export const useFilterStore = create<FilterStore>()((set, get) => ({
       vacationSettings: null,
       externalRequires: [],
       includeVacation: false,
+      vacationScriptName: LEGACY_VACATION_SCRIPT_NAME,
       vacationForward: null,
       vacationAudience: null,
       selectedAccountId: null,
@@ -391,12 +399,11 @@ export const useFilterStore = create<FilterStore>()((set, get) => ({
 
 async function loadManagedScript(at: OpScope) {
   const scripts = await getSieveScripts(at);
-  const vacationScript = scripts.find((s) => s.name === VACATION_SCRIPT_NAME);
-  const filters = scripts.filter((s) => s.name !== VACATION_SCRIPT_NAME);
+  const { vacationScript, vacationScriptName, filters } = splitServerScripts(scripts);
   const target = filters.find((s) => s.isActive) || filters[0];
-  if (!target) return { vacationScript, target: undefined, parsed: undefined };
+  if (!target) return { vacationScript, vacationScriptName, target: undefined, parsed: undefined };
   const parsed = parseScript(await getSieveScriptContent(target.blobId, at));
-  return { vacationScript, target, parsed: parsed.isOpaque ? undefined : parsed };
+  return { vacationScript, vacationScriptName, target, parsed: parsed.isOpaque ? undefined : parsed };
 }
 
 /** What the vacation card needs from the account's filters script. */
@@ -548,7 +555,7 @@ export interface VacationSync {
 async function planVacationSync(sync: VacationSync, at: OpScope) {
   const capabilities = getSieveCapabilities(at);
   const canInclude = supportsInclude(capabilities);
-  const { vacationScript, target, parsed } = await loadManagedScript(at);
+  const { vacationScript, vacationScriptName, target, parsed } = await loadManagedScript(at);
   const opaque = !!target && !parsed;
   const storedForward = parsed?.vacationForward ?? null;
   const storedAudience = parsed?.vacationAudience ?? null;
@@ -575,7 +582,7 @@ async function planVacationSync(sync: VacationSync, at: OpScope) {
     if (nextForward && !isValidVacationForward(nextForward)) throw new Error('Unusable vacation forwarding');
     if (nextAudience && !isValidVacationAudience(nextAudience)) throw new Error('Unusable vacation reply recipients');
   }
-  return { capabilities, canInclude, vacationScript, target, parsed, opaque, nextForward, nextAudience, changed };
+  return { capabilities, canInclude, vacationScript, vacationScriptName, target, parsed, opaque, nextForward, nextAudience, changed };
 }
 
 type VacationSyncPlan = Awaited<ReturnType<typeof planVacationSync>>;
@@ -652,7 +659,7 @@ export async function syncVacationWithFilters(sync: VacationSync, at: OpScope = 
   if (enabled && !supportsInclude(getSieveCapabilities(at)) && forward === undefined && audience === undefined) return;
 
   const plan = await planVacationSync(sync, at);
-  const { capabilities, vacationScript, target, parsed, opaque, nextForward, nextAudience } = plan;
+  const { capabilities, vacationScript, vacationScriptName, target, parsed, opaque, nextForward, nextAudience } = plan;
   if (opaque) {
     // The vacation script took over from it, and it cannot include that.
     if (enabled && vacationScript?.isActive && !target?.isActive) throw new OpaqueFiltersError();
@@ -669,6 +676,7 @@ export async function syncVacationWithFilters(sync: VacationSync, at: OpScope = 
   const content = generateScript(rules, parsed?.vacation, {
     externalRequires: parsed?.externalRequires,
     includeVacation: enabled,
+    vacationScriptName,
     vacationForward: nextForward,
     vacationAudience: nextAudience,
     extensions: capabilities?.sieveExtensions,

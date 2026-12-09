@@ -393,6 +393,16 @@ describe('generateScript', () => {
       expect(include).toBeLessThan(script.indexOf('# Rule: Test Rule'));
     });
 
+    it('includes the script named by vacationScriptName', () => {
+      const script = generateScript([makeRule()], undefined, { includeVacation: true, vacationScriptName: 'managed' });
+      expect(script).toContain('include :personal :optional "managed";');
+      expect(script).not.toContain('"vacation"');
+      const parsed = parseScript(script);
+      expect(parsed.includeVacation).toBe(true);
+      expect(parsed.rules).toHaveLength(1);
+      expect(parsed.rules.some((r) => r.origin === 'external')).toBe(false);
+    });
+
     it('round-trips the flag and drops "include" once it is turned off', () => {
       const parsed = parseScript(generateScript([makeRule()], undefined, { includeVacation: true }));
       expect(parsed.includeVacation).toBe(true);

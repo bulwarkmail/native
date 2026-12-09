@@ -171,6 +171,36 @@ describe('filter-store and the server vacation script', () => {
     expect(api.updateSieveScript.mock.calls[0][1]).toContain('include :personal :optional "vacation";');
   });
 
+  it('saves filters with an include of managed on Stalwart 1.2', async () => {
+    api.getSieveCapabilities.mockReturnValue(WITH_INCLUDE);
+    api.getSieveScripts.mockResolvedValue([
+      { id: 'm1', name: 'managed', blobId: 'bm', isActive: true },
+      { id: 's1', name: 'filters', blobId: 'b1', isActive: false },
+    ]);
+    api.getSieveScriptContent.mockResolvedValue(generateScript([makeRule()]));
+
+    await useFilterStore.getState().selectAccount(null);
+    await useFilterStore.getState().saveFilters();
+    expect(api.updateSieveScript.mock.calls[0][0]).toBe('s1');
+    expect(api.updateSieveScript.mock.calls[0][1]).toContain('include :personal :optional "managed";');
+    expect(api.updateSieveScript.mock.calls.some((c) => c[0] === 'm1')).toBe(false);
+  });
+
+  it('re-includes managed after the server activates it for the auto-reply', async () => {
+    api.getSieveCapabilities.mockReturnValue(WITH_INCLUDE);
+    api.getSieveScripts.mockResolvedValue([
+      { id: 'm1', name: 'managed', blobId: 'bm', isActive: true },
+      { id: 's1', name: 'filters', blobId: 'b1', isActive: false },
+    ]);
+    api.getSieveScriptContent.mockResolvedValue(generateScript([makeRule()]));
+    await syncVacationWithFilters({ enabled: true });
+    expect(api.updateSieveScript).toHaveBeenCalledTimes(1);
+    const [id, content, activate] = api.updateSieveScript.mock.calls[0];
+    expect(id).toBe('s1');
+    expect(content).toContain('include :personal :optional "managed";');
+    expect(activate).toBe(true);
+  });
+
   it('saves a webmail script that includes the vacation script unchanged', async () => {
     const script = webmailFixture('vacation-include.sieve');
     api.getSieveCapabilities.mockReturnValue(WITH_INCLUDE);
