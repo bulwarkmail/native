@@ -1220,6 +1220,30 @@ function EmailPane({
 
   React.useEffect(() => () => { readTimers.forEach((cancel) => cancel()); readTimers.clear(); }, [readTimers]);
 
+  // The unread cards the conversation opens with are read like a card opened
+  // by hand (webmail autoMarkExpandedThreadAsRead): after the "Mark as read"
+  // delay, and not when the card is closed first. Only on the page shown:
+  // the pager keeps its neighbours mounted, and swiping away before the
+  // delay is up leaves them unread, as it does a single message. Without
+  // this they showed open but stayed unread, and the folder kept counting
+  // them while the list, one row per conversation, showed none.
+  const openCardsScheduled = React.useRef(false);
+  React.useEffect(() => {
+    if (!active) {
+      readTimers.forEach((cancel) => cancel());
+      readTimers.clear();
+      openCardsScheduled.current = false;
+      return;
+    }
+    if (!expanded || !threadId || openCardsScheduled.current) return;
+    openCardsScheduled.current = true;
+    for (const mid of expanded) {
+      if (mid === id || readTimers.has(mid)) continue;
+      const m = memberOf(threadId, mid);
+      if (m && !m.keywords?.$seen) readTimers.set(mid, scheduleMarkRead(m));
+    }
+  }, [active, expanded, threadId, id, memberOf, scheduleMarkRead, readTimers]);
+
   // Members waiting for a scheduled send: no Reply on them, and the quick
   // reply answers the newest message that is neither one nor a draft (#1404).
   const [scheduledIds, setScheduledIds] = React.useState<ReadonlySet<string>>(NO_IDS);
