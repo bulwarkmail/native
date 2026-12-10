@@ -8,7 +8,7 @@ import {
 } from '@react-navigation/native';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { createNativeStackNavigator, type NativeStackScreenProps } from '@react-navigation/native-stack';
-import { Mail, Calendar, BookUser, Settings, Folder } from './src/components/icons';
+import { Mail, Calendar, Users, Settings, Folder } from './src/components/icons';
 
 import { createStateBaseline, startLiveUpdates, type LiveUpdatesHandle } from './src/api/push-stream';
 import { jmapClient } from './src/api/jmap-client';
@@ -371,7 +371,7 @@ function MainTabsNavigator({ navigation }: NativeStackScreenProps<RootStackParam
         options={{
           title: tabLabels.contacts,
           tabBarButtonTestID: 'tab-contacts',
-          tabBarIcon: ({ color, size }) => <BookUser size={size} color={color} />,
+          tabBarIcon: ({ color, size }) => <Users size={size} color={color} />,
           tabBarItemStyle: hasContacts ? tabItemStyle : [tabItemStyle, disabledTabStyle],
           tabBarAccessibilityLabel: hasContacts ? tabLabels.contacts : unavailable(tabLabels.contacts),
           ...(contactsAllowed ? null : hiddenTab),

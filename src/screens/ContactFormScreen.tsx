@@ -11,7 +11,7 @@ import * as ImagePicker from 'expo-image-picker';
 import * as ImageManipulator from 'expo-image-manipulator';
 import {
   ArrowLeft, Mail, Phone, Building, MapPin, Cake, Tag, User, Check, Calendar,
-  Camera, X as XIcon, Globe, Heart, UserCircle, Plus, ChevronDown, ChevronRight, Book, Users,
+  Camera, X as XIcon, Globe, Heart, UserCircle, Plus, ChevronDown, ChevronRight, Book, UsersGroup,
   StickyNote,
 } from '../components/icons';
 import type { RootStackParamList } from '../navigation/types';
@@ -724,7 +724,7 @@ export default function ContactFormScreen() {
           <ScrollView contentContainerStyle={styles.scrollContent} keyboardShouldPersistTaps="handled">
             {addressBookSection}
 
-            <Section icon={<Users size={16} color={c.textMuted} />} label={t('contacts.group', 'Group')}>
+            <Section icon={<UsersGroup size={16} color={c.textMuted} />} label={t('contacts.group', 'Group')}>
               <Field label={t('contacts.groups.name_label', 'Group Name')}>
                 <TextInput
                   accessibilityLabel={t('contacts.groups.name_label', 'Group Name')}
@@ -738,7 +738,7 @@ export default function ContactFormScreen() {
               </Field>
             </Section>
 
-            <Section icon={<Users size={16} color={c.textMuted} />} label={t('contacts.groups.members_with_count', 'Members ({count})', { count: memberContacts.length })}>
+            <Section icon={<UsersGroup size={16} color={c.textMuted} />} label={t('contacts.groups.members_with_count', 'Members ({count})', { count: memberContacts.length })}>
               {memberContacts.map((m) => {
                 const email = getContactPrimaryEmail(m);
                 return (

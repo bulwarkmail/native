@@ -5,7 +5,7 @@ import {
 import { useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import {
-  X, Users, Tag, BookUser, ChevronDown, ChevronRight, Check, Trash2,
+  X, Users, UsersGroup, Tag, ChevronDown, ChevronRight, Check, Trash2,
   Book, UsersPlus,
   Share,
 } from '../icons';
@@ -217,7 +217,7 @@ export default function ContactsSidebarDrawer({ visible, onClose }: Props) {
 
           <ScrollView style={styles.scroll} contentContainerStyle={styles.scrollContent}>
             <CategoryRow
-              icon={<BookUser size={16} color={c.primary} />}
+              icon={<Users size={16} color={c.primary} />}
               label={t('contacts.all_contacts', 'All Contacts')}
               count={totalCount}
               active={selectedCategory.type === 'all'}
@@ -251,7 +251,7 @@ export default function ContactsSidebarDrawer({ visible, onClose }: Props) {
             {expanded.groups && groups.map((g) => (
               <CategoryRow
                 key={g.id}
-                icon={<Users size={16} color={c.textSecondary} />}
+                icon={<UsersGroup size={16} color={c.textSecondary} />}
                 label={getContactDisplayName(g) || t('contacts.group', 'Group')}
                 count={memberCountByGroup.get(g.id) ?? 0}
                 active={isSameCategory(selectedCategory, { type: 'group', groupId: g.id })}

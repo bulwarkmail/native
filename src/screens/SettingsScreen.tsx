@@ -8,7 +8,7 @@ import { confirmSignOut } from '../lib/sign-out-confirm';
 import {
   Accessibility, ArrowLeft, LogOut, Search, X, ChevronRight,
   Palette, User, Shield, Palmtree, Calendar,
-  BookUser, Bell,
+  Users, Bell,
   BookOpen, Languages, Info, Download,
   Database,
   Folder, Grid3x3,
@@ -145,7 +145,7 @@ const TABS: TabDef[] = [
 
   // Apps
   { id: 'calendar',        label: 'Calendar',           icon: Calendar,       group: 'apps',       implemented: true  },
-  { id: 'contacts',        label: 'Contacts',           icon: BookUser,       group: 'apps',       implemented: true  },
+  { id: 'contacts',        label: 'Contacts',           icon: Users,       group: 'apps',       implemented: true  },
   { id: 'files',           label: 'Files',              icon: Folder,         group: 'apps',       implemented: true  },
   { id: 'sidebar_apps',    label: 'Sidebar apps',       icon: Grid3x3,        group: 'apps',       implemented: true  },
 

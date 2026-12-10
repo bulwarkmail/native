@@ -1,6 +1,6 @@
 import React from 'react';
 import { View, Text, StyleSheet, Pressable } from 'react-native';
-import { Check, Users } from '../icons';
+import { Check, UsersGroup } from '../icons';
 import type { ContactCard } from '../../api/types';
 import {
   getContactDisplayName,
@@ -50,7 +50,7 @@ export default function ContactListRow({
   // it can't be loaded. The card's own photo is the only one it may show.
   const fallbackAvatar = group ? (
     <View style={styles.groupAvatar}>
-      <Users size={18} color={c.primary} />
+      <UsersGroup size={18} color={c.primary} />
     </View>
   ) : (
     <SenderAvatar name={name} email={email} size={componentSizes.avatarMd} photo={null} />

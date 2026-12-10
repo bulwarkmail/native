@@ -1,6 +1,6 @@
 import React from 'react';
 import { View, Text, StyleSheet, Pressable, FlatList, ActivityIndicator, RefreshControl } from 'react-native';
-import { AlertCircle, Lock, Users, MapPin, Building } from '../icons';
+import { AlertCircle, Lock, UsersGroup, MapPin, Building } from '../icons';
 import SenderAvatar from '../SenderAvatar';
 import { AddressActionSheet } from '../email/AddressActionSheet';
 import type { EmailAddress } from '../../api/types';
@@ -109,7 +109,7 @@ export function DirectoryBrowser({ query }: DirectoryBrowserProps) {
               {item.type === 'group' || item.type === 'location' ? (
                 <View style={styles.iconAvatar}>
                   {item.type === 'group'
-                    ? <Users size={18} color={c.primary} />
+                    ? <UsersGroup size={18} color={c.primary} />
                     : <MapPin size={18} color={c.primary} />}
                 </View>
               ) : (

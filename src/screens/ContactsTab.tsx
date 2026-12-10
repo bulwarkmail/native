@@ -1,7 +1,7 @@
 import React from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { useNavigation, type NavigationProp, type ParamListBase } from '@react-navigation/native';
-import { BookUser } from '../components/icons';
+import { Users } from '../components/icons';
 
 import ContactsScreen from './ContactsScreen';
 import ContactDetailScreen from './ContactDetailScreen';
@@ -82,7 +82,7 @@ export default function ContactsTab() {
           </PaneScreen>
         ) : (
           <View style={styles.empty}>
-            <BookUser size={40} color={c.textMuted} />
+            <Users size={40} color={c.textMuted} />
             <Text style={styles.emptyText}>{t('contacts.detail.no_contact_selected', 'Select a contact to view details')}</Text>
           </View>
         )}

@@ -1,6 +1,6 @@
 import React from 'react';
 import { ActivityIndicator, FlatList, Modal, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
-import { Check, Search, Users, X } from '../icons';
+import { Check, Search, UsersGroup, X } from '../icons';
 import SenderAvatar from '../SenderAvatar';
 import { useColors } from '../../theme/colors';
 import { componentSizes, radius, spacing, typography, type ThemePalette } from '../../theme/tokens';
@@ -153,7 +153,7 @@ export function RecipientPickerSheet({ visible, onClose, onAdd }: {
                     {checked ? <Check size={14} color={c.primaryForeground} /> : null}
                   </View>
                   {item.type === 'group'
-                    ? <View style={styles.iconAvatar}><Users size={16} color={c.primary} /></View>
+                    ? <View style={styles.iconAvatar}><UsersGroup size={16} color={c.primary} /></View>
                     : <SenderAvatar name={item.name} email={item.email} size={componentSizes.avatarSm} photo={null} />}
                   <View style={styles.info}>
                     <Text style={styles.name} numberOfLines={1}>{item.name}</Text>

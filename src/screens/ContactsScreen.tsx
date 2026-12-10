@@ -20,8 +20,8 @@ import { useBackWhileFocused } from '../lib/use-back-while-focused';
 import { listBackStep } from '../lib/list-back';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import {
-  Search, X, Trash2, Tag, FolderInput, Upload, CheckSquare, Filter, Mail, Users,
-  BookUser,
+  Search, X, Trash2, Tag, FolderInput, Upload, CheckSquare, Filter, Mail, Users, UsersGroup,
+  
   Download,
   UserPlus, UsersPlus,
   MoreVertical,
@@ -698,7 +698,7 @@ export default function ContactsScreen({ onOpenContact, activeContactId = null }
             </View>
           ) : (
             <View style={styles.emptyState}>
-              <BookUser size={48} color={c.surfaceActive} />
+              <Users size={48} color={c.surfaceActive} />
               <Text style={styles.emptyTitle}>
                 {searchQuery
                   ? t('contacts.empty_search', 'No contacts match your search')
@@ -756,7 +756,7 @@ export default function ContactsScreen({ onOpenContact, activeContactId = null }
         items={[
           ...groups.map((g): ActionListItem => ({
             key: g.id,
-            icon: <Users size={16} color={c.textSecondary} />,
+            icon: <UsersGroup size={16} color={c.textSecondary} />,
             label: getContactDisplayName(g) || t('contacts.group', 'Group'),
             onPress: () => { void handleBulkGroupPick(g.id); },
           })),

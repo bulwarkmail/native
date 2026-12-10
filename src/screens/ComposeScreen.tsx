@@ -12,7 +12,7 @@ import {
   List, ListOrdered, Link2, Link2Off, Image as ImageIcon, Quote,
   Heading1, Heading2, AlignLeft, AlignCenter, AlignRight, RemoveFormatting,
   Undo2, Redo2, FileText, Check, Table, LayoutTemplate, MailCheck,
-  Tag, Type, Highlighter, Trash2, Settings, BookUser, Camera, Smartphone,
+  Tag, Type, Highlighter, Trash2, Settings, Users, Camera, Smartphone,
   CalendarClock,
   Folder, AdjustmentsHorizontal, Baseline,
 } from '../components/icons';
@@ -3281,7 +3281,7 @@ export default function ComposeScreen({ route, navigation }: Props) {
             accessibilityLabel={t('compose_send.picker_button', 'Add from contacts')}
             testID="composer-recipient-picker"
           >
-            <BookUser size={18} color={c.textSecondary} />
+            <Users size={18} color={c.textSecondary} />
           </Pressable>
         )}
         {field === 'to' && !ccVisible && (

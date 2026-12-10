@@ -9,7 +9,6 @@ export const TABLER_VERSION = '3.52.0';
 
 const G = {
   'accessible': ["M3 12a9 9 0 1 0 18 0a9 9 0 1 0 -18 0","M10 16.5l2 -3l2 3m-2 -3v-2l3 -1m-6 0l3 1","M11.5 7.5a.5 .5 0 1 0 1 0a.5 .5 0 1 0 -1 0"],
-  'address-book': ["M20 6v12a2 2 0 0 1 -2 2h-10a2 2 0 0 1 -2 -2v-12a2 2 0 0 1 2 -2h10a2 2 0 0 1 2 2","M10 16h6","M11 11a2 2 0 1 0 4 0a2 2 0 1 0 -4 0","M4 8h3","M4 12h3","M4 16h3"],
   'adjustments-horizontal': ["M12 6a2 2 0 1 0 4 0a2 2 0 1 0 -4 0","M4 6l8 0","M16 6l4 0","M6 12a2 2 0 1 0 4 0a2 2 0 1 0 -4 0","M4 12l2 0","M10 12l10 0","M15 18a2 2 0 1 0 4 0a2 2 0 1 0 -4 0","M4 18l11 0","M19 18l1 0"],
   'alarm-snooze': ["M5 13a7 7 0 1 0 14 0a7 7 0 1 0 -14 0","M10 11h4l-4 4h4","M7 4l-2.75 2","M17 4l2.75 2"],
   'alert-circle': ["M3 12a9 9 0 1 0 18 0a9 9 0 0 0 -18 0","M12 8v4","M12 16h.01"],
@@ -204,6 +203,7 @@ const G = {
   'user-minus': ["M8 7a4 4 0 1 0 8 0a4 4 0 0 0 -8 0","M6 21v-2a4 4 0 0 1 4 -4h4c.348 0 .686 .045 1.009 .128","M16 19h6"],
   'user-plus': ["M8 7a4 4 0 1 0 8 0a4 4 0 0 0 -8 0","M16 19h6","M19 16v6","M6 21v-2a4 4 0 0 1 4 -4h4"],
   'users': ["M5 7a4 4 0 1 0 8 0a4 4 0 1 0 -8 0","M3 21v-2a4 4 0 0 1 4 -4h4a4 4 0 0 1 4 4v2","M16 3.13a4 4 0 0 1 0 7.75","M21 21v-2a4 4 0 0 0 -3 -3.85"],
+  'users-group': ["M10 13a2 2 0 1 0 4 0a2 2 0 0 0 -4 0","M8 21v-1a2 2 0 0 1 2 -2h4a2 2 0 0 1 2 2v1","M15 5a2 2 0 1 0 4 0a2 2 0 0 0 -4 0","M17 10h2a2 2 0 0 1 2 2v1","M5 5a2 2 0 1 0 4 0a2 2 0 0 0 -4 0","M3 13v-1a2 2 0 0 1 2 -2h2"],
   'users-plus': ["M5 7a4 4 0 1 0 8 0a4 4 0 0 0 -8 0","M3 21v-2a4 4 0 0 1 4 -4h4c.96 0 1.84 .338 2.53 .901","M16 3.13a4 4 0 0 1 0 7.75","M16 19h6","M19 16v6"],
   'video': ["M15 10l4.553 -2.276a1 1 0 0 1 1.447 .894v6.764a1 1 0 0 1 -1.447 .894l-4.553 -2.276v-4","M3 8a2 2 0 0 1 2 -2h8a2 2 0 0 1 2 2v8a2 2 0 0 1 -2 2h-8a2 2 0 0 1 -2 -2l0 -8"],
   'world': ["M3 12a9 9 0 1 0 18 0a9 9 0 0 0 -18 0","M3.6 9h16.8","M3.6 15h16.8","M11.5 3a17 17 0 0 0 0 18","M12.5 3a17 17 0 0 1 0 18"],
@@ -234,7 +234,6 @@ export const BellOff = makeIcon('BellOff', G['bell-off']);
 export const Bold = makeIcon('Bold', G['bold']);
 export const Book = makeIcon('Book', G['book-2']);
 export const BookOpen = makeIcon('BookOpen', G['book']);
-export const BookUser = makeIcon('BookUser', G['address-book']);
 export const Building = makeIcon('Building', G['building']);
 export const Bus = makeIcon('Bus', G['bus']);
 export const Cake = makeIcon('Cake', G['cake']);
@@ -415,6 +414,7 @@ export const UserPlus = makeIcon('UserPlus', G['user-plus']);
 export const UserRound = makeIcon('UserRound', G['user']);
 export const UserRoundPlus = makeIcon('UserRoundPlus', G['user-plus']);
 export const Users = makeIcon('Users', G['users']);
+export const UsersGroup = makeIcon('UsersGroup', G['users-group']);
 export const UsersPlus = makeIcon('UsersPlus', G['users-plus']);
 export const Video = makeIcon('Video', G['video']);
 export const X = makeIcon('X', G['x']);

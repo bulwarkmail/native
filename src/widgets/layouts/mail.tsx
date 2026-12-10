@@ -337,7 +337,7 @@ export const MailShortcutsLayout: Layout = ({ p, f }) => {
       </FlexWidget>
       <Spacer size={8} />
       <FlexWidget style={{ flexDirection: 'row', flex: 1, width: 'match_parent' }}>
-        {tile('contacts', 'addressBook', f.t('widgets.shortcuts.contacts', 'Contacts'), links.contacts())}
+        {tile('contacts', 'users', f.t('widgets.shortcuts.contacts', 'Contacts'), links.contacts())}
         <Spacer size={8} horizontal />
         {tile('files', 'folder', f.t('widgets.shortcuts.files', 'Files'), links.files())}
       </FlexWidget>

@@ -52,7 +52,7 @@ describe('icon tables', () => {
     expect(tabs).toEqual({
       Mail: 'mail',
       Calendar: 'calendar',
-      Contacts: 'address-book',
+      Contacts: 'users',
       Files: 'folder',
       Settings: 'settings',
     });
@@ -81,6 +81,19 @@ describe('icon tables', () => {
       scheduled: 'calendar-clock',
     });
     const tiles = Object.fromEntries([...mail.matchAll(/tile\('(\w+)', '(\w+)'/g)].map((m) => [m[1], widgetGlyphs[m[2]]]));
-    expect(tiles).toEqual({ compose: 'edit', calendar: 'calendar', contacts: 'address-book', files: 'folder' });
+    expect(tiles).toEqual({ compose: 'edit', calendar: 'calendar', contacts: 'users', files: 'folder' });
+    const more = read('src/widgets/layouts/more-mail.tsx');
+    const people = more.slice(more.indexOf('export const FavouritePeopleLayout'));
+    expect(widgetGlyphs[/iconName="(\w+)"/.exec(people)?.[1] ?? '']).toBe('users');
+  });
+
+  it('draws Contacts with two people and a contact group with three', () => {
+    const drawer = read('src/components/contacts/ContactsSidebarDrawer.tsx');
+    const at = (source: string, pattern: RegExp) => glyphs[pattern.exec(source)?.[1] ?? ''];
+    expect(at(drawer, /icon=\{<(\w+) size=\{16\} color=\{c\.primary\} \/>\}/)).toBe('users');
+    expect(at(drawer, /key=\{g\.id\}\s*icon=\{<(\w+) /)).toBe('users-group');
+    expect(at(read('src/screens/SettingsScreen.tsx'), /id: 'contacts',[^\n]*?icon: (\w+),/)).toBe('users');
+    expect(at(read('src/components/contacts/ContactListRow.tsx'), /const fallbackAvatar = group \? \([\s\S]*?<(\w+) size=\{18\}/)).toBe('users-group');
+    expect(at(read('src/screens/GroupDetailScreen.tsx'), /<(\w+) size=\{32\} color=\{c\.primary\} \/>/)).toBe('users-group');
   });
 });

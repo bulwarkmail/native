@@ -11,7 +11,7 @@ import { useNavigation, useRoute, type RouteProp } from '@react-navigation/nativ
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import {
   ArrowLeft, Pencil, Trash2, Mail, Phone, MessageSquare, Share2, MapPin,
-  Building, Cake, Heart, Globe, Tag, Users,
+  Building, Cake, Heart, Globe, Tag, Users, UsersGroup,
   Copy, Calendar as CalendarIcon, UserCircle, Languages,
   Clock, KeyRound, FolderInput,
   Download, StickyNote,
@@ -720,7 +720,7 @@ export default function ContactDetailScreen() {
           )}
 
           {memberContacts.length > 0 && (
-            <Section icon={<Users size={16} color={c.textMuted} />} label={t('contacts.groups.members_with_count', 'Members ({count})', { count: memberContacts.length })}>
+            <Section icon={<UsersGroup size={16} color={c.textMuted} />} label={t('contacts.groups.members_with_count', 'Members ({count})', { count: memberContacts.length })}>
               {memberContacts.map((m) => (
                 <Pressable
                   key={m.id}
@@ -797,7 +797,7 @@ export default function ContactDetailScreen() {
         onClose={() => setGroupPickerOpen(false)}
         items={[
           ...groups.map((g): MoreItem => ({
-            icon: <Users size={16} color={c.text} />,
+            icon: <UsersGroup size={16} color={c.text} />,
             label: getContactDisplayName(g) || t('contacts.group', 'Group'),
             onPress: () => {
               addContactsToGroup(g.id, [contact.id]).catch((err) => {

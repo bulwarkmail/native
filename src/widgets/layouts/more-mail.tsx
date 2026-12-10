@@ -334,7 +334,7 @@ export const FavouritePeopleLayout: Layout = ({ s, p, f, now, width, height }) =
     <Header
       p={p}
       height={headerHeight}
-      iconName="addressBook"
+      iconName="users"
       iconColor={p.muted}
       title={f.t('widgets.people.favourites', 'Favorites')}
       click={open(links.contacts())}
