@@ -8,13 +8,13 @@ import { confirmSignOut } from '../lib/sign-out-confirm';
 import {
   Accessibility, ArrowLeft, LogOut, Search, X, ChevronRight,
   Palette, User, Shield, Palmtree, Calendar,
-  FolderOpen, Tags,
-  BookUser, Bell, RefreshCw,
-  LayoutGrid, BookOpen, PenLine, EyeOff, Languages, Info, Download,
-  Database, Bug, Scale, Users,
+  BookUser, Bell,
+  BookOpen, Languages, Info, Download,
+  Database,
   Folder, Grid3x3,
   FilterCog, Restore,
   LayoutTemplate, Lock, Id,
+  HandStop, ColorSwatch, Layout, PenSquare, Tag, Share, Tool, CircleArrowUp, License,
   type AppIcon,
 } from '../components/icons';
 import { spacing, radius, typography, componentSizes, type ThemePalette } from '../theme/tokens';
@@ -116,30 +116,30 @@ const GROUP_ORDER: TabGroup[] = ['general', 'appearance', 'mail', 'privacy', 'ap
 const TABS: TabDef[] = [
   // General
   { id: 'account',         label: 'Account',            icon: User,           group: 'general',    implemented: true  },
-  { id: 'sharing',         label: 'Sharing',            icon: Users,          group: 'general',    implemented: true  },
+  { id: 'sharing',         label: 'Sharing',            icon: Share,          group: 'general',    implemented: true  },
   { id: 'language',        label: 'Language, region & time', icon: Languages,      group: 'general',    implemented: true  },
   { id: 'notifications',   label: 'Notifications',      icon: Bell,           group: 'general',    implemented: true  },
   { id: 'accessibility',   label: 'Accessibility',      icon: Accessibility,  group: 'general',    implemented: true  },
 
   // Appearance
   { id: 'appearance',      label: 'Appearance',         icon: Palette,        group: 'appearance', implemented: true  },
-  { id: 'layout',          label: 'Layout',             icon: LayoutGrid,     group: 'appearance', implemented: true  },
+  { id: 'layout',          label: 'Layout',             icon: Layout,         group: 'appearance', implemented: true  },
 
   // Mail
   { id: 'reading',         label: 'Reading',            icon: BookOpen,       group: 'mail',       implemented: true  },
-  { id: 'composing',       label: 'Composing',          icon: PenLine,        group: 'mail',       implemented: true  },
+  { id: 'composing',       label: 'Composing',          icon: PenSquare,      group: 'mail',       implemented: true  },
   { id: 'identities',      label: 'Identities',         icon: Id,             group: 'mail',       implemented: true  },
   { id: 'vacation',        label: 'Out of office',      icon: Palmtree,       group: 'mail',       implemented: true  },
   { id: 'filters',         label: 'Filters',            icon: FilterCog,      group: 'mail',       implemented: true  },
   { id: 'recovery',        label: 'Recover deleted items', icon: Restore,     group: 'mail',       implemented: true  },
   { id: 'templates',       label: 'Templates',          icon: LayoutTemplate, group: 'mail',       implemented: true  },
-  { id: 'folders',         label: 'Folders',            icon: FolderOpen,     group: 'mail',       implemented: true  },
-  { id: 'keywords',        label: 'Tags',               icon: Tags,           group: 'mail',       implemented: true  },
+  { id: 'folders',         label: 'Folders',            icon: Folder,         group: 'mail',       implemented: true  },
+  { id: 'keywords',        label: 'Tags',               icon: Tag,            group: 'mail',       implemented: true  },
   { id: 'downloads',       label: 'Downloads',          icon: Download,       group: 'mail',       implemented: true  },
 
   // Privacy & Security
   { id: 'security',        label: 'Security',           icon: Shield,         group: 'privacy',    implemented: true  },
-  { id: 'content_senders', label: 'Content & senders',  icon: EyeOff,         group: 'privacy',    implemented: true  },
+  { id: 'content_senders', label: 'Content & senders',  icon: HandStop,       group: 'privacy',    implemented: true  },
   // PGP and S/MIME keys (#58); the webmail has them in its plugins' settings.
   { id: 'encryption',      label: 'Encryption',         icon: Lock,           group: 'privacy',    implemented: true  },
 
@@ -150,13 +150,13 @@ const TABS: TabDef[] = [
   { id: 'sidebar_apps',    label: 'Sidebar apps',       icon: Grid3x3,        group: 'apps',       implemented: true  },
 
   // Advanced. Plugins come from the webmail, so the app has no page for them.
-  { id: 'themes',          label: 'Themes',             icon: Palette,        group: 'advanced',   implemented: true  },
+  { id: 'themes',          label: 'Themes',             icon: ColorSwatch,    group: 'advanced',   implemented: true  },
   { id: 'about_data',      label: 'Storage & backup',   icon: Database,       group: 'advanced',   implemented: true  },
-  { id: 'updates',         label: 'Updates',            icon: RefreshCw,      group: 'advanced',   implemented: true  },
+  { id: 'updates',         label: 'Updates',            icon: CircleArrowUp,  group: 'advanced',   implemented: true  },
   { id: 'about',           label: 'About',              icon: Info,           group: 'advanced',   implemented: true  },
-  { id: 'debug',           label: 'Troubleshooting',    icon: Bug,            group: 'advanced',   implemented: true, hidden: true, parent: 'about_data' },
-  { id: 'licences',        label: 'Open-source licenses', icon: Scale,        group: 'advanced',   implemented: true, hidden: true, parent: 'about' },
-  { id: 'privacy',         label: 'Privacy',            icon: Shield,         group: 'advanced',   implemented: true, hidden: true, parent: 'about' },
+  { id: 'debug',           label: 'Troubleshooting',    icon: Tool,           group: 'advanced',   implemented: true, hidden: true, parent: 'about_data' },
+  { id: 'licences',        label: 'Open-source licenses', icon: License,      group: 'advanced',   implemented: true, hidden: true, parent: 'about' },
+  { id: 'privacy',         label: 'Privacy',            icon: HandStop,       group: 'advanced',   implemented: true, hidden: true, parent: 'about' },
 ];
 
 // Labels of the pages that aren't in the webmail catalog under settings.tabs.

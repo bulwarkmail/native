@@ -1060,7 +1060,7 @@ export default function SidebarDrawer({ visible, onClose, docked = false }: Side
                           {toUnicodeEmail(rowText.title)}
                         </Text>
                         {acc.isDefault && (
-                          <Star size={12} color="#f59e0b" fill="#f59e0b" />
+                          <Star size={12} color={c.textMuted} fill={c.textMuted} />
                         )}
                       </View>
                       {rowText.subtitle ? (

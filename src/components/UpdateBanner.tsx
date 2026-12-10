@@ -1,7 +1,7 @@
 import React from 'react';
 import { View, Text, StyleSheet, Pressable, Linking } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Download, ShieldAlert, X } from './icons';
+import { ShieldAlert, X, CircleArrowUp } from './icons';
 import { useUpdatesStore } from '../stores/updates-store';
 import { useLocaleStore } from '../stores/locale-store';
 import { spacing, radius, typography, type ThemePalette } from '../theme/tokens';
@@ -49,7 +49,7 @@ export function UpdateBanner(): React.ReactElement | null {
     >
       {mandatory
         ? <ShieldAlert size={16} color={c.primaryForeground} />
-        : <Download size={16} color={c.primaryForeground} />}
+        : <CircleArrowUp size={16} color={c.primaryForeground} />}
       <View style={{ flex: 1 }}>
         <Text style={styles.title}>{title}</Text>
         <Text style={styles.subtitle}>{subtitle}</Text>

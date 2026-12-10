@@ -3,7 +3,7 @@ import { View, Text, StyleSheet, Pressable, Animated, Easing, useWindowDimension
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useFloatingCardFrame, useLayout } from '../lib/use-layout';
 import { pushPromptFrame, usePromptListColumn } from '../lib/push-prompt-frame';
-import { BellRing, X } from './icons';
+import { X, Bell } from './icons';
 import Button from './Button';
 import { spacing, radius, typography, type ThemePalette } from '../theme/tokens';
 import { useColors } from '../theme/colors';
@@ -133,7 +133,7 @@ export function PushOnboardingPrompt(): React.ReactElement | null {
     >
       <View style={styles.card} accessibilityRole="summary" accessibilityLiveRegion="polite">
         <View style={styles.iconWrap}>
-          <BellRing size={18} color={c.primary} />
+          <Bell size={18} color={c.primary} />
         </View>
         <View style={{ flex: 1 }}>
           <Text style={styles.title}>

@@ -322,8 +322,8 @@ export function ContactsSettings() {
                   >
                     <Star
                       size={15}
-                      color={book.isDefault ? c.primary : c.textSecondary}
-                      fill={book.isDefault ? c.primary : 'transparent'}
+                      color={book.isDefault ? c.textMuted : c.textSecondary}
+                      fill={book.isDefault ? c.textMuted : 'transparent'}
                     />
                   </Pressable>
                 )}

@@ -2,9 +2,10 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { Alert, View, Text, StyleSheet, Pressable, Linking, ActivityIndicator, Platform } from 'react-native';
 import DateTimePicker, { type DateTimePickerEvent } from '@react-native-community/datetimepicker';
 import {
-  Key, Smartphone, Lock, Eye, EyeOff, ShieldCheck, Monitor, Trash2,
+  Key, Smartphone, Lock, Eye, EyeOff, Trash2,
   Plus, Shield, Check, ExternalLink, Calendar, X,
   KeyRound,
+  Password, PlugConnected, Certificate,
 } from '../icons';
 import { SettingsSection, SettingItem, ToggleSwitch } from './settings-section';
 import Input from '../Input';
@@ -117,7 +118,7 @@ function ClientCertSection() {
       description={copy.description}
     >
       <View style={styles.certRow}>
-        <ShieldCheck size={18} color={certAlias ? c.success : c.mutedForeground} />
+        <Certificate size={18} color={certAlias ? c.success : c.mutedForeground} />
         <View style={{ flex: 1 }}>
           <Text style={styles.certStatus}>
             {certAlias
@@ -270,7 +271,7 @@ function PasswordChangeSection({ otpEnabled }: { otpEnabled: boolean }) {
             loading={saving}
             disabled={saving || !currentPwd || !newPwd || !confirmPwd || (otpEnabled && !otpCode.trim())}
             onPress={() => { void submit(); }}
-            icon={<Key size={14} color={c.primaryForeground} />}
+            icon={<Password size={14} color={c.primaryForeground} />}
           >
             {t('settings.security.password.change', "Change password")}
           </Button>
@@ -680,7 +681,7 @@ function EmailClientSection() {
   return (
     <View style={{ gap: spacing.md }}>
       <View style={styles.headerRow}>
-        <Monitor size={16} color={c.mutedForeground} />
+        <PlugConnected size={16} color={c.mutedForeground} />
         <Text style={styles.headerTitle}>{t('settings.security.email_client.title', 'Use your mail in other apps')}</Text>
       </View>
       <Text style={styles.panelHint}>
@@ -1188,7 +1189,7 @@ export function AccountSecuritySettings() {
             <EmailClientSection />
 
             <CredentialSection
-              icon={Smartphone}
+              icon={Password}
               title={t('settings.security.app_passwords.title', "App Passwords")}
               description={t('settings.security.app_passwords.description', "Generate passwords for other mail clients that can't do interactive login.")}
               nameLabel={t('settings.security.app_passwords.name_label', "Name")}

@@ -1,6 +1,6 @@
 import React from 'react';
 import { View, Text, Pressable, StyleSheet, type TextInput } from 'react-native';
-import { Eye, EyeOff, KeyRound } from '../../components/icons';
+import { Eye, EyeOff, Password } from '../../components/icons';
 import { spacing, typography, type ThemePalette } from '../../theme/tokens';
 import { useColors } from '../../theme/colors';
 import { Button, Input } from '../../components';
@@ -156,7 +156,7 @@ export default function PasswordStep({
 
       {onToggleTokenMode ? (
         <Pressable onPress={onToggleTokenMode} hitSlop={8} style={styles.toggle} accessibilityRole="button" testID="login-token-toggle">
-          <KeyRound size={16} color={c.textLink} />
+          <Password size={16} color={c.textLink} />
           <Text style={styles.link}>
             {tokenMode ? t('login.password_toggle', 'Sign in with a password') : t('login.token_toggle', 'Sign in with an access token')}
           </Text>

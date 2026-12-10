@@ -250,7 +250,7 @@ export function AccountSettings() {
                     accessibilityRole="button"
                     accessibilityLabel={t('settings.account.accounts.set_default', 'Set as default')}
                   >
-                    <Star size={14} color={isDefault ? c.warning : c.mutedForeground} fill={isDefault ? c.warning : 'transparent'} />
+                    <Star size={14} color={isDefault ? c.textMuted : c.mutedForeground} fill={isDefault ? c.textMuted : 'transparent'} />
                   </Pressable>
                   <Pressable
                     style={styles.iconBtn}
