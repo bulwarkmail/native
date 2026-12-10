@@ -236,10 +236,10 @@ export const LatestMessageLayout: Layout = ({ s, p, f, now, height }) => {
 
 const FOLDER_ICON: Record<FolderCount['role'], IconName> = {
   inbox: 'inbox',
-  drafts: 'file',
+  drafts: 'filePencil',
   sent: 'send',
   archive: 'archive',
-  junk: 'ban',
+  junk: 'shieldExclamation',
   trash: 'trash',
   scheduled: 'calendarClock',
 };

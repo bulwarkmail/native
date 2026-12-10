@@ -11,9 +11,9 @@ import {
   View,
 } from 'react-native';
 import {
-  Folder, Inbox, Send, FileText, Trash, ShieldAlert, Archive, Flag, Star, Mails,
-  StickyNote, Users, Plus, Pencil, Trash2, X,
-  AlarmSnooze, CalendarClock,
+  Folder, Archive,
+  Pencil, Trash2, X,
+  FolderPlus,
 } from '../icons';
 import { SettingsSection, Select } from './settings-section';
 import Button from '../Button';
@@ -30,21 +30,11 @@ import { MODAL_ORIENTATIONS } from '../../lib/modal-orientations';
 import { useSheetInsets } from '../../lib/use-layout';
 import { useSheetBottomInset } from '../../lib/sheet-bottom-inset';
 import Badge from '../Badge';
-
-const ROLE_ICON: Record<string, any> = {
-  inbox: Inbox, drafts: FileText, sent: Send, trash: Trash,
-  junk: ShieldAlert, spam: ShieldAlert, archive: Archive, important: Flag, flagged: Star,
-  all: Mails, memos: StickyNote, scheduled: CalendarClock, snoozed: AlarmSnooze, shared: Users,
-};
+import { mailboxIcon } from '../mailbox-icons';
 
 // Special-use roles a user folder can be given (RFC 8621 §2 + the common
 // Stalwart extras). The server enforces uniqueness per account.
 const ASSIGNABLE_ROLES = ['inbox', 'drafts', 'sent', 'archive', 'junk', 'trash', 'important', 'all', 'flagged', 'memos', 'scheduled', 'snoozed'];
-
-function getIcon(mb: Mailbox) {
-  if (mb.role && ROLE_ICON[mb.role]) return ROLE_ICON[mb.role];
-  return Folder;
-}
 
 const NO_PARENT = '__root__';
 const OWN_ACCOUNT = '__own__';
@@ -253,7 +243,7 @@ export function FolderSettings() {
             variant="default"
             size="sm"
             onPress={openCreate}
-            icon={<Plus size={14} color={c.primaryForeground} />}
+            icon={<FolderPlus size={14} color={c.primaryForeground} />}
           >
             {t('settings.folders.new_folder', 'New folder')}
           </Button>
@@ -265,7 +255,7 @@ export function FolderSettings() {
         ) : (
           <View>
             {sorted.map((mb) => {
-              const Icon = getIcon(mb);
+              const Icon = mailboxIcon(mb.role);
               const depth = pathOf(mailboxes, mb, t).split(' / ').length - 1;
               return (
                 <Pressable

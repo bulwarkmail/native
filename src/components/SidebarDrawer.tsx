@@ -5,13 +5,14 @@ import {
 } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import {
-  Inbox, Send, File as FileIcon, Trash2, Ban, Archive, Star,
-  Folder, FolderOpen, ChevronDown, ChevronRight, X, Settings, LogOut, Check, Plus,
-  Layers, Users, Tag, Mails, MoreHorizontal, Share2, StickyNote, Flag,
+  Inbox, Trash2, Star,
+  Folder, ChevronDown, ChevronRight, X, Settings, LogOut, Check, Plus,
+  Users, Tag, MoreHorizontal, Share2,
   CheckCheck, FolderPlus, Pencil, AlertTriangle, UserMinus, Bell, BellOff, RotateCcw,
   ArrowUp, ArrowDown,
+  TrashX, Mail, CalendarClock,
+  Stack2,
   type AppIcon,
-  TrashX, Mail, AlarmSnooze, CalendarClock,
 } from './icons';
 import { moveSharedMailAccountBy, sharedMailOrderIds, sortSharedMailAccounts } from '../lib/shared-mail-order';
 import { spacing, radius, typography, type ThemePalette } from '../theme/tokens';
@@ -60,7 +61,7 @@ import {
   type NotificationMutes,
 } from '../lib/notification-mutes';
 import { serverSupportsEmailPush } from '../lib/push-notifications';
-import { mailboxIconKind, type MailboxIconKind } from '../lib/mailbox-icon';
+import { mailboxIcon } from './mailbox-icons';
 import { useSheetBottomInset } from '../lib/sheet-bottom-inset';
 import { gateFolderActions, unreadInTree } from '../lib/folder-sheet-actions';
 import { compactSharedTree, type CompactMailboxNode } from '../lib/compact-shared-mailbox';
@@ -87,30 +88,6 @@ const UNIFIED_ROLES: UnifiedRole[] = ['sent', 'drafts', 'archive', 'junk', 'tras
 // Role folders that are kept out of the own tree while a virtual row stands
 // in for them (#495).
 const HIDDEN_WITH_VIRTUAL_ROW = new Set(['scheduled']);
-
-// Distinct icons for the special-use roles (#288), else a plain folder: by
-// role only, never by name (lib/mailbox-icon.ts, #80).
-const ICONS: Record<MailboxIconKind, AppIcon> = {
-  inbox: Inbox,
-  sent: Send,
-  drafts: FileIcon,
-  trash: Trash2,
-  junk: Ban,
-  archive: Archive,
-  important: Flag,
-  flagged: Star,
-  all: Mails,
-  memos: StickyNote,
-  scheduled: CalendarClock,
-  snoozed: AlarmSnooze,
-  shared: Users,
-  folder: Folder,
-  'folder-open': FolderOpen,
-};
-
-function iconFor(role: string | null | undefined, hasChildren: boolean, isExpanded: boolean): AppIcon {
-  return ICONS[mailboxIconKind(role, hasChildren, isExpanded)];
-}
 
 const ROLE_COLOR_FIXED: Record<string, string> = {
   inbox: '#60a5fa',
@@ -915,7 +892,7 @@ export default function SidebarDrawer({ visible, onClose, docked = false }: Side
     };
   }, [mailboxes, accountSnapshots, activeAccountId, unifiedCrossAccount, includeGroupInUnified]);
 
-  const unifiedIcon = (role: UnifiedRole): AppIcon => iconFor(role, false, false);
+  const unifiedIcon = (role: UnifiedRole): AppIcon => mailboxIcon(role, false, false);
 
   const slideX = React.useRef(new Animated.Value(-Dimensions.get('window').width)).current;
   const overlayOpacity = React.useRef(new Animated.Value(0)).current;
@@ -1228,7 +1205,7 @@ export default function SidebarDrawer({ visible, onClose, docked = false }: Side
               accessibilityState={{ selected: allInboxesShown }}
               accessibilityLabel={unreadRowLabel(unifiedInboxLabel, unifiedCounts.inbox.unread, t)}
             >
-              <Layers size={16} color={c.textSecondary} />
+              <Inbox size={16} color={c.textSecondary} />
               <Text style={styles.quickRowLabel}>{unifiedInboxLabel}</Text>
               <View style={{ flex: 1 }} />
               <RowCounts unread={unifiedCounts.inbox.unread} total={unifiedCounts.inbox.total} showTotal={showFolderTotalCount} />
@@ -1258,7 +1235,7 @@ export default function SidebarDrawer({ visible, onClose, docked = false }: Side
                   {([
                     { view: 'unread' as const, Icon: Mail, label: t('sidebar.unified_all_unread', 'All unread'), unread: unifiedCounts.crossUnread },
                     { view: 'starred' as const, Icon: Star, label: t('sidebar.unified_all_starred', 'All starred'), unread: 0 },
-                    { view: 'all' as const, Icon: Mails, label: t('sidebar.unified_all_mail', 'All mail'), unread: unifiedCounts.crossUnread },
+                    { view: 'all' as const, Icon: Stack2, label: t('sidebar.unified_all_mail', 'All mail'), unread: unifiedCounts.crossUnread },
                   ]).filter((row) => crossViews.includes(row.view)).map((row) => (
                     <SidebarRow
                       key={row.view}
@@ -1343,7 +1320,7 @@ export default function SidebarDrawer({ visible, onClose, docked = false }: Side
                 // tapping it only opens or closes that account's folders.
                 const Icon = node.isAccountNode
                   ? Users
-                  : iconFor(node.role, hasChildren, isExpanded);
+                  : mailboxIcon(node.role, hasChildren, isExpanded);
                 const isSelected = !node.isAccountNode && !tagViewActive && !unifiedShown && node.id === currentMailboxId;
                 return (
                   <SidebarRow

@@ -20,16 +20,19 @@ describe('mailboxIconKind', () => {
     expect(mailboxIconKind(null, true, false)).toBe('folder');
   });
 
-  it('is what the sidebar uses, with no guess from the folder name', () => {
-    const source = readFileSync(path.join(process.cwd(), 'src/components/SidebarDrawer.tsx'), 'utf8');
+  it('picks the shared role icon table', () => {
+    const source = readFileSync(path.join(process.cwd(), 'src/components/mailbox-icons.ts'), 'utf8');
     expect(source).toContain('mailboxIconKind(');
-    expect(source).not.toMatch(/lower\.includes\('(?:sent|inbox|draft|trash|junk|archive|star)'\)/);
   });
 
-  // The move sheet still guessed from the name (#1235 fixed only the sidebar).
-  it('is what the move sheet uses too, with no guess from the folder name', () => {
-    const source = readFileSync(path.join(process.cwd(), 'src/components/MoveSheet.tsx'), 'utf8');
-    expect(source).toContain('mailboxIconKind(');
-    expect(source).not.toMatch(/\.includes\('(?:sent|inbox|draft|trash|deleted|junk|spam|archive)'\)/);
-  });
+  // The move sheet and the folder settings guessed from the name or kept their
+  // own role tables (#1235 fixed only the sidebar).
+  for (const file of ['SidebarDrawer.tsx', 'MoveSheet.tsx', 'settings/FolderSettings.tsx']) {
+    it(`is what ${file} uses, with no guess from the folder name`, () => {
+      const source = readFileSync(path.join(process.cwd(), 'src/components', file), 'utf8');
+      expect(source).toContain('mailboxIcon(');
+      expect(source).not.toMatch(/\.includes\('(?:sent|inbox|draft|trash|deleted|junk|spam|archive|star)'\)/);
+      expect(source).not.toMatch(/(?:inbox|drafts|junk):\s*[A-Z]\w*,/);
+    });
+  }
 });

@@ -84,6 +84,7 @@ const G = {
   'file-code-2': ["M10 12h-1v5h1","M14 12h1v5h-1","M14 3v4a1 1 0 0 0 1 1h4","M17 21h-10a2 2 0 0 1 -2 -2v-14a2 2 0 0 1 2 -2h7l5 5v11a2 2 0 0 1 -2 2"],
   'file-import': ["M14 3v4a1 1 0 0 0 1 1h4","M5 13v-8a2 2 0 0 1 2 -2h7l5 5v11a2 2 0 0 1 -2 2h-5.5m-9.5 -2h7m-3 -3l3 3l-3 3"],
   'file-music': ["M14 3v4a1 1 0 0 0 1 1h4","M17 21h-10a2 2 0 0 1 -2 -2v-14a2 2 0 0 1 2 -2h7l5 5v11a2 2 0 0 1 -2 2","M10 16a1 1 0 1 0 2 0a1 1 0 1 0 -2 0","M12 16l0 -5l2 1"],
+  'file-pencil': ["M14 3v4a1 1 0 0 0 1 1h4","M17 21h-10a2 2 0 0 1 -2 -2v-14a2 2 0 0 1 2 -2h7l5 5v11a2 2 0 0 1 -2 2","M10 18l5 -5a1.414 1.414 0 0 0 -2 -2l-5 5v2h2"],
   'file-spreadsheet': ["M14 3v4a1 1 0 0 0 1 1h4","M17 21h-10a2 2 0 0 1 -2 -2v-14a2 2 0 0 1 2 -2h7l5 5v11a2 2 0 0 1 -2 2","M8 11h8v7h-8l0 -7","M8 15h8","M11 11v7"],
   'file-symlink': ["M4 21v-4a3 3 0 0 1 3 -3h5","M9 17l3 -3l-3 -3","M14 3v4a1 1 0 0 0 1 1h4","M5 11v-6a2 2 0 0 1 2 -2h7l5 5v11a2 2 0 0 1 -2 2h-9.5"],
   'file-text': ["M14 3v4a1 1 0 0 0 1 1h4","M17 21h-10a2 2 0 0 1 -2 -2v-14a2 2 0 0 1 2 -2h7l5 5v11a2 2 0 0 1 -2 2","M9 9l1 0","M9 13l6 0","M9 17l6 0"],
@@ -110,6 +111,7 @@ const G = {
   'italic': ["M11 5l6 0","M7 19l6 0","M14 5l-4 14"],
   'key': ["M16.555 3.843l3.602 3.602a2.877 2.877 0 0 1 0 4.069l-2.643 2.643a2.877 2.877 0 0 1 -4.069 0l-.301 -.301l-6.558 6.558a2 2 0 0 1 -1.239 .578l-.175 .008h-1.172a1 1 0 0 1 -.993 -.883l-.007 -.117v-1.172a2 2 0 0 1 .467 -1.284l.119 -.13l.414 -.414h2v-2h2v-2l2.144 -2.144l-.301 -.301a2.877 2.877 0 0 1 0 -4.069l2.643 -2.643a2.877 2.877 0 0 1 4.069 0","M15 9h.01"],
   'label': ["M16.52 7h-10.52a2 2 0 0 0 -2 2v6a2 2 0 0 0 2 2h10.52a1 1 0 0 0 .78 -.375l3.7 -4.625l-3.7 -4.625a1 1 0 0 0 -.78 -.375"],
+  'label-important': ["M16.52 7h-12.52l4 5l-4 5h12.52a1 1 0 0 0 .78 -.375l3.7 -4.625l-3.7 -4.625a1 1 0 0 0 -.78 -.375"],
   'language': ["M9 6.371c0 4.418 -2.239 6.629 -5 6.629","M4 6.371h7","M5 9c0 2.144 2.252 3.908 6 4","M12 20l4 -9l4 9","M19.1 18h-6.2","M6.694 3l.793 .582"],
   'layout-columns': ["M4 6a2 2 0 0 1 2 -2h12a2 2 0 0 1 2 2v12a2 2 0 0 1 -2 2h-12a2 2 0 0 1 -2 -2l0 -12","M12 4l0 16"],
   'layout-grid': ["M4 5a1 1 0 0 1 1 -1h4a1 1 0 0 1 1 1v4a1 1 0 0 1 -1 1h-4a1 1 0 0 1 -1 -1l0 -4","M14 5a1 1 0 0 1 1 -1h4a1 1 0 0 1 1 1v4a1 1 0 0 1 -1 1h-4a1 1 0 0 1 -1 -1l0 -4","M4 15a1 1 0 0 1 1 -1h4a1 1 0 0 1 1 1v4a1 1 0 0 1 -1 1h-4a1 1 0 0 1 -1 -1l0 -4","M14 15a1 1 0 0 1 1 -1h4a1 1 0 0 1 1 1v4a1 1 0 0 1 -1 1h-4a1 1 0 0 1 -1 -1l0 -4"],
@@ -134,6 +136,7 @@ const G = {
   'minus': ["M5 12l14 0"],
   'moon': ["M12 3c.132 0 .263 0 .393 0a7.5 7.5 0 0 0 7.92 12.446a9 9 0 1 1 -8.313 -12.454l0 .008"],
   'note': ["M13 20l7 -7","M13 20v-6a1 1 0 0 1 1 -1h6v-7a2 2 0 0 0 -2 -2h-12a2 2 0 0 0 -2 2v12a2 2 0 0 0 2 2h7"],
+  'notebook': ["M6 4h11a2 2 0 0 1 2 2v12a2 2 0 0 1 -2 2h-11a1 1 0 0 1 -1 -1v-14a1 1 0 0 1 1 -1m3 0v18","M13 8l2 0","M13 12l2 0"],
   'package': ["M12 3l8 4.5l0 9l-8 4.5l-8 -4.5l0 -9l8 -4.5","M12 12l8 -4.5","M12 12l0 9","M12 12l-8 -4.5","M16 5.25l-8 4.5"],
   'palette': ["M12 21a9 9 0 0 1 0 -18c4.97 0 9 3.582 9 8c0 1.06 -.474 2.078 -1.318 2.828c-.844 .75 -1.989 1.172 -3.182 1.172h-2.5a2 2 0 0 0 -1 3.75a1.3 1.3 0 0 1 -1 2.25","M7.5 10.5a1 1 0 1 0 2 0a1 1 0 1 0 -2 0","M11.5 7.5a1 1 0 1 0 2 0a1 1 0 1 0 -2 0","M15.5 10.5a1 1 0 1 0 2 0a1 1 0 1 0 -2 0"],
   'paperclip': ["M15 7l-6.5 6.5a1.5 1.5 0 0 0 3 3l6.5 -6.5a3 3 0 0 0 -6 -6l-6.5 6.5a4.5 4.5 0 0 0 9 9l6.5 -6.5"],
@@ -166,7 +169,7 @@ const G = {
   'sort-descending': ["M4 6l9 0","M4 12l7 0","M4 18l7 0","M15 15l3 3l3 -3","M18 6l0 12"],
   'square': ["M3 5a2 2 0 0 1 2 -2h14a2 2 0 0 1 2 2v14a2 2 0 0 1 -2 2h-14a2 2 0 0 1 -2 -2v-14"],
   'square-check': ["M3 5a2 2 0 0 1 2 -2h14a2 2 0 0 1 2 2v14a2 2 0 0 1 -2 2h-14a2 2 0 0 1 -2 -2v-14","M9 12l2 2l4 -4"],
-  'stack': ["M12 6l-8 4l8 4l8 -4l-8 -4","M4 14l8 4l8 -4"],
+  'stack-2': ["M12 4l-8 4l8 4l8 -4l-8 -4","M4 12l8 4l8 -4","M4 16l8 4l8 -4"],
   'star': ["M12 17.75l-6.172 3.245l1.179 -6.873l-5 -4.867l6.9 -1l3.086 -6.253l3.086 6.253l6.9 1l-5 4.867l1.179 6.873l-6.158 -3.245"],
   'strikethrough': ["M5 12l14 0","M16 6.5a4 2 0 0 0 -4 -1.5h-1a3.5 3.5 0 0 0 0 7h2a3.5 3.5 0 0 1 0 7h-1.5a4 2 0 0 1 -4 -1.5"],
   'sun': ["M8 12a4 4 0 1 0 8 0a4 4 0 1 0 -8 0","M3 12h1m8 -9v1m8 8h1m-9 8v1m-6.4 -15.4l.7 .7m12.1 -.7l-.7 .7m0 11.4l.7 .7m-12.1 -.7l-.7 .7"],
@@ -264,6 +267,7 @@ export const FileAudio = makeIcon('FileAudio', G['file-music']);
 export const FileCode = makeIcon('FileCode', G['file-code']);
 export const FileCode2 = makeIcon('FileCode2', G['file-code-2']);
 export const FileImage = makeIcon('FileImage', G['photo']);
+export const FilePencil = makeIcon('FilePencil', G['file-pencil']);
 export const FileSpreadsheet = makeIcon('FileSpreadsheet', G['file-spreadsheet']);
 export const FileSymlink = makeIcon('FileSymlink', G['file-symlink']);
 export const FileText = makeIcon('FileText', G['file-text']);
@@ -295,8 +299,8 @@ export const Italic = makeIcon('Italic', G['italic']);
 export const Key = makeIcon('Key', G['key']);
 export const KeyRound = makeIcon('KeyRound', G['key']);
 export const Label = makeIcon('Label', G['label']);
+export const LabelImportant = makeIcon('LabelImportant', G['label-important']);
 export const Languages = makeIcon('Languages', G['language']);
-export const Layers = makeIcon('Layers', G['stack']);
 export const LayoutGrid = makeIcon('LayoutGrid', G['layout-grid']);
 export const LayoutTemplate = makeIcon('LayoutTemplate', G['template']);
 export const Link2 = makeIcon('Link2', G['link']);
@@ -312,7 +316,6 @@ export const MailForward = makeIcon('MailForward', G['mail-forward']);
 export const MailMinus = makeIcon('MailMinus', G['mail-minus']);
 export const MailOpen = makeIcon('MailOpen', G['mail-opened']);
 export const MailUp = makeIcon('MailUp', G['mail-up']);
-export const Mails = makeIcon('Mails', G['inbox']);
 export const MapPin = makeIcon('MapPin', G['map-pin']);
 export const Maximize2 = makeIcon('Maximize2', G['maximize']);
 export const Menu = makeIcon('Menu', G['menu-2']);
@@ -323,6 +326,7 @@ export const Moon = makeIcon('Moon', G['moon']);
 export const MoreHorizontal = makeIcon('MoreHorizontal', G['dots']);
 export const MoreVertical = makeIcon('MoreVertical', G['dots-vertical']);
 export const MoveVertical = makeIcon('MoveVertical', G['arrows-vertical']);
+export const Notebook = makeIcon('Notebook', G['notebook']);
 export const Package = makeIcon('Package', G['package']);
 export const Palette = makeIcon('Palette', G['palette']);
 export const Palmtree = makeIcon('Palmtree', G['beach']);
@@ -365,6 +369,7 @@ export const Smartphone = makeIcon('Smartphone', G['device-mobile']);
 export const Square = makeIcon('Square', G['square']);
 export const SquareCheck = makeIcon('SquareCheck', G['square-check']);
 export const SquarePen = makeIcon('SquarePen', G['edit']);
+export const Stack2 = makeIcon('Stack2', G['stack-2']);
 export const Star = makeIcon('Star', G['star']);
 export const StickyNote = makeIcon('StickyNote', G['note']);
 export const Strikethrough = makeIcon('Strikethrough', G['strikethrough']);
@@ -375,7 +380,6 @@ export const Tags = makeIcon('Tags', G['tags']);
 export const Terminal = makeIcon('Terminal', G['terminal']);
 export const Ticket = makeIcon('Ticket', G['ticket']);
 export const Train = makeIcon('Train', G['train']);
-export const Trash = makeIcon('Trash', G['trash']);
 export const Trash2 = makeIcon('Trash2', G['trash']);
 export const TrashX = makeIcon('TrashX', G['trash-x']);
 export const Truck = makeIcon('Truck', G['truck']);

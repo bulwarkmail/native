@@ -12,9 +12,9 @@ import {
   BookUser, Bell, RefreshCw,
   LayoutGrid, BookOpen, PenLine, EyeOff, Languages, Info, Download, KeyRound,
   Database, Bug, Scale, Users,
-  type AppIcon,
   Files, Grid3x3,
   FilterCog, Restore,
+  type AppIcon,
 } from '../components/icons';
 import { spacing, radius, typography, componentSizes, type ThemePalette } from '../theme/tokens';
 import { useColors } from '../theme/colors';

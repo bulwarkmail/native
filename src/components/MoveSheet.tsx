@@ -2,17 +2,14 @@ import React from 'react';
 import {
   View, Text, StyleSheet, ScrollView, Pressable, Modal, Animated, Easing, TextInput,
 } from 'react-native';
-import {
-  Inbox, Send, File as FileIcon, Trash2, Ban, Archive, Folder,
-  X, Check, type AppIcon,
-} from './icons';
+import { X, Check } from './icons';
 import { spacing, radius, typography, type ThemePalette } from '../theme/tokens';
 import { useColors } from '../theme/colors';
 import { buildMailboxTree, flattenVisible, type MailboxNode } from '../lib/mailbox-tree';
 import { useSheetDrag } from '../lib/use-sheet-drag';
 import { useLocaleStore } from '../stores/locale-store';
 import { localizeMailboxName } from '../lib/mailbox-label';
-import { mailboxIconKind, type MailboxIconKind } from '../lib/mailbox-icon';
+import { mailboxIcon } from './mailbox-icons';
 import type { Mailbox } from '../api/types';
 import { MODAL_ORIENTATIONS } from '../lib/modal-orientations';
 import { useSheetInsets } from '../lib/use-layout';
@@ -21,21 +18,6 @@ import {
   filterTree, loadRecentMoveTargets, MOVE_FILTER_THRESHOLD, MOVE_RECENT_SHOWN, noteMoveTarget, readRecentMoveTargets,
 } from '../lib/move-recent';
 import { useAuthStore } from '../stores/auth-store';
-
-// By role only, like the sidebar (mailboxIconKind, #1235): a user folder
-// named "web/sentry" is not the Sent folder.
-const MOVE_TARGET_ICONS: Partial<Record<MailboxIconKind, AppIcon>> = {
-  inbox: Inbox,
-  sent: Send,
-  drafts: FileIcon,
-  trash: Trash2,
-  junk: Ban,
-  archive: Archive,
-};
-
-function moveTargetIcon(role: string | null | undefined): AppIcon {
-  return MOVE_TARGET_ICONS[mailboxIconKind(role, false, false)] ?? Folder;
-}
 
 interface MoveSheetProps {
   visible: boolean;
@@ -171,7 +153,7 @@ export function MoveSheet({
             <>
               <Text style={styles.sectionLabel}>{t('menuMove.recent', 'Recent')}</Text>
               {recent.map((m) => {
-                const Icon = moveTargetIcon(m.role);
+                const Icon = mailboxIcon(m.role);
                 return (
                   <Pressable
                     key={`recent-${m.id}`}
@@ -191,7 +173,7 @@ export function MoveSheet({
             <Text style={styles.sectionLabel}>{t('menuMove.no_match', 'No folder matches')}</Text>
           )}
           {visibleNodes.map((node) => {
-            const Icon = moveTargetIcon(node.role);
+            const Icon = mailboxIcon(node.role);
             const isCurrent = node.id === currentMailboxId;
             const targetable = canTarget(node);
             return (

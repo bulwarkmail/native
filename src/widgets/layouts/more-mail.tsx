@@ -703,7 +703,7 @@ export const LastDraftLayout: Layout = ({ s, p, f, now, height }) => {
       <Surface p={p}>
         <Placeholder
           p={p}
-          iconName="file"
+          iconName="filePencil"
           title={f.t('widgets.draft.empty', 'No drafts')}
           body={f.t('widgets.draft.empty_body', 'Messages you start and do not send wait here.')}
           click={open(links.compose())}
@@ -719,7 +719,7 @@ export const LastDraftLayout: Layout = ({ s, p, f, now, height }) => {
         {...open(links.unified({ role: 'drafts' }))}
         style={{ flexDirection: 'row', alignItems: 'center', width: 'match_parent' }}
       >
-        <Icon name="file" color={p.folder.drafts} size={16} />
+        <Icon name="filePencil" color={p.folder.drafts} size={16} />
         <Spacer size={8} horizontal />
         <Txt text={f.t('widgets.draft.title', 'Drafts')} color={p.fg} size={14} weight="500" />
         {count > 0 ? <Spacer size={8} horizontal /> : null}

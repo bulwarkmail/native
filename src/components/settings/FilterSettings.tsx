@@ -2,8 +2,9 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { View, Text, StyleSheet, Pressable, ActivityIndicator, Alert } from 'react-native';
 import {
   Plus, Code, AlertTriangle, RotateCcw, Lock,
-  ChevronUp, ChevronDown, Palmtree, ChevronRight,
+  Palmtree, ChevronRight,
   Trash2, FilterCog,
+  ArrowUp, ArrowDown,
 } from '../icons';
 import { SettingsSection, ToggleSwitch } from './settings-section';
 import Button from '../Button';
@@ -478,7 +479,7 @@ export function FilterSettings({ onOpenVacation }: FilterSettingsProps = {}) {
                       accessibilityRole="button"
                       accessibilityLabel={t('settings.appearance.message_list_order.move_up', 'Move up')}
                     >
-                      <ChevronUp size={16} color={c.mutedForeground} />
+                      <ArrowUp size={16} color={c.mutedForeground} />
                     </Pressable>
                     <Pressable
                       onPress={() => moveRule(rule.id, 1)}
@@ -488,7 +489,7 @@ export function FilterSettings({ onOpenVacation }: FilterSettingsProps = {}) {
                       accessibilityRole="button"
                       accessibilityLabel={t('settings.appearance.message_list_order.move_down', 'Move down')}
                     >
-                      <ChevronDown size={16} color={c.mutedForeground} />
+                      <ArrowDown size={16} color={c.mutedForeground} />
                     </Pressable>
                   </View>
 
