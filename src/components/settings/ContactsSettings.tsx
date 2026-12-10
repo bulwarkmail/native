@@ -3,7 +3,8 @@ import { Alert, Share, Text, View, StyleSheet, Pressable, TextInput } from 'reac
 import * as FileSystem from 'expo-file-system/legacy';
 import * as Sharing from 'expo-sharing';
 import {
-  Download, Upload, Plus, Pencil, Trash2, Check, X, BookUser, Star, Users,
+  Download, Upload, Plus, Pencil, Trash2, Check, X, Star, Users,
+  Book,
 } from '../icons';
 import { SettingsSection, SettingItem, ToggleSwitch } from './settings-section';
 import Button from '../Button';
@@ -249,7 +250,7 @@ export function ContactsSettings() {
       >
         {books.map((book) => (
           <View key={book.id} style={styles.bookRow}>
-            <BookUser size={16} color={c.textSecondary} />
+            <Book size={16} color={c.textSecondary} />
             {editingId === book.id ? (
               <>
                 <TextInput
@@ -355,7 +356,7 @@ export function ContactsSettings() {
 
         {adding ? (
           <View style={styles.bookRow}>
-            <BookUser size={16} color={c.textSecondary} />
+            <Book size={16} color={c.textSecondary} />
             <TextInput accessibilityLabel={t('contacts.address_books.name_label', 'Address book name')}
               style={styles.bookInput}
               value={newName}

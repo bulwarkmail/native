@@ -3,7 +3,7 @@ import {
   View, Text, StyleSheet, ScrollView, Pressable, Modal, Animated, Easing, TextInput, Alert,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { BookUser, X, Check, Plus } from '../icons';
+import { X, Check, Plus, Book } from '../icons';
 import { spacing, radius, typography, componentSizes, type ThemePalette } from '../../theme/tokens';
 import { useColors } from '../../theme/colors';
 import { useSheetDrag } from '../../lib/use-sheet-drag';
@@ -118,7 +118,7 @@ export default function AddressBookPickerSheet({
                 accessibilityState={{ disabled: !canTarget, selected: isCurrent }}
                 style={({ pressed }) => [styles.row, pressed && canTarget && styles.rowPressed]}
               >
-                <BookUser size={16} color={canTarget ? c.textSecondary : c.textMuted} />
+                <Book size={16} color={canTarget ? c.textSecondary : c.textMuted} />
                 <Text style={[styles.rowLabel, !canTarget && styles.rowLabelDisabled]} numberOfLines={1}>
                   {collectionNames.addressBook(book)}
                 </Text>

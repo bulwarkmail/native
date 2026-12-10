@@ -5,7 +5,8 @@ import {
 import { useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import {
-  X, Users, Tag, BookUser, ChevronDown, ChevronRight, Plus, Share2, Check, Trash2,
+  X, Users, Tag, BookUser, ChevronDown, ChevronRight, Share2, Check, Trash2,
+  Book, UsersPlus,
 } from '../icons';
 import { toast } from '../../stores/toast-store';
 import type { RootStackParamList } from '../../navigation/types';
@@ -183,7 +184,7 @@ export default function ContactsSidebarDrawer({ visible, onClose }: Props) {
   const renderBook = (book: AddressBook & { count: number }) => (
     <CategoryRow
       key={book.id}
-      icon={<BookUser size={16} color={c.textSecondary} />}
+      icon={<Book size={16} color={c.textSecondary} />}
       label={collectionNames.addressBook(book)}
       count={book.count}
       badge={book.isDefault ? t('contacts.address_books.default', 'Default') : undefined}
@@ -258,7 +259,7 @@ export default function ContactsSidebarDrawer({ visible, onClose }: Props) {
             ))}
             {expanded.groups && (
               <CategoryRow
-                icon={<Plus size={16} color={c.primary} />}
+                icon={<UsersPlus size={16} color={c.primary} />}
                 label={t('contacts.groups.create', 'New Group')}
                 count={0}
                 active={false}

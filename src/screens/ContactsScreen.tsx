@@ -20,9 +20,10 @@ import { useBackWhileFocused } from '../lib/use-back-while-focused';
 import { listBackStep } from '../lib/list-back';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import {
-  Search, Plus, X, Trash2, Tag, FolderInput, Upload, CheckSquare, Filter, Mail, Users, MoreHorizontal,
+  Search, X, Trash2, Tag, FolderInput, Upload, CheckSquare, Filter, Mail, Users, MoreHorizontal,
   BookUser,
   Download,
+  UserPlus, UsersPlus,
 } from '../components/icons';
 import { HeaderMenuButton, headerLeadingButton, screenHeaderRow } from '../components/ScreenHeader';
 import { ContactFiltersPanel } from '../components/contacts/ContactFiltersPanel';
@@ -502,7 +503,7 @@ export default function ContactsScreen({ onOpenContact, activeContactId = null }
                 accessibilityRole="button"
                 accessibilityLabel={t('contacts.bulk.add_to_group', 'Add to group')}
               >
-                <Users size={20} color={c.text} />
+                <UsersPlus size={20} color={c.text} />
               </Pressable>
               <Pressable
                 onPress={() => setBulkMoreOpen(true)}
@@ -561,7 +562,7 @@ export default function ContactsScreen({ onOpenContact, activeContactId = null }
                 accessibilityLabel={t('contacts.create_new', 'New Contact')}
                 accessibilityHint={t('contacts.create_hint_mobile', 'Long-press to create a group instead')}
               >
-                <Plus size={18} color={c.primaryForeground} />
+                <UserPlus size={18} color={c.primaryForeground} />
               </Pressable>
             </View>
           </>
@@ -760,7 +761,7 @@ export default function ContactsScreen({ onOpenContact, activeContactId = null }
           })),
           {
             key: 'new-group',
-            icon: <Plus size={16} color={c.primary} />,
+            icon: <UsersPlus size={16} color={c.primary} />,
             label: t('contacts.groups.create_ellipsis', 'New group…'),
             onPress: createGroupFromSelection,
             primary: true,

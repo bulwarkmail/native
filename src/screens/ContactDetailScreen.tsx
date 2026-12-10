@@ -11,11 +11,12 @@ import { useNavigation, useRoute, type RouteProp } from '@react-navigation/nativ
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import {
   ArrowLeft, Pencil, Trash2, Mail, Phone, MessageSquare, Share2, MapPin,
-  Building, Cake, Heart, Globe, Tag, Users, BookUser,
+  Building, Cake, Heart, Globe, Tag, Users,
   Copy, MoreHorizontal, Calendar as CalendarIcon, UserCircle, Languages,
-  Clock, KeyRound, FolderInput, Plus,
+  Clock, KeyRound, FolderInput,
   Download, StickyNote,
   CopyPlus,
+  Book, UsersPlus,
 } from '../components/icons';
 import type { RootStackParamList } from '../navigation/types';
 import { openExternalUrl } from '../lib/open-url';
@@ -359,7 +360,7 @@ export default function ContactDetailScreen() {
       onPress: () => { void doDuplicate(); },
     },
     !isGroup(contact) && {
-      icon: <Users size={16} color={c.text} />,
+      icon: <UsersPlus size={16} color={c.text} />,
       label: t('contacts.context_menu.add_to_group', 'Add to group'),
       onPress: () => setGroupPickerOpen(true),
     },
@@ -750,7 +751,7 @@ export default function ContactDetailScreen() {
           )}
 
           {bookNames.length > 0 && (
-            <Section icon={<BookUser size={16} color={c.textMuted} />} label={t('contacts.address_books.address_book', 'Address Book')}>
+            <Section icon={<Book size={16} color={c.textMuted} />} label={t('contacts.address_books.address_book', 'Address Book')}>
               {bookNames.map((n, i) => (
                 <Text key={i} style={styles.value}>{n}</Text>
               ))}
@@ -805,7 +806,7 @@ export default function ContactDetailScreen() {
           })),
           ...(groups.length > 0 ? [{ separator: true } as MoreItem] : []),
           {
-            icon: <Plus size={16} color={c.text} />,
+            icon: <UsersPlus size={16} color={c.text} />,
             label: t('contacts.groups.create_ellipsis', 'New group…'),
             onPress: () => navigation.navigate('ContactForm', { asGroup: true, memberIds: [contact.id] }),
           },

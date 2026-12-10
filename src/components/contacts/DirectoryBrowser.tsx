@@ -1,6 +1,6 @@
 import React from 'react';
 import { View, Text, StyleSheet, Pressable, FlatList, ActivityIndicator, RefreshControl } from 'react-native';
-import { AlertCircle, BookUser, Lock, Users, MapPin } from '../icons';
+import { AlertCircle, Lock, Users, MapPin, Building } from '../icons';
 import SenderAvatar from '../SenderAvatar';
 import { AddressActionSheet } from '../email/AddressActionSheet';
 import type { EmailAddress } from '../../api/types';
@@ -49,7 +49,7 @@ export function DirectoryBrowser({ query }: DirectoryBrowserProps) {
       placeholder = <ActivityIndicator color={c.primary} />;
     } else if (status === 'unavailable') {
       placeholder = (
-        <StatePanel styles={styles} icon={<BookUser size={40} color={c.surfaceActive} />}
+        <StatePanel styles={styles} icon={<Building size={40} color={c.surfaceActive} />}
           title={t('contacts.directory.unavailable_title', 'No directory')}
           hint={t('contacts.directory.unavailable_hint', "Your mail server doesn't offer a directory of accounts.")} />
       );
@@ -67,14 +67,14 @@ export function DirectoryBrowser({ query }: DirectoryBrowserProps) {
       );
     } else {
       placeholder = (
-        <StatePanel styles={styles} icon={<BookUser size={40} color={c.surfaceActive} />}
+        <StatePanel styles={styles} icon={<Building size={40} color={c.surfaceActive} />}
           title={t('contacts.directory.empty_title', 'The directory is empty')}
           hint={t('contacts.directory.empty_hint', 'Your mail server lists no accounts with an email address.')} />
       );
     }
   } else if (filtered.length === 0) {
     placeholder = (
-      <StatePanel styles={styles} icon={<BookUser size={40} color={c.surfaceActive} />}
+      <StatePanel styles={styles} icon={<Building size={40} color={c.surfaceActive} />}
         title={t('contacts.directory.no_match', 'No one in the directory matches your search')} />
     );
   }

@@ -3,7 +3,8 @@ import { Alert, View, Text, StyleSheet, Pressable, Linking, ActivityIndicator, P
 import DateTimePicker, { type DateTimePickerEvent } from '@react-native-community/datetimepicker';
 import {
   Key, Smartphone, Lock, Eye, EyeOff, ShieldCheck, Monitor, Trash2,
-  Plus, Shield, Terminal, Check, ExternalLink, Calendar, X,
+  Plus, Shield, Check, ExternalLink, Calendar, X,
+  KeyRound,
 } from '../icons';
 import { SettingsSection, SettingItem, ToggleSwitch } from './settings-section';
 import Input from '../Input';
@@ -1198,7 +1199,7 @@ export function AccountSecuritySettings() {
             />
 
             <CredentialSection
-              icon={Terminal}
+              icon={KeyRound}
               title={t('settings.security.api_keys.title', "API Keys")}
               description={t('settings.security.api_keys.description', "Create API keys for scripts and integrations that talk to the server directly")}
               nameLabel={t('settings.security.api_keys.name_label', "Key Name")}

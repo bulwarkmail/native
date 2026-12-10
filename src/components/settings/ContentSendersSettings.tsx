@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import {
   View, Text, StyleSheet, Pressable, TextInput, FlatList, Modal, Alert,
 } from 'react-native';
-import { ChevronRight, X, Plus, Trash2, BookUser } from '../icons';
+import { ChevronRight, X, Plus, Trash2, Book } from '../icons';
 import { SettingsSection, SettingItem, RadioGroup, ToggleSwitch } from './settings-section';
 import Button from '../Button';
 import { spacing, radius, typography, type ThemePalette } from '../../theme/tokens';
@@ -268,7 +268,7 @@ export function ContentSendersSettings() {
                     <Text style={styles.rowText} numberOfLines={1}>{item.email}</Text>
                     {item.synced && (
                       <View style={styles.syncedBadge} accessibilityLabel={t('settings.email_behavior.trusted_senders.synced_badge', 'Synced via address book')}>
-                        <BookUser size={12} color={c.textMuted} />
+                        <Book size={12} color={c.textMuted} />
                       </View>
                     )}
                     <Pressable

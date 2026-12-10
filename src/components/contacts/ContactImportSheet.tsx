@@ -5,7 +5,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { SafeAreaView } from '../../lib/window-controls';
 import * as FileSystem from 'expo-file-system/legacy';
-import { Upload, X, Check, FileText, AlertTriangle, BookUser } from '../icons';
+import { Upload, X, Check, FileText, AlertTriangle, Book } from '../icons';
 import type { ContactCard } from '../../api/types';
 import { parseVCard, detectDuplicates } from '../../lib/vcard';
 import { getContactDisplayName, getContactPrimaryEmail } from '../../lib/contact-utils';
@@ -277,7 +277,7 @@ export default function ContactImportSheet({
                 disabled={!onChangeTarget}
                 accessibilityRole={onChangeTarget ? 'button' : undefined}
               >
-                <BookUser size={16} color={c.textSecondary} />
+                <Book size={16} color={c.textSecondary} />
                 <Text style={styles.targetText} numberOfLines={1}>
                   {targetBookName
                     ? t('contacts.import.into_named', 'Import into {name}', { name: targetBookName })

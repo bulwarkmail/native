@@ -182,7 +182,6 @@ const G = {
   'tag': ["M6.5 7.5a1 1 0 1 0 2 0a1 1 0 1 0 -2 0","M3 6v5.172a2 2 0 0 0 .586 1.414l7.71 7.71a2.41 2.41 0 0 0 3.408 0l5.592 -5.592a2.41 2.41 0 0 0 0 -3.408l-7.71 -7.71a2 2 0 0 0 -1.414 -.586h-5.172a3 3 0 0 0 -3 3"],
   'tags': ["M3 8v4.172a2 2 0 0 0 .586 1.414l5.71 5.71a2.41 2.41 0 0 0 3.408 0l3.592 -3.592a2.41 2.41 0 0 0 0 -3.408l-5.71 -5.71a2 2 0 0 0 -1.414 -.586h-4.172a2 2 0 0 0 -2 2","M18 19l1.592 -1.592a4.82 4.82 0 0 0 0 -6.816l-4.592 -4.592","M7 10h-.01"],
   'template': ["M4 5a1 1 0 0 1 1 -1h14a1 1 0 0 1 1 1v2a1 1 0 0 1 -1 1h-14a1 1 0 0 1 -1 -1l0 -2","M4 13a1 1 0 0 1 1 -1h4a1 1 0 0 1 1 1v6a1 1 0 0 1 -1 1h-4a1 1 0 0 1 -1 -1l0 -6","M14 12l6 0","M14 16l6 0","M14 20l6 0"],
-  'terminal': ["M5 7l5 5l-5 5","M12 19l7 0"],
   'ticket': ["M15 5l0 2","M15 11l0 2","M15 17l0 2","M5 5h14a2 2 0 0 1 2 2v3a2 2 0 0 0 0 4v3a2 2 0 0 1 -2 2h-14a2 2 0 0 1 -2 -2v-3a2 2 0 0 0 0 -4v-3a2 2 0 0 1 2 -2"],
   'tools-kitchen-2': ["M19 3v12h-5c-.023 -3.681 .184 -7.406 5 -12m0 12v6h-1v-3m-10 -14v17m-3 -17v3a3 3 0 1 0 6 0v-3"],
   'train': ["M21 13c0 -3.87 -3.37 -7 -10 -7h-8","M3 15h16a2 2 0 0 0 2 -2","M3 6v5h17.5","M3 11v4","M8 11v-5","M13 11v-4.5","M3 19h18"],
@@ -199,6 +198,7 @@ const G = {
   'user-minus': ["M8 7a4 4 0 1 0 8 0a4 4 0 0 0 -8 0","M6 21v-2a4 4 0 0 1 4 -4h4c.348 0 .686 .045 1.009 .128","M16 19h6"],
   'user-plus': ["M8 7a4 4 0 1 0 8 0a4 4 0 0 0 -8 0","M16 19h6","M19 16v6","M6 21v-2a4 4 0 0 1 4 -4h4"],
   'users': ["M5 7a4 4 0 1 0 8 0a4 4 0 1 0 -8 0","M3 21v-2a4 4 0 0 1 4 -4h4a4 4 0 0 1 4 4v2","M16 3.13a4 4 0 0 1 0 7.75","M21 21v-2a4 4 0 0 0 -3 -3.85"],
+  'users-plus': ["M5 7a4 4 0 1 0 8 0a4 4 0 0 0 -8 0","M3 21v-2a4 4 0 0 1 4 -4h4c.96 0 1.84 .338 2.53 .901","M16 3.13a4 4 0 0 1 0 7.75","M16 19h6","M19 16v6"],
   'video': ["M15 10l4.553 -2.276a1 1 0 0 1 1.447 .894v6.764a1 1 0 0 1 -1.447 .894l-4.553 -2.276v-4","M3 8a2 2 0 0 1 2 -2h8a2 2 0 0 1 2 2v8a2 2 0 0 1 -2 2h-8a2 2 0 0 1 -2 -2l0 -8"],
   'world': ["M3 12a9 9 0 1 0 18 0a9 9 0 0 0 -18 0","M3.6 9h16.8","M3.6 15h16.8","M11.5 3a17 17 0 0 0 0 18","M12.5 3a17 17 0 0 1 0 18"],
   'x': ["M18 6l-12 12","M6 6l12 12"],
@@ -386,7 +386,6 @@ export const Sun = makeIcon('Sun', G['sun']);
 export const Table = makeIcon('Table', G['table']);
 export const Tag = makeIcon('Tag', G['tag']);
 export const Tags = makeIcon('Tags', G['tags']);
-export const Terminal = makeIcon('Terminal', G['terminal']);
 export const Ticket = makeIcon('Ticket', G['ticket']);
 export const Train = makeIcon('Train', G['train']);
 export const Trash2 = makeIcon('Trash2', G['trash']);
@@ -404,6 +403,7 @@ export const UserPlus = makeIcon('UserPlus', G['user-plus']);
 export const UserRound = makeIcon('UserRound', G['user']);
 export const UserRoundPlus = makeIcon('UserRoundPlus', G['user-plus']);
 export const Users = makeIcon('Users', G['users']);
+export const UsersPlus = makeIcon('UsersPlus', G['users-plus']);
 export const Video = makeIcon('Video', G['video']);
 export const X = makeIcon('X', G['x']);
 export const XCircle = makeIcon('XCircle', G['circle-x']);
