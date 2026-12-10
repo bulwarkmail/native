@@ -5,8 +5,9 @@ import {
 import { useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import {
-  X, Users, Tag, BookUser, ChevronDown, ChevronRight, Share2, Check, Trash2,
+  X, Users, Tag, BookUser, ChevronDown, ChevronRight, Check, Trash2,
   Book, UsersPlus,
+  Share,
 } from '../icons';
 import { toast } from '../../stores/toast-store';
 import type { RootStackParamList } from '../../navigation/types';
@@ -234,7 +235,7 @@ export default function ContactsSidebarDrawer({ visible, onClose }: Props) {
               <React.Fragment key={section.accountId}>
                 <SectionHeader
                   label={t('contacts.address_books.shared_prefix', 'Shared: {name}', { name: section.name })}
-                  icon={<Share2 size={12} color={c.textMuted} />}
+                  icon={<Share size={12} color={c.textMuted} />}
                   expanded={expanded.shared}
                   onPress={() => setExpanded((e) => ({ ...e, shared: !e.shared }))}
                 />

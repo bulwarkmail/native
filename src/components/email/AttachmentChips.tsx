@@ -1,6 +1,6 @@
 import React from 'react';
 import { View, Text, StyleSheet, Pressable, ActivityIndicator, Alert } from 'react-native';
-import { Download, Eye, ExternalLink, Save, Share2, FolderOpen } from '../icons';
+import { Download, Eye, ExternalLink, Save, Share2, CloudUpload } from '../icons';
 import type { Attachment, Email } from '../../api/types';
 import { spacing, radius, typography, type ThemePalette } from '../../theme/tokens';
 import { useColors } from '../../theme/colors';
@@ -242,7 +242,7 @@ export function AttachmentChips({ email, jmapAccountId, calendarBannerShown, tne
     ...(sheetItem.kind === 'blob' && supportsFiles() ? [{
       key: 'save_to_files',
       label: t('email_viewer.save_to_files.title', 'Save to Files'),
-      icon: <FolderOpen size={18} color={c.textSecondary} />,
+      icon: <CloudUpload size={18} color={c.textSecondary} />,
       onPress: () => {
         const it = sheetItem;
         setSheetItem(null);

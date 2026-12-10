@@ -7,11 +7,12 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import {
   Inbox, Trash2, Star,
   Folder, ChevronDown, ChevronRight, X, Settings, LogOut, Check, Plus,
-  Users, Tag, MoreHorizontal, Share2,
-  CheckCheck, FolderPlus, Pencil, AlertTriangle, UserMinus, Bell, BellOff, RotateCcw,
+  Users, Tag, MoreHorizontal,
+  CheckCheck, FolderPlus, AlertTriangle, UserMinus, Bell, BellOff, RotateCcw,
   ArrowUp, ArrowDown,
   TrashX, Mail, CalendarClock,
   Stack2,
+  CursorText, Share,
   type AppIcon,
 } from './icons';
 import { moveSharedMailAccountBy, sharedMailOrderIds, sortSharedMailAccounts } from '../lib/shared-mail-order';
@@ -714,7 +715,7 @@ export default function SidebarDrawer({ visible, onClose, docked = false }: Side
       actions.push({
         key: 'share',
         label: t('mailbox_context_menu.share', 'Share…'),
-        icon: Share2,
+        icon: Share,
         onPress: () => setSharing({ mailbox: mb, name }),
       });
     }
@@ -722,7 +723,7 @@ export default function SidebarDrawer({ visible, onClose, docked = false }: Side
       actions.push({
         key: 'rename',
         label: t('mailbox_context_menu.rename', 'Rename...'),
-        icon: Pencil,
+        icon: CursorText,
         onPress: () => setPrompt({
           title: t('mailbox_context_menu.rename', 'Rename...'),
           message: t('mailbox_context_menu.prompt_rename', 'Enter a new name for this folder.'),

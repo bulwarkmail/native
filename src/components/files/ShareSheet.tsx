@@ -11,7 +11,7 @@ import {
   TouchableWithoutFeedback,
   View,
 } from 'react-native';
-import { Folder, FileText, Trash2, UserPlus, Users } from '../icons';
+import { Folder, FileText, Trash2, Share } from '../icons';
 
 import { isFolder, listPrincipals, ownPrincipalId, setFileNodeShare, type PrincipalListing } from '../../api/files';
 import type { FileNode, FileNodeRights, Principal } from '../../api/types';
@@ -276,7 +276,7 @@ export default function ShareSheet({ node, onClose, onChanged }: ShareSheetProps
                   </View>
                 ) : (
                   <View style={styles.emptyRow}>
-                    <Users size={18} color={c.textMuted} />
+                    <Share size={18} color={c.textMuted} />
                     <Text style={styles.emptyText}>{t('files.share_empty', 'Not shared with anyone yet')}</Text>
                   </View>
                 )}
@@ -325,7 +325,7 @@ export default function ShareSheet({ node, onClose, onChanged }: ShareSheetProps
                         {savingId === p.id ? (
                           <ActivityIndicator size="small" color={c.textMuted} />
                         ) : (
-                          <UserPlus size={18} color={c.primary} />
+                          <Share size={18} color={c.primary} />
                         )}
                       </Pressable>
                     ))

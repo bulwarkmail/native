@@ -67,11 +67,13 @@ const G = {
   'clock': ["M3 12a9 9 0 1 0 18 0a9 9 0 0 0 -18 0","M12 7v5l3 3"],
   'cloud-download': ["M19 18a3.5 3.5 0 0 0 0 -7h-1a5 4.5 0 0 0 -11 -2a4.6 4.4 0 0 0 -2.1 8.4","M12 13l0 9","M9 19l3 3l3 -3"],
   'cloud-off': ["M9.58 5.548c.24 -.11 .492 -.207 .752 -.286c1.88 -.572 3.956 -.193 5.444 1c1.488 1.19 2.162 3.007 1.77 4.769h.99c1.913 0 3.464 1.56 3.464 3.486c0 .957 -.383 1.824 -1.003 2.454m-2.997 1.033h-11.343c-2.572 -.004 -4.657 -2.011 -4.657 -4.487c0 -2.475 2.085 -4.482 4.657 -4.482c.13 -.582 .37 -1.128 .7 -1.62","M3 3l18 18"],
+  'cloud-upload': ["M7 18a4.6 4.4 0 0 1 0 -9a5 4.5 0 0 1 11 2h1a3.5 3.5 0 0 1 0 7h-1","M9 15l3 -3l3 3","M12 12l0 9"],
   'code': ["M7 8l-4 4l4 4","M17 8l4 4l-4 4","M14 4l-4 16"],
   'columns-1': ["M5 4a1 1 0 0 1 1 -1h12a1 1 0 0 1 1 1v16a1 1 0 0 1 -1 1h-12a1 1 0 0 1 -1 -1l0 -16"],
   'columns-3': ["M3 4a1 1 0 0 1 1 -1h16a1 1 0 0 1 1 1v16a1 1 0 0 1 -1 1h-16a1 1 0 0 1 -1 -1v-16","M9 3v18","M15 3v18"],
   'copy': ["M7 9.667a2.667 2.667 0 0 1 2.667 -2.667h8.666a2.667 2.667 0 0 1 2.667 2.667v8.666a2.667 2.667 0 0 1 -2.667 2.667h-8.666a2.667 2.667 0 0 1 -2.667 -2.667l0 -8.666","M4.012 16.737a2.005 2.005 0 0 1 -1.012 -1.737v-10c0 -1.1 .9 -2 2 -2h10c.75 0 1.158 .385 1.5 1"],
   'copy-plus': ["M7 9.667a2.667 2.667 0 0 1 2.667 -2.667h8.666a2.667 2.667 0 0 1 2.667 2.667v8.666a2.667 2.667 0 0 1 -2.667 2.667h-8.666a2.667 2.667 0 0 1 -2.667 -2.667l0 -8.666","M4.012 16.737a2 2 0 0 1 -1.012 -1.737v-10c0 -1.1 .9 -2 2 -2h10c.75 0 1.158 .385 1.5 1","M11 14h6","M14 11v6"],
+  'cursor-text': ["M10 12h4","M9 4a3 3 0 0 1 3 3v10a3 3 0 0 1 -3 3","M15 4a3 3 0 0 0 -3 3v10a3 3 0 0 0 3 3"],
   'database': ["M4 6a8 3 0 1 0 16 0a8 3 0 1 0 -16 0","M4 6v6a8 3 0 0 0 16 0v-6","M4 12v6a8 3 0 0 0 16 0v-6"],
   'device-desktop': ["M3 5a1 1 0 0 1 1 -1h16a1 1 0 0 1 1 1v10a1 1 0 0 1 -1 1h-16a1 1 0 0 1 -1 -1v-10","M7 20h10","M9 16v4","M15 16v4"],
   'device-floppy': ["M6 4h10l4 4v10a2 2 0 0 1 -2 2h-12a2 2 0 0 1 -2 -2v-12a2 2 0 0 1 2 -2","M10 14a2 2 0 1 0 4 0a2 2 0 1 0 -4 0","M14 4l0 4l-6 0l0 -4"],
@@ -140,6 +142,7 @@ const G = {
   'message': ["M8 9h8","M8 13h6","M18 4a3 3 0 0 1 3 3v8a3 3 0 0 1 -3 3h-5l-5 3v-3h-2a3 3 0 0 1 -3 -3v-8a3 3 0 0 1 3 -3h12"],
   'minus': ["M5 12l14 0"],
   'moon': ["M12 3c.132 0 .263 0 .393 0a7.5 7.5 0 0 0 7.92 12.446a9 9 0 1 1 -8.313 -12.454l0 .008"],
+  'movie': ["M4 6a2 2 0 0 1 2 -2h12a2 2 0 0 1 2 2v12a2 2 0 0 1 -2 2h-12a2 2 0 0 1 -2 -2l0 -12","M8 4l0 16","M16 4l0 16","M4 8l4 0","M4 16l4 0","M4 12l16 0","M16 8l4 0","M16 16l4 0"],
   'note': ["M13 20l7 -7","M13 20v-6a1 1 0 0 1 1 -1h6v-7a2 2 0 0 0 -2 -2h-12a2 2 0 0 0 -2 2v12a2 2 0 0 0 2 2h7"],
   'notebook': ["M6 4h11a2 2 0 0 1 2 2v12a2 2 0 0 1 -2 2h-11a1 1 0 0 1 -1 -1v-14a1 1 0 0 1 1 -1m3 0v18","M13 8l2 0","M13 12l2 0"],
   'package': ["M12 3l8 4.5l0 9l-8 4.5l-8 -4.5l0 -9l8 -4.5","M12 12l8 -4.5","M12 12l0 9","M12 12l-8 -4.5","M16 5.25l-8 4.5"],
@@ -165,6 +168,7 @@ const G = {
   'send': ["M10 14l11 -11","M21 3l-6.5 18a.55 .55 0 0 1 -1 0l-3.5 -7l-7 -3.5a.55 .55 0 0 1 0 -1l18 -6.5"],
   'server': ["M3 7a3 3 0 0 1 3 -3h12a3 3 0 0 1 3 3v2a3 3 0 0 1 -3 3h-12a3 3 0 0 1 -3 -3v-2","M3 15a3 3 0 0 1 3 -3h12a3 3 0 0 1 3 3v2a3 3 0 0 1 -3 3h-12a3 3 0 0 1 -3 -3l0 -2","M7 8l0 .01","M7 16l0 .01"],
   'settings': ["M10.325 4.317c.426 -1.756 2.924 -1.756 3.35 0a1.724 1.724 0 0 0 2.573 1.066c1.543 -.94 3.31 .826 2.37 2.37a1.724 1.724 0 0 0 1.065 2.572c1.756 .426 1.756 2.924 0 3.35a1.724 1.724 0 0 0 -1.066 2.573c.94 1.543 -.826 3.31 -2.37 2.37a1.724 1.724 0 0 0 -2.572 1.065c-.426 1.756 -2.924 1.756 -3.35 0a1.724 1.724 0 0 0 -2.573 -1.066c-1.543 .94 -3.31 -.826 -2.37 -2.37a1.724 1.724 0 0 0 -1.065 -2.572c-1.756 -.426 -1.756 -2.924 0 -3.35a1.724 1.724 0 0 0 1.066 -2.573c-.94 -1.543 .826 -3.31 2.37 -2.37c1 .608 2.296 .07 2.572 -1.065","M9 12a3 3 0 1 0 6 0a3 3 0 0 0 -6 0"],
+  'share': ["M3 12a3 3 0 1 0 6 0a3 3 0 1 0 -6 0","M15 6a3 3 0 1 0 6 0a3 3 0 1 0 -6 0","M15 18a3 3 0 1 0 6 0a3 3 0 1 0 -6 0","M8.7 10.7l6.6 -3.4","M8.7 13.3l6.6 3.4"],
   'share-2': ["M8 9h-1a2 2 0 0 0 -2 2v8a2 2 0 0 0 2 2h10a2 2 0 0 0 2 -2v-8a2 2 0 0 0 -2 -2h-1","M12 14v-11","M9 6l3 -3l3 3"],
   'shield': ["M12 3a12 12 0 0 0 8.5 3a12 12 0 0 1 -8.5 15a12 12 0 0 1 -8.5 -15a12 12 0 0 0 8.5 -3"],
   'shield-check': ["M11.46 20.846a12 12 0 0 1 -7.96 -14.846a12 12 0 0 0 8.5 -3a12 12 0 0 0 8.5 3a12 12 0 0 1 -.09 7.06","M15 19l2 2l4 -4"],
@@ -257,11 +261,13 @@ export const Clipboard = makeIcon('Clipboard', G['clipboard']);
 export const Clock = makeIcon('Clock', G['clock']);
 export const CloudDownload = makeIcon('CloudDownload', G['cloud-download']);
 export const CloudOff = makeIcon('CloudOff', G['cloud-off']);
+export const CloudUpload = makeIcon('CloudUpload', G['cloud-upload']);
 export const Code = makeIcon('Code', G['code']);
 export const Columns1 = makeIcon('Columns1', G['columns-1']);
 export const Columns3 = makeIcon('Columns3', G['columns-3']);
 export const Copy = makeIcon('Copy', G['copy']);
 export const CopyPlus = makeIcon('CopyPlus', G['copy-plus']);
+export const CursorText = makeIcon('CursorText', G['cursor-text']);
 export const Database = makeIcon('Database', G['database']);
 export const Download = makeIcon('Download', G['download']);
 export const Edit2 = makeIcon('Edit2', G['pencil']);
@@ -278,7 +284,7 @@ export const FilePencil = makeIcon('FilePencil', G['file-pencil']);
 export const FileSpreadsheet = makeIcon('FileSpreadsheet', G['file-spreadsheet']);
 export const FileSymlink = makeIcon('FileSymlink', G['file-symlink']);
 export const FileText = makeIcon('FileText', G['file-text']);
-export const FileVideo = makeIcon('FileVideo', G['video']);
+export const FileVideo = makeIcon('FileVideo', G['movie']);
 export const Filter = makeIcon('Filter', G['filter']);
 export const FilterCog = makeIcon('FilterCog', G['filter-cog']);
 export const FishHook = makeIcon('FishHook', G['fish-hook']);
@@ -368,6 +374,7 @@ export const Search = makeIcon('Search', G['search']);
 export const Send = makeIcon('Send', G['send']);
 export const Server = makeIcon('Server', G['server']);
 export const Settings = makeIcon('Settings', G['settings']);
+export const Share = makeIcon('Share', G['share']);
 export const Share2 = makeIcon('Share2', G['share-2']);
 export const Shield = makeIcon('Shield', G['shield']);
 export const ShieldAlert = makeIcon('ShieldAlert', G['shield-exclamation']);

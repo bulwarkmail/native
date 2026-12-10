@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, StyleSheet, Text, View } from 'react-native';
-import { UserPlus } from '../icons';
+import { UserPlus, Share } from '../icons';
 import Button from '../Button';
 import SenderAvatar from '../SenderAvatar';
 import { SettingsSection } from './settings-section';
@@ -198,7 +198,7 @@ export function DelegateSettings() {
         <Button
           onPress={() => setDialog({ mode: 'add' })}
           disabled={!targets}
-          icon={<UserPlus size={16} color={c.primaryForeground} />}
+          icon={<Share size={16} color={c.primaryForeground} />}
         >
           {t('delegates.give_access', 'Give access')}
         </Button>

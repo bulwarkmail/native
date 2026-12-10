@@ -3,8 +3,9 @@ import { Alert, Share, Text, View, StyleSheet, Pressable, TextInput } from 'reac
 import * as FileSystem from 'expo-file-system/legacy';
 import * as Sharing from 'expo-sharing';
 import {
-  Download, Upload, Plus, Pencil, Trash2, Check, X, Star, Users,
+  Download, Upload, Plus, Trash2, Check, X, Star,
   Book,
+  CursorText, Share as ShareIcon,
 } from '../icons';
 import { SettingsSection, SettingItem, ToggleSwitch } from './settings-section';
 import Button from '../Button';
@@ -302,7 +303,7 @@ export function ContactsSettings() {
                     accessibilityRole="button"
                     accessibilityLabel={t('contacts.address_books.share', 'Share address book')}
                   >
-                    <Users
+                    <ShareIcon
                       size={15}
                       color={Object.keys(book.shareWith ?? {}).length > 0 ? c.primary : c.textSecondary}
                     />
@@ -334,7 +335,7 @@ export function ContactsSettings() {
                     accessibilityRole="button"
                     accessibilityLabel={t('contacts.address_books.rename', 'Rename address book')}
                   >
-                    <Pencil size={15} color={c.textSecondary} />
+                    <CursorText size={15} color={c.textSecondary} />
                   </Pressable>
                 )}
                 {/* The default book and shared books cannot be deleted (the server rejects it). */}

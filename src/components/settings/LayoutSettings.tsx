@@ -1,6 +1,6 @@
 import React, { useEffect } from 'react';
 import { View, Text, StyleSheet } from 'react-native';
-import { ArrowRight, ArrowLeft, MoveVertical, ArrowDownWideNarrow, PanelRight } from '../icons';
+import { ArrowRight, ArrowLeft, MoveVertical, PanelRight, ArrowUpDown } from '../icons';
 import { SettingsSection, SettingItem, ToggleSwitch, RadioGroup, Select } from './settings-section';
 import { spacing, typography, type ThemePalette } from '../../theme/tokens';
 import { useColors } from '../../theme/colors';
@@ -156,7 +156,7 @@ export function LayoutSettings() {
     <SettingsSection title={t('settings.tabs.layout', 'Layout')} description={t('settings.layout.description', 'Tune the email list interactions for mobile.')}>
       <View style={{ gap: spacing.sm }}>
         <View style={styles.row}>
-          <ArrowDownWideNarrow size={14} color={c.mutedForeground} />
+          <ArrowUpDown size={14} color={c.mutedForeground} />
           <Text style={styles.rowLabel}>{t('settings.message_list_order.title', 'Message list order')}</Text>
         </View>
         <Text style={styles.rowDescription}>

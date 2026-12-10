@@ -11,7 +11,7 @@ import {
   TouchableWithoutFeedback,
   View,
 } from 'react-native';
-import { Trash2, UserPlus, Users } from '../icons';
+import { Trash2, Share } from '../icons';
 import { listPrincipals, ownPrincipalId, type PrincipalListing } from '../../api/files';
 import { findPrincipalByEmail } from '../../api/delegation';
 import type { Principal } from '../../api/types';
@@ -219,7 +219,7 @@ export function ShareCollectionSheet<R extends object>({
           <TouchableWithoutFeedback accessible={false}>
             <View style={[styles.sheet, { paddingBottom: spacing.xxl + bottomInset }]}>
               <View style={styles.titleRow}>
-                <Users size={18} color={c.textMuted} />
+                <Share size={18} color={c.textMuted} />
                 <Text style={styles.title} numberOfLines={1}>
                   {t('sharing.title', 'Share "{name}"', { name: collection.name })}
                 </Text>
@@ -311,7 +311,7 @@ export function ShareCollectionSheet<R extends object>({
                         {lookup.state === 'busy' || savingId ? (
                           <ActivityIndicator size="small" color={c.textMuted} />
                         ) : (
-                          <UserPlus size={18} color={c.primary} />
+                          <Share size={18} color={c.primary} />
                         )}
                       </Pressable>
                       {lookupMessage(lookup, t) ? (
@@ -338,7 +338,7 @@ export function ShareCollectionSheet<R extends object>({
                         {savingId === p.id ? (
                           <ActivityIndicator size="small" color={c.textMuted} />
                         ) : (
-                          <UserPlus size={18} color={c.primary} />
+                          <Share size={18} color={c.primary} />
                         )}
                       </Pressable>
                     ))
