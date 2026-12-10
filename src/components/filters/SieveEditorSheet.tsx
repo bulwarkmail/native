@@ -4,7 +4,7 @@ import {
   KeyboardAvoidingView, Platform, ActivityIndicator,
 } from 'react-native';
 import { SafeAreaView } from '../../lib/window-controls';
-import { X, AlertTriangle, CheckCircle } from '../icons';
+import { X, AlertTriangle, CheckCircle, AlertCircle } from '../icons';
 import { spacing, radius, typography, componentSizes, type ThemePalette } from '../../theme/tokens';
 import { useColors } from '../../theme/colors';
 import Button from '../Button';
@@ -134,7 +134,7 @@ export function SieveEditorSheet({ visible, content, onSave, onClose, onValidate
                   </>
                 ) : (
                   <>
-                    <AlertTriangle size={16} color={c.error} />
+                    <AlertCircle size={16} color={c.error} />
                     <View style={{ flex: 1 }}>
                       <Text style={[styles.resultText, { color: c.error, fontWeight: '600' }]}>
                         {t('settings.filters.sieve_editor.invalid', 'Script has errors')}

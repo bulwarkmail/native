@@ -122,7 +122,7 @@ function draw(
     console.warn(`[widgets] ${name} failed to draw`, err);
     return (
       <Surface p={p}>
-        <Placeholder p={p} iconName="ban" title={f.t('widgets.state.error', "Couldn't show this widget")} click={openApp} />
+        <Placeholder p={p} iconName="alertCircle" title={f.t('widgets.state.error', "Couldn't show this widget")} click={openApp} />
       </Surface>
     );
   }

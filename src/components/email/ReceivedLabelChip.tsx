@@ -1,6 +1,6 @@
 import React from 'react';
 import { StyleSheet, Text, View } from 'react-native';
-import { Tag, Label } from '../icons';
+import { Label } from '../icons';
 import { radius, spacing, typography } from '../../theme/tokens';
 import { useLocaleStore } from '../../stores/locale-store';
 import { usePolicyStore } from '../../stores/policy-store';

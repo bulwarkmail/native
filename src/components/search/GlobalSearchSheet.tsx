@@ -1,7 +1,7 @@
 import React from 'react';
 import { ActivityIndicator, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from '../../lib/window-controls';
-import { AlertTriangle, ArrowLeft, FileText, Folder, Repeat, Search, X, CalendarEvent, History } from '../icons';
+import { ArrowLeft, FileText, Folder, Repeat, Search, X, CalendarEvent, History, AlertCircle } from '../icons';
 import SenderAvatar from '../SenderAvatar';
 import { SafeAreaModal } from '../SafeAreaModal';
 import { SearchSnippetText } from '../email/SearchSnippetText';
@@ -282,7 +282,7 @@ export function GlobalSearchSheet({ visible, initialQuery = '', onClose, navigat
           {trimmed ? kinds.map(renderGroup) : null}
           {errors.map((error) => (
             <View key={`${error.localAccountId}:${error.message}`} style={styles.errorRow}>
-              <AlertTriangle size={14} color={c.warning} />
+              <AlertCircle size={14} color={c.warning} />
               <Text style={styles.rowSub}>{t('global_search.account_error', "Couldn't search {account}", { account: accountLabelOf(error.localAccountId, error.accountLabel) })}</Text>
             </View>
           ))}

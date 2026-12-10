@@ -237,7 +237,6 @@ export const MAP = {
   UsersPlus: 'users-plus',
   Video: 'video',
   X: 'x',
-  XCircle: 'circle-x',
 };
 
 // Widget name -> Tabler outline name (src/widgets/glyphs.ts).
@@ -258,7 +257,7 @@ export const WIDGET_OUTLINE = {
   calendarDue: 'calendar-due',
   archive: 'archive',
   trash: 'trash',
-  ban: 'ban',
+  alertCircle: 'alert-circle',
   shieldExclamation: 'shield-exclamation',
   search: 'search',
   edit: 'edit',

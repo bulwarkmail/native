@@ -1,7 +1,7 @@
 import React from 'react';
 import { View, Text, StyleSheet, Pressable } from 'react-native';
 import {
-  Star, ChevronDown, ChevronUp, Reply, Forward, ShieldAlert,
+  Star, ChevronDown, ChevronUp, Reply, Forward,
   CheckCircle2, AlertTriangle, CircleDashed,
 } from '../icons';
 import type { Email, EmailAddress, Identity } from '../../api/types';
@@ -213,7 +213,7 @@ export function MessageHeader({ email, identities, headerInfo, onToggleStar, onA
               style={[styles.badge, styles.verificationBadge, { backgroundColor: verificationBg }]}
               accessibilityLabel={verificationText.message}
             >
-              <ShieldAlert size={11} color={verificationColor} />
+              <AlertTriangle size={11} color={verificationColor} />
               <Text style={[styles.badgeText, { color: verificationColor }]}>{verificationText.label}</Text>
             </View>
           )}
@@ -292,7 +292,7 @@ export function MessageHeader({ email, identities, headerInfo, onToggleStar, onA
 
       {!compact && verificationText && (
         <View style={[styles.verificationNotice, { borderColor: verificationColor }]} accessibilityRole="alert">
-          <ShieldAlert size={18} color={verificationColor} />
+          <AlertTriangle size={18} color={verificationColor} />
           <View style={styles.verificationBody}>
             <Text style={[styles.verificationLabel, { color: verificationColor }]}>{verificationText.label}</Text>
             <Text style={styles.verificationMessage}>{verificationText.message}</Text>

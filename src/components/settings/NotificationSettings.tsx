@@ -8,7 +8,7 @@ import {
   TextInput,
   View,
 } from 'react-native';
-import { CheckCircle2, RefreshCw, XCircle } from '../icons';
+import { CheckCircle2, RefreshCw, AlertCircle } from '../icons';
 import Button from '../Button';
 import Dialog from '../Dialog';
 import { SettingsSection, SettingItem, ToggleSwitch } from './settings-section';
@@ -477,7 +477,7 @@ export function NotificationSettings() {
         )}
         {pushStatus.kind === 'error' && (
           <View style={styles.errorRow} accessibilityRole="alert">
-            <XCircle size={14} color={c.error} />
+            <AlertCircle size={14} color={c.error} />
             <Text style={[styles.errorText, { flex: 1 }]}>{pushStatus.message}</Text>
           </View>
         )}

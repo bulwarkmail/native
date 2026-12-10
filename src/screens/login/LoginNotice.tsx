@@ -1,6 +1,6 @@
 import React from 'react';
 import { View, Text, StyleSheet } from 'react-native';
-import { AlertTriangle, Lock } from '../../components/icons';
+import { AlertCircle, Info } from '../../components/icons';
 import { spacing, radius, typography, type ThemePalette } from '../../theme/tokens';
 import { useColors } from '../../theme/colors';
 import { announce } from '../../lib/announce';
@@ -22,7 +22,7 @@ export default function LoginNotice({ title, detail, tone = 'error', live }: Log
   const c = useColors();
   const styles = React.useMemo(() => makeStyles(c), [c]);
   const isError = tone === 'error';
-  const Icon = isError ? AlertTriangle : Lock;
+  const Icon = isError ? AlertCircle : Info;
   const isLive = live ?? isError;
   // iOS reads no live regions.
   React.useEffect(() => {

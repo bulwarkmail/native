@@ -7,7 +7,7 @@ import React from 'react';
 import { Alert, StyleSheet, Text, View, ActivityIndicator } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
-import { AlertTriangle, RefreshCw, Settings as SettingsIcon, XCircle } from '../../icons';
+import { AlertTriangle, RefreshCw, Settings as SettingsIcon, AlertCircle } from '../../icons';
 import { SettingItem, Select, RadioGroup, ToggleSwitch } from '../settings-section';
 import Button from '../../Button';
 import Dialog from '../../Dialog';
@@ -326,7 +326,7 @@ export function DeviceSyncAccountRow({ account, authority }: Props) {
 
       {!busyText && (
         <View style={styles.statusRow} accessibilityRole={status.tone === 'error' ? 'alert' : undefined}>
-          {status.tone === 'error' && <XCircle size={14} color={c.error} />}
+          {status.tone === 'error' && <AlertCircle size={14} color={c.error} />}
           {status.tone === 'warning' && <AlertTriangle size={14} color={c.warning} />}
           <Text style={[styles.statusText, statusStyle]}>{status.text}</Text>
         </View>

@@ -1,7 +1,7 @@
 import React from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import Button from './Button';
-import { KeyRound, Password } from './icons';
+import { Password } from './icons';
 import { useColors } from '../theme/colors';
 import { spacing, typography, type ThemePalette } from '../theme/tokens';
 import { useLocaleStore } from '../stores/locale-store';

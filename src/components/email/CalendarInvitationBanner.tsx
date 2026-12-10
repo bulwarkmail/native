@@ -3,7 +3,7 @@ import { View, Text, StyleSheet, Pressable, ActivityIndicator } from 'react-nati
 import { openExternalUrl } from '../../lib/open-url';
 import {
   CalendarPlus, Check, HelpCircle, X, MapPin, Video, Clock, AlertTriangle,
-  ShieldAlert, ChevronDown,
+  ChevronDown,
   RosetteDiscountCheck,
   CalendarEvent as CalendarEventIcon, CalendarX, User,
 } from '../icons';
@@ -356,7 +356,7 @@ export function CalendarInvitationBanner({ email, jmapAccountId }: Props) {
           {trust.level === 'trusted' ? (
             <RosetteDiscountCheck size={14} color={trustColor} />
           ) : (
-            <ShieldAlert size={14} color={trustColor} />
+            <AlertTriangle size={14} color={trustColor} />
           )}
           <Text style={[styles.trustText, { color: trustColor }]} numberOfLines={3}>
             {trust.reason

@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, StyleSheet, Text, View } from 'react-native';
-import { UserPlus, Share } from '../icons';
+import { Share } from '../icons';
 import Button from '../Button';
 import SenderAvatar from '../SenderAvatar';
 import { SettingsSection } from './settings-section';

@@ -20,7 +20,7 @@ import { useContactsStore } from '../stores/contacts-store';
 import { useAccountStore } from '../stores/account-store';
 import { useNoThirdPartyTraffic } from '../stores/policy-store';
 import { useColors } from '../theme/colors';
-import { ShieldAlert } from './icons';
+import { AlertTriangle } from './icons';
 
 interface SenderAvatarProps {
   name?: string | null;
@@ -142,7 +142,7 @@ export default function SenderAvatar({ name, email, size = 40, style, disableIma
         accessibilityLabel={`${primaryName || email || ''} (${senderWarning})`}
         testID="sender-warning-avatar"
       >
-        <ShieldAlert size={Math.round(size * 0.5)} color={c.error} />
+        <AlertTriangle size={Math.round(size * 0.5)} color={c.error} />
       </View>
     );
   }
