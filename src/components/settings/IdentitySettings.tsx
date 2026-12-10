@@ -308,7 +308,7 @@ export function IdentitySettings() {
             >
               <Star
                 size={16}
-                color={c.textMuted}
+                color={preferredId === identity.id ? c.textMuted : c.textSecondary}
                 fill={preferredId === identity.id ? c.textMuted : 'transparent'}
               />
             </Pressable>

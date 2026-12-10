@@ -218,7 +218,7 @@ export default function ContactImportSheet({
           {result !== null ? (
             <View style={styles.center}>
               <View style={styles.successBadge}>
-                <Check size={26} color={c.primaryForeground} />
+                <Check size={40} color={c.primaryForeground} />
               </View>
               <Text style={styles.successText}>
                 {t('contacts.import.success', '{count, plural, one {1 contact imported} other {# contacts imported}}', { count: result.imported })}
@@ -319,7 +319,7 @@ export default function ContactImportSheet({
                       accessibilityState={{ checked: isSelected }}
                     >
                       <View style={[styles.checkbox, isSelected && styles.checkboxOn]}>
-                        {isSelected && <Check size={13} color={c.primaryForeground} />}
+                        {isSelected && <Check size={14} color={c.primaryForeground} />}
                       </View>
                       <FileText size={16} color={c.textMuted} />
                       <View style={{ flex: 1, minWidth: 0 }}>

@@ -620,7 +620,7 @@ export default function UnifiedInboxScreen({ navigation, role = 'inbox', view, w
                   )}
                   {item.sourceFolder && (
                     <View style={styles.sharedBadge}>
-                      <Folder size={10} color={c.mutedForeground} />
+                      <Folder size={12} color={c.mutedForeground} />
                       <Text style={styles.sharedBadgeText} numberOfLines={1}>{item.sourceFolder}</Text>
                     </View>
                   )}

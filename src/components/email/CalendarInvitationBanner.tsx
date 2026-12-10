@@ -367,14 +367,14 @@ export function CalendarInvitationBanner({ email, jmapAccountId }: Props) {
       )}
 
       {dateLabel && (
-        <Row icon={<Clock size={15} color={c.textMuted} />} text={dateLabel} styles={styles} />
+        <Row icon={<Clock size={16} color={c.textMuted} />} text={dateLabel} styles={styles} />
       )}
       {location ? (
-        <Row icon={<MapPin size={15} color={c.textMuted} />} text={location} styles={styles} />
+        <Row icon={<MapPin size={16} color={c.textMuted} />} text={location} styles={styles} />
       ) : null}
       {videoUri ? (
         <Pressable style={styles.detailRow} onPress={() => { void openExternalUrl(videoUri, { confirm: true }); }}>
-          <Video size={15} color={c.textMuted} />
+          <Video size={16} color={c.textMuted} />
           <Text style={[styles.detailText, { color: c.primary }]} numberOfLines={1}>
             {t('calendar.invitation.join_video', 'Join video call')}
           </Text>
@@ -382,14 +382,14 @@ export function CalendarInvitationBanner({ email, jmapAccountId }: Props) {
       ) : null}
       {organizer ? (
         <Row
-          icon={<User size={15} color={c.textMuted} />}
+          icon={<User size={16} color={c.textMuted} />}
           text={t('email_viewer.calendar_invitation.organizer', 'Organized by {name}', { name: organizer })}
           styles={styles}
         />
       ) : null}
       {existing && state !== 'done' && (
         <Row
-          icon={<Check size={15} color={c.success} />}
+          icon={<Check size={16} color={c.success} />}
           text={t('calendar.invitation.already_in_calendar', 'Already in your calendar')}
           styles={styles}
         />
@@ -426,13 +426,13 @@ export function CalendarInvitationBanner({ email, jmapAccountId }: Props) {
           {canRsvp ? (
             <>
               <RsvpBtn label={t('calendar.invitation.accept', 'Yes')} active={currentStatus === 'accepted'} activeColor={c.success}
-                icon={<Check size={15} color={currentStatus === 'accepted' ? c.textInverse : c.success} />}
+                icon={<Check size={16} color={currentStatus === 'accepted' ? c.textInverse : c.success} />}
                 disabled={busy} onPress={() => ensureImportedAndRsvp('accepted')} c={c} styles={styles} />
               <RsvpBtn label={t('calendar.invitation.tentative', 'Maybe')} active={currentStatus === 'tentative'} activeColor={c.warning}
-                icon={<HelpCircle size={15} color={currentStatus === 'tentative' ? c.textInverse : c.warning} />}
+                icon={<HelpCircle size={16} color={currentStatus === 'tentative' ? c.textInverse : c.warning} />}
                 disabled={busy} onPress={() => ensureImportedAndRsvp('tentative')} c={c} styles={styles} />
               <RsvpBtn label={t('calendar.invitation.decline', 'No')} active={currentStatus === 'declined'} activeColor={c.error}
-                icon={<X size={15} color={currentStatus === 'declined' ? c.textInverse : c.error} />}
+                icon={<X size={16} color={currentStatus === 'declined' ? c.textInverse : c.error} />}
                 disabled={busy} onPress={() => ensureImportedAndRsvp('declined')} c={c} styles={styles} />
             </>
           ) : canRemoveCancelled ? (

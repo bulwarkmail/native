@@ -267,7 +267,7 @@ export function ICalImportSheet({ visible, onClose, calendars, onImport, onImpor
           ) : result !== null ? (
             <View style={styles.center}>
               <View style={styles.successBadge}>
-                <Check size={26} color={c.primaryForeground} />
+                <Check size={40} color={c.primaryForeground} />
               </View>
               <Text style={styles.successText}>
                 {t(
@@ -346,7 +346,7 @@ export function ICalImportSheet({ visible, onClose, calendars, onImport, onImpor
                       style={({ pressed }) => [styles.row, pressed && styles.rowPressed]}
                     >
                       <View style={[styles.checkbox, isSelected && styles.checkboxOn]}>
-                        {isSelected && <Check size={13} color={c.primaryForeground} />}
+                        {isSelected && <Check size={14} color={c.primaryForeground} />}
                       </View>
                       <Clock size={16} color={c.textMuted} />
                       <View style={{ flex: 1, minWidth: 0 }}>

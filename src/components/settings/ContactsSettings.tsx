@@ -321,7 +321,7 @@ export function ContactsSettings() {
                       : t('contacts.address_books.set_default', 'Set as default')}
                   >
                     <Star
-                      size={15}
+                      size={16}
                       color={book.isDefault ? c.textMuted : c.textSecondary}
                       fill={book.isDefault ? c.textMuted : 'transparent'}
                     />
@@ -335,7 +335,7 @@ export function ContactsSettings() {
                     accessibilityRole="button"
                     accessibilityLabel={t('contacts.address_books.rename', 'Rename address book')}
                   >
-                    <CursorText size={15} color={c.textSecondary} />
+                    <CursorText size={16} color={c.textSecondary} />
                   </Pressable>
                 )}
                 {/* The default book and shared books cannot be deleted (the server rejects it). */}
@@ -347,7 +347,7 @@ export function ContactsSettings() {
                     accessibilityRole="button"
                     accessibilityLabel={t('contacts.address_books.delete', 'Delete address book')}
                   >
-                    <Trash2 size={15} color={c.error} />
+                    <Trash2 size={16} color={c.error} />
                   </Pressable>
                 )}
               </>

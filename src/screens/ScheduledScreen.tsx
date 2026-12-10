@@ -383,7 +383,7 @@ export default function ScheduledScreen({ navigation }: Props) {
       <Pressable style={styles.row} onPress={() => openView(item)} disabled={busy}>
         <View style={styles.rowMain}>
           <View style={styles.sendAtRow}>
-            <CalendarClock size={13} color={c.primary} />
+            <CalendarClock size={14} color={c.primary} />
             <Text style={styles.sendAt}>{formatWhen(item.sendAt)}</Text>
           </View>
           <Text style={styles.subject} numberOfLines={1}>

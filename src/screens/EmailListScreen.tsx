@@ -2518,7 +2518,7 @@ function FilterChip({
           accessibilityRole="button"
           accessibilityLabel={t('email_list.remove_filter', 'Remove filter {label}', { label })}
         >
-          <X size={11} color={c.textMuted} />
+          <X size={12} color={c.textMuted} />
         </Pressable>
       ) : null}
     </Pressable>

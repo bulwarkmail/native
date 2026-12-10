@@ -49,7 +49,7 @@ export function ExternalSenderChip({ from }: { from: FromList }) {
         accessibilityState={{ expanded: open }}
         testID="external-sender-chip"
       >
-        <Building size={11} color={c.warning} />
+        <Building size={12} color={c.warning} />
         <Text style={styles.text}>{label}</Text>
       </Pressable>
       {open && <Text style={styles.detail} accessibilityLiveRegion="polite">{description}</Text>}

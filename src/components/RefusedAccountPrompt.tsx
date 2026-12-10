@@ -33,7 +33,7 @@ export function RefusedAccountPrompt({ accountId }: { accountId: string }) {
 
   return (
     <View style={styles.container} testID="refused-account-prompt">
-      <Password size={28} color={c.textMuted} />
+      <Password size={32} color={c.textMuted} />
       <Text style={styles.title} accessibilityRole="header">{t('offlineWipe.needs_sign_in', 'Needs sign-in')}</Text>
       <Text style={styles.body}>
         {t('offlineWipe.hidden_until_sign_in', 'The server no longer accepts the saved sign-in for {account}. Its mail stays hidden on this device until you sign in again.', { account: address })}

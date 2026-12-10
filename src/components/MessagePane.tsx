@@ -62,7 +62,7 @@ export default function MessagePane({ message, navigation, onRemoved, onReplace,
   }
   return (
     <View style={styles.empty}>
-      <Mail size={40} color={c.textMuted} strokeWidth={1.5} />
+      <Mail size={40} color={c.textMuted} />
       <Text style={styles.emptyTitle}>{t('email_viewer.no_email_selected', 'No email selected')}</Text>
       <Text style={styles.emptyText}>
         {t('email_viewer.no_email_description', 'Select an email from the list to view it here')}

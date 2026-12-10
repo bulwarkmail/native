@@ -103,7 +103,7 @@ export function TemplateSheet({ visible, onClose, onPick }: TemplateSheetProps) 
         {team
           ? <Share size={16} color={c.textSecondary} />
           : template.isFavorite
-            ? <Star size={16} color={c.primary} />
+            ? <Star size={16} color={c.starred} fill={c.starred} />
             : <LayoutTemplate size={16} color={c.textSecondary} />}
       </View>
       <View style={styles.details}>

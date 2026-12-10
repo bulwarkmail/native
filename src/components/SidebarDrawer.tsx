@@ -1050,7 +1050,7 @@ export default function SidebarDrawer({ visible, onClose, docked = false }: Side
                       </View>
                       {isActive && (
                         <View style={styles.accountMenuCheckBadge}>
-                          <Check size={10} color={c.primaryForeground} strokeWidth={3} />
+                          <Check size={12} color={c.primaryForeground} strokeWidth={3} />
                         </View>
                       )}
                     </View>
@@ -1069,7 +1069,7 @@ export default function SidebarDrawer({ visible, onClose, docked = false }: Side
                       <View style={styles.accountMenuStatusRow}>
                         {acc.hasError ? (
                           <>
-                            <AlertTriangle size={10} color={c.error} />
+                            <AlertTriangle size={12} color={c.error} />
                             <Text style={[styles.accountMenuStatusText, { color: c.error }]} numberOfLines={1}>
                               {acc.needsSignIn
                                 ? t('sidebar.account_sign_in_again', 'Sign in again')

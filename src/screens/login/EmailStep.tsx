@@ -63,7 +63,7 @@ export default function EmailStep({
         returnKeyType="go"
         editable={!isSearching}
         onSubmitEditing={onSubmit}
-        leftIcon={<Mail size={17} color={c.textMuted} />}
+        leftIcon={<Mail size={16} color={c.textMuted} />}
       />
 
       <Text style={styles.hint}>{t('login.mobile.email_step_hint', 'Works with Stalwart and any other JMAP mail server.')}</Text>

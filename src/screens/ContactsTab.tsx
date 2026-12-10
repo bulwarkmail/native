@@ -82,7 +82,7 @@ export default function ContactsTab() {
           </PaneScreen>
         ) : (
           <View style={styles.empty}>
-            <BookUser size={40} color={c.textMuted} strokeWidth={1.5} />
+            <BookUser size={40} color={c.textMuted} />
             <Text style={styles.emptyText}>{t('contacts.detail.no_contact_selected', 'Select a contact to view details')}</Text>
           </View>
         )}

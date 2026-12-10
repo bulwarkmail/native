@@ -1164,7 +1164,7 @@ export default function FilesScreen() {
               accessibilityRole="button"
               accessibilityState={{ disabled: trashItems.length === 0 }}
             >
-              <TrashX size={13} color={c.error} />
+              <TrashX size={12} color={c.error} />
               <Text style={[styles.sortChipText, { color: c.error }]}>{t('files.empty_trash', 'Empty trash')}</Text>
             </Pressable>
           ) : null}
@@ -1174,7 +1174,7 @@ export default function FilesScreen() {
             style={styles.sortChip}
             accessibilityLabel={t('files.settings_default_sort', 'Default sort')}
           >
-            <ArrowUpDown size={13} color={c.textMuted} />
+            <ArrowUpDown size={12} color={c.textMuted} />
             <Text style={styles.sortChipText}>{sortLabel}</Text>
             <SortDirIcon size={12} color={c.textMuted} />
           </Pressable>
@@ -1258,7 +1258,7 @@ export default function FilesScreen() {
             <Text style={styles.fileName} numberOfLines={1}>
               {item.displayName}
             </Text>
-            {item.isShared || sharedOut ? <Share size={13} color={c.primary} /> : null}
+            {item.isShared || sharedOut ? <Share size={14} color={c.primary} /> : null}
           </View>
           <View style={styles.fileMetaRow}>
             {origin ? (

@@ -97,7 +97,7 @@ export function CalendarFab({ onNewEvent, onNewTask }: CalendarFabProps) {
               <CalendarPlus size={24} color={c.background} />
             ) : (
               <Animated.View style={{ transform: [{ rotate }] }}>
-                <Plus size={26} color={c.background} />
+                <Plus size={24} color={c.background} />
               </Animated.View>
             )}
           </Pressable>

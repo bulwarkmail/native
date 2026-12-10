@@ -27,7 +27,7 @@ export function ReceivedLabelChip({ headers }: { headers: HeaderSource }) {
       accessibilityLabel={`${name}. ${t('classification.received_hint', "Set by the sender's mail program. Anyone can set a label, so it proves nothing.")}`}
       testID="received-label-chip"
     >
-      <Label size={11} color={color} />
+      <Label size={12} color={color} />
       <Text style={[styles.text, { color }]} numberOfLines={1}>{label.name}</Text>
     </View>
   );

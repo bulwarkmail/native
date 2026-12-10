@@ -517,7 +517,7 @@ export default function ContactFormScreen() {
         : null;
   const photoPlaceholder = (
     <View style={[styles.photoThumb, styles.photoPlaceholder]}>
-      <Camera size={28} color={c.textMuted} />
+      <Camera size={32} color={c.textMuted} />
     </View>
   );
 
@@ -597,7 +597,7 @@ export default function ContactFormScreen() {
               style={styles.keywordChip}
             >
               <Text style={styles.keywordChipText}>{kw}</Text>
-              <XIcon size={11} color={c.primary} />
+              <XIcon size={12} color={c.primary} />
             </Pressable>
           ))}
         </View>

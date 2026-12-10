@@ -213,7 +213,7 @@ export function MessageHeader({ email, identities, headerInfo, onToggleStar, onA
               style={[styles.badge, styles.verificationBadge, { backgroundColor: verificationBg }]}
               accessibilityLabel={verificationText.message}
             >
-              <AlertTriangle size={11} color={verificationColor} />
+              <AlertTriangle size={12} color={verificationColor} />
               <Text style={[styles.badgeText, { color: verificationColor }]}>{verificationText.label}</Text>
             </View>
           )}
@@ -268,13 +268,13 @@ export function MessageHeader({ email, identities, headerInfo, onToggleStar, onA
           })}
           {answered && (
             <View style={styles.badge}>
-              <Reply size={11} color={c.textMuted} />
+              <Reply size={12} color={c.textMuted} />
               <Text style={styles.badgeText}>{t('email_viewer.replied', 'Replied')}</Text>
             </View>
           )}
           {forwarded && (
             <View style={styles.badge}>
-              <Forward size={11} color={c.textMuted} />
+              <Forward size={12} color={c.textMuted} />
               <Text style={styles.badgeText}>{t('email_viewer.forwarded', 'Forwarded')}</Text>
             </View>
           )}

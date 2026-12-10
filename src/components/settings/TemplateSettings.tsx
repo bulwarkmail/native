@@ -173,7 +173,7 @@ export function TemplateSettings() {
                 onLongPress={() => confirmDelete(t)}
                 style={({ pressed }) => [styles.listRow, pressed && styles.listRowPressed]}
               >
-                {t.isFavorite && <Star size={14} color={c.primary} fill={c.primary} />}
+                {t.isFavorite && <Star size={14} color={c.starred} fill={c.starred} />}
                 <View style={styles.listRowText}>
                   <Text style={styles.listRowName} numberOfLines={1}>{t.name}</Text>
                   {!!(t.subject || t.category) && (
