@@ -7,9 +7,9 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import {
   Inbox, Trash2, Star,
   Folder, ChevronDown, ChevronRight, X, Settings, LogOut, Check, Plus,
-  Users, Tag, MoreHorizontal,
+  Users, Tag,
   CheckCheck, FolderPlus, AlertTriangle, UserMinus, Bell, BellOff, RotateCcw,
-  ArrowUp, ArrowDown,
+  ArrowUp, ArrowDown, ChevronUp,
   TrashX, Mail, CalendarClock,
   Stack2,
   CursorText, Share,
@@ -1396,7 +1396,7 @@ export default function SidebarDrawer({ visible, onClose, docked = false }: Side
               })}
               {tagsExpanded && (tagRows.hiddenCount > 0 || showAllTags) && (
                 <SidebarRow
-                  icon={<MoreHorizontal size={16} color={c.textMuted} />}
+                  icon={showAllTags ? <ChevronUp size={16} color={c.textMuted} /> : <ChevronDown size={16} color={c.textMuted} />}
                   label={showAllTags
                     ? t('sidebar.show_fewer_tags', 'Show less')
                     : t('sidebar.show_all_tags', 'Show all ({count})', { count: tagRows.hiddenCount })}

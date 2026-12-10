@@ -4,7 +4,7 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { SafeAreaView, useHeaderBesideWindowControls } from '../lib/window-controls';
-import { ArrowLeft, MoreHorizontal, CalendarClock } from '../components/icons';
+import { ArrowLeft, CalendarClock, MoreVertical } from '../components/icons';
 import DateTimePicker, { type DateTimePickerEvent } from '@react-native-community/datetimepicker';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import type { RootStackParamList } from '../navigation/types';
@@ -407,7 +407,7 @@ export default function ScheduledScreen({ navigation }: Props) {
           {busy ? (
             <ActivityIndicator size="small" color={c.primary} />
           ) : (
-            <MoreHorizontal size={18} color={c.textSecondary} />
+            <MoreVertical size={18} color={c.textSecondary} />
           )}
         </Pressable>
       </Pressable>

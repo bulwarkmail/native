@@ -162,7 +162,6 @@ export const MAP = {
   MessageSquare: 'message',
   Minus: 'minus',
   Moon: 'moon',
-  MoreHorizontal: 'dots',
   MoreVertical: 'dots-vertical',
   MoveVertical: 'arrows-vertical',
   Notebook: 'notebook',

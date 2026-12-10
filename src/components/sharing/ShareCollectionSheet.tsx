@@ -11,7 +11,7 @@ import {
   TouchableWithoutFeedback,
   View,
 } from 'react-native';
-import { Trash2, Share } from '../icons';
+import { Share, X } from '../icons';
 import { listPrincipals, ownPrincipalId, type PrincipalListing } from '../../api/files';
 import { findPrincipalByEmail } from '../../api/delegation';
 import type { Principal } from '../../api/types';
@@ -264,7 +264,7 @@ export function ShareCollectionSheet<R extends object>({
                               {busy ? (
                                 <ActivityIndicator size="small" color={c.textMuted} />
                               ) : (
-                                <Trash2 size={16} color={c.error} />
+                                <X size={16} color={c.error} />
                               )}
                             </Pressable>
                           </View>

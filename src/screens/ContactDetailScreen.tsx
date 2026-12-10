@@ -12,11 +12,12 @@ import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import {
   ArrowLeft, Pencil, Trash2, Mail, Phone, MessageSquare, Share2, MapPin,
   Building, Cake, Heart, Globe, Tag, Users,
-  Copy, MoreHorizontal, Calendar as CalendarIcon, UserCircle, Languages,
+  Copy, Calendar as CalendarIcon, UserCircle, Languages,
   Clock, KeyRound, FolderInput,
   Download, StickyNote,
   CopyPlus,
   Book, UsersPlus,
+  MoreVertical,
 } from '../components/icons';
 import type { RootStackParamList } from '../navigation/types';
 import { openExternalUrl } from '../lib/open-url';
@@ -420,7 +421,7 @@ export default function ContactDetailScreen() {
             accessibilityRole="button"
             accessibilityLabel={t('contacts.detail.more_actions', 'More actions')}
           >
-            <MoreHorizontal size={20} color={c.text} />
+            <MoreVertical size={20} color={c.text} />
           </Pressable>
         </View>
       </View>

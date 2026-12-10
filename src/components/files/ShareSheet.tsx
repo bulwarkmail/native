@@ -11,7 +11,7 @@ import {
   TouchableWithoutFeedback,
   View,
 } from 'react-native';
-import { Folder, FileText, Trash2, Share } from '../icons';
+import { Folder, FileText, Share, X } from '../icons';
 
 import { isFolder, listPrincipals, ownPrincipalId, setFileNodeShare, type PrincipalListing } from '../../api/files';
 import type { FileNode, FileNodeRights, Principal } from '../../api/types';
@@ -267,7 +267,7 @@ export default function ShareSheet({ node, onClose, onChanged }: ShareSheetProps
                               // One per person: the name tells the buttons apart.
                               accessibilityLabel={t('files.share_remove_for', 'Remove access for {name}', { name: principalName(principalId) })}
                             >
-                              <Trash2 size={18} color={c.error} />
+                              <X size={18} color={c.error} />
                             </Pressable>
                           )}
                         </View>

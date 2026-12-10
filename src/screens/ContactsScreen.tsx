@@ -20,10 +20,11 @@ import { useBackWhileFocused } from '../lib/use-back-while-focused';
 import { listBackStep } from '../lib/list-back';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import {
-  Search, X, Trash2, Tag, FolderInput, Upload, CheckSquare, Filter, Mail, Users, MoreHorizontal,
+  Search, X, Trash2, Tag, FolderInput, Upload, CheckSquare, Filter, Mail, Users,
   BookUser,
   Download,
   UserPlus, UsersPlus,
+  MoreVertical,
 } from '../components/icons';
 import { HeaderMenuButton, headerLeadingButton, screenHeaderRow } from '../components/ScreenHeader';
 import { ContactFiltersPanel } from '../components/contacts/ContactFiltersPanel';
@@ -512,7 +513,7 @@ export default function ContactsScreen({ onOpenContact, activeContactId = null }
                 accessibilityRole="button"
                 accessibilityLabel={t('contacts.detail.more_actions', 'More actions')}
               >
-                <MoreHorizontal size={20} color={c.text} />
+                <MoreVertical size={20} color={c.text} />
               </Pressable>
               <Pressable
                 onPress={() => setConfirmBulkDelete(true)}
