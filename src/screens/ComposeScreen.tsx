@@ -3479,7 +3479,7 @@ export default function ComposeScreen({ route, navigation }: Props) {
               ref={editorRef}
               initialHtml={editorSeedHtml}
               blockRemoteImages={blockRemoteImages}
-              // A reply's quoted history starts folded behind "•••" and still
+              // A reply's quoted history starts folded behind the dots toggle and still
               // goes out with the reply (webmail #1405). Only the editor built
               // on open: one rebuilt by a switch from plain text shows it all.
               collapseQuote={collapseReplyQuote && editorSeedHtml === initialBodyHtml}

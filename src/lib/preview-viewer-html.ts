@@ -4,6 +4,8 @@
 // when the WebView can't decode the file, so the preview can offer another
 // app instead of a blank page or a dead player.
 
+import { htmlIcon } from './html-glyphs';
+
 export interface ViewerColors {
   /** The app's theme, so the WebView draws its own controls to match. */
   scheme: 'light' | 'dark';
@@ -85,9 +87,7 @@ export function mediaViewerHtml(kind: 'video' | 'audio', fileName: string, color
       `<video id="m" src="${src}" controls autoplay playsinline preload="auto"></video>${script}`,
     );
   }
-  const note = '<svg width="72" height="72" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" '
-    + 'stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'
-    + '<circle cx="6" cy="17" r="3"/><circle cx="16" cy="15" r="3"/><path d="M9 17V5l10-2v12"/><path d="M9 9l10-2"/></svg>';
+  const note = htmlIcon('file-music', 72);
   return page(
     fileName,
     colors,

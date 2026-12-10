@@ -459,6 +459,7 @@ function TimeGridScrollViewInner({
               <AllDayEventBar
                 key={`${segment.event.id}:${segment.startIndex}:${segment.row}`}
                 title={gridTitle(segment.event, segment.event.title || t('calendar.events.no_title', '(No title)'), currentUserEmails)}
+                glyphEvent={segment.event}
                 colors={eventBlockColors(
                   paint(getEventColor(segment.event, calendars)),
                   isInactiveEvent(segment.event, currentUserEmails),
@@ -652,6 +653,7 @@ const DayColumn = React.memo(function DayColumn({
           <TimedEventBlock
             key={event.id}
             title={gridTitle(event, event.title || t('calendar.events.no_title', '(No title)'), currentUserEmails)}
+            glyphEvent={event}
             timeLabel={endMinutes - startMinutes >= TIME_LINE_MIN_MINUTES
               ? minutesToTimeLabel(startMinutes, timeFormat)
               : null}

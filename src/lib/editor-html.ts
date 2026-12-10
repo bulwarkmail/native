@@ -12,6 +12,7 @@
 import type { ThemePalette } from '../theme/tokens';
 import { randomHex } from './random';
 import { PAGE_DOM_SOURCE } from './page-dom';
+import { htmlIcon } from './html-glyphs';
 
 // Minimum visible editor height (px). The editor auto-grows beyond this as the
 // user types, and the parent ScrollView handles overflow.
@@ -22,7 +23,7 @@ export const MIN_EDITOR_HEIGHT = 220;
 // page with `getHtml` instead of waiting for the next post.
 export const CHANGE_THROTTLE_MS = 400;
 
-// Room above a reply's quote for its "•••" toggle (px).
+// Room above a reply's quote for its dots toggle (px).
 const QUOTE_TOGGLE_SPACE = 30;
 
 /**
@@ -170,7 +171,7 @@ export function buildEditorHtml(opts: {
   pinVisualViewport?: boolean;
   /**
    * A reply: the quoted original (the top-level `data-quoted-html` block,
-   * attribution included) starts hidden behind a "•••" toggle (webmail
+   * attribution included) starts hidden behind a dots toggle (webmail
    * reply-quote-collapse, #1405). Hiding is styling on the editor element
    * only, so the quote stays in the body that is saved and sent.
    */
@@ -261,8 +262,8 @@ export function buildEditorHtml(opts: {
     background: ${c.surfaceActive};
     color: ${c.textMuted};
     font-size: 11px;
-    letter-spacing: 2px;
   }
+  #rne-quote-toggle svg { vertical-align: middle; }
 </style>
 </head>
 <body>
@@ -443,7 +444,7 @@ export function buildEditorHtml(opts: {
     quoteToggle = pageCall(document, 'createElement', ['button']);
     quoteToggle.id = 'rne-quote-toggle';
     quoteToggle.type = 'button';
-    quoteToggle.textContent = '•••';
+    quoteToggle.innerHTML = '${htmlIcon('dots', 16)}';
     // Keep the caret and the keyboard where they are.
     quoteToggle.addEventListener('mousedown', function (e) { e.preventDefault(); });
     quoteToggle.addEventListener('click', function (e) {

@@ -25,6 +25,7 @@ import {
 import { dayIndexIn, monthChipShowsTime, monthKeyOf, monthMask } from '../../lib/calendar-month-scroll';
 import { isInactiveEvent } from '../../lib/calendar-participants';
 import { gridTitle } from '../../lib/calendar-reply-state';
+import { EventGlyph } from './EventGlyph';
 import { monthEventLook } from '../../lib/calendar-month-timed-style';
 import { TINTED_BAR_WIDTH, eventBlockColors } from '../../lib/event-colors';
 import { useCalendarLocale } from '../../lib/calendar-locale';
@@ -281,6 +282,7 @@ function MonthWeekRowInner({
                         {event.showWithoutTime || !chipTime
                           ? null
                           : `${format(getEventStartDate(event), timePattern(timeFormat), { locale })} `}
+                        <EventGlyph event={event} size={10} color={look === 'bar' ? colors.text : look === 'text' ? calendarColor : c.text} />
                         <Text style={inactive && styles.chipTextInactive}>{gridTitle(event, event.title || '', currentUserEmails)}</Text>
                       </Text>
                     </View>
@@ -412,7 +414,9 @@ function FullWeekRow({
                     ellipsizeMode="clip"
                   >
                     {look === 'dot' ? <Text style={{ color: calendarColor }}>{'● '}</Text> : null}
-                    {time}{gridTitle(event, event.title || '', currentUserEmails)}
+                    {time}
+                    <EventGlyph event={event} size={10} color={look === 'bar' ? colors.text : look === 'text' ? calendarColor : c.text} />
+                    {gridTitle(event, event.title || '', currentUserEmails)}
                   </Text>
                 </View>
               );

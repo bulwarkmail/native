@@ -101,7 +101,7 @@ export function generateBirthdayEvents(
           '@type': 'Event',
           uid: `birthday-${contact.id}-${key}`,
           calendarIds: { [BIRTHDAY_CALENDAR_ID]: true },
-          title: `🎂 ${displayName}${ageText}`,
+          title: `${displayName}${ageText}`,
           start: `${year}-${mm}-${dd}T00:00:00`,
           duration: 'P1D',
           showWithoutTime: true,

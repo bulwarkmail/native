@@ -290,10 +290,17 @@ export const WIDGET_FILLED = {
 };
 
 // Name -> Tabler outline name for SVG markup inside WebView pages.
-export const HTML_OUTLINE = {};
+export const HTML_OUTLINE = {
+  dots: 'dots',
+  'file-music': 'file-music',
+};
 
 // Notification action drawable -> Tabler outline name.
-export const ANDROID_DRAWABLES = {};
+export const ANDROID_DRAWABLES = {
+  ic_action_archive: 'archive',
+  ic_action_delete: 'trash',
+  ic_action_mark_read: 'mail-opened',
+};
 
 function readJson(path) {
   return JSON.parse(readFileSync(path, 'utf8'));

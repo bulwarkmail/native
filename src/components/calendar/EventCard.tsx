@@ -15,6 +15,7 @@ import {
 import { useCalendarLocale } from '../../lib/calendar-locale';
 import { isInactiveEvent } from '../../lib/calendar-participants';
 import { gridTitle } from '../../lib/calendar-reply-state';
+import { EventGlyph } from './EventGlyph';
 
 interface EventCardProps {
   event: CalendarEvent;
@@ -64,6 +65,7 @@ export function EventCard({ event, calendars, timeFormat, currentUserEmails, onP
       <View style={styles.body}>
         <View style={styles.headerRow}>
           <Text style={[styles.title, inactive && styles.titleInactive]} numberOfLines={1}>
+            <EventGlyph event={event} size={14} color={inactive ? c.mutedForeground : c.text} />
             {gridTitle(event, event.title || t('calendar.events.no_title', '(No title)'), currentUserEmails)}
           </Text>
           {allDay && (

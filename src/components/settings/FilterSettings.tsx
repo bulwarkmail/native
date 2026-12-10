@@ -90,7 +90,7 @@ function VisualRuleSummary({ rule, t, c }: { rule: FilterRule; t: Translate; c: 
           const action = t(`settings.filters.action_types.${a.type}`, a.type);
           return (
             <React.Fragment key={i}>
-              {i > 0 && <Text style={styles.joiner}>›</Text>}
+              {i > 0 && <ChevronRight size={12} color={c.mutedForeground} />}
               <View style={styles.chip}>
                 <Text style={styles.chipText}>
                   <Text style={[styles.chipKey, { color: c.success }]}>{action}</Text>

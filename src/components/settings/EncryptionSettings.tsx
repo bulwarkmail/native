@@ -3,6 +3,7 @@ import { View, Text, StyleSheet, Alert, Share, Modal, TextInput, Pressable, Scro
 import * as DocumentPicker from 'expo-document-picker';
 import { File } from 'expo-file-system';
 import { SettingsSection, SettingItem } from './settings-section';
+import { AlertCircle, CheckCircle2 } from '../icons';
 import Button from '../Button';
 import Dialog from '../Dialog';
 import { UnlockKeyDialog } from '../crypto/UnlockKeyDialog';
@@ -230,9 +231,12 @@ export function EncryptionSettings() {
           <Button size="sm" variant="outline" loading={selfTestRunning} disabled={selfTestRunning} onPress={() => void runSelfTest()}>{t('encryption.check_run', 'Run check')}</Button>
         </View>
         {selfTest && selfTest.map((r) => (
-          <Text key={r.name} style={[styles.checkRow, { color: r.ok ? c.success : c.error }]}>
-            {`${r.ok ? '✓' : '✗'} ${r.name}${r.error ? ` — ${r.error}` : ''}`}
-          </Text>
+          <View key={r.name} style={styles.checkRow}>
+            {r.ok ? <CheckCircle2 size={14} color={c.success} /> : <AlertCircle size={14} color={c.error} />}
+            <Text style={[styles.checkText, { color: r.ok ? c.success : c.error }]}>
+              {`${r.name}${r.error ? ` — ${r.error}` : ''}`}
+            </Text>
+          </View>
         ))}
       </SettingsSection>
 
@@ -401,7 +405,8 @@ function makeStyles(c: ThemePalette) {
     empty: { ...typography.body, color: c.textMuted, paddingVertical: spacing.sm },
     buttons: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm, paddingVertical: spacing.md },
     rowActions: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.xs, justifyContent: 'flex-end' },
-    checkRow: { ...typography.caption, paddingVertical: 2 },
+    checkRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs, paddingVertical: 2 },
+    checkText: { ...typography.caption, flexShrink: 1 },
     backdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.5)', justifyContent: 'center', alignItems: 'center', padding: spacing.lg },
     card: {
       width: '100%', maxWidth: 480, maxHeight: '90%', backgroundColor: c.background, borderRadius: radius.md,

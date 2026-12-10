@@ -2,6 +2,9 @@ import React from 'react';
 import { Pressable, StyleSheet, Text, View, useWindowDimensions, type StyleProp, type ViewStyle } from 'react-native';
 import { TINTED_BAR_WIDTH, type EventBlockColors } from '../../lib/event-colors';
 import { EVENT_TIME_LINE_HEIGHT, EVENT_TITLE_LINE_HEIGHT, timedTitleLines } from '../../lib/calendar-time-grid';
+import { EventGlyph } from './EventGlyph';
+
+type GlyphEvent = React.ComponentProps<typeof EventGlyph>['event'];
 
 // Events in the week and day grids, shared by the paged WeekView and the
 // scrolling TimeGridScrollView. Every event is a solid block of its calendar
@@ -40,6 +43,8 @@ function corners(
 
 interface TimedEventBlockProps {
   title: string;
+  /** The event, for the cake or task box in front of the title (EventGlyph). */
+  glyphEvent?: GlyphEvent;
   /** Start time for the second line; null leaves it out. */
   timeLabel: string | null;
   colors: EventBlockColors;
@@ -63,6 +68,7 @@ interface TimedEventBlockProps {
 /** A timed event in a day column. */
 export function TimedEventBlock({
   title,
+  glyphEvent,
   timeLabel,
   colors,
   ringColor,
@@ -106,6 +112,7 @@ export function TimedEventBlock({
         style={[styles.blockTitle, { color: colors.text }, inactive && styles.struck]}
         numberOfLines={timedTitleLines(textHeight, timeLabel !== null, fontScale)}
       >
+        {glyphEvent ? <EventGlyph event={glyphEvent} size={12} color={colors.text} /> : null}
         {title}
       </Text>
       {timeLabel !== null && (
@@ -119,6 +126,8 @@ export function TimedEventBlock({
 
 interface AllDayEventBarProps {
   title: string;
+  /** The event, for the cake or task box in front of the title (EventGlyph). */
+  glyphEvent?: GlyphEvent;
   colors: EventBlockColors;
   /** The event runs in from the week before (square left corners). */
   continuesBefore: boolean;
@@ -134,6 +143,7 @@ interface AllDayEventBarProps {
 /** An all-day or multi-day event in the strip above the grid. */
 export function AllDayEventBar({
   title,
+  glyphEvent,
   colors,
   continuesBefore,
   continuesAfter,
@@ -159,6 +169,7 @@ export function AllDayEventBar({
       {colors.bar ? <View pointerEvents="none" style={[styles.startBar, { backgroundColor: colors.bar }]} /> : null}
       <Text style={[styles.barTitle, { color: colors.text }]} numberOfLines={1}>
         {continuesBefore ? '… ' : ''}
+        {glyphEvent ? <EventGlyph event={glyphEvent} size={12} color={colors.text} /> : null}
         <Text style={inactive && styles.struck}>{title}</Text>
       </Text>
     </Pressable>

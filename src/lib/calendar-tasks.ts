@@ -147,7 +147,9 @@ export function taskChips(
       // instant, like events.
       utcStart: allDay ? undefined : getTaskDueDate(task)?.toISOString(),
       utcEnd: undefined,
-      title: `${done ? '☑' : '☐'} ${task.title || ''}`.trim(),
+      title: task.title || '',
+      // The views draw the box (ticked when done) from this, see lib/event-glyph.
+      progress: done ? 'completed' : task.progress,
       recurrenceRules: undefined,
       recurrenceOverrides: undefined,
       recurrenceId: undefined,
