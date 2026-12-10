@@ -35,6 +35,7 @@ import {
   Users,
   Video,
   X,
+  CopyPlus,
 } from '../icons';
 import { format, type Locale } from 'date-fns';
 import type { Calendar, CalendarEvent } from '../../api/types';
@@ -500,7 +501,7 @@ export function EventDetailSheet({
               )}
               {onDuplicate && (
                 <ActionButton
-                  icon={<Copy size={18} color={c.text} />}
+                  icon={<CopyPlus size={18} color={c.text} />}
                   label={t('calendar.events.duplicate', 'Duplicate')}
                   onPress={() => onDuplicate(event)}
                 />

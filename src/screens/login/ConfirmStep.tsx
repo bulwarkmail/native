@@ -1,6 +1,6 @@
 import React from 'react';
 import { View, Text, Pressable, StyleSheet } from 'react-native';
-import { Globe } from '../../components/icons';
+import { Lock, LockOpen } from '../../components/icons';
 import { spacing, radius, typography, type ThemePalette } from '../../theme/tokens';
 import { useColors } from '../../theme/colors';
 import { Button } from '../../components';
@@ -49,7 +49,7 @@ export default function ConfirmStep({
 
       <View style={styles.card}>
         <View style={styles.cardIcon}>
-          <Globe size={20} color={c.primary} />
+          {serverUrl.startsWith('https://') ? <Lock size={20} color={c.primary} /> : <LockOpen size={20} color={c.primary} />}
         </View>
         <View style={styles.cardText}>
           <Text style={styles.cardTitle} numberOfLines={1}>

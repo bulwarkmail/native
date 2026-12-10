@@ -11,7 +11,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from '../lib/window-controls';
 import * as Clipboard from 'expo-clipboard';
-import { ClipboardPaste, X } from './icons';
+import { X, Clipboard as ClipboardIcon } from './icons';
 import { spacing, radius, typography, type ThemePalette } from '../theme/tokens';
 import { useColors } from '../theme/colors';
 import Button from './Button';
@@ -134,7 +134,7 @@ export function PasteSignInLinkModal({ visible, onClose, onSubmit }: PasteSignIn
               variant="outline"
               size="md"
               onPress={() => void paste()}
-              icon={<ClipboardPaste size={16} color={c.text} />}
+              icon={<ClipboardIcon size={16} color={c.text} />}
             >
               {t('login.mobile.paste_button', 'Paste')}
             </Button>

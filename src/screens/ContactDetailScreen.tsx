@@ -15,6 +15,7 @@ import {
   Copy, MoreHorizontal, Calendar as CalendarIcon, UserCircle, Languages,
   Clock, KeyRound, FolderInput, Plus,
   Download, StickyNote,
+  CopyPlus,
 } from '../components/icons';
 import type { RootStackParamList } from '../navigation/types';
 import { openExternalUrl } from '../lib/open-url';
@@ -353,7 +354,7 @@ export default function ContactDetailScreen() {
   const readOnly = isContactReadOnly(contact, addressBooks);
   const moreItems = [
     !isGroup(contact) && {
-      icon: <Copy size={16} color={c.text} />,
+      icon: <CopyPlus size={16} color={c.text} />,
       label: t('contacts.context_menu.duplicate', 'Duplicate'),
       onPress: () => { void doDuplicate(); },
     },

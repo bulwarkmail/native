@@ -1,6 +1,6 @@
 import React from 'react';
 import { View, Text, Pressable, StyleSheet, Image } from 'react-native';
-import { ClipboardPaste, QrCode, Mail, Plus, Server } from '../../components/icons';
+import { QrCode, Mail, Plus, Server, Clipboard } from '../../components/icons';
 import { spacing, radius, typography, type ThemePalette } from '../../theme/tokens';
 import { useColors, useResolvedTheme } from '../../theme/colors';
 import type { AccountEntry } from '../../stores/account-store';
@@ -64,7 +64,7 @@ export default function ChooseStep({
   const pasteTile = (
     <OptionTile
       title={t('login.mobile.paste_title', 'Paste sign-in link')}
-      renderIcon={(color, size) => <ClipboardPaste size={size} color={color} />}
+      renderIcon={(color, size) => <Clipboard size={size} color={color} />}
       onPress={onPaste}
       disabled={disabled}
     />

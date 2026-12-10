@@ -10,7 +10,7 @@ import {
   TextInput,
   View,
 } from 'react-native';
-import { Download, FileText, Plus, Star, Trash2, Upload, X } from '../icons';
+import { Download, Plus, Star, Trash2, Upload, X, LayoutTemplate } from '../icons';
 import { SettingsSection, ToggleSwitch } from './settings-section';
 import Button from '../Button';
 import { radius, spacing, typography, type ThemePalette } from '../../theme/tokens';
@@ -152,7 +152,7 @@ export function TemplateSettings() {
         )}
         <View style={styles.headerRow}>
           <View style={styles.countRow}>
-            <FileText size={16} color={c.mutedForeground} />
+            <LayoutTemplate size={16} color={c.mutedForeground} />
             <Text style={styles.count}>
               {tr('settings.templates.count', '{count, plural, one {# template} other {# templates}}', { count: templates.length })}
             </Text>

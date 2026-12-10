@@ -3,7 +3,7 @@ import {
   View, Text, StyleSheet, ScrollView, Pressable, Modal, Animated, Easing, TextInput,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { X, Star, FileText, Users, Settings, ArrowLeft } from './icons';
+import { X, Star, Users, Settings, ArrowLeft, LayoutTemplate } from './icons';
 import { spacing, radius, typography, type ThemePalette } from '../theme/tokens';
 import { useColors } from '../theme/colors';
 import { useSheetDrag } from '../lib/use-sheet-drag';
@@ -104,7 +104,7 @@ export function TemplateSheet({ visible, onClose, onPick }: TemplateSheetProps) 
           ? <Users size={16} color={c.textSecondary} />
           : template.isFavorite
             ? <Star size={16} color={c.primary} />
-            : <FileText size={16} color={c.textSecondary} />}
+            : <LayoutTemplate size={16} color={c.textSecondary} />}
       </View>
       <View style={styles.details}>
         <Text style={styles.name} numberOfLines={1}>{template.name}</Text>

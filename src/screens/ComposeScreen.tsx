@@ -11,9 +11,10 @@ import {
   X, Send, Paperclip, ChevronDown, Bold, Italic, Underline, Strikethrough,
   List, ListOrdered, Link2, Link2Off, Image as ImageIcon, Quote,
   Heading1, Heading2, AlignLeft, AlignCenter, AlignRight, RemoveFormatting,
-  Undo2, Redo2, FileText, Check, Palette, Table, LayoutTemplate, MailCheck,
-  Tag, Type, Highlighter, Trash2, Settings, BookUser, Camera, Smartphone, FolderOpen,
+  Undo2, Redo2, FileText, Check, Table, LayoutTemplate, MailCheck,
+  Tag, Type, Highlighter, Trash2, Settings, BookUser, Camera, Smartphone,
   CalendarClock,
+  Files, AdjustmentsHorizontal, Baseline,
 } from '../components/icons';
 import DateTimePicker, { type DateTimePickerEvent } from '@react-native-community/datetimepicker';
 import * as ImagePicker from 'expo-image-picker';
@@ -2285,7 +2286,7 @@ export default function ComposeScreen({ route, navigation }: Props) {
     { label: t('email_composer.attach_this_device', 'This device'), icon: <Smartphone size={18} color={c.textSecondary} />, onPress: () => { void pickFileAttachments(); } },
     ...(hasServerFiles ? [{
       label: t('email_composer.attach_bulwark_files', 'Bulwark Files'),
-      icon: <FolderOpen size={18} color={c.textSecondary} />,
+      icon: <Files size={18} color={c.textSecondary} />,
       onPress: () => { if (!refuseAttachAfterSwitch()) setFilesPickerOpen(true); },
     }] : []),
   ];
@@ -3533,7 +3534,7 @@ export default function ComposeScreen({ route, navigation }: Props) {
               icon={<MailCheck size={18} color={requestReadReceipt ? c.primary : c.textSecondary} />} />
             <ToolbarButton active={activeComposerOptionCount(composerOptions) > 0} onPress={() => setOptionsSheetOpen(true)}
               label={t('email_composer.options', 'Options')}
-              icon={<Settings size={18} color={activeComposerOptionCount(composerOptions) > 0 ? c.primary : c.textSecondary} />} />
+              icon={<AdjustmentsHorizontal size={18} color={activeComposerOptionCount(composerOptions) > 0 ? c.primary : c.textSecondary} />} />
             <ToolbarButton active={tagTokens.length > 0} onPress={() => setTagSheetOpen(true)}
               label={t('email_composer.tags', 'Tags')}
               icon={<Tag size={18} color={tagTokens.length > 0 ? c.primary : c.textSecondary} />} />
@@ -3561,7 +3562,7 @@ export default function ComposeScreen({ route, navigation }: Props) {
                   icon={<Strikethrough size={18} color={selState.strikeThrough ? c.primary : c.textSecondary} />} />
                 <ToolbarButton onPress={() => setColorTarget('text')}
                   label={t('email_composer.toolbar.text_color', 'Text color')}
-                  icon={<Palette size={18} color={c.textSecondary} />} />
+                  icon={<Baseline size={18} color={c.textSecondary} />} />
                 <ToolbarButton onPress={() => setColorTarget('background')}
                   label={t('email_composer.toolbar.background_color', 'Background color')}
                   icon={<Highlighter size={18} color={c.textSecondary} />} />

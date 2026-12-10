@@ -7,13 +7,14 @@ import { useLayout } from '../lib/use-layout';
 import { confirmSignOut } from '../lib/sign-out-confirm';
 import {
   Accessibility, ArrowLeft, LogOut, Search, X, ChevronRight,
-  Palette, User, Shield, UserPen, Palmtree, Calendar,
-  FileText, FolderOpen, Tags,
+  Palette, User, Shield, Palmtree, Calendar,
+  FolderOpen, Tags,
   BookUser, Bell, RefreshCw,
-  LayoutGrid, BookOpen, PenLine, EyeOff, Languages, Info, Download, KeyRound,
+  LayoutGrid, BookOpen, PenLine, EyeOff, Languages, Info, Download,
   Database, Bug, Scale, Users,
   Files, Grid3x3,
   FilterCog, Restore,
+  LayoutTemplate, Lock, Id,
   type AppIcon,
 } from '../components/icons';
 import { spacing, radius, typography, componentSizes, type ThemePalette } from '../theme/tokens';
@@ -127,11 +128,11 @@ const TABS: TabDef[] = [
   // Mail
   { id: 'reading',         label: 'Reading',            icon: BookOpen,       group: 'mail',       implemented: true  },
   { id: 'composing',       label: 'Composing',          icon: PenLine,        group: 'mail',       implemented: true  },
-  { id: 'identities',      label: 'Identities',         icon: UserPen,        group: 'mail',       implemented: true  },
+  { id: 'identities',      label: 'Identities',         icon: Id,             group: 'mail',       implemented: true  },
   { id: 'vacation',        label: 'Out of office',      icon: Palmtree,       group: 'mail',       implemented: true  },
   { id: 'filters',         label: 'Filters',            icon: FilterCog,      group: 'mail',       implemented: true  },
   { id: 'recovery',        label: 'Recover deleted items', icon: Restore,     group: 'mail',       implemented: true  },
-  { id: 'templates',       label: 'Templates',          icon: FileText,       group: 'mail',       implemented: true  },
+  { id: 'templates',       label: 'Templates',          icon: LayoutTemplate, group: 'mail',       implemented: true  },
   { id: 'folders',         label: 'Folders',            icon: FolderOpen,     group: 'mail',       implemented: true  },
   { id: 'keywords',        label: 'Tags',               icon: Tags,           group: 'mail',       implemented: true  },
   { id: 'downloads',       label: 'Downloads',          icon: Download,       group: 'mail',       implemented: true  },
@@ -140,7 +141,7 @@ const TABS: TabDef[] = [
   { id: 'security',        label: 'Security',           icon: Shield,         group: 'privacy',    implemented: true  },
   { id: 'content_senders', label: 'Content & senders',  icon: EyeOff,         group: 'privacy',    implemented: true  },
   // PGP and S/MIME keys (#58); the webmail has them in its plugins' settings.
-  { id: 'encryption',      label: 'Encryption',         icon: KeyRound,       group: 'privacy',    implemented: true  },
+  { id: 'encryption',      label: 'Encryption',         icon: Lock,           group: 'privacy',    implemented: true  },
 
   // Apps
   { id: 'calendar',        label: 'Calendar',           icon: Calendar,       group: 'apps',       implemented: true  },

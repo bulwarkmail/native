@@ -1,6 +1,6 @@
 import React from 'react';
 import { View, Text, Pressable, StyleSheet } from 'react-native';
-import { ClipboardPaste, Globe, QrCode, ShieldCheck, X } from '../../components/icons';
+import { Globe, QrCode, ShieldCheck, X, Clipboard } from '../../components/icons';
 import { spacing, typography, type ThemePalette } from '../../theme/tokens';
 import { useColors } from '../../theme/colors';
 import { Button, Input } from '../../components';
@@ -90,7 +90,7 @@ export default function ServerStep({
           </Text>
         </Pressable>
         <Pressable onPress={onPaste} hitSlop={8} style={styles.scanRow} accessibilityRole="button">
-          <ClipboardPaste size={15} color={c.textMuted} />
+          <Clipboard size={15} color={c.textMuted} />
           <Text style={styles.scanText}>
             {t('login.mobile.server_paste_hint', 'Have a sign-in link instead? Paste it here.')}
           </Text>
