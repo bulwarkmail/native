@@ -270,7 +270,6 @@ export const WIDGET_OUTLINE = {
   clock: 'clock',
   check: 'check',
   plus: 'plus',
-  chevronLeft: 'chevron-left',
   chevronRight: 'chevron-right',
   users: 'users',
   lock: 'lock',
