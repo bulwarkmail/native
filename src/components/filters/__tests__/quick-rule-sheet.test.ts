@@ -2,7 +2,7 @@ import { createElement } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 
 vi.mock('react-native', async () => (await import('../../email/structured-mail/__tests__/render-native')).reactNativeMock());
-vi.mock('../../icons', () => ({ ArrowRight: 'ArrowRight', Ban: 'Ban', MailOpen: 'MailOpen', Plus: 'Plus', Tag: 'Tag' }));
+vi.mock('../../icons', () => ({ Ban: 'Ban', FolderInput: 'FolderInput', MailOpen: 'MailOpen', Plus: 'Plus', Tag: 'Tag' }));
 vi.mock('../../email/ActionSheet', () => ({ ActionSheet: 'ActionSheet' }));
 vi.mock('../../MoveSheet', () => ({ MoveSheet: 'MoveSheet' }));
 vi.mock('../RuleEditorSheet', () => ({ RuleEditorSheet: 'RuleEditorSheet' }));

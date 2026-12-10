@@ -8,8 +8,10 @@ import { join, relative } from 'node:path';
 vi.mock('react-native-svg', () => ({ default: 'Svg', Path: 'Path' }));
 
 const ROOT = join(__dirname, '..', '..', '..', '..');
-const WEBMAIL_ICONS = join(ROOT, '..', '..', 'components', 'icons', 'index.ts');
-const TABLER = join(ROOT, '..', '..', 'node_modules', '@tabler', 'icons', 'tabler-nodes-outline.json');
+// The webmail checkout this repo usually sits in (repos/react-native), or WEBMAIL_DIR.
+const WEBMAIL = process.env.WEBMAIL_DIR ?? join(ROOT, '..', '..');
+const WEBMAIL_ICONS = join(WEBMAIL, 'components', 'icons', 'index.ts');
+const TABLER = join(WEBMAIL, 'node_modules', '@tabler', 'icons', 'tabler-nodes-outline.json');
 
 function sourceFiles(dir: string, out: string[] = []): string[] {
   for (const entry of readdirSync(dir)) {
