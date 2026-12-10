@@ -20,8 +20,9 @@ import { useBackWhileFocused } from '../lib/use-back-while-focused';
 import { listBackStep } from '../lib/list-back';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import {
-  Search, Plus, X, Trash2, Tag, FolderInput, Upload, CheckSquare, Share2, Filter, Mail, Users, MoreHorizontal,
+  Search, Plus, X, Trash2, Tag, FolderInput, Upload, CheckSquare, Filter, Mail, Users, MoreHorizontal,
   BookUser,
+  Download,
 } from '../components/icons';
 import { HeaderMenuButton, headerLeadingButton, screenHeaderRow } from '../components/ScreenHeader';
 import { ContactFiltersPanel } from '../components/contacts/ContactFiltersPanel';
@@ -774,7 +775,7 @@ export default function ContactsScreen({ onOpenContact, activeContactId = null }
         items={[
           {
             key: 'export',
-            icon: <Share2 size={16} color={c.textSecondary} />,
+            icon: <Download size={16} color={c.textSecondary} />,
             label: t('contacts.bulk.export', 'Export'),
             onPress: () => { void exportSelected(); },
           },

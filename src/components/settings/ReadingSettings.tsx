@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { ActivityIndicator, View, Text, StyleSheet, Pressable, TextInput } from 'react-native';
-import { AlertTriangle, FolderSync, X } from '../icons';
+import { AlertTriangle, X, Archive } from '../icons';
 import { SettingsSection, SettingItem, Select, ToggleSwitch } from './settings-section';
 import { spacing, radius, typography, type ThemePalette } from '../../theme/tokens';
 import { useColors } from '../../theme/colors';
@@ -199,7 +199,7 @@ export function ReadingSettings() {
                 {reorganizing ? (
                   <ActivityIndicator size="small" color={c.text} />
                 ) : (
-                  <FolderSync size={14} color={c.text} />
+                  <Archive size={14} color={c.text} />
                 )}
                 <Text style={styles.inlineBtnText}>
                   {reorganizing ? t('settings.email_behavior.archive_mode.reorganizing', "Reorganizing…") : t('settings.email_behavior.archive_mode.reorganize', "Reorganize existing archive")}

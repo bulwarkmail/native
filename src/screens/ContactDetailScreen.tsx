@@ -11,9 +11,10 @@ import { useNavigation, useRoute, type RouteProp } from '@react-navigation/nativ
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import {
   ArrowLeft, Pencil, Trash2, Mail, Phone, MessageSquare, Share2, MapPin,
-  Building, Cake, Heart, Globe, Tag, Users, FileText, BookUser,
+  Building, Cake, Heart, Globe, Tag, Users, BookUser,
   Copy, MoreHorizontal, Calendar as CalendarIcon, UserCircle, Languages,
   Clock, KeyRound, FolderInput, Plus,
+  Download, StickyNote,
 } from '../components/icons';
 import type { RootStackParamList } from '../navigation/types';
 import { openExternalUrl } from '../lib/open-url';
@@ -367,7 +368,7 @@ export default function ContactDetailScreen() {
       onPress: () => setMoveOpen(true),
     },
     {
-      icon: <Share2 size={16} color={c.text} />,
+      icon: <Download size={16} color={c.text} />,
       label: t('contacts.context_menu.export_vcard', 'Export as vCard'),
       onPress: () => { void doShare(); },
     },
@@ -740,7 +741,7 @@ export default function ContactDetailScreen() {
           )}
 
           {notes.length > 0 && (
-            <Section icon={<FileText size={16} color={c.textMuted} />} label={t('contacts.detail.notes', 'Notes')}>
+            <Section icon={<StickyNote size={16} color={c.textMuted} />} label={t('contacts.detail.notes', 'Notes')}>
               {notes.map((n, i) => (
                 <Text key={i} style={styles.noteText}>{n.note}</Text>
               ))}

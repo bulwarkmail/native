@@ -8,12 +8,13 @@ import { confirmSignOut } from '../lib/sign-out-confirm';
 import {
   Accessibility, ArrowLeft, LogOut, Search, X, ChevronRight,
   Palette, User, Shield, UserPen, Palmtree, Calendar,
-  Filter, FileText, FolderOpen, Tags,
+  FileText, FolderOpen, Tags,
   BookUser, Bell, RefreshCw,
   LayoutGrid, BookOpen, PenLine, EyeOff, Languages, Info, Download, KeyRound,
-  Database, Bug, Scale, Users, RotateCcw,
+  Database, Bug, Scale, Users,
   type AppIcon,
   Files, Grid3x3,
+  FilterCog, Restore,
 } from '../components/icons';
 import { spacing, radius, typography, componentSizes, type ThemePalette } from '../theme/tokens';
 import { useColors } from '../theme/colors';
@@ -128,8 +129,8 @@ const TABS: TabDef[] = [
   { id: 'composing',       label: 'Composing',          icon: PenLine,        group: 'mail',       implemented: true  },
   { id: 'identities',      label: 'Identities',         icon: UserPen,        group: 'mail',       implemented: true  },
   { id: 'vacation',        label: 'Out of office',      icon: Palmtree,       group: 'mail',       implemented: true  },
-  { id: 'filters',         label: 'Filters',            icon: Filter,         group: 'mail',       implemented: true  },
-  { id: 'recovery',        label: 'Recover deleted items', icon: RotateCcw,   group: 'mail',       implemented: true  },
+  { id: 'filters',         label: 'Filters',            icon: FilterCog,      group: 'mail',       implemented: true  },
+  { id: 'recovery',        label: 'Recover deleted items', icon: Restore,     group: 'mail',       implemented: true  },
   { id: 'templates',       label: 'Templates',          icon: FileText,       group: 'mail',       implemented: true  },
   { id: 'folders',         label: 'Folders',            icon: FolderOpen,     group: 'mail',       implemented: true  },
   { id: 'keywords',        label: 'Tags',               icon: Tags,           group: 'mail',       implemented: true  },

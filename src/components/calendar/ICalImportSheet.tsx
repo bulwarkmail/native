@@ -4,7 +4,7 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { SafeAreaView } from '../../lib/window-controls';
-import { Upload, X, Check, CalendarPlus, AlertTriangle, Clock } from '../icons';
+import { Upload, X, Check, AlertTriangle, Clock } from '../icons';
 import { format, parseISO } from 'date-fns';
 import type { Calendar, CalendarEvent } from '../../api/types';
 import { uploadBlob } from '../../api/blob';
@@ -372,7 +372,7 @@ export function ICalImportSheet({ visible, onClose, calendars, onImport, onImpor
                 <Button
                   onPress={() => { void doImport(); }}
                   disabled={importing || selected.size === 0}
-                  icon={importing ? <ActivityIndicator size="small" color={c.primaryForeground} /> : <CalendarPlus size={16} color={c.primaryForeground} />}
+                  icon={importing ? <ActivityIndicator size="small" color={c.primaryForeground} /> : <Upload size={16} color={c.primaryForeground} />}
                 >
                   {importing
                     ? t('calendar.import.importing', 'Importing events...')

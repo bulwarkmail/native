@@ -7,10 +7,11 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import {
   Inbox, Send, File as FileIcon, Trash2, Ban, Archive, Star,
   Folder, FolderOpen, ChevronDown, ChevronRight, X, Settings, LogOut, Check, Plus,
-  Clock, Layers, Users, Tag, Mails, MoreHorizontal, Share2, MailOpen, StickyNote, AlarmClock, Flag,
-  CheckCheck, Eraser, FolderPlus, Pencil, AlertTriangle, UserMinus, Bell, BellOff, RotateCcw,
+  Layers, Users, Tag, Mails, MoreHorizontal, Share2, StickyNote, Flag,
+  CheckCheck, FolderPlus, Pencil, AlertTriangle, UserMinus, Bell, BellOff, RotateCcw,
   ArrowUp, ArrowDown,
   type AppIcon,
+  TrashX, Mail, AlarmSnooze, CalendarClock,
 } from './icons';
 import { moveSharedMailAccountBy, sharedMailOrderIds, sortSharedMailAccounts } from '../lib/shared-mail-order';
 import { spacing, radius, typography, type ThemePalette } from '../theme/tokens';
@@ -100,8 +101,8 @@ const ICONS: Record<MailboxIconKind, AppIcon> = {
   flagged: Star,
   all: Mails,
   memos: StickyNote,
-  scheduled: Clock,
-  snoozed: AlarmClock,
+  scheduled: CalendarClock,
+  snoozed: AlarmSnooze,
   shared: Users,
   folder: Folder,
   'folder-open': FolderOpen,
@@ -690,7 +691,7 @@ export default function SidebarDrawer({ visible, onClose, docked = false }: Side
       actions.push({
         key: 'empty',
         label: t('mailbox_context_menu.empty_folder', 'Empty folder'),
-        icon: Eraser,
+        icon: TrashX,
         destructive: true,
         onPress: () => Alert.alert(
           t('email_list.empty_folder.confirm_title', 'Empty folder'),
@@ -1237,7 +1238,7 @@ export default function SidebarDrawer({ visible, onClose, docked = false }: Side
             style={({ pressed }) => [styles.quickRow, pressed && styles.rowPressed]}
             onPress={() => { onClose(); navigation.navigate('Scheduled'); }}
           >
-            <Clock size={16} color={c.textSecondary} />
+            <CalendarClock size={16} color={c.textSecondary} />
             <Text style={styles.quickRowLabel}>{t('sidebar.scheduled', 'Scheduled')}</Text>
           </Pressable>
 
@@ -1255,7 +1256,7 @@ export default function SidebarDrawer({ visible, onClose, docked = false }: Side
               {unifiedExpanded && (
                 <>
                   {([
-                    { view: 'unread' as const, Icon: MailOpen, label: t('sidebar.unified_all_unread', 'All unread'), unread: unifiedCounts.crossUnread },
+                    { view: 'unread' as const, Icon: Mail, label: t('sidebar.unified_all_unread', 'All unread'), unread: unifiedCounts.crossUnread },
                     { view: 'starred' as const, Icon: Star, label: t('sidebar.unified_all_starred', 'All starred'), unread: 0 },
                     { view: 'all' as const, Icon: Mails, label: t('sidebar.unified_all_mail', 'All mail'), unread: unifiedCounts.crossUnread },
                   ]).filter((row) => crossViews.includes(row.view)).map((row) => (

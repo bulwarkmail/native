@@ -21,9 +21,10 @@ import {
   ChevronLeft, FileText, Folder, FolderPlus, FileImage, FileVideo,
   FileAudio, FileArchive, FileSpreadsheet, FileCode2, LayoutGrid, List as ListIcon,
   MoreVertical, Pencil, Share2, Trash2, Upload, Users, X, Download, Search,
-  ArrowUpDown, ArrowUp, ArrowDown, FolderInput, Copy, Check, Eye, ExternalLink, FileSymlink, RotateCcw, Star, Clock,
+  ArrowUpDown, ArrowUp, ArrowDown, FolderInput, Copy, Check, Eye, ExternalLink, FileSymlink, Star, Clock,
   FolderOpen, type AppIcon,
   Files,
+  TrashX, Restore,
 } from '../components/icons';
 import { useFocusEffect } from '@react-navigation/native';
 import { File, Paths } from 'expo-file-system';
@@ -1015,7 +1016,7 @@ export default function FilesScreen() {
                   style={styles.headerBtn}
                   accessibilityLabel={t('files.restore', 'Restore')}
                 >
-                  <RotateCcw size={20} color={c.text} />
+                  <Restore size={20} color={c.text} />
                 </Pressable>
               ) : (
                 <Pressable
@@ -1162,7 +1163,7 @@ export default function FilesScreen() {
               accessibilityRole="button"
               accessibilityState={{ disabled: trashItems.length === 0 }}
             >
-              <Trash2 size={13} color={c.error} />
+              <TrashX size={13} color={c.error} />
               <Text style={[styles.sortChipText, { color: c.error }]}>{t('files.empty_trash', 'Empty trash')}</Text>
             </Pressable>
           ) : null}
@@ -1911,7 +1912,7 @@ function ActionsSheet({
                   ].filter(Boolean).join(' · ')}
                 </Text>
                 <Pressable style={styles.action} onPress={() => onRestore(target)}>
-                  <RotateCcw size={18} color={c.text} />
+                  <Restore size={18} color={c.text} />
                   <Text style={styles.actionLabel}>{t('files.restore', 'Restore')}</Text>
                 </Pressable>
                 {isFile && canPreviewInApp(target) ? (

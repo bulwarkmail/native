@@ -1,6 +1,6 @@
 import React from 'react';
 import { View, Text, StyleSheet, Pressable } from 'react-native';
-import { CloudOff, Send } from './icons';
+import { CloudOff, MailUp } from './icons';
 import { useNetworkStore } from '../stores/network-store';
 import { useOutboxStore } from '../stores/outbox-store';
 import { useLocaleStore } from '../stores/locale-store';
@@ -59,7 +59,7 @@ export function OfflineBanner({ hint }: OfflineBannerProps) {
           accessibilityLiveRegion="polite"
         >
           {online
-            ? <Send size={14} color={failedSends > 0 ? c.error : c.textSecondary} />
+            ? <MailUp size={14} color={failedSends > 0 ? c.error : c.textSecondary} />
             : <CloudOff size={14} color={c.warningForeground} />}
           <Text style={[styles.text, online && styles.textOutbox, online && failedSends > 0 && styles.textFailed]} numberOfLines={1}>
             {text}

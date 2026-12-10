@@ -7,7 +7,8 @@ import { useDensity, useTypography } from '../theme/dynamic';
 import { useFocusEffect } from '@react-navigation/native';
 import {
   Menu, Star, Paperclip, AlertTriangle, Search, X, Square, SquareCheck,
-  Mail as MailIcon, MailOpen, Archive, Trash2, ShieldAlert, ShieldCheck, Folder, Eraser,
+  Mail as MailIcon, MailOpen, Archive, Trash2, ShieldAlert, ShieldCheck, Folder,
+  TrashX,
 } from '../components/icons';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import type { RootStackParamList } from '../navigation/types';
@@ -733,7 +734,7 @@ export default function UnifiedInboxScreen({ navigation, role = 'inbox', view, w
               accessibilityLabel={t('mailbox_context_menu.empty_folder', 'Empty folder')}
               testID="unified-empty"
             >
-              <Eraser size={20} color={c.text} />
+              <TrashX size={20} color={c.text} />
             </Pressable>
           )}
           <View style={styles.headerBtn}>

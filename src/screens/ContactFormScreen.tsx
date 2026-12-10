@@ -10,8 +10,9 @@ import DateTimePicker, { type DateTimePickerEvent } from '@react-native-communit
 import * as ImagePicker from 'expo-image-picker';
 import * as ImageManipulator from 'expo-image-manipulator';
 import {
-  ArrowLeft, Mail, Phone, Building, MapPin, Cake, Tag, FileText, User, Check, Calendar,
+  ArrowLeft, Mail, Phone, Building, MapPin, Cake, Tag, User, Check, Calendar,
   Camera, X as XIcon, Globe, Heart, UserCircle, Plus, ChevronDown, ChevronRight, Book, Users,
+  StickyNote,
 } from '../components/icons';
 import type { RootStackParamList } from '../navigation/types';
 import type { ContactCard } from '../api/types';
@@ -548,7 +549,7 @@ export default function ContactFormScreen() {
 
   const notesSection = (
     <Section
-      icon={<FileText size={16} color={c.textMuted} />}
+      icon={<StickyNote size={16} color={c.textMuted} />}
       label={t('contacts.form.note', 'Notes')}
       collapsible
       defaultOpen={form.notes.length > 0}

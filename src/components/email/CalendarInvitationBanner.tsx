@@ -3,7 +3,8 @@ import { View, Text, StyleSheet, Pressable, ActivityIndicator } from 'react-nati
 import { openExternalUrl } from '../../lib/open-url';
 import {
   CalendarPlus, Check, HelpCircle, X, MapPin, Video, Clock, CalendarDays, AlertTriangle,
-  ShieldCheck, ShieldAlert, ChevronDown, Trash2,
+  ShieldAlert, ChevronDown, Trash2,
+  RosetteDiscountCheck,
 } from '../icons';
 import { format, isSameDay } from 'date-fns';
 import type { Calendar, Email, CalendarEvent } from '../../api/types';
@@ -352,7 +353,7 @@ export function CalendarInvitationBanner({ email, jmapAccountId }: Props) {
       {trust && (
         <View style={[styles.trustRow, { borderColor: trustColor }]}>
           {trust.level === 'trusted' ? (
-            <ShieldCheck size={14} color={trustColor} />
+            <RosetteDiscountCheck size={14} color={trustColor} />
           ) : (
             <ShieldAlert size={14} color={trustColor} />
           )}

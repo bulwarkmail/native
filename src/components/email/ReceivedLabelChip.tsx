@@ -1,6 +1,6 @@
 import React from 'react';
 import { StyleSheet, Text, View } from 'react-native';
-import { Tag } from '../icons';
+import { Tag, Label } from '../icons';
 import { radius, spacing, typography } from '../../theme/tokens';
 import { useLocaleStore } from '../../stores/locale-store';
 import { usePolicyStore } from '../../stores/policy-store';
@@ -27,7 +27,7 @@ export function ReceivedLabelChip({ headers }: { headers: HeaderSource }) {
       accessibilityLabel={`${name}. ${t('classification.received_hint', "Set by the sender's mail program. Anyone can set a label, so it proves nothing.")}`}
       testID="received-label-chip"
     >
-      <Tag size={11} color={color} />
+      <Label size={11} color={color} />
       <Text style={[styles.text, { color }]} numberOfLines={1}>{label.name}</Text>
     </View>
   );

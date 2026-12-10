@@ -11,8 +11,9 @@ import {
   X, Send, Paperclip, ChevronDown, Bold, Italic, Underline, Strikethrough,
   List, ListOrdered, Link2, Link2Off, Image as ImageIcon, Quote,
   Heading1, Heading2, AlignLeft, AlignCenter, AlignRight, RemoveFormatting,
-  Undo2, Redo2, FileText, Clock, Check, Palette, Table, LayoutTemplate, MailCheck,
+  Undo2, Redo2, FileText, Check, Palette, Table, LayoutTemplate, MailCheck,
   Tag, Type, Highlighter, Trash2, Settings, BookUser, Camera, Smartphone, FolderOpen,
+  CalendarClock,
 } from '../components/icons';
 import DateTimePicker, { type DateTimePickerEvent } from '@react-native-community/datetimepicker';
 import * as ImagePicker from 'expo-image-picker';
@@ -3355,7 +3356,7 @@ export default function ComposeScreen({ route, navigation }: Props) {
               accessibilityRole="button"
               accessibilityLabel={t('email_composer.schedule_send', 'Schedule send')}
             >
-              <Clock size={20} color={canSend ? c.text : c.textMuted} />
+              <CalendarClock size={20} color={canSend ? c.text : c.textMuted} />
             </Pressable>
           )}
           <Button
@@ -3828,7 +3829,7 @@ export default function ComposeScreen({ route, navigation }: Props) {
                 style={styles.scheduleRow}
                 onPress={() => onScheduleConfirm(preset.date)}
               >
-                <Clock size={16} color={c.textSecondary} />
+                <CalendarClock size={16} color={c.textSecondary} />
                 <Text style={styles.scheduleRowLabel}>{preset.label}</Text>
                 <Text style={styles.scheduleRowTime}>{formatWhen(preset.date)}</Text>
               </Pressable>

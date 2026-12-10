@@ -3,7 +3,7 @@ import { Alert } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import * as Clipboard from 'expo-clipboard';
-import { Copy, PenSquare, Search, UserRound, UserRoundPlus } from '../icons';
+import { Copy, Search, UserRound, UserRoundPlus, Mail } from '../icons';
 import type { EmailAddress } from '../../api/types';
 import type { RootStackParamList } from '../../navigation/types';
 import { useContactsStore } from '../../stores/contacts-store';
@@ -48,7 +48,7 @@ export function AddressActionSheet({ address, onClose }: Props) {
     {
       key: 'compose',
       label: t('email_viewer.address_actions.compose', 'New message'),
-      icon: <PenSquare size={18} color={c.textSecondary} />,
+      icon: <Mail size={18} color={c.textSecondary} />,
       onPress: () => {
         onClose();
         navigation.navigate('Compose', { prefillTo: [{ email, name: address?.name }] });

@@ -12,7 +12,8 @@ import {
   ArrowLeft, Star, Trash2, MoreVertical, Reply, ReplyAll, Forward,
   ChevronLeft, ChevronRight, Archive, Mail, MailOpen,
   FolderInput, ShieldAlert, ShieldCheck, X, Check,
-  Code, Download, Tag, Sun, Moon, FileInput, UserRoundPlus, Filter, FileText, Type, RotateCcw,
+  Code, Download, Tag, Sun, Moon, FileText, Type,
+  MailForward, FishHook, FilterCog, User, Restore,
 } from '../components/icons';
 import { pickEmailBody } from '../lib/email-body';
 import { confirmMailRemoval } from '../lib/mail-removal-confirm';
@@ -1671,14 +1672,14 @@ function MoreMenuSheet({
           )}
           {onRestore && (
             <MoreMenuItem
-              icon={<RotateCcw size={18} color={c.textSecondary} />}
+              icon={<Restore size={18} color={c.textSecondary} />}
               label={t('recover_deleted.restore', 'Restore')}
               onPress={onRestore}
             />
           )}
           {onReportPhishing && (
             <MoreMenuItem
-              icon={<ShieldAlert size={18} color={c.error} />}
+              icon={<FishHook size={18} color={c.error} />}
               label={t('phishing_report.action', 'Report phishing…')}
               onPress={onReportPhishing}
             />
@@ -1697,7 +1698,7 @@ function MoreMenuSheet({
           />
           {hasSender && (
             <MoreMenuItem
-              icon={<UserRoundPlus size={18} color={c.textSecondary} />}
+              icon={<User size={18} color={c.textSecondary} />}
               label={t('email_viewer.sender_actions', 'Sender…')}
               onPress={onSenderActions}
               trailing={<ChevronRight size={16} color={c.textMuted} />}
@@ -1705,7 +1706,7 @@ function MoreMenuSheet({
           )}
           {onRules && (
             <MoreMenuItem
-              icon={<Filter size={18} color={c.textSecondary} />}
+              icon={<FilterCog size={18} color={c.textSecondary} />}
               label={t('context_menu.rules.title', 'Rules')}
               onPress={onRules}
               trailing={<ChevronRight size={16} color={c.textMuted} />}
@@ -1713,7 +1714,7 @@ function MoreMenuSheet({
           )}
           {canExport && (
             <MoreMenuItem
-              icon={<FileInput size={18} color={c.textSecondary} />}
+              icon={<MailForward size={18} color={c.textSecondary} />}
               label={t('email_viewer.forward_as_attachment', 'Forward as attachment')}
               onPress={onForwardAsAttachment}
             />

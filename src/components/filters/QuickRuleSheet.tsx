@@ -1,5 +1,5 @@
 import React from 'react';
-import { ArrowRight, Ban, MailOpen, Plus, Tag } from '../icons';
+import { Ban, MailOpen, Plus, Tag, FolderInput } from '../icons';
 import { ActionSheet, type ActionSheetItem } from '../email/ActionSheet';
 import { MoveSheet } from '../MoveSheet';
 import { RuleEditorSheet } from './RuleEditorSheet';
@@ -199,7 +199,7 @@ export function QuickRuleSheet({ visible, email, mailboxes, sourceMailboxId = nu
     items.push({
       key: 'move_sender',
       label: t('context_menu.rules.move_from', 'Always move messages from {sender}', { sender: senderLabel }),
-      icon: <ArrowRight size={18} color={c.textSecondary} />,
+      icon: <FolderInput size={18} color={c.textSecondary} />,
       onPress: () => setStep({ kind: 'folder', preset: 'move_sender' }),
     });
   }
@@ -207,7 +207,7 @@ export function QuickRuleSheet({ visible, email, mailboxes, sourceMailboxId = nu
     items.push({
       key: 'move_domain',
       label: t('context_menu.rules.move_from_domain', 'Always move messages from @{domain}', { domain: subject.domain }),
-      icon: <ArrowRight size={18} color={c.textSecondary} />,
+      icon: <FolderInput size={18} color={c.textSecondary} />,
       onPress: () => setStep({ kind: 'folder', preset: 'move_domain' }),
     });
   }
@@ -215,7 +215,7 @@ export function QuickRuleSheet({ visible, email, mailboxes, sourceMailboxId = nu
     items.push({
       key: 'move_list',
       label: t('context_menu.rules.move_from_list', 'Always move messages from this list'),
-      icon: <ArrowRight size={18} color={c.textSecondary} />,
+      icon: <FolderInput size={18} color={c.textSecondary} />,
       onPress: () => setStep({ kind: 'folder', preset: 'move_list' }),
     });
   }

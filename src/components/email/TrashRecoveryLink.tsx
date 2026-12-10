@@ -2,7 +2,7 @@ import React from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
-import { RotateCcw } from '../icons';
+import { RotateCcw, Restore } from '../icons';
 import { spacing, typography, type ThemePalette } from '../../theme/tokens';
 import { useColors } from '../../theme/colors';
 import { useLocaleStore } from '../../stores/locale-store';
@@ -50,7 +50,7 @@ export function TrashRecoveryLink({ mailbox }: { mailbox: Mailbox | undefined })
         {t('recover_deleted.trash_hint', 'Deleted for good by mistake?')}
       </Text>
       <Pressable onPress={open} style={styles.link} hitSlop={8} accessibilityRole="button">
-        <RotateCcw size={14} color={c.primary} />
+        <Restore size={14} color={c.primary} />
         <Text style={styles.linkText}>{t('recover_deleted.trash_link', 'Recover deleted items')}</Text>
       </Pressable>
     </View>

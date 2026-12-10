@@ -1,8 +1,9 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { View, Text, StyleSheet, Pressable, ActivityIndicator, Alert } from 'react-native';
 import {
-  Plus, X, Code, AlertTriangle, Filter, RotateCcw, Lock,
+  Plus, Code, AlertTriangle, RotateCcw, Lock,
   ChevronUp, ChevronDown, Palmtree, ChevronRight,
+  Trash2, FilterCog,
 } from '../icons';
 import { SettingsSection, ToggleSwitch } from './settings-section';
 import Button from '../Button';
@@ -389,7 +390,7 @@ export function FilterSettings({ onOpenVacation }: FilterSettingsProps = {}) {
 
         {!isOpaque && rules.length === 0 && !showVacationBanner && (
           <View style={styles.emptyState}>
-            <Filter size={40} color={c.mutedForeground} style={{ opacity: 0.4 }} />
+            <FilterCog size={40} color={c.mutedForeground} style={{ opacity: 0.4 }} />
             <Text style={styles.emptyText}>{t('settings.filters.no_rules', 'No filter rules')}</Text>
           </View>
         )}
@@ -498,7 +499,7 @@ export function FilterSettings({ onOpenVacation }: FilterSettingsProps = {}) {
                     accessibilityRole="button"
                     accessibilityLabel={t('settings.filters.delete_rule', 'Delete Rule')}
                   >
-                    <X size={16} color={c.mutedForeground} />
+                    <Trash2 size={16} color={c.mutedForeground} />
                   </Pressable>
                 </View>
               );

@@ -3,7 +3,7 @@ import { View, StyleSheet, Linking, Platform, Text, Pressable, PixelRatio, useWi
 import { WebView, type WebViewMessageEvent } from 'react-native-webview';
 import { useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
-import { Image as ImageIcon, ShieldAlert, ShieldCheck } from './icons';
+import { Image as ImageIcon, FishHook, UserCheck } from './icons';
 import type { Email } from '../api/types';
 import { extractCidRefs, isUserLinkNavigation } from '../lib/email-html';
 import { buildEmailDarkModeScript, emailDarkCanvas, emailDarkCanvasColor } from '../lib/email-dark-mode';
@@ -812,7 +812,7 @@ export default function EmailBodyView({
     <View style={[styles.wrapper, fill && styles.wrapperFill]}>
       {phishingMarked && (
         <View style={styles.phishingBanner} accessibilityRole="alert" testID="phishing-mark-banner">
-          <ShieldAlert size={16} color={c.error} />
+          <FishHook size={16} color={c.error} />
           <Text style={styles.phishingText}>
             {t('phishing_report.banner', 'You reported this message as phishing. Its links are turned off.')}
           </Text>
@@ -846,7 +846,7 @@ export default function EmailBodyView({
             )}
             {senderEmail && !unverifiedSender ? (
               <Pressable style={styles.bannerButton} onPress={onTrustSender} hitSlop={8}>
-                <ShieldCheck size={14} color={c.textSecondary} />
+                <UserCheck size={14} color={c.textSecondary} />
                 <Text style={styles.bannerButtonText}>{t('email_viewer.trust_sender', 'Always trust this sender')}</Text>
               </Pressable>
             ) : null}

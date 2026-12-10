@@ -12,7 +12,8 @@ import {
 } from 'react-native';
 import {
   Folder, Inbox, Send, FileText, Trash, ShieldAlert, Archive, Flag, Star, Mails,
-  StickyNote, Clock, AlarmClock, Users, Plus, Pencil, Trash2, X,
+  StickyNote, Users, Plus, Pencil, Trash2, X,
+  AlarmSnooze, CalendarClock,
 } from '../icons';
 import { SettingsSection, Select } from './settings-section';
 import Button from '../Button';
@@ -33,7 +34,7 @@ import Badge from '../Badge';
 const ROLE_ICON: Record<string, any> = {
   inbox: Inbox, drafts: FileText, sent: Send, trash: Trash,
   junk: ShieldAlert, spam: ShieldAlert, archive: Archive, important: Flag, flagged: Star,
-  all: Mails, memos: StickyNote, scheduled: Clock, snoozed: AlarmClock, shared: Users,
+  all: Mails, memos: StickyNote, scheduled: CalendarClock, snoozed: AlarmSnooze, shared: Users,
 };
 
 // Special-use roles a user folder can be given (RFC 8621 §2 + the common

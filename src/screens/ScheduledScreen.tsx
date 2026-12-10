@@ -4,7 +4,7 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { SafeAreaView, useHeaderBesideWindowControls } from '../lib/window-controls';
-import { ArrowLeft, Clock, MoreHorizontal } from '../components/icons';
+import { ArrowLeft, MoreHorizontal, CalendarClock } from '../components/icons';
 import DateTimePicker, { type DateTimePickerEvent } from '@react-native-community/datetimepicker';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import type { RootStackParamList } from '../navigation/types';
@@ -383,7 +383,7 @@ export default function ScheduledScreen({ navigation }: Props) {
       <Pressable style={styles.row} onPress={() => openView(item)} disabled={busy}>
         <View style={styles.rowMain}>
           <View style={styles.sendAtRow}>
-            <Clock size={13} color={c.primary} />
+            <CalendarClock size={13} color={c.primary} />
             <Text style={styles.sendAt}>{formatWhen(item.sendAt)}</Text>
           </View>
           <Text style={styles.subject} numberOfLines={1}>
@@ -467,7 +467,7 @@ export default function ScheduledScreen({ navigation }: Props) {
         </View>
       ) : items.length === 0 ? (
         <View style={styles.center}>
-          <Clock size={40} color={c.textMuted} style={{ opacity: 0.4 }} />
+          <CalendarClock size={40} color={c.textMuted} style={{ opacity: 0.4 }} />
           <Text style={styles.emptyText}>{t('email_list.no_scheduled_emails', 'No scheduled emails')}</Text>
           <Text style={styles.emptyHint}>
             {t('email_list.no_scheduled_emails_description', 'Messages scheduled for later will appear here.')}
@@ -526,7 +526,7 @@ export default function ScheduledScreen({ navigation }: Props) {
                   if (item) onReschedule(item, preset.date);
                 }}
               >
-                <Clock size={16} color={c.textSecondary} />
+                <CalendarClock size={16} color={c.textSecondary} />
                 <Text style={styles.cardRowLabel}>{preset.label}</Text>
                 <Text style={styles.cardRowTime}>{formatWhen(preset.date.toISOString())}</Text>
               </Pressable>

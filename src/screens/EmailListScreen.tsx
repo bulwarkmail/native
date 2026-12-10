@@ -8,6 +8,7 @@ import {
   Star, Paperclip, Mail as MailIcon, MailOpen, Trash2, RotateCcw, CalendarDays,
   Archive, FolderInput, Tag, Import, ArrowDownWideNarrow, ArrowUpNarrowWide,
   Pin, Reply, Forward, ShieldAlert, ShieldCheck, Folder, ArrowUpDown, Check, MoreVertical,
+  Upload, Restore,
 } from '../components/icons';
 import { HeaderMenuButton, screenHeaderRow } from '../components/ScreenHeader';
 import { ComposeFab, LIST_BOTTOM_CLEARANCE } from '../components/ComposeFab';
@@ -1505,7 +1506,7 @@ export default function EmailListScreen({
     ...(restoreTo ? [{
       key: 'restore' as const,
       label: t('recover_deleted.restore', 'Restore'),
-      icon: <RotateCcw size={20} color={c.text} />,
+      icon: <Restore size={20} color={c.text} />,
       onPress: () => handleBatchMovePick(restoreTo),
     }] : []),
     {
@@ -1742,7 +1743,7 @@ export default function EmailListScreen({
             {importing ? (
               <ActivityIndicator size="small" color={c.textMuted} />
             ) : (
-              <Import size={20} color={c.textMuted} />
+              <Upload size={20} color={c.textMuted} />
             )}
           </Pressable>
           <Image
