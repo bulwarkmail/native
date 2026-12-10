@@ -21,10 +21,11 @@ import {
   ChevronLeft, FileText, Folder, FolderPlus, FileImage, FileVideo,
   FileAudio, FileArchive, FileSpreadsheet, FileCode2, LayoutGrid, List as ListIcon,
   MoreVertical, Pencil, Share2, Trash2, Upload, Users, X, Download, Search,
-  ArrowUpDown, ArrowUp, ArrowDown, FolderInput, Copy, Check, Eye, ExternalLink, FileSymlink, Star, Clock,
+  ArrowUpDown, ArrowUp, ArrowDown, FolderInput, Copy, Check, Eye, ExternalLink, FileSymlink, Star,
   FolderOpen, type AppIcon,
   Files,
   TrashX, Restore,
+  History,
 } from '../components/icons';
 import { useFocusEffect } from '@react-navigation/native';
 import { File, Paths } from 'expo-file-system';
@@ -1455,7 +1456,7 @@ export default function FilesScreen() {
           >
             {showIcons ? (
               <Icon size={20} color={coloredIcons ? fileIconColor(entry.name, c) : c.textMuted} />
-            ) : <Clock size={20} color={c.textMuted} />}
+            ) : <History size={20} color={c.textMuted} />}
             <Text style={[styles.fileName, styles.placeName]} numberOfLines={1}>{entry.name}</Text>
             <Pressable
               onPress={() => recentActions(entry.id, entry.name)}

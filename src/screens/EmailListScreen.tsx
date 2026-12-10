@@ -5,10 +5,11 @@ import DateTimePicker, { type DateTimePickerEvent } from '@react-native-communit
 import * as DocumentPicker from 'expo-document-picker';
 import {
   Search, Filter, Square, SquareCheck, Minus, X,
-  Star, Paperclip, Mail as MailIcon, MailOpen, Trash2, RotateCcw, CalendarDays,
+  Star, Paperclip, Mail as MailIcon, MailOpen, Trash2, RotateCcw,
   Archive, FolderInput, Tag, Import, ArrowDownWideNarrow, ArrowUpNarrowWide,
   Pin, Reply, Forward, ShieldAlert, ShieldCheck, Folder, ArrowUpDown, Check, MoreVertical,
   Upload, Restore,
+  Calendar,
 } from '../components/icons';
 import { HeaderMenuButton, screenHeaderRow } from '../components/ScreenHeader';
 import { ComposeFab, LIST_BOTTOM_CLEARANCE } from '../components/ComposeFab';
@@ -1883,14 +1884,14 @@ export default function EmailListScreen({
           ) : null}
           {filters.dateAfter ? (
             <FilterChip
-              icon={<CalendarDays size={12} color={c.textSecondary} />}
+              icon={<Calendar size={12} color={c.textSecondary} />}
               label={t('email_list.filter_chip', '{field}: {value}', { field: t('advanced_search.date_after', 'After'), value: filters.dateAfter })}
               onRemove={() => setFilterField('dateAfter', undefined)}
             />
           ) : null}
           {filters.dateBefore ? (
             <FilterChip
-              icon={<CalendarDays size={12} color={c.textSecondary} />}
+              icon={<Calendar size={12} color={c.textSecondary} />}
               label={t('email_list.filter_chip', '{field}: {value}', { field: t('advanced_search.date_before', 'Before'), value: filters.dateBefore })}
               onRemove={() => setFilterField('dateBefore', undefined)}
             />
@@ -2228,7 +2229,7 @@ export default function EmailListScreen({
                         style={styles.filterDateButton}
                         onPress={() => setDatePickerField('dateAfter')}
                       >
-                        <CalendarDays size={14} color={c.textMuted} />
+                        <Calendar size={14} color={c.textMuted} />
                         <Text style={[styles.filterDateText, !filters.dateAfter && styles.filterDateTextEmpty]}>
                           {filters.dateAfter || 'YYYY-MM-DD'}
                         </Text>
@@ -2250,7 +2251,7 @@ export default function EmailListScreen({
                         style={styles.filterDateButton}
                         onPress={() => setDatePickerField('dateBefore')}
                       >
-                        <CalendarDays size={14} color={c.textMuted} />
+                        <Calendar size={14} color={c.textMuted} />
                         <Text style={[styles.filterDateText, !filters.dateBefore && styles.filterDateTextEmpty]}>
                           {filters.dateBefore || 'YYYY-MM-DD'}
                         </Text>

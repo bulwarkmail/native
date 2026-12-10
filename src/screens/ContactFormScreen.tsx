@@ -738,7 +738,7 @@ export default function ContactFormScreen() {
               </Field>
             </Section>
 
-            <Section icon={<User size={16} color={c.textMuted} />} label={t('contacts.groups.members_with_count', 'Members ({count})', { count: memberContacts.length })}>
+            <Section icon={<Users size={16} color={c.textMuted} />} label={t('contacts.groups.members_with_count', 'Members ({count})', { count: memberContacts.length })}>
               {memberContacts.map((m) => {
                 const email = getContactPrimaryEmail(m);
                 return (

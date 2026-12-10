@@ -56,7 +56,7 @@ function Unsupported({ p, f }: { p: WidgetPalette; f: Fmt }) {
 function NothingPlanned({ p, f }: { p: WidgetPalette; f: Fmt }) {
   return (
     <Surface p={p}>
-      <Placeholder p={p} iconName="calendarPlain" title={nothingText(f)} click={open(links.calendar())} />
+      <Placeholder p={p} iconName="calendar" title={nothingText(f)} click={open(links.calendar())} />
     </Surface>
   );
 }
@@ -201,7 +201,7 @@ export const AgendaLayout: Layout = ({ s, p, f, now, height }) => {
     return (
       <Surface p={p}>
         {header}
-        <Placeholder p={p} iconName="calendarPlain" title={nothingText(f)} click={open(links.calendar())} />
+        <Placeholder p={p} iconName="calendar" title={nothingText(f)} click={open(links.calendar())} />
       </Surface>
     );
   }
@@ -714,7 +714,7 @@ function TodayColumn({
       <FlexWidget style={{ flex: 1, height: 'match_parent' }}>
         <Placeholder
           p={p}
-          iconName="calendarPlain"
+          iconName="calendar"
           title={f.t('widgets.calendar.no_more_today', 'No more events today')}
           click={open(links.calendar())}
         />

@@ -88,7 +88,7 @@ export const InvitationsLayout: Layout = ({ s, p, f, height }) => {
       <Surface p={p}>
         <Placeholder
           p={p}
-          iconName="calendar"
+          iconName="calendarEvent"
           title={f.t('widgets.invites.empty', 'No invitations waiting')}
           click={open(links.calendar())}
         />
@@ -126,7 +126,7 @@ export const InvitationsLayout: Layout = ({ s, p, f, height }) => {
             alignItems: 'center',
           }}
         >
-          <Icon name="calendar" color={p.info} size={20} />
+          <Icon name="calendarEvent" color={p.info} size={20} />
         </FlexWidget>
         <Spacer size={12} horizontal />
         <FlexWidget style={{ flex: 1 }}>

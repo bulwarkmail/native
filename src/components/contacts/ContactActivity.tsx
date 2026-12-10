@@ -2,7 +2,7 @@ import React from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
-import { Mail as MailIcon, CalendarDays } from '../icons';
+import { Mail as MailIcon, CalendarEvent as CalendarEventIcon } from '../icons';
 import { format, isAfter, parseISO, type Locale } from 'date-fns';
 import type { ContactCard, Email, CalendarEvent } from '../../api/types';
 import type { RootStackParamList } from '../../navigation/types';
@@ -238,7 +238,7 @@ export function ContactActivity({ contact }: Props) {
       <View style={styles.section}>
         <View style={styles.sectionHeader}>
           <View style={styles.sectionIcon}>
-            <CalendarDays size={16} color={c.textMuted} />
+            <CalendarEventIcon size={16} color={c.textMuted} />
           </View>
           <Text style={styles.sectionLabel}>{t('contacts.activity.upcoming_events', 'Upcoming Events')}</Text>
         </View>

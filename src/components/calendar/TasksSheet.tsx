@@ -15,7 +15,6 @@ import {
 import { SafeAreaView } from '../../lib/window-controls';
 import DateTimePicker from '@react-native-community/datetimepicker';
 import {
-  Calendar as CalendarIcon,
   Check,
   Clock,
   Flag,
@@ -23,6 +22,7 @@ import {
   Plus,
   Trash2,
   X,
+  CalendarDue,
 } from '../icons';
 import { format, isBefore, startOfDay } from 'date-fns';
 import type { Calendar, CalendarEvent } from '../../api/types';
@@ -322,7 +322,7 @@ export function TasksSheet({
                   onPress={() => setShowDatePicker(true)}
                   style={[styles.chip, editor.due && styles.chipActive]}
                 >
-                  <CalendarIcon size={14} color={editor.due ? c.primary : c.textMuted} />
+                  <CalendarDue size={14} color={editor.due ? c.primary : c.textMuted} />
                   <Text style={[styles.chipText, editor.due && styles.chipTextActive]}>
                     {editor.due ? formatCalendarDay(editor.due, locale, 'monthDay') : t('calendar.tasks.due_date', 'Due date')}
                   </Text>

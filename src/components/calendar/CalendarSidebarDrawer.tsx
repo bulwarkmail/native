@@ -10,7 +10,8 @@ import {
   View,
 } from 'react-native';
 import {
-  Check, X, Upload, Rss, Shuffle, Star, Plus, Pencil, Share2, Eraser, Trash2, RefreshCw, ArrowUp, ArrowDown,
+  Check, X, Upload, Rss, Shuffle, Star, Plus, Pencil, Share2, Trash2, RefreshCw, ArrowUp, ArrowDown,
+  TrashX,
   type AppIcon,
 } from '../icons';
 import type { Calendar } from '../../api/types';
@@ -474,7 +475,7 @@ function Section({
                     onPress={() => { onExpand(null); onClear!(cal); }}
                     style={({ pressed }) => [styles.panelRow, pressed && styles.rowPressed]}
                   >
-                    <Eraser size={16} color={c.textSecondary} />
+                    <TrashX size={16} color={c.textSecondary} />
                     <Text style={styles.panelRowText}>{t('calendar.management.clear_events', 'Clear events')}</Text>
                   </Pressable>
                 )}

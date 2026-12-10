@@ -272,7 +272,7 @@ export function TaskRow({
           style={{ color: task.done ? p.muted : p.fg, fontSize: 14, fontWeight: '500' }}
         />
         <FlexWidget style={{ flexDirection: 'row', alignItems: 'center' }}>
-          {dueLabel ? <Icon name="calendarPlain" color={dueColor} size={12} /> : null}
+          {dueLabel ? <Icon name="calendarDue" color={dueColor} size={12} /> : null}
           {dueLabel ? <Spacer size={4} horizontal /> : null}
           {dueLabel ? <Txt text={dueLabel} color={dueColor} size={12} /> : null}
           {dueLabel && task.calendarName ? <Spacer size={8} horizontal /> : null}

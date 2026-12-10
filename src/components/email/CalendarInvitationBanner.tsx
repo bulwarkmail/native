@@ -2,9 +2,10 @@ import React from 'react';
 import { View, Text, StyleSheet, Pressable, ActivityIndicator } from 'react-native';
 import { openExternalUrl } from '../../lib/open-url';
 import {
-  CalendarPlus, Check, HelpCircle, X, MapPin, Video, Clock, CalendarDays, AlertTriangle,
-  ShieldAlert, ChevronDown, Trash2,
+  CalendarPlus, Check, HelpCircle, X, MapPin, Video, Clock, AlertTriangle,
+  ShieldAlert, ChevronDown,
   RosetteDiscountCheck,
+  CalendarEvent as CalendarEventIcon, CalendarX, User,
 } from '../icons';
 import { format, isSameDay } from 'date-fns';
 import type { Calendar, Email, CalendarEvent } from '../../api/types';
@@ -330,7 +331,7 @@ export function CalendarInvitationBanner({ email, jmapAccountId }: Props) {
     <View style={[styles.banner, trust?.level === 'warning' && styles.bannerWarning]}>
       <View style={styles.headerRow}>
         <View style={styles.iconBadge}>
-          <CalendarDays size={18} color={c.primary} />
+          <CalendarEventIcon size={18} color={c.primary} />
         </View>
         <View style={{ flex: 1, minWidth: 0 }}>
           <Text style={styles.title} numberOfLines={2}>
@@ -381,7 +382,7 @@ export function CalendarInvitationBanner({ email, jmapAccountId }: Props) {
       ) : null}
       {organizer ? (
         <Row
-          icon={<CalendarPlus size={15} color={c.textMuted} />}
+          icon={<User size={15} color={c.textMuted} />}
           text={t('email_viewer.calendar_invitation.organizer', 'Organized by {name}', { name: organizer })}
           styles={styles}
         />
@@ -444,7 +445,7 @@ export function CalendarInvitationBanner({ email, jmapAccountId }: Props) {
               {busy ? (
                 <ActivityIndicator size="small" color={c.error} />
               ) : (
-                <Trash2 size={16} color={c.error} />
+                <CalendarX size={16} color={c.error} />
               )}
               <Text style={styles.removeBtnText}>{t('calendar.invitation.remove_from_calendar', 'Remove from calendar')}</Text>
             </Pressable>
