@@ -7,7 +7,7 @@ import {
   Search, Filter, Square, SquareCheck, Minus, X,
   Star, Paperclip, Mail as MailIcon, MailOpen, Trash2, RotateCcw, CalendarDays,
   Archive, FolderInput, Tag, Import, ArrowDownWideNarrow, ArrowUpNarrowWide,
-  Pin, Reply, Forward, ShieldAlert, ShieldCheck, Folder, ArrowUpDown, Check, Globe, MoreVertical,
+  Pin, Reply, Forward, ShieldAlert, ShieldCheck, Folder, ArrowUpDown, Check, MoreVertical,
 } from '../components/icons';
 import { HeaderMenuButton, screenHeaderRow } from '../components/ScreenHeader';
 import { ComposeFab, LIST_BOTTOM_CLEARANCE } from '../components/ComposeFab';
@@ -1768,7 +1768,7 @@ export default function EmailListScreen({
             accessibilityRole="button"
             testID="search-everything"
           >
-            <Globe size={12} color={c.textMuted} />
+            <Search size={12} color={c.textMuted} />
             <Text style={styles.recentSearchText} numberOfLines={1}>{t('global_search.title', 'Search everything')}</Text>
           </Pressable>
           {!searchInput.trim() && recentSearches.length > 0 && (
@@ -1822,7 +1822,7 @@ export default function EmailListScreen({
         <View style={styles.filterChipsRow}>
           {searchEverythingAt === 'chips' ? (
             <FilterChip
-              icon={<Globe size={12} color={c.textSecondary} />}
+              icon={<Search size={12} color={c.textSecondary} />}
               label={t('global_search.title', 'Search everything')}
               onPress={openSearchEverything}
             />

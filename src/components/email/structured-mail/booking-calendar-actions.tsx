@@ -13,7 +13,7 @@ import type { RootStackParamList } from '../../../navigation/types';
 import { useLocaleStore } from '../../../stores/locale-store';
 import { useColors, useCvdColor } from '../../../theme/colors';
 import { radius, spacing, typography, type ThemePalette } from '../../../theme/tokens';
-import { ArrowRight, CalendarCheck, CalendarDays, CalendarPlus, CalendarX, ChevronDown } from '../../icons';
+import { ArrowRight, CalendarCheck, CalendarPlus, CalendarX, ChevronDown, Calendar } from '../../icons';
 import { useBookingCalendar } from './use-booking-calendar';
 
 type Nav = NativeStackNavigationProp<RootStackParamList>;
@@ -122,7 +122,7 @@ export function BookingCalendarActions({ booking, email }: { booking: Structured
           accessibilityRole="button"
           testID="booking-calendar-view"
         >
-          <CalendarDays size={14} color={c.textSecondary} />
+          <Calendar size={14} color={c.textSecondary} />
           <Text style={styles.buttonText}>{t('structured_mail_calendar.view_in_calendar', 'View in calendar')}</Text>
           <ArrowRight size={12} color={c.textSecondary} />
         </Pressable>

@@ -459,7 +459,7 @@ function tasksOff(p: WidgetPalette, f: Fmt) {
     <Surface p={p}>
       <Placeholder
         p={p}
-        iconName="checklist"
+        iconName="listCheck"
         title={f.t('widgets.tasks.off', 'Tasks are off')}
         body={f.t('widgets.tasks.off_body', "Turn on tasks in the app's calendar settings")}
         click={open(links.settings('calendar'))}
@@ -484,7 +484,7 @@ export const TasksLayout: Layout = ({ s, p, f, now, height }) => {
       <Header
         p={p}
         height={headerHeight}
-        iconName="checklist"
+        iconName="listCheck"
         title={f.t('widgets.tasks.title', 'Tasks')}
         count={f.t('widgets.tasks.open_count', '{count} open', { count: openCount })}
         click={open(links.calendar())}

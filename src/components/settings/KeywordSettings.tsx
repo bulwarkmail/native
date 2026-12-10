@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { View, Text, StyleSheet, Pressable, TextInput, Alert, ActivityIndicator } from 'react-native';
-import { Plus, Pencil, Trash2, Check, X, RotateCcw, ScanSearch } from '../icons';
+import { Plus, Pencil, Trash2, Check, X, RotateCcw, Search } from '../icons';
 import { SettingsSection, SettingItem, Select, ToggleSwitch } from './settings-section';
 import { SettingsKeyboardContext } from './keyboard-reveal';
 import { spacing, radius, typography, type ThemePalette } from '../../theme/tokens';
@@ -204,7 +204,7 @@ export function KeywordSettings() {
               {scan.phase === 'running' ? (
                 <ActivityIndicator size="small" color={c.mutedForeground} />
               ) : (
-                <ScanSearch size={14} color={c.mutedForeground} />
+                <Search size={14} color={c.mutedForeground} />
               )}
               <Text style={styles.outlineBtnText}>{t('settings.keywords.discover.scan', 'Find tags in mailbox')}</Text>
             </Pressable>

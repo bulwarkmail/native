@@ -20,7 +20,8 @@ import { useBackWhileFocused } from '../lib/use-back-while-focused';
 import { listBackStep } from '../lib/list-back';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import {
-  Search, Plus, UserCircle, X, Trash2, Tag, FolderInput, Upload, CheckSquare, Share2, Filter, Mail, Users, MoreHorizontal,
+  Search, Plus, X, Trash2, Tag, FolderInput, Upload, CheckSquare, Share2, Filter, Mail, Users, MoreHorizontal,
+  BookUser,
 } from '../components/icons';
 import { HeaderMenuButton, headerLeadingButton, screenHeaderRow } from '../components/ScreenHeader';
 import { ContactFiltersPanel } from '../components/contacts/ContactFiltersPanel';
@@ -694,7 +695,7 @@ export default function ContactsScreen({ onOpenContact, activeContactId = null }
             </View>
           ) : (
             <View style={styles.emptyState}>
-              <UserCircle size={48} color={c.surfaceActive} />
+              <BookUser size={48} color={c.surfaceActive} />
               <Text style={styles.emptyTitle}>
                 {searchQuery
                   ? t('contacts.empty_search', 'No contacts match your search')

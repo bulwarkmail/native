@@ -5,7 +5,7 @@ import {
 import { useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import {
-  X, Users, Tag, BookUser, Inbox, ChevronDown, ChevronRight, Plus, Share2, Check, Trash2,
+  X, Users, Tag, BookUser, ChevronDown, ChevronRight, Plus, Share2, Check, Trash2,
 } from '../icons';
 import { toast } from '../../stores/toast-store';
 import type { RootStackParamList } from '../../navigation/types';
@@ -215,7 +215,7 @@ export default function ContactsSidebarDrawer({ visible, onClose }: Props) {
 
           <ScrollView style={styles.scroll} contentContainerStyle={styles.scrollContent}>
             <CategoryRow
-              icon={<Inbox size={16} color={c.primary} />}
+              icon={<BookUser size={16} color={c.primary} />}
               label={t('contacts.all_contacts', 'All Contacts')}
               count={totalCount}
               active={selectedCategory.type === 'all'}

@@ -18,11 +18,12 @@ import {
   useWindowDimensions,
 } from 'react-native';
 import {
-  ChevronLeft, FileText, Folder, FolderPlus, HardDrive, FileImage, FileVideo,
+  ChevronLeft, FileText, Folder, FolderPlus, FileImage, FileVideo,
   FileAudio, FileArchive, FileSpreadsheet, FileCode2, LayoutGrid, List as ListIcon,
   MoreVertical, Pencil, Share2, Trash2, Upload, Users, X, Download, Search,
   ArrowUpDown, ArrowUp, ArrowDown, FolderInput, Copy, Check, Eye, ExternalLink, FileSymlink, RotateCcw, Star, Clock,
   FolderOpen, type AppIcon,
+  Files,
 } from '../components/icons';
 import { useFocusEffect } from '@react-navigation/native';
 import { File, Paths } from 'expo-file-system';
@@ -1549,7 +1550,7 @@ export default function FilesScreen() {
   } else if (visibleFiles.length === 0) {
     body = (
       <View style={styles.center}>
-        <HardDrive size={48} color={c.textMuted} />
+        <Files size={48} color={c.textMuted} />
         <Text style={styles.emptyText}>
           {searchQuery.trim()
             ? t('files.no_results', 'No files match your search')
@@ -2145,7 +2146,7 @@ function FolderPickerSheet({ target, allNodes, rootLabel, t, onClose, onPick }: 
                       disabled={isCurrent}
                     >
                       {opt.id === null ? (
-                        <HardDrive size={18} color={c.text} />
+                        <Files size={18} color={c.text} />
                       ) : (
                         <Folder size={18} color={c.calendar.blue} />
                       )}

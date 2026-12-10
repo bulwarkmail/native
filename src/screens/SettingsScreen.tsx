@@ -8,11 +8,12 @@ import { confirmSignOut } from '../lib/sign-out-confirm';
 import {
   Accessibility, ArrowLeft, LogOut, Search, X, ChevronRight,
   Palette, User, Shield, UserPen, Palmtree, Calendar,
-  Filter, FileText, FolderOpen, Tags, HardDrive,
-  BookUser, PanelLeftClose, Bell, RefreshCw,
+  Filter, FileText, FolderOpen, Tags,
+  BookUser, Bell, RefreshCw,
   LayoutGrid, BookOpen, PenLine, EyeOff, Languages, Info, Download, KeyRound,
   Database, Bug, Scale, Users, RotateCcw,
   type AppIcon,
+  Files, Grid3x3,
 } from '../components/icons';
 import { spacing, radius, typography, componentSizes, type ThemePalette } from '../theme/tokens';
 import { useColors } from '../theme/colors';
@@ -143,8 +144,8 @@ const TABS: TabDef[] = [
   // Apps
   { id: 'calendar',        label: 'Calendar',           icon: Calendar,       group: 'apps',       implemented: true  },
   { id: 'contacts',        label: 'Contacts',           icon: BookUser,       group: 'apps',       implemented: true  },
-  { id: 'files',           label: 'Files',              icon: HardDrive,      group: 'apps',       implemented: true  },
-  { id: 'sidebar_apps',    label: 'Sidebar apps',       icon: PanelLeftClose, group: 'apps',       implemented: true  },
+  { id: 'files',           label: 'Files',              icon: Files,          group: 'apps',       implemented: true  },
+  { id: 'sidebar_apps',    label: 'Sidebar apps',       icon: Grid3x3,        group: 'apps',       implemented: true  },
 
   // Advanced. Plugins come from the webmail, so the app has no page for them.
   { id: 'themes',          label: 'Themes',             icon: Palette,        group: 'advanced',   implemented: true  },
