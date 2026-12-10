@@ -23,7 +23,6 @@ import {
   MoreVertical, Pencil, Share2, Trash2, Upload, Users, X, Download, Search,
   ArrowUpDown, ArrowUp, ArrowDown, FolderInput, Copy, Check, Eye, ExternalLink, FileSymlink, Star,
   FolderOpen, type AppIcon,
-  Files,
   TrashX, Restore,
   History,
 } from '../components/icons';
@@ -1552,7 +1551,7 @@ export default function FilesScreen() {
   } else if (visibleFiles.length === 0) {
     body = (
       <View style={styles.center}>
-        <Files size={48} color={c.textMuted} />
+        <Folder size={48} color={c.textMuted} />
         <Text style={styles.emptyText}>
           {searchQuery.trim()
             ? t('files.no_results', 'No files match your search')
@@ -2148,7 +2147,7 @@ function FolderPickerSheet({ target, allNodes, rootLabel, t, onClose, onPick }: 
                       disabled={isCurrent}
                     >
                       {opt.id === null ? (
-                        <Files size={18} color={c.text} />
+                        <Folder size={18} color={c.text} />
                       ) : (
                         <Folder size={18} color={c.calendar.blue} />
                       )}

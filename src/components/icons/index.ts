@@ -93,7 +93,6 @@ const G = {
   'file-symlink': ["M4 21v-4a3 3 0 0 1 3 -3h5","M9 17l3 -3l-3 -3","M14 3v4a1 1 0 0 0 1 1h4","M5 11v-6a2 2 0 0 1 2 -2h7l5 5v11a2 2 0 0 1 -2 2h-9.5"],
   'file-text': ["M14 3v4a1 1 0 0 0 1 1h4","M17 21h-10a2 2 0 0 1 -2 -2v-14a2 2 0 0 1 2 -2h7l5 5v11a2 2 0 0 1 -2 2","M9 9l1 0","M9 13l6 0","M9 17l6 0"],
   'file-zip': ["M6 20.735a2 2 0 0 1 -1 -1.735v-14a2 2 0 0 1 2 -2h7l5 5v11a2 2 0 0 1 -2 2h-1","M11 17a2 2 0 0 1 2 2v2a1 1 0 0 1 -1 1h-2a1 1 0 0 1 -1 -1v-2a2 2 0 0 1 2 -2","M11 5l-1 0","M13 7l-1 0","M11 9l-1 0","M13 11l-1 0","M11 13l-1 0","M13 15l-1 0"],
-  'files': ["M15 3v4a1 1 0 0 0 1 1h4","M18 17h-7a2 2 0 0 1 -2 -2v-10a2 2 0 0 1 2 -2h4l5 5v7a2 2 0 0 1 -2 2","M16 17v2a2 2 0 0 1 -2 2h-7a2 2 0 0 1 -2 -2v-10a2 2 0 0 1 2 -2h2"],
   'filter': ["M4 4h16v2.172a2 2 0 0 1 -.586 1.414l-4.414 4.414v7l-6 2v-8.5l-4.48 -4.928a2 2 0 0 1 -.52 -1.345v-2.227"],
   'filter-cog': ["M12 20l-3 1v-8.5l-4.48 -4.928a2 2 0 0 1 -.52 -1.345v-2.227h16v2.172a2 2 0 0 1 -.586 1.414l-4.414 4.414v1.5","M17.001 19a2 2 0 1 0 4 0a2 2 0 1 0 -4 0","M19.001 15.5v1.5","M19.001 21v1.5","M22.032 17.25l-1.299 .75","M17.27 20l-1.3 .75","M15.97 17.25l1.3 .75","M20.733 20l1.3 .75"],
   'fish-hook': ["M16 9v6a5 5 0 0 1 -10 0v-4l3 3","M14 7a2 2 0 1 0 4 0a2 2 0 1 0 -4 0","M16 5v-2"],
@@ -280,7 +279,6 @@ export const FileSpreadsheet = makeIcon('FileSpreadsheet', G['file-spreadsheet']
 export const FileSymlink = makeIcon('FileSymlink', G['file-symlink']);
 export const FileText = makeIcon('FileText', G['file-text']);
 export const FileVideo = makeIcon('FileVideo', G['video']);
-export const Files = makeIcon('Files', G['files']);
 export const Filter = makeIcon('Filter', G['filter']);
 export const FilterCog = makeIcon('FilterCog', G['filter-cog']);
 export const FishHook = makeIcon('FishHook', G['fish-hook']);

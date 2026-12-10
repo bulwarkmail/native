@@ -12,7 +12,7 @@ import {
   BookUser, Bell, RefreshCw,
   LayoutGrid, BookOpen, PenLine, EyeOff, Languages, Info, Download,
   Database, Bug, Scale, Users,
-  Files, Grid3x3,
+  Folder, Grid3x3,
   FilterCog, Restore,
   LayoutTemplate, Lock, Id,
   type AppIcon,
@@ -146,7 +146,7 @@ const TABS: TabDef[] = [
   // Apps
   { id: 'calendar',        label: 'Calendar',           icon: Calendar,       group: 'apps',       implemented: true  },
   { id: 'contacts',        label: 'Contacts',           icon: BookUser,       group: 'apps',       implemented: true  },
-  { id: 'files',           label: 'Files',              icon: Files,          group: 'apps',       implemented: true  },
+  { id: 'files',           label: 'Files',              icon: Folder,         group: 'apps',       implemented: true  },
   { id: 'sidebar_apps',    label: 'Sidebar apps',       icon: Grid3x3,        group: 'apps',       implemented: true  },
 
   // Advanced. Plugins come from the webmail, so the app has no page for them.

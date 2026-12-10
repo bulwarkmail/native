@@ -8,7 +8,7 @@ import {
 } from '@react-navigation/native';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { createNativeStackNavigator, type NativeStackScreenProps } from '@react-navigation/native-stack';
-import { Mail, Calendar, BookUser, Settings, Files } from './src/components/icons';
+import { Mail, Calendar, BookUser, Settings, Folder } from './src/components/icons';
 
 import { createStateBaseline, startLiveUpdates, type LiveUpdatesHandle } from './src/api/push-stream';
 import { jmapClient } from './src/api/jmap-client';
@@ -388,7 +388,7 @@ function MainTabsNavigator({ navigation }: NativeStackScreenProps<RootStackParam
         options={{
           title: tabLabels.files,
           tabBarButtonTestID: 'tab-files',
-          tabBarIcon: ({ color, size }) => <Files size={size} color={color} />,
+          tabBarIcon: ({ color, size }) => <Folder size={size} color={color} />,
           tabBarItemStyle: hasFiles ? tabItemStyle : [tabItemStyle, disabledTabStyle],
           tabBarAccessibilityLabel: hasFiles ? tabLabels.files : unavailable(tabLabels.files),
           ...(filesAllowed ? null : hiddenTab),

@@ -421,14 +421,14 @@ export const RecentFilesLayout: Layout = ({ s, p, f, now, height }) => {
   if (!s.files.supported) {
     return (
       <Surface p={p}>
-        <Placeholder p={p} iconName="files" title={f.t('widgets.files.unsupported', "Files aren't available on this server")} />
+        <Placeholder p={p} iconName="folder" title={f.t('widgets.files.unsupported', "Files aren't available on this server")} />
       </Surface>
     );
   }
   const header = (
     <Header
       p={p}
-      iconName="files"
+      iconName="folder"
       title={f.t('widgets.shortcuts.files', 'Files')}
       count={f.t('widgets.files.recent', 'Recently changed')}
       click={open(links.files())}

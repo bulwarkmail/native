@@ -14,7 +14,7 @@ import {
   Undo2, Redo2, FileText, Check, Table, LayoutTemplate, MailCheck,
   Tag, Type, Highlighter, Trash2, Settings, BookUser, Camera, Smartphone,
   CalendarClock,
-  Files, AdjustmentsHorizontal, Baseline,
+  Folder, AdjustmentsHorizontal, Baseline,
 } from '../components/icons';
 import DateTimePicker, { type DateTimePickerEvent } from '@react-native-community/datetimepicker';
 import * as ImagePicker from 'expo-image-picker';
@@ -2286,7 +2286,7 @@ export default function ComposeScreen({ route, navigation }: Props) {
     { label: t('email_composer.attach_this_device', 'This device'), icon: <Smartphone size={18} color={c.textSecondary} />, onPress: () => { void pickFileAttachments(); } },
     ...(hasServerFiles ? [{
       label: t('email_composer.attach_bulwark_files', 'Bulwark Files'),
-      icon: <Files size={18} color={c.textSecondary} />,
+      icon: <Folder size={18} color={c.textSecondary} />,
       onPress: () => { if (!refuseAttachAfterSwitch()) setFilesPickerOpen(true); },
     }] : []),
   ];
