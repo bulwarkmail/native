@@ -10,6 +10,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { NativeModules } from 'react-native';
 import type { Email, JMAPSession } from '../../api/types';
 import { reconcileServerFingerprint } from '../../lib/server-change';
+import { keepQuickReply, quickReplyKey, readQuickReply } from '../../lib/quick-reply-drafts';
 import { forgetNotifiedIds } from '../../lib/__tests__/native-notified-ids';
 import {
   readServerFingerprint,
@@ -274,6 +275,17 @@ describe('reconcileServerFingerprint', () => {
     expect(keys).toContain(`webmail:outbox:v1:${OTHER}:failed`);
     expect(keys).toContain(`push:notifiedIds:v1:${OTHER}`);
     expect(keys).toContain(`push:emailPushRefused:v1:${OTHER}`);
+  });
+
+  it('drops the account\'s unsent quick replies, whose message ids may now name other messages', async () => {
+    await seed(ACCOUNT);
+    keepQuickReply(quickReplyKey(ACCOUNT, undefined, 'b'), 'See you then');
+    keepQuickReply(quickReplyKey(OTHER, undefined, 'b'), 'Sounds good');
+
+    await reconcileServerFingerprint(ACCOUNT, session('1.0'));
+
+    expect(readQuickReply(quickReplyKey(ACCOUNT, undefined, 'b'))).toBe('');
+    expect(readQuickReply(quickReplyKey(OTHER, undefined, 'b'))).toBe('Sounds good');
   });
 
   it('drops a changed account that is not on screen from its tucked-away snapshot', async () => {

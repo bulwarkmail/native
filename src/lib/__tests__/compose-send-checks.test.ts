@@ -74,7 +74,7 @@ describe('send checks wiring', () => {
     const checks = source.indexOf('await passesQuickReplyChecks(');
     expect(checks).toBeGreaterThan(-1);
     expect(checks).toBeLessThan(source.indexOf('await sendEmail('));
-    expect(checks).toBeLessThan(source.indexOf('setSending(true)'));
+    expect(checks).toBeLessThan(source.indexOf('markSending()'));
     const call = source.slice(checks, source.indexOf('if (!passed) return;', checks));
     expect(call).toMatch(/placeholderWarningEnabled \? placeholderWordsFor\(locale\) : null/);
     expect(call).toMatch(/attachmentReminderEnabled \? settings\.attachmentReminderKeywords : null/);

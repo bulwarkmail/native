@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { viewerInstance, viewerPages } from '../viewer-pages';
+import { pageAfterScroll, viewerInstance, viewerPages } from '../viewer-pages';
 import type { Email } from '../../api/types';
 
 function row(id: string, threadId = id): Email {
@@ -86,5 +86,43 @@ describe('viewerInstance', () => {
     expect(other.key).not.toBe(first.key);
     expect(other.key).toContain('group|e2');
     expect(again.key).not.toBe(other.key);
+  });
+});
+
+describe('pageAfterScroll', () => {
+  it('follows a page the user swiped to', () => {
+    expect(pageAfterScroll({ settling: false, offset: 750, pageWidth: 375, count: 10 })).toBe(2);
+  });
+
+  it('follows a page reached without a touch, such as with a keyboard', () => {
+    expect(pageAfterScroll({ settling: false, offset: 1125, pageWidth: 375, count: 10 })).toBe(3);
+  });
+
+  it('ignores the offset the system moved while the window was resized', () => {
+    expect(pageAfterScroll({ settling: true, offset: 3375, pageWidth: 375, count: 10 })).toBeNull();
+  });
+
+  it('stays within the pages', () => {
+    expect(pageAfterScroll({ settling: false, offset: 99999, pageWidth: 375, count: 10 })).toBe(9);
+    expect(pageAfterScroll({ settling: false, offset: -40, pageWidth: 375, count: 10 })).toBe(0);
+    expect(pageAfterScroll({ settling: false, offset: 0, pageWidth: 0, count: 10 })).toBeNull();
+  });
+});
+
+describe('viewerPages for a message whose conversation shows a newer row', () => {
+  const list = [
+    { id: 'X', threadId: 'TX' },
+    { id: 'NEW', threadId: 'T1' },
+    { id: 'Y', threadId: 'TY' },
+  ] as Email[];
+
+  it('opens the linked message in its conversation\'s place, with the other rows around it', () => {
+    const pages = viewerPages({ emailId: 'OLD', threadId: 'T1', list, threading: true });
+    expect(pages.map((p) => p.id)).toEqual(['X', 'OLD', 'Y']);
+  });
+
+  it('opens it on its own when each message has its own row', () => {
+    const pages = viewerPages({ emailId: 'OLD', threadId: 'T1', list, threading: false });
+    expect(pages.map((p) => p.id)).toEqual(['OLD']);
   });
 });

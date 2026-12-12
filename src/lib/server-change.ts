@@ -13,6 +13,7 @@ import { clearBodyHeights } from './body-heights';
 import { clearBodyDocuments } from './email-body-document';
 import { clearEmailDetailCache } from './email-detail-cache';
 import { forgetPushServerState, forgetPushSubscriptionExpiry } from './push-notifications';
+import { forgetQuickRepliesOf } from './quick-reply-drafts';
 import {
   primaryAccountId,
   readServerFingerprint,
@@ -74,6 +75,7 @@ export async function forgetServerDerivedState(
   });
   // Offline bodies are keyed by message id.
   await step(() => useOfflineCacheStore.getState().clearAccount(accountId));
+  await step(() => forgetQuickRepliesOf(accountId));
   // Every queued op names a message by its server id, and a `destroy`
   // replayed against a server that gave the id to another message deletes
   // that one. So the whole queue goes, failed ops too. Offline edits still

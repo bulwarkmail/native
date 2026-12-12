@@ -33,7 +33,8 @@ export function viewerPages(input: ViewerPagesInput): Email[] {
     const byId = new Map(list.map((e) => [e.id, e]));
     return emailIds.map((id) => byId.get(id) ?? ({ id, threadId } as Email));
   }
-  const opened = list.find((e) => e.id === emailId);
+  const standIn = threading && list.some((e) => e.threadId === threadId) ? ({ id: emailId, threadId } as Email) : undefined;
+  const opened = list.find((e) => e.id === emailId) ?? standIn;
   if (!opened) return [{ id: emailId, threadId } as Email];
   if (!threading) return [...list];
   const openedKey = opened.threadId || opened.id;
@@ -70,4 +71,16 @@ export function viewerInstance(
   if (prev && prev.params === params) return prev;
   const opens = (prev?.opens ?? 0) + 1;
   return { params, key: `${params.jmapAccountId ?? ''}|${params.emailId}|${opens}`, opens };
+}
+
+export const PAGER_SETTLE_MS = 1000;
+
+export function pageAfterScroll({ settling, offset, pageWidth, count }: {
+  settling: boolean;
+  offset: number;
+  pageWidth: number;
+  count: number;
+}): number | null {
+  if (settling || pageWidth <= 0 || count <= 0) return null;
+  return Math.min(count - 1, Math.max(0, Math.round(offset / pageWidth)));
 }

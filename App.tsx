@@ -89,6 +89,7 @@ import {
   type DeepLink,
 } from './src/navigation/linking';
 import { usePendingSignInLinkStore } from './src/navigation/pending-sign-in-link';
+import { openMessage } from './src/navigation/open-message';
 import { MAX_ACCOUNTS } from './src/lib/account-utils';
 import { addShareListener, getInitialShare, shareAttachments } from './src/lib/share-intent';
 import { OfflineCacheBanner } from './src/components/OfflineCacheBanner';
@@ -130,14 +131,14 @@ async function navigateToNotificationTap(payload: NotificationTapPayload): Promi
   // message lands there instead of on the old account's screens.
   if (!(await enterLinkAccount(navigationRef, payload.accountId, switchToAccount))) return;
 
-  prefetchMessage({ id: payload.emailId, threadId: payload.threadId });
-  navigationRef.navigate('EmailThread', {
+  const jmapAccountId = notificationTapJmapAccountId(payload);
+  prefetchMessage({ id: payload.emailId, threadId: payload.threadId }, jmapAccountId);
+  openMessage(navigationRef, {
     emailId: payload.emailId,
     threadId: payload.threadId,
     emailIds: [payload.emailId],
     subject: payload.subject,
-    // A group mailbox's message lives under another JMAP account (#839).
-    jmapAccountId: notificationTapJmapAccountId(payload),
+    jmapAccountId,
     ...(payload.action === 'reply' ? { action: 'reply' as const } : {}),
   });
 }
@@ -182,6 +183,8 @@ async function openDeepLink(link: DeepLink): Promise<void> {
       }
     },
     switchAccount: switchToAccount,
+    openMessage: (params) => openMessage(navigationRef, params),
+    activeAccount: () => useAuthStore.getState().activeAccountId,
   });
   // A widget or a link elsewhere brought the app up for this; say it failed
   // rather than leave the user wondering why the app just opened.

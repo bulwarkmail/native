@@ -15,6 +15,7 @@ import { clearBodyDocuments } from './email-body-document';
 import { clearBodyHeights } from './body-heights';
 import { devicesForAccount } from './device-policy';
 import { hasFullPolicy } from './account-organisation';
+import { forgetQuickRepliesOf } from './quick-reply-drafts';
 
 // An account the server refused (auth store keepForSignIn: `needsSignIn`)
 // keeps its data on the device, hidden, until the user signs in again
@@ -78,6 +79,7 @@ export async function dropAccountData(accountId: string): Promise<void> {
     () => useOutboxStore.getState().clearAccount(accountId),
     () => clearRescuedDrafts(accountId),
     () => forgetCachedIdentities(accountId),
+    () => forgetQuickRepliesOf(accountId),
   ];
   if (useAuthStore.getState().activeAccountId === accountId) {
     steps.push(

@@ -99,7 +99,8 @@ import type { RootStackParamList } from '../navigation/types';
 import { usePendingMailSearch } from '../navigation/pending-mail-search';
 import { listSenderMatches, mergePersonSuggestions } from '../lib/search-suggestions';
 import { loadTrashOrigins, restoreTargetForAll } from '../lib/trash-origin';
-import { usePendingMailFolder } from '../navigation/pending-mail-folder';
+import { folderLinkGivesWay, usePendingMailFolder } from '../navigation/pending-mail-folder';
+import { usePendingMailMessage } from '../navigation/pending-mail-message';
 import { resolveFolderRef } from '../lib/folder-ref';
 import type { Attachment, Email } from '../api/types';
 import { createFrameMonitor, logModuleTimes, perfOnce, perfStart } from '../lib/perf-marks';
@@ -1479,14 +1480,36 @@ export default function EmailListScreen({
   // A `mail/folder/<ref>` link opens its folder once the folders are here;
   // one that names no folder of this account leaves the list as it is.
   const pendingFolder = usePendingMailFolder((s) => s.ref);
+  const messagePending = usePendingMailMessage((s) => s.pending !== null);
   React.useEffect(() => {
-    if (pendingFolder === null || mailboxes.length === 0) return;
-    const ref = usePendingMailFolder.getState().consume();
-    const id = ref === null ? null : resolveFolderRef(ref, mailboxes);
+    if (pendingFolder === null) return;
+    if (mailboxes.length === 0) {
+      let cancelled = false;
+      void ensureMailboxes().catch(() => undefined).finally(() => {
+        if (cancelled) return;
+        if (folderLinkGivesWay({
+          mailboxCount: useEmailStore.getState().mailboxes.length,
+          ref: usePendingMailFolder.getState().ref,
+          waitingRef: pendingFolder,
+          messagePending: usePendingMailMessage.getState().pending !== null,
+        })) {
+          usePendingMailFolder.getState().consume();
+        }
+      });
+      return () => { cancelled = true; };
+    }
+    const pending = usePendingMailFolder.getState();
+    const id = pending.ref === null ? null : resolveFolderRef(pending.ref, mailboxes);
+    const selects = !!id && id !== currentMailboxId;
+    if (selects) pending.select(id);
+    pending.consume();
     if (!id) return;
     clearSearchAndFilters();
-    if (id !== currentMailboxId) void selectMailbox(id);
-  }, [pendingFolder, mailboxes, currentMailboxId, selectMailbox, clearSearchAndFilters]);
+    if (!selects) return;
+    void selectMailbox(id).finally(() => {
+      if (usePendingMailFolder.getState().selecting === id) pending.select(null);
+    });
+  }, [pendingFolder, messagePending, mailboxes, currentMailboxId, selectMailbox, clearSearchAndFilters, ensureMailboxes]);
 
   React.useEffect(() => {
     if (mailboxes.length > 0 && !currentMailboxId) {

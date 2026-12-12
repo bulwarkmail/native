@@ -1,5 +1,6 @@
 import React from 'react';
 import { useWindowDimensions, type LayoutChangeEvent } from 'react-native';
+import { create } from 'zustand';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { ReadingPane } from '../stores/settings-store';
 
@@ -165,6 +166,33 @@ export interface PaneArea {
   contentWidth: number;
   /** For the screen's root view: replaces the estimate by the measured width. */
   onLayout: (e: LayoutChangeEvent) => void;
+  measured: boolean;
+}
+
+export interface MailContentWidth {
+  window: number;
+  split: boolean;
+  width: number;
+}
+
+export const useMailContentWidth = create<{ measured: MailContentWidth | null }>(() => ({ measured: null }));
+
+export function recordMailContentWidth(next: MailContentWidth): void {
+  const current = useMailContentWidth.getState().measured;
+  if (current && current.window === next.window && current.split === next.split && current.width === next.width) return;
+  useMailContentWidth.setState({ measured: next });
+}
+
+function measuredFor(measured: MailContentWidth | null, windowWidth: number, isSplit: boolean): number | null {
+  return measured && measured.window === windowWidth && measured.split === isSplit ? measured.width : null;
+}
+
+export function measuredMailContentWidth(windowWidth: number, isSplit: boolean): number | null {
+  return measuredFor(useMailContentWidth.getState().measured, windowWidth, isSplit);
+}
+
+export function useMeasuredMailContentWidth(windowWidth: number, isSplit: boolean): number | null {
+  return useMailContentWidth((s) => measuredFor(s.measured, windowWidth, isSplit));
 }
 
 /**
@@ -177,16 +205,19 @@ export function usePaneArea(tabRail: boolean): PaneArea {
   const { width, height } = useWindowDimensions();
   const { left, right } = useSafeAreaInsets();
   const window = layoutFor(width, height);
-  const [measured, setMeasured] = React.useState<{ root: number; window: number } | null>(null);
+  const [measured, setMeasured] = React.useState<{ root: number; window: number; split: boolean } | null>(null);
   const onLayout = React.useCallback((e: LayoutChangeEvent) => {
     const root = Math.round(e.nativeEvent.layout.width);
-    setMeasured((m) => (m && m.root === root && m.window === width ? m : { root, window: width }));
-  }, [width]);
+    setMeasured((m) => (m && m.root === root && m.window === width && m.split === window.isSplit
+      ? m
+      : { root, window: width, split: window.isSplit }));
+  }, [width, window.isSplit]);
   const insets = { left, right };
-  const contentWidth = measured && measured.window === width
+  const hasMeasured = measured !== null && measured.window === width && measured.split === window.isSplit;
+  const contentWidth = hasMeasured
     ? measuredContentWidth(measured.root, window, insets, tabRail)
     : contentWidthFor(width, window, insets, tabRail);
-  return { window, contentWidth, onLayout };
+  return { window, contentWidth, onLayout, measured: hasMeasured };
 }
 
 /** Width for sheets, dialogs and floating cards that would span a wide window. */
