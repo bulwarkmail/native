@@ -110,6 +110,9 @@ export default function LoginScreen({ onLogin, isAddMode = false, onCancel }: Lo
   const [email, setEmail] = React.useState(start.email);
   const [serverInput, setServerInput] = React.useState(start.serverUrl);
   const [serverUrl, setServerUrl] = React.useState(start.serverUrl);
+  // The browser sign-in opens at the webmail an OAuth account signed in
+  // through, not at its JMAP host, until another server is picked.
+  const handoffUrl = start.webmailUrl && serverUrl === start.serverUrl ? start.webmailUrl : serverUrl;
   // Drives the confirm step's heading: we only claim to have "found" a server
   // when discovery actually found one.
   const [serverDiscovered, setServerDiscovered] = React.useState(false);
@@ -743,9 +746,9 @@ export default function LoginScreen({ onLogin, isAddMode = false, onCancel }: Lo
 
         {step === 'confirm' ? (
           <ConfirmStep
-            serverUrl={serverUrl}
+            serverUrl={handoffUrl}
             discovered={serverDiscovered}
-            onContinue={() => void runHandoff(serverUrl)}
+            onContinue={() => void runHandoff(handoffUrl)}
             onChangeServer={() => {
               setFailedDomain(null);
               goTo('server');

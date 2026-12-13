@@ -100,7 +100,25 @@ describe('a refused stored sign-in', () => {
 
     const reauth = useAuthStore.getState().reauth;
     expect(reauth?.method).toBe('token');
-    expect(reauthStart(reauth)).toEqual({ step: 'password', email: '', serverUrl: 'https://mail.example.org', tokenMode: true });
+    expect(reauthStart(reauth)).toEqual({ step: 'password', email: '', serverUrl: 'https://mail.example.org', webmailUrl: '', tokenMode: true });
+  });
+
+  it('remembers the webmail an OAuth account signed in through', async () => {
+    useAccountStore.getState().updateAccount(A, { webmailUrl: 'https://webmail.example.org' });
+    stored.creds = {
+      serverUrl: 'https://mail.example.org', username: 'usera@example.org', password: '',
+      accessToken: 'tok', tokenEndpoint: 'https://webmail.example.org/token',
+    };
+    loadAccount.mockRejectedValue(new AuthenticationError('Session expired'));
+
+    await useAuthStore.getState().restoreSession();
+
+    const reauth = useAuthStore.getState().reauth;
+    expect(reauth).toEqual({
+      accountId: A, serverUrl: 'https://mail.example.org', username: 'usera@example.org',
+      method: 'oauth', webmailUrl: 'https://webmail.example.org',
+    });
+    expect(reauthStart(reauth).webmailUrl).toBe('https://webmail.example.org');
   });
 
   it('keeps an account switched to and goes back to the one in use', async () => {
@@ -120,10 +138,17 @@ describe('a refused stored sign-in', () => {
 describe('reauthStart', () => {
   it('opens a password account on the form and an OAuth one on its sign-in page, filled in', () => {
     expect(reauthStart({ accountId: A, serverUrl: 'https://m', username: 'u@x', method: 'password' }))
-      .toEqual({ step: 'password', email: 'u@x', serverUrl: 'https://m', tokenMode: false });
+      .toEqual({ step: 'password', email: 'u@x', serverUrl: 'https://m', webmailUrl: '', tokenMode: false });
     expect(reauthStart({ accountId: A, serverUrl: 'https://m', username: 'u@x', method: 'oauth' }))
-      .toEqual({ step: 'confirm', email: 'u@x', serverUrl: 'https://m', tokenMode: false });
+      .toEqual({ step: 'confirm', email: 'u@x', serverUrl: 'https://m', webmailUrl: '', tokenMode: false });
     expect(reauthStart(null).step).toBe('choose');
+  });
+
+  it('opens an OAuth account that came through a webmail at that webmail, a password one at its server', () => {
+    const viaWebmail = { accountId: A, serverUrl: 'https://mail.example.org', username: 'u@x', webmailUrl: 'https://webmail.example.org' };
+    expect(reauthStart({ ...viaWebmail, method: 'oauth' }))
+      .toEqual({ step: 'confirm', email: 'u@x', serverUrl: 'https://mail.example.org', webmailUrl: 'https://webmail.example.org', tokenMode: false });
+    expect(reauthStart({ ...viaWebmail, method: 'password' }).webmailUrl).toBe('');
   });
 });
 
