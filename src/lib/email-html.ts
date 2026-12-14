@@ -323,8 +323,10 @@ function mapTags(
 
 const FORBIDDEN_TAG_SET = new Set(FORBIDDEN_TAGS);
 // `on*` handlers, and the rarer `formmethod`, `srcdoc`, `ping` families that
-// have a side-channel.
-const DANGEROUS_ATTR = /^(?:on|srcdoc$|ping$|formmethod$|formenctype$|formtarget$|form$)/;
+// have a side-channel. `contenteditable` (left in by newsletter editors such
+// as Sendy's) makes the body editable: a tap then places a caret instead of
+// following a link. The webmail's DOMPurify drops it as well.
+const DANGEROUS_ATTR = /^(?:on|srcdoc$|ping$|formmethod$|formenctype$|formtarget$|form$|contenteditable$)/;
 const URI_ATTRS = new Set(['href', 'src', 'action', 'xlink:href', 'formaction', 'poster', 'background']);
 
 /** Drop forbidden tags and dangerous attributes, neutralise unsafe URIs. */
