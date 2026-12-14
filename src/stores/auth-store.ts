@@ -94,6 +94,12 @@ export interface ReauthTarget {
   serverUrl: string;
   username: string;
   method: 'password' | 'oauth' | 'token';
+  /**
+   * The Bulwark webmail the account signed in through, when it did. An OAuth
+   * account signs in there again: its JMAP host may serve no webmail, and the
+   * server's own OAuth would hand out a grant for another client.
+   */
+  webmailUrl?: string;
 }
 
 export interface AuthState {
@@ -273,7 +279,13 @@ async function reauthTargetFor(accountId: string): Promise<ReauthTarget | null> 
   if (!entry) return null;
   const creds = await jmapClient.getStoredCredentials(accountId).catch(() => null);
   const method: ReauthTarget['method'] = creds?.accessToken ? (creds.tokenEndpoint ? 'oauth' : 'token') : 'password';
-  return { accountId, serverUrl: entry.serverUrl, username: creds?.username || entry.username, method };
+  return {
+    accountId,
+    serverUrl: entry.serverUrl,
+    username: creds?.username || entry.username,
+    method,
+    ...(entry.webmailUrl ? { webmailUrl: entry.webmailUrl } : {}),
+  };
 }
 
 async function keepForSignIn(accountId: string): Promise<ReauthTarget | null> {
