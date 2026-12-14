@@ -20,6 +20,7 @@ import {
 import { singleLine } from './single-line';
 import { cleanPreview } from './preview-text';
 import { makeKeyedLane } from './lane';
+import { isMailboxMuted, normalizeNotificationMutes } from './notification-mutes';
 import {
   lastNotifiedKey,
   migrateLegacyPushKeys,
@@ -60,6 +61,7 @@ interface PushPersistedSettings {
   emailNotificationsEnabled?: boolean;
   senderFavicons?: boolean;
   deleteAction?: string;
+  notificationMutes?: unknown;
 }
 
 /** What the settings store persisted, or nothing on first launch and when unreadable. */
@@ -473,6 +475,10 @@ async function detachedNewestUnreadInboxIds(
   const mbBody = methodResult(mailboxResponses, 'Mailbox/get');
   const inbox = ((mbBody.list as Mailbox[]) ?? []).find((m) => m.role === 'inbox');
   if (!inbox) return [];
+  // The email push filter leaves out a muted folder (#78); a push without
+  // ids did not go through that filter.
+  const mutes = normalizeNotificationMutes((await readPersistedSettings()).notificationMutes);
+  if (isMailboxMuted(mutes, accountId, inbox.id)) return [];
   const queryResponses = await jmapPost(session, [
     [
       'Email/query',
