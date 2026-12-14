@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import {
+  plainTextToSafeHtml,
   stripDangerousTags,
   isExternalResourceUrl,
   decodeCssEscapes,
@@ -454,5 +455,23 @@ describe('isUserLinkNavigation', () => {
   it('keeps taps working on Android, which always reports other', () => {
     expect(isUserLinkNavigation({ navigationType: 'other', isTopFrame: true }, 'android')).toBe(true);
     expect(isUserLinkNavigation({ navigationType: 'other', isTopFrame: false }, 'android')).toBe(false);
+  });
+});
+
+describe('plainTextToSafeHtml', () => {
+  it('links the URL without the bracket or punctuation around it', () => {
+    expect(plainTextToSafeHtml('(see https://example.org/a)'))
+      .toBe('(see <a href="https://example.org/a" rel="noopener noreferrer">https://example.org/a</a>)');
+  });
+
+  it('finds URLs before escaping, so <https://...> keeps no &gt;', () => {
+    expect(plainTextToSafeHtml('Help: <https://example.org/x?a=1&b=2>'))
+      .toBe('Help: &lt;<a href="https://example.org/x?a=1&amp;b=2" rel="noopener noreferrer">https://example.org/x?a=1&amp;b=2</a>&gt;');
+  });
+
+  it('escapes the text and the URL', () => {
+    expect(plainTextToSafeHtml('a < b & https://x.example/"y')).toBe(
+      'a &lt; b &amp; <a href="https://x.example/" rel="noopener noreferrer">https://x.example/</a>&quot;y',
+    );
   });
 });

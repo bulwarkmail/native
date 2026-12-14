@@ -51,3 +51,29 @@ describe('splitTextLinks', () => {
     expect(splitTextLinks(text)).toEqual([{ text, url: text }]);
   });
 });
+
+describe('the end of a URL', () => {
+  const urls = (text: string) => splitTextLinks(text).filter((s) => s.url).map((s) => s.url);
+
+  it('leaves out a closing bracket the URL does not open', () => {
+    expect(urls('(see https://example.org/a/b)')).toEqual(['https://example.org/a/b']);
+    expect(urls('[https://example.org/x]')).toEqual(['https://example.org/x']);
+    expect(urls('(https://example.org/x).')).toEqual(['https://example.org/x']);
+  });
+
+  it('keeps brackets that belong to the URL', () => {
+    expect(urls('https://en.wikipedia.org/wiki/Mail_(protocol)')).toEqual(['https://en.wikipedia.org/wiki/Mail_(protocol)']);
+    expect(urls('(https://en.wikipedia.org/wiki/Mail_(protocol))')).toEqual(['https://en.wikipedia.org/wiki/Mail_(protocol)']);
+  });
+
+  it('leaves out sentence punctuation after it', () => {
+    expect(urls('Go to https://example.org/a. Then https://example.org/b, or https://example.org/c?!'))
+      .toEqual(['https://example.org/a', 'https://example.org/b', 'https://example.org/c']);
+    expect(urls('https://example.org/?q=1&r=2')).toEqual(['https://example.org/?q=1&r=2']);
+  });
+
+  it('keeps the text it leaves out', () => {
+    const text = '(see https://example.org/a).';
+    expect(splitTextLinks(text).map((s) => s.text).join('')).toBe(text);
+  });
+});

@@ -7,8 +7,13 @@
  * `<https://…>` form mail clients emit yields a bare URL rather than one with
  * a trailing bracket.
  *
- * Same rule as `plainTextToSafeHtml` in lib/email-html - the two must agree,
- * or the same message linkifies differently in the body and in the calendar.
+ * Punctuation that ends the sentence rather than the URL is left out: a
+ * trailing `.,;:!?`, and a closing bracket the URL doesn't open itself, so
+ * `(see https://example.org/a)` links `https://example.org/a` while
+ * `https://en.wikipedia.org/wiki/Mail_(protocol)` keeps its own one.
+ *
+ * `plainTextToSafeHtml` in lib/email-html splits with this function, so a
+ * message linkifies the same in the body and in the calendar.
  * The result is still only a hint: hand every URL to `openExternalUrl`, which
  * is what actually checks the scheme.
  */
@@ -21,15 +26,42 @@ export interface TextSegment {
 
 const URL_RE = /(https?:\/\/[^\s<>"']+)/g;
 
+const TRAILING_PUNCTUATION = '.,;:!?';
+const OPENER: Record<string, string> = { ')': '(', ']': '[', '}': '{' };
+
+function count(s: string, ch: string): number {
+  let n = 0;
+  for (const c of s) if (c === ch) n++;
+  return n;
+}
+
+/** The URL without the sentence punctuation and unopened brackets after it. */
+export function trimUrlEnd(url: string): string {
+  const min = url.indexOf('//') + 2;
+  let end = url.length;
+  while (end > min) {
+    const ch = url[end - 1]!;
+    const opener = OPENER[ch];
+    const head = url.slice(0, end);
+    if (TRAILING_PUNCTUATION.includes(ch) || (opener && count(head, ch) > count(head, opener))) {
+      end--;
+      continue;
+    }
+    break;
+  }
+  return url.slice(0, end);
+}
+
 export function splitTextLinks(text: string): TextSegment[] {
   const segments: TextSegment[] = [];
   let lastIndex = 0;
   let match: RegExpExecArray | null;
   URL_RE.lastIndex = 0;
   while ((match = URL_RE.exec(text)) !== null) {
+    const url = trimUrlEnd(match[0]);
     if (match.index > lastIndex) segments.push({ text: text.slice(lastIndex, match.index) });
-    segments.push({ text: match[0], url: match[0] });
-    lastIndex = match.index + match[0].length;
+    segments.push({ text: url, url });
+    lastIndex = match.index + url.length;
   }
   if (lastIndex < text.length) segments.push({ text: text.slice(lastIndex) });
   return segments;

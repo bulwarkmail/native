@@ -25,6 +25,7 @@ import { DARK_PENDING_CLASS, emailColorScheme, emailDarkCanvas, emailDarkModeCss
 import { mailFontStack, readingFontFaceCss, type AppFont } from '../theme/reading-fonts';
 import { decodeCharacterReferences } from './structured-mail/html-parser';
 import { MEASURE_RELEASED_ATTR, READING_MEASURE, type ReadingColumn } from './mail-reading';
+import { splitTextLinks } from './linkify-text';
 
 const FORBIDDEN_TAGS = [
   'script', 'iframe', 'object', 'embed', 'form',
@@ -430,12 +431,15 @@ function safeSrcset(value: string): string {
   return kept.join(', ');
 }
 
+// URLs are found in the text as written, then escaped: found in the escaped
+// text, `<https://…>` kept its `&gt;` and a trailing `)` went along too.
 export function plainTextToSafeHtml(text: string): string {
-  const escaped = escapeHtml(text);
-  return escaped.replace(
-    /(https?:\/\/[^\s<>"']+)/g,
-    (url) => `<a href="${url}" rel="noopener noreferrer">${url}</a>`,
-  );
+  return splitTextLinks(text)
+    .map((seg) => {
+      const shown = escapeHtml(seg.text);
+      return seg.url ? `<a href="${escapeHtml(seg.url)}" rel="noopener noreferrer">${shown}</a>` : shown;
+    })
+    .join('');
 }
 
 // ─── External-resource detection / blocking ──────────────────────────────
