@@ -33,6 +33,9 @@ const { fsState } = vi.hoisted(() => ({
     deleted: [] as string[],
     copies: [] as Array<[string, string]>,
     listings: new Map<string, Array<{ uri: string }>>(),
+    // Android's folder picker: what it answers, and what was saved there.
+    picker: { cancel: false, asked: [] as Array<string | undefined> },
+    saved: [] as Array<{ folder: string; name: string; mimeType: string | null; bytes: number }>,
   },
 }));
 
@@ -58,6 +61,7 @@ vi.mock('expo-file-system', () => {
     delete() { fsState.deleted.push(this.uri); }
     write() {}
     copy(dest: { uri: string }) { fsState.copies.push([this.uri, dest.uri]); }
+    async bytes() { return new Uint8Array(3); }
     static downloadFileAsync = vi.fn(async () => undefined);
   }
   class Directory {
@@ -73,6 +77,15 @@ vi.mock('expo-file-system', () => {
     list() {
       return (fsState.listings.get(this.uri) ?? []).filter((e) => !fsState.deleted.includes(e.uri));
     }
+    createFile(name: string, mimeType: string | null) {
+      const folder = this.uri;
+      return { uri: `${folder}${name}`, write: (b: Uint8Array) => fsState.saved.push({ folder, name, mimeType, bytes: b.length }) };
+    }
+    static pickDirectoryAsync = vi.fn(async (initialUri?: string) => {
+      fsState.picker.asked.push(initialUri);
+      if (fsState.picker.cancel) throw Object.assign(new Error('The file picker was cancelled by the user'), { code: 'ERR_PICKER_CANCELLED' });
+      return new Directory({ uri: 'content://tree/' }, 'Download');
+    });
   }
   return {
     File,
@@ -210,14 +223,43 @@ describe('shareAttachment (preview)', () => {
 describe('downloadAttachment (save a copy)', () => {
   beforeEach(() => {
     platform.OS = 'android';
+    fsState.saved.length = 0;
+    fsState.deleted.length = 0;
+    fsState.picker.cancel = false;
+    fsState.picker.asked.length = 0;
+    vi.mocked(File.downloadFileAsync).mockClear();
     vi.mocked(IntentLauncher.startActivityAsync).mockClear().mockResolvedValue({ resultCode: -1 });
     vi.mocked(Sharing.shareAsync).mockClear();
   });
 
-  it('keeps the share sheet on Android so the save dialog stays reachable', async () => {
+  it('saves into the folder picked on Android instead of opening the share sheet (#207)', async () => {
     await downloadAttachment('blob-5', 'report.pdf', 'application/pdf');
 
+    expect(Sharing.shareAsync).not.toHaveBeenCalled();
     expect(IntentLauncher.startActivityAsync).not.toHaveBeenCalled();
+    expect(fsState.saved).toEqual([{ folder: 'content://tree/Download/', name: 'report.pdf', mimeType: 'application/pdf', bytes: 3 }]);
+    // The download it copied from is gone.
+    expect(fsState.deleted).toEqual(['file:///cache/bulwark-exports/report.pdf']);
+
+    await downloadAttachment('blob-6', 'other.pdf', 'application/pdf');
+    expect(fsState.picker.asked).toEqual([undefined, 'content://tree/Download/']);
+  });
+
+  it('downloads nothing when the folder picker is cancelled', async () => {
+    fsState.picker.cancel = true;
+    await downloadAttachment('blob-7', 'report.pdf', 'application/pdf');
+
+    expect(File.downloadFileAsync).not.toHaveBeenCalled();
+    expect(fsState.saved).toEqual([]);
+    expect(Sharing.shareAsync).not.toHaveBeenCalled();
+  });
+
+  it('offers the share sheet on iOS, where Save to Files keeps it', async () => {
+    platform.OS = 'ios';
+    await downloadAttachment('blob-8', 'report.pdf', 'application/pdf');
+
+    expect(fsState.picker.asked).toEqual([]);
+    expect(fsState.saved).toEqual([]);
     expect(Sharing.shareAsync).toHaveBeenCalledWith('file:///documents/report.pdf', {
       mimeType: 'application/pdf',
       dialogTitle: 'report.pdf',
@@ -316,14 +358,28 @@ describe('discardPreviewFile', () => {
 
 describe('saveLocalFileCopy (Download from a preview)', () => {
   beforeEach(() => {
-    platform.OS = 'android';
+    platform.OS = 'ios';
     fsState.copies.length = 0;
+    fsState.saved.length = 0;
+    fsState.picker.cancel = false;
     vi.mocked(File.downloadFileAsync).mockClear();
     vi.mocked(IntentLauncher.startActivityAsync).mockClear();
     vi.mocked(Sharing.shareAsync).mockClear();
   });
 
-  it('copies the file into documents and offers the share sheet without downloading again', async () => {
+  it('saves the previewed file into the folder picked on Android, without downloading again (#207)', async () => {
+    platform.OS = 'android';
+    const preview = await cachePreviewFile('blob-s', 'report.pdf', 'application/pdf');
+    vi.mocked(File.downloadFileAsync).mockClear();
+
+    await saveLocalFileCopy(preview, 'application/pdf');
+
+    expect(File.downloadFileAsync).not.toHaveBeenCalled();
+    expect(Sharing.shareAsync).not.toHaveBeenCalled();
+    expect(fsState.saved).toEqual([{ folder: 'content://tree/Download/', name: 'report.pdf', mimeType: 'application/pdf', bytes: 3 }]);
+  });
+
+  it('copies the file into documents and offers the share sheet on iOS without downloading again', async () => {
     const preview = await cachePreviewFile('blob-s', 'report.pdf', 'application/pdf');
     vi.mocked(File.downloadFileAsync).mockClear();
 

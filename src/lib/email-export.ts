@@ -7,6 +7,7 @@ import { getDownloadUrl, isStaleUploadCopy } from '../api/blob';
 import type { Attachment, Email } from '../api/types';
 import { useSettingsStore } from '../stores/settings-store';
 import { t } from '../stores/locale-store';
+import { toast } from '../stores/toast-store';
 import {
   attachmentDownloadFilename,
   emailExportFilename,
@@ -319,12 +320,10 @@ export async function shareAttachment(
   }
 }
 
-// Save-to-disk variant. iOS doesn't expose a user-visible "Downloads" folder,
-// so on both platforms we land the file in the document directory and hand it
-// to the share sheet — which on iOS surfaces "Save to Files" and on Android
-// surfaces the system save dialog. Unlike the 'preview' counterpart
-// (shareAttachment), this one keeps the share sheet on Android as well: "save
-// a copy" is a share-sheet destination, not something a viewer app handles.
+// Save-to-disk variant. Android saves into a folder the user picks
+// (saveIntoPickedFolder). iOS has no user-visible "Downloads" folder, so the
+// file lands in the document directory and goes to the share sheet, whose
+// "Save to Files" keeps it.
 export async function downloadAttachment(
   blobId: string,
   name: string | undefined,
@@ -339,10 +338,49 @@ export async function downloadAttachment(
   assertCanDownload();
   const mimeType = type || 'application/octet-stream';
   if (!(await confirmHandoff(filename, mimeType))) return;
+  if (Platform.OS === 'android') {
+    let temp: File | undefined;
+    try {
+      await saveIntoPickedFolder(filename, mimeType, async () => (temp = await cacheBlobFile(blobId, filename, mimeType, accountId)));
+    } finally {
+      if (temp) deleteQuietly(temp);
+    }
+    return;
+  }
   const dest = new File(Paths.document, filename);
   const url = getDownloadUrl(blobId, filename, mimeType, accountId);
   const downloaded = await downloadInto(url, dest, Paths.document);
   await offerSavedFile(downloaded, filename, mimeType);
+}
+
+// The folder Download saved into last, where the folder picker opens next.
+let lastSaveFolderUri: string | undefined;
+
+/** Android's folder picker answers a cancel with this rejection. */
+function pickerCancelled(err: unknown): boolean {
+  const e = err as { code?: string; message?: string } | null;
+  return /cancel/i.test(`${e?.code ?? ''} ${e?.message ?? ''}`);
+}
+
+/**
+ * Android's Download: the system folder picker, then a copy of `read()`'s
+ * bytes in the folder picked. The share sheet that Share opens offers no
+ * place on the device to keep a file on most phones. Nothing happens when
+ * the user cancels the picker.
+ */
+async function saveIntoPickedFolder(filename: string, mimeType: string, read: () => Promise<File>): Promise<void> {
+  let folder: Awaited<ReturnType<typeof Directory.pickDirectoryAsync>>;
+  try {
+    folder = await Directory.pickDirectoryAsync(lastSaveFolderUri);
+  } catch (err) {
+    if (pickerCancelled(err)) return;
+    throw err;
+  }
+  lastSaveFolderUri = folder.uri;
+  const source = await read();
+  const saved = folder.createFile(filename, handoffMimeType(filename, mimeType));
+  saved.write(await source.bytes());
+  toast.success(t('files.saved', 'Saved {name}', { name: filename }));
 }
 
 async function offerSavedFile(file: File, filename: string, mimeType: string): Promise<void> {
@@ -357,13 +395,13 @@ async function offerSavedFile(file: File, filename: string, mimeType: string): P
 
 /**
  * {@link downloadAttachment} for a file already on the device (an open
- * preview): copy it into the document directory and offer it through the
- * share sheet, without downloading it again.
+ * preview), without downloading it again.
  */
 export async function saveLocalFileCopy(file: File, mimeType: string, filename = file.name): Promise<void> {
   assertCanDownload();
   const name = safeAttachmentName(filename, mimeType);
   if (!(await confirmHandoff(name, mimeType))) return;
+  if (Platform.OS === 'android') return saveIntoPickedFolder(name, mimeType, async () => file);
   const dest = new File(Paths.document, name);
   if (dest.exists) dest.delete();
   file.copy(dest);
