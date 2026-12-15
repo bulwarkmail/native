@@ -311,6 +311,16 @@ dependencies {
     // Kotlin 2.1 toolchain; 3.3.5 went back to 2.2 which it can read.
     implementation("org.unifiedpush.android:connector:3.3.5")
 
+    // TLS with the post-quantum key exchange X25519MLKEM768 on every Android
+    // version (PostQuantumTls.kt). Its consumer ProGuard rules keep what JNI
+    // needs. Listed in Settings > About > Open-source licenses
+    // (scripts/generate-licences.mjs reads the version from here).
+    // The app now ships its own TLS stack (BoringSSL inside): security fixes
+    // reach users only through this version and an app release, not through
+    // Android's monthly updates. Dependabot proposes new versions; a Conscrypt
+    // security release is a reason for an app release (docs/android-release.md).
+    implementation("org.conscrypt:conscrypt-android:2.10.0")
+
     // JVM unit tests for the logic in the Kotlin shell of device sync (src/test).
     // android.jar only stubs org.json, so the tests use the real one.
     testImplementation("junit:junit:4.13.2")
