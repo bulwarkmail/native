@@ -30,13 +30,27 @@ object PostQuantumTls {
     /** The provider's name, also the log tag. */
     const val NAME = "BulwarkTls"
 
-    /** Call once, before anything opens a connection. */
-    fun install() {
-        try {
-            Security.insertProviderAt(TlsOnlyProvider(Conscrypt.newProvider()), 1)
+    /**
+     * Call once, before anything opens a connection. Returns whether the
+     * bundled TLS is in place.
+     */
+    fun install(
+        newProvider: () -> Provider = Conscrypt::newProvider,
+        warn: (String, Throwable?) -> Unit = { message, e -> Log.w(NAME, message, e) },
+    ): Boolean {
+        val provider = try {
+            TlsOnlyProvider(newProvider())
         } catch (e: Throwable) {
-            Log.w(NAME, "Bundled Conscrypt unavailable, using the platform's TLS", e)
+            warn("Bundled Conscrypt unavailable, using the platform's TLS", e)
+            return false
         }
+        val position = Security.insertProviderAt(provider, 1)
+        if (position != 1) {
+            // -1: a provider with this name is there already (a second call).
+            warn("TLS provider not first (position $position)", null)
+            return false
+        }
+        return true
     }
 }
 
