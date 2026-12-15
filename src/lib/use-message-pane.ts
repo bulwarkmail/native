@@ -1,4 +1,5 @@
 import React from 'react';
+import { useAuthStore } from '../stores/auth-store';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import type { RootStackParamList } from '../navigation/types';
 
@@ -25,11 +26,53 @@ export function rowAfterRemoval<T>(
   keyOf: (row: T) => string,
   eligible: (row: T) => boolean = () => true,
 ): T | null {
-  const start = Math.min(open.index, rows.length - 1);
+  if (rows.length === 0) return null;
+  const start = Math.max(0, Math.min(open.index, rows.length - 1));
   let next: T | undefined;
   for (let i = start; i < rows.length && next === undefined; i++) if (eligible(rows[i])) next = rows[i];
   for (let i = start - 1; i >= 0 && next === undefined; i--) if (eligible(rows[i])) next = rows[i];
   return next !== undefined && keyOf(next) !== open.rowKey ? next : null;
+}
+
+export interface PanePage {
+  emailId: string;
+  threadId?: string;
+}
+
+export function settledParams(params: ThreadParams, page: PanePage | null, actionDone: boolean): ThreadParams {
+  const { action, fromPane: _fromPane, ...rest } = params;
+  const moved = page !== null && page.emailId !== params.emailId;
+  if (moved) {
+    const { subject: _subject, ...others } = rest;
+    return { ...others, emailId: page.emailId, threadId: page.threadId ?? rest.threadId };
+  }
+  return { ...rest, ...(action && !actionDone ? { action } : null) };
+}
+
+export type FoldOut = 'stay' | 'close' | 'park' | 'handoff';
+
+export function foldOutStep({ isSplit, hasOpen, turnedOff, focused, ownAccount = true }: {
+  isSplit: boolean;
+  hasOpen: boolean;
+  turnedOff: boolean;
+  focused: boolean;
+  ownAccount?: boolean;
+}): FoldOut {
+  if (isSplit || !hasOpen) return 'stay';
+  if (turnedOff || !ownAccount) return 'close';
+  return focused ? 'handoff' : 'park';
+}
+
+export interface ShownList<U> {
+  mailboxId: string | null;
+  unified: U;
+  accountId?: string | null;
+}
+
+export function leavesShownList<U>(prev: ShownList<U>, next: ShownList<U>): boolean {
+  if (prev.unified !== next.unified) return true;
+  if (prev.accountId && prev.accountId !== next.accountId) return true;
+  return prev.mailboxId !== null && prev.mailboxId !== next.mailboxId;
 }
 
 /**
@@ -44,31 +87,78 @@ export function useMessagePane(
   navigation: Pick<NativeStackNavigationProp<RootStackParamList>, 'navigate'>,
   isSplit: boolean,
   turnedOff: boolean,
+  focused: boolean,
 ) {
   const [open, setOpen] = React.useState<PaneMessage | null>(null);
   // The pager in the pane can move to another message; the list follows it.
   const [activeKey, setActiveKey] = React.useState<string | null>(null);
   const openRef = React.useRef(open);
   openRef.current = open;
+  const pageRef = React.useRef<PanePage | null>(null);
+  const ownerRef = React.useRef<string | null>(null);
+  const account = useAuthStore((s) => s.activeAccountId);
+  const actionDoneRef = React.useRef(false);
+  const forget = React.useCallback(() => {
+    pageRef.current = null;
+    actionDoneRef.current = false;
+  }, []);
 
   const show = React.useCallback((message: PaneMessage) => {
+    forget();
+    ownerRef.current = useAuthStore.getState().activeAccountId;
+    openRef.current = message;
     setOpen(message);
-    setActiveKey(message.rowKey);
-  }, []);
+    setActiveKey(message.index >= 0 ? message.rowKey : null);
+  }, [forget]);
   const close = React.useCallback(() => {
+    forget();
+    openRef.current = null;
     setOpen(null);
     setActiveKey(null);
-  }, []);
+  }, [forget]);
   // The viewer opened another message itself: it takes the open one's place.
   const replace = React.useCallback((params: ThreadParams) => {
+    forget();
     setOpen({ params, rowKey: params.emailId, index: openRef.current?.index ?? 0 });
+  }, [forget]);
+  const follow = React.useCallback((page: PanePage) => {
+    pageRef.current = page;
+  }, []);
+  const settleAction = React.useCallback(() => {
+    actionDoneRef.current = true;
+  }, []);
+  const place = React.useCallback((index: number, rowKey: string) => {
+    setOpen((current) => (current && (current.index !== index || current.rowKey !== rowKey)
+      ? { ...current, index, rowKey }
+      : current));
+    setActiveKey(rowKey);
   }, []);
 
   React.useEffect(() => {
-    if (isSplit || !openRef.current) return;
-    if (!turnedOff) navigation.navigate('EmailThread', openRef.current.params);
-    close();
-  }, [isSplit, turnedOff, navigation, close]);
+    if (!openRef.current) return;
+    if (ownerRef.current === null) ownerRef.current = account;
+    else if (ownerRef.current !== account) close();
+  }, [account, close]);
 
-  return { open, openRef, activeKey, setActiveKey, show, close, replace };
+  React.useEffect(() => {
+    const current = openRef.current;
+    const live = useAuthStore.getState().activeAccountId;
+    const ownAccount = ownerRef.current === null || ownerRef.current === live;
+    const step = foldOutStep({ isSplit, hasOpen: current !== null, turnedOff, focused, ownAccount });
+    if (step === 'stay' || !current) return;
+    if (step === 'close') {
+      close();
+      return;
+    }
+    const params = settledParams(current.params, pageRef.current, actionDoneRef.current);
+    if (step === 'park') {
+      forget();
+      setOpen({ ...current, params });
+      return;
+    }
+    navigation.navigate('EmailThread', { ...params, fromPane: true });
+    close();
+  }, [isSplit, turnedOff, focused, navigation, close, forget]);
+
+  return { open, openRef, pageRef, activeKey, setActiveKey, show, close, replace, place, follow, settleAction };
 }

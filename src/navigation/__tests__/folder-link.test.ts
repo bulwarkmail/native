@@ -30,7 +30,8 @@ describe('mail/folder deep link', () => {
 
   it('is opened by the mail list', () => {
     const list = fs.readFileSync(path.resolve(__dirname, '../../screens/EmailListScreen.tsx'), 'utf8');
-    expect(list).toMatch(/const id = ref === null \? null : resolveFolderRef\(ref, mailboxes\);/);
-    expect(list).toMatch(/if \(id !== currentMailboxId\) void selectMailbox\(id\);/);
+    expect(list).toMatch(/const id = pending\.ref === null \? null : resolveFolderRef\(pending\.ref, mailboxes\);/);
+    expect(list).toMatch(/const selects = !!id && id !== currentMailboxId;/);
+    expect(list).toMatch(/void selectMailbox\(id\)\.finally\(/);
   });
 });

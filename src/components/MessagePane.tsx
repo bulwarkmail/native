@@ -5,7 +5,7 @@ import { Mail } from './icons';
 
 import EmailThreadScreen from '../screens/EmailThreadScreen';
 import type { RootStackParamList } from '../navigation/types';
-import type { PaneMessage, ThreadParams } from '../lib/use-message-pane';
+import type { PaneMessage, PanePage, ThreadParams } from '../lib/use-message-pane';
 import { useLocaleStore } from '../stores/locale-store';
 import { useColors } from '../theme/colors';
 import { spacing, typography, type ThemePalette } from '../theme/tokens';
@@ -15,11 +15,13 @@ interface Props {
   /** The screen's stack navigation; the viewer gets a copy that keeps it in the pane. */
   navigation: Pick<NativeStackNavigationProp<RootStackParamList>, 'navigate'>;
   /** The message left the list (deleted, archived, moved, marked spam). */
-  onRemoved: () => void;
+  onRemoved: (emailId?: string) => void;
   /** The viewer opened another message (`useMessagePane().replace`). */
   onReplace: (params: ThreadParams) => void;
   /** The pager moved to another message. */
-  onActiveChange: (emailId: string) => void;
+  onActiveChange: (emailId: string, threadId?: string) => void;
+  onFollow: (page: PanePage) => void;
+  onCompose: () => void;
 }
 
 /**
@@ -28,7 +30,7 @@ interface Props {
  * navigation that keeps it in the pane: `goBack` means "this message is
  * done", another message replaces it, and other routes go to the stack.
  */
-export default function MessagePane({ message, navigation, onRemoved, onReplace, onActiveChange }: Props) {
+export default function MessagePane({ message, navigation, onRemoved, onReplace, onActiveChange, onFollow, onCompose }: Props) {
   const c = useColors();
   const styles = React.useMemo(() => makeStyles(c), [c]);
   const t = useLocaleStore((s) => s.t);
@@ -37,15 +39,33 @@ export default function MessagePane({ message, navigation, onRemoved, onReplace,
   onRemovedRef.current = onRemoved;
   const onReplaceRef = React.useRef(onReplace);
   onReplaceRef.current = onReplace;
+  const onActiveChangeRef = React.useRef(onActiveChange);
+  onActiveChangeRef.current = onActiveChange;
+  const onFollowRef = React.useRef(onFollow);
+  onFollowRef.current = onFollow;
+  const onComposeRef = React.useRef(onCompose);
+  onComposeRef.current = onCompose;
+  const activeEmailIdRef = React.useRef<string | undefined>(message?.params.emailId);
+  const lastParamsRef = React.useRef<ThreadParams | undefined>(message?.params);
+  if (lastParamsRef.current !== message?.params) {
+    lastParamsRef.current = message?.params;
+    activeEmailIdRef.current = message?.params.emailId;
+  }
+  const handleActiveChange = React.useCallback((emailId: string, threadId?: string) => {
+    activeEmailIdRef.current = emailId;
+    onFollowRef.current({ emailId, threadId });
+    onActiveChangeRef.current(emailId, threadId);
+  }, []);
   const paneNavigation = React.useMemo(() => ({
     ...navigation,
-    goBack: () => onRemovedRef.current(),
+    goBack: () => onRemovedRef.current(activeEmailIdRef.current),
     navigate: (...args: unknown[]) => {
       const [name, params] = args as [unknown, ThreadParams | undefined];
       if (name === 'EmailThread' && params) {
         onReplaceRef.current(params);
         return;
       }
+      if (name === 'Compose') onComposeRef.current();
       (navigation.navigate as (...a: unknown[]) => void)(...args);
     },
   }), [navigation]);
@@ -56,7 +76,7 @@ export default function MessagePane({ message, navigation, onRemoved, onReplace,
         route={{ key: 'mail-pane', name: 'EmailThread', params: message.params }}
         navigation={paneNavigation as unknown as React.ComponentProps<typeof EmailThreadScreen>['navigation']}
         embedded
-        onActiveChange={onActiveChange}
+        onActiveChange={handleActiveChange}
       />
     );
   }

@@ -13,8 +13,8 @@ describe('unified inbox split view wiring', () => {
   const src = read('screens/UnifiedInboxScreen.tsx');
 
   it('opens a message in the pane on a wide window and on the stack otherwise', () => {
-    expect(src).toMatch(/const pane = useMessagePane\(navigation, layout\.isSplit, readingPane === 'off'\);/);
-    expect(src).toMatch(/if \(layout\.isSplit\) \{\s+showInPane\(\{ params, rowKey: rowKey\(email\), index: /);
+    expect(src).toMatch(/const pane = useMessagePane\(navigation, layout\.isSplit, readingPane === 'off', focused\);/);
+    expect(src).toMatch(/if \(layout\.isSplit\) \{[\s\S]*?showInPane\(\{ params, rowKey: rowKey\(email\), index/);
     expect(src).toMatch(/\} else \{\s+navigation\.navigate\('EmailThread', params\);/);
   });
 
@@ -24,7 +24,7 @@ describe('unified inbox split view wiring', () => {
     expect(src).toMatch(/<SafeAreaView style=\{\[styles\.listPane, \{ width: layout\.listWidth \}\]\} edges=\{\['top', 'left'\]\}>\s+\{listColumn\}/);
     expect(src).toMatch(/<MessagePane\s+message=\{pane\.open\}/);
     const mailTab = read('screens/MailTab.tsx');
-    expect(mailTab).toMatch(/const pane = useMessagePane\(navigation, layout\.isSplit, readingPane === 'off'\);/);
+    expect(mailTab).toMatch(/const pane = useMessagePane\(navigation, layout\.isSplit, readingPane === 'off', focused\);/);
     expect(mailTab).toMatch(/<MessagePane\s+message=\{pane\.open\}/);
   });
 
@@ -52,6 +52,6 @@ describe('unified inbox split view wiring', () => {
   });
 
   it('moves on within the same account after a removal', () => {
-    expect(src).toMatch(/const next = rowAfterRemoval\(rows, current, rowKey, sameAccount\);/);
+    expect(src).toMatch(/const \{ rows, next \} = removeUnifiedPaneRow\(emailsRef\.current, current, active, rowKey, removedEmailId, activePageRef\.current\);/);
   });
 });

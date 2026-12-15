@@ -123,6 +123,50 @@ describe('handleDeepLink', () => {
     expect(navigation.navigate).toHaveBeenCalledWith('EmailThread', { emailId: 'M1', threadId: 'T1' });
   });
 
+  it('hands a message link to the app, which opens it beside the inbox on a wide window', async () => {
+    const navigation = nav();
+    const openMessage = vi.fn();
+    const ok = await handleDeepLink(
+      { kind: 'message', emailId: 'M1', jmapAccountId: 'team', action: 'reply' },
+      { navigation: navigation as never, resolveThreadId: async () => 'T1', openMessage },
+    );
+    expect(ok).toBe(true);
+    expect(openMessage).toHaveBeenCalledWith({ emailId: 'M1', threadId: 'T1', jmapAccountId: 'team', action: 'reply' });
+    expect(navigation.navigate).not.toHaveBeenCalled();
+  });
+
+  it('drops a message link once the user has switched accounts while it was being looked up', async () => {
+    const navigation = nav();
+    const openMessage = vi.fn();
+    let account = 'acct-a';
+    const ok = await handleDeepLink(
+      { kind: 'message', emailId: 'M1' },
+      {
+        navigation: navigation as never,
+        resolveThreadId: async () => {
+          account = 'acct-b';
+          return 'T1';
+        },
+        openMessage,
+        activeAccount: () => account,
+      },
+    );
+    expect(ok).toBe(false);
+    expect(openMessage).not.toHaveBeenCalled();
+    expect(navigation.navigate).not.toHaveBeenCalled();
+  });
+
+  it('opens a message link when the account stayed put during the lookup', async () => {
+    const navigation = nav();
+    const openMessage = vi.fn();
+    const ok = await handleDeepLink(
+      { kind: 'message', emailId: 'M1' },
+      { navigation: navigation as never, resolveThreadId: async () => 'T1', openMessage, activeAccount: () => 'acct-a' },
+    );
+    expect(ok).toBe(true);
+    expect(openMessage).toHaveBeenCalledWith({ emailId: 'M1', threadId: 'T1' });
+  });
+
   it('gives up when the message cannot be loaded', async () => {
     const navigation = nav();
     const ok = await handleDeepLink(

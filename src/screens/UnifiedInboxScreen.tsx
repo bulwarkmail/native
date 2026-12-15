@@ -4,7 +4,7 @@ import {
 } from 'react-native';
 import { SafeAreaView, useHeaderBesideWindowControls } from '../lib/window-controls';
 import { useDensity, useTypography } from '../theme/dynamic';
-import { useFocusEffect } from '@react-navigation/native';
+import { useFocusEffect, useIsFocused } from '@react-navigation/native';
 import {
   Menu, Star, Paperclip, AlertTriangle, Search, X, Square, SquareCheck,
   Mail as MailIcon, MailOpen, Archive, Trash2, ShieldAlert, ShieldCheck, Folder,
@@ -54,7 +54,9 @@ import { mailLayoutFor, useLayout } from '../lib/use-layout';
 import { listBackStep } from '../lib/list-back';
 import { useBackWhileFocused } from '../lib/use-back-while-focused';
 import { showMailFolders } from '../navigation/unified-view';
-import { rowAfterRemoval, useMessagePane } from '../lib/use-message-pane';
+import { useMessagePane } from '../lib/use-message-pane';
+import { linkedRowIndex, removeUnifiedPaneRow, unifiedRowAccount, useLinkedMessage } from '../lib/use-linked-message';
+import type { LinkedMessage } from '../navigation/pending-mail-message';
 import { spacing, typography, componentSizes, radius, type ThemePalette } from '../theme/tokens';
 import { useColors } from '../theme/colors';
 
@@ -126,8 +128,10 @@ export default function UnifiedInboxScreen({ navigation, role = 'inbox', view, w
   // has already docked the folder list or not (and waited for the reading
   // pane setting): `width` is the room right of it.
   const layout = mailLayoutFor({ ...useLayout(), hasSidebar: false }, readingPane, width);
-  const pane = useMessagePane(navigation, layout.isSplit, readingPane === 'off');
-  const { show: showInPane, close: closePane, openRef: paneRef, setActiveKey: setPaneActiveKey } = pane;
+  const focused = useIsFocused();
+  const pane = useMessagePane(navigation, layout.isSplit, readingPane === 'off', focused);
+  const { show: showInPane, close: closePane, openRef: paneRef, setActiveKey: setPaneActiveKey, place: placeInPane } = pane;
+  const activePageRef = React.useRef<{ emailId: string; rowKey: string; index: number } | null>(null);
 
   const [emails, setEmails] = React.useState<UnifiedEmail[]>([]);
   const emailsRef = React.useRef(emails);
@@ -265,8 +269,46 @@ export default function UnifiedInboxScreen({ navigation, role = 'inbox', view, w
   // Another view (unified folder, cross view, account scope): its rows have
   // nothing to do with the message on show.
   React.useEffect(() => {
+    activePageRef.current = null;
     closePane();
   }, [role, view, crossAccount, closePane]);
+
+  const openLinked = React.useCallback((message: LinkedMessage) => {
+    if (!layout.isSplit) {
+      navigation.navigate('EmailThread', message);
+      return;
+    }
+    const active = useAuthStore.getState().activeAccountId;
+    const rows = emailsRef.current;
+    const index = linkedRowIndex(rows, message, unifiedRowAccount(active));
+    const row = index >= 0 ? rows[index] : null;
+    activePageRef.current = row ? { emailId: row.id, rowKey: rowKey(row), index } : null;
+    showInPane({
+      params: message.emailIds ? message : { ...message, emailIds: [message.emailId] },
+      rowKey: row ? rowKey(row) : '',
+      index: row ? index : -1,
+    });
+  }, [layout.isSplit, navigation, showInPane]);
+  useLinkedMessage(focused, openLinked);
+
+  React.useEffect(() => {
+    const current = paneRef.current;
+    if (!current) return;
+    const accountOf = unifiedRowAccount(useAuthStore.getState().activeAccountId);
+    if (current.index < 0) {
+      const index = linkedRowIndex(emails, current.params, accountOf);
+      if (index < 0) return;
+      const key = rowKey(emails[index]);
+      activePageRef.current = { emailId: emails[index].id, rowKey: key, index };
+      placeInPane(index, key);
+      return;
+    }
+    const activeId = activePageRef.current?.emailId ?? current.params.emailId;
+    const index = linkedRowIndex(emails, { emailId: activeId, jmapAccountId: current.params.jmapAccountId }, accountOf);
+    if (index >= 0) {
+      activePageRef.current = { emailId: activeId, rowKey: rowKey(emails[index]), index };
+    }
+  }, [emails, paneRef, placeInPane]);
 
   // Search on submit / after a pause (2+ chars), like the folder list.
   React.useEffect(() => {
@@ -312,7 +354,9 @@ export default function UnifiedInboxScreen({ navigation, role = 'inbox', view, w
             emailIds: pages.map((e) => e.id),
           };
           if (layout.isSplit) {
-            showInPane({ params, rowKey: rowKey(email), index: Math.max(0, rows.indexOf(email)) });
+            const index = Math.max(0, rows.indexOf(email));
+            activePageRef.current = { emailId: email.id, rowKey: rowKey(email), index };
+            showInPane({ params, rowKey: rowKey(email), index });
           } else {
             navigation.navigate('EmailThread', params);
           }
@@ -329,29 +373,31 @@ export default function UnifiedInboxScreen({ navigation, role = 'inbox', view, w
   // spam): drop its row and show the nearest one of the same account, as the
   // viewer's Prev/Next do. Moving on to another account's message would switch
   // the active account while the viewer's action may still be under way.
-  const showNextAfterRemoval = React.useCallback(() => {
+  const showNextAfterRemoval = React.useCallback((removedEmailId?: string) => {
     const current = paneRef.current;
     if (!current) return;
-    // A message the viewer opened itself is known only by its id, in the
-    // active account.
     const active = useAuthStore.getState().activeAccountId;
-    const gone = (e: UnifiedEmail) => rowKey(e) === current.rowKey
-      || (e.id === current.params.emailId && e.sourceAccountId === active);
-    const removed = emailsRef.current.find(gone);
-    const rows = emailsRef.current.filter((e) => !gone(e));
+    const { rows, next } = removeUnifiedPaneRow(emailsRef.current, current, active, rowKey, removedEmailId, activePageRef.current);
+    activePageRef.current = null;
     setEmails(rows);
-    const sameAccount = (e: UnifiedEmail) => e.sourceAccountId === active
-      && (!removed || e.jmapAccountId === removed.jmapAccountId);
-    const next = rowAfterRemoval(rows, current, rowKey, sameAccount);
     if (next) openRow(next, rows);
     else closePane();
   }, [paneRef, openRow, closePane]);
 
   const onPaneActiveChange = React.useCallback((id: string) => {
     const active = useAuthStore.getState().activeAccountId;
-    const row = emailsRef.current.find((e) => e.id === id && e.sourceAccountId === active);
-    setPaneActiveKey(row ? rowKey(row) : null);
-  }, [setPaneActiveKey]);
+    const jmapAccountId = paneRef.current?.params.jmapAccountId;
+    const accountOf = unifiedRowAccount(active);
+    const index = linkedRowIndex(emailsRef.current, { emailId: id, jmapAccountId }, accountOf);
+    if (index >= 0) {
+      const key = rowKey(emailsRef.current[index]);
+      activePageRef.current = { emailId: id, rowKey: key, index };
+      setPaneActiveKey(key);
+    } else {
+      if (activePageRef.current?.emailId !== id) activePageRef.current = null;
+      setPaneActiveKey(null);
+    }
+  }, [paneRef, setPaneActiveKey]);
 
   // ── Actions (routed to each message's own account) ────────────────────
   const removeRows = (targets: UnifiedEmail[]) => {
@@ -835,6 +881,8 @@ export default function UnifiedInboxScreen({ navigation, role = 'inbox', view, w
           onRemoved={showNextAfterRemoval}
           onReplace={pane.replace}
           onActiveChange={onPaneActiveChange}
+          onFollow={pane.follow}
+          onCompose={pane.settleAction}
         />
       </View>
     </View>

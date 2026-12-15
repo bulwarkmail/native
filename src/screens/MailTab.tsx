@@ -1,5 +1,6 @@
 import React from 'react';
 import { StyleSheet, View } from 'react-native';
+import { useIsFocused } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 
 import EmailListScreen from './EmailListScreen';
@@ -9,13 +10,16 @@ import SidebarDrawer from '../components/SidebarDrawer';
 import type { RootStackParamList } from '../navigation/types';
 import { showMailFolders, useUnifiedView } from '../navigation/unified-view';
 import type { Email } from '../api/types';
-import { useEmailStore, viewerParamsForRow } from '../stores/email-store';
+import { accountIdOfRow, useEmailStore, viewerParamsForRow } from '../stores/email-store';
 import { useSettingsStore } from '../stores/settings-store';
 import { mailboxAccountId } from '../lib/mailbox-tree';
 import { prefetchMessage } from '../lib/email-detail-cache';
 import { collapseThreads, rowKeyOf } from '../lib/thread-utils';
 import { useMailLayout } from '../lib/use-mail-layout';
-import { rowAfterRemoval, useMessagePane, type ThreadParams } from '../lib/use-message-pane';
+import { leavesShownList, rowAfterRemoval, useMessagePane, type ThreadParams } from '../lib/use-message-pane';
+import { linkedPaneParams, linkedRowIndex, paneRowAfterRefresh, useLinkedMessage } from '../lib/use-linked-message';
+import { folderLinkSettled, usePendingMailFolder } from '../navigation/pending-mail-folder';
+import type { LinkedMessage } from '../navigation/pending-mail-message';
 import { useColors } from '../theme/colors';
 import type { ThemePalette } from '../theme/tokens';
 
@@ -40,6 +44,10 @@ function visibleRows(): Email[] {
   return collapseThreads(useEmailStore.getState().emails, useSettingsStore.getState().disableThreading);
 }
 
+function threaded(): boolean {
+  return !useSettingsStore.getState().disableThreading;
+}
+
 /**
  * The Mail tab. On a phone it is the list, and a message opens on the stack.
  * Where the tab has room (`useMailLayout`) the message opens in a pane next
@@ -56,8 +64,9 @@ export default function MailTab({ navigation }: { navigation: RootNav }) {
   // its labels), and one pane when the reader would get less than its
   // minimum (#104).
   const layout = useMailLayout(true);
-  const pane = useMessagePane(navigation, layout.isSplit, readingPane === 'off');
-  const { show, close, openRef, setActiveKey } = pane;
+  const focused = useIsFocused();
+  const pane = useMessagePane(navigation, layout.isSplit, readingPane === 'off', focused);
+  const { show, close, openRef, pageRef, setActiveKey, place, follow, settleAction } = pane;
 
   const openEmail = React.useCallback((email: Email) => {
     const params = threadParamsFor(email);
@@ -75,9 +84,39 @@ export default function MailTab({ navigation }: { navigation: RootNav }) {
   // Another folder: its list has nothing to do with the message on show.
   const currentMailboxId = useEmailStore((s) => s.currentMailboxId);
   const unified = useUnifiedView((s) => s.target);
+  const mailAccountId = useEmailStore((s) => s.activeAccountId);
+  const shownList = React.useRef({ mailboxId: currentMailboxId, unified, accountId: mailAccountId });
   React.useEffect(() => {
-    close();
-  }, [currentMailboxId, unified, close]);
+    const prev = shownList.current;
+    shownList.current = { mailboxId: currentMailboxId, unified, accountId: mailAccountId };
+    if (leavesShownList(prev, shownList.current)) close();
+  }, [currentMailboxId, unified, mailAccountId, close]);
+
+  const folderSettled = usePendingMailFolder((s) => folderLinkSettled(s, currentMailboxId));
+  const openLinked = React.useCallback((message: LinkedMessage) => {
+    if (!layout.isSplit) {
+      navigation.navigate('EmailThread', message);
+      return;
+    }
+    const rows = visibleRows();
+    const index = linkedRowIndex(rows, message, accountIdOfRow, threaded());
+    if (index < 0) {
+      show({ params: message, rowKey: '', index: -1 });
+      return;
+    }
+    const row = rows[index];
+    const params = linkedPaneParams(message, threadParamsFor(row));
+    prefetchMessage(row.id === message.emailId ? row : { id: message.emailId, threadId: message.threadId }, params.jmapAccountId);
+    show({ params, rowKey: rowKeyOf(row), index });
+  }, [layout.isSplit, navigation, show]);
+  useLinkedMessage(focused && layout.ready && !unified && folderSettled, openLinked);
+
+  React.useEffect(() => useEmailStore.subscribe((state, prev) => {
+    const current = openRef.current;
+    if (!current || state.emails === prev.emails) return;
+    const found = paneRowAfterRefresh(visibleRows(), current, pageRef.current, accountIdOfRow, rowKeyOf, threaded());
+    if (found) place(found.index, found.rowKey);
+  }), [openRef, pageRef, place]);
 
   // Signed out, the next sign-in starts on its folders.
   React.useEffect(() => showMailFolders, []);
@@ -87,15 +126,23 @@ export default function MailTab({ navigation }: { navigation: RootNav }) {
   const showNextAfterRemoval = React.useCallback(() => {
     const current = openRef.current;
     if (!current) return;
+    if (current.index < 0) {
+      close();
+      return;
+    }
     const next = rowAfterRemoval(visibleRows(), current, rowKeyOf);
     if (next) openEmail(next);
     else close();
   }, [openRef, openEmail, close]);
 
-  const onActiveChange = React.useCallback((id: string) => {
-    const row = useEmailStore.getState().emails.find((e) => e.id === id);
-    setActiveKey(row ? rowKeyOf(row) : id);
-  }, [setActiveKey]);
+  const onActiveChange = React.useCallback((id: string, threadId?: string) => {
+    const current = openRef.current;
+    const found = current
+      ? paneRowAfterRefresh(visibleRows(), current, { emailId: id, threadId }, accountIdOfRow, rowKeyOf, threaded())
+      : null;
+    if (found) place(found.index, found.rowKey);
+    else setActiveKey(null);
+  }, [openRef, place, setActiveKey]);
 
   // From a folder or a unified view, a new message from the active account.
   const compose = React.useCallback(() => navigation.navigate('Compose'), [navigation]);
@@ -147,6 +194,8 @@ export default function MailTab({ navigation }: { navigation: RootNav }) {
             onRemoved={showNextAfterRemoval}
             onReplace={pane.replace}
             onActiveChange={onActiveChange}
+            onFollow={follow}
+            onCompose={settleAction}
           />
         </View>
       )}

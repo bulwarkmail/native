@@ -34,6 +34,7 @@ import { classifyOutgoing } from '../../lib/classification-labels';
 import { automaticLabel } from '../../lib/outgoing/classification';
 import { recipientsToConfirm } from '../../lib/outgoing/external-recipients';
 import { confirmExternalRecipientsAlert } from '../../lib/outgoing/confirm-external-alert';
+import { quickReplyKey, useQuickReplyDraft } from '../../lib/quick-reply-drafts';
 
 interface Props {
   email: Email;
@@ -63,18 +64,14 @@ export function QuickReplyBox({ email, jmapAccountId, onMoreOptions, onSent, onF
   const signatureSeparatorEnabled = useSettingsStore((s) => s.signatureSeparatorEnabled);
   const signatureReplyForwardEnabled = useSettingsStore((s) => s.signatureReplyForwardEnabled);
   const mailboxes = useEmailStore((s) => s.mailboxes);
-  const [text, setText] = React.useState('');
-  const [sending, setSending] = React.useState(false);
-
-  React.useEffect(() => { setText(''); }, [email.id]);
   // The login the message on screen belongs to: the one active when it was
   // shown. A switch while it stays on screen must not send the reply, or
   // flag the original, through the other login (lib/compose-login).
   const ownerLoginRef = React.useRef(useAccountStore.getState().activeAccountId);
   React.useEffect(() => { ownerLoginRef.current = useAccountStore.getState().activeAccountId; }, [email.id]);
-
-  // Taps while a send question is open do nothing.
-  const checkingRef = React.useRef(false);
+  const draftKey = quickReplyKey(ownerLoginRef.current, jmapAccountId, email.id);
+  const { text, setText, busy, run, markSending, transfer } = useQuickReplyDraft(draftKey);
+  const sending = busy === 'sending';
 
   const from = email.from?.[0];
   if (!from?.email || email.keywords?.$draft) return null;
@@ -129,19 +126,11 @@ export function QuickReplyBox({ email, jmapAccountId, onMoreOptions, onSent, onF
     }
   });
 
-  const send = async () => {
-    if (checkingRef.current) return;
-    checkingRef.current = true;
-    try {
-      await sendInner();
-    } finally {
-      checkingRef.current = false;
-    }
-  };
+  const send = () => run(sendInner);
 
   const sendInner = async () => {
     const body = text.trim();
-    if (!body || sending) return;
+    if (!body) return;
     if (refuseAfterSwitch()) return;
     const ownEmails = identities.map((i) => i.email).filter(Boolean);
     // The own identity the message was delivered to (or, for our own message,
@@ -193,7 +182,7 @@ export function QuickReplyBox({ email, jmapAccountId, onMoreOptions, onSent, onF
     if (!(await confirmExternalRecipientsAlert(external, t))) return;
     // The questions wait for the user, long enough for a switch of logins.
     if (refuseAfterSwitch()) return;
-    setSending(true);
+    markSending();
     try {
       // The account, identity and folders the reply goes out through, as the
       // composer picks them (#1090): a group address sends from the group's
@@ -298,8 +287,6 @@ export function QuickReplyBox({ email, jmapAccountId, onMoreOptions, onSent, onF
         return;
       }
       Alert.alert(t('email_composer.send_failed', 'Failed to send'), composerSendFailureMessage(err, t));
-    } finally {
-      setSending(false);
     }
   };
 
@@ -318,10 +305,10 @@ export function QuickReplyBox({ email, jmapAccountId, onMoreOptions, onSent, onF
         placeholderTextColor={c.mutedForeground}
         style={styles.input}
         multiline
-        editable={!sending}
+        editable={busy === null}
       />
       <View style={styles.actions}>
-        <Pressable style={styles.more} onPress={() => onMoreOptions(text)} hitSlop={10} accessibilityRole="button">
+        <Pressable style={styles.more} onPress={() => transfer(onMoreOptions)} disabled={busy !== null} hitSlop={10} accessibilityRole="button">
           <Maximize2 size={14} color={c.textSecondary} />
           <Text style={styles.moreText}>{t('email_viewer.more_options', 'More options')}</Text>
         </Pressable>

@@ -7,6 +7,7 @@ import {
 import type { LayoutChangeEvent, NativeSyntheticEvent, NativeScrollEvent } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { SafeAreaView, useHeaderBesideWindowControls, useHeaderLeading } from '../lib/window-controls';
+import { useIsFocused } from '@react-navigation/native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import {
   ArrowLeft, Star, Trash2, MoreVertical, Reply, ReplyAll, Forward,
@@ -52,7 +53,7 @@ import { shareEmailEml } from '../lib/email-export';
 import { useKeywordsStore, useAccountKeywordDefs, keywordToken, type KeywordDef } from '../stores/keywords-store';
 import { useSheetDrag } from '../lib/use-sheet-drag';
 import { useKeyboardObstruction } from '../lib/use-keyboard-obstruction';
-import { useLayout } from '../lib/use-layout';
+import { layoutFor, useLayout, useMeasuredMailContentWidth } from '../lib/use-layout';
 import { READING_CARD_GUTTER, mailTextFactor, readingLayout } from '../lib/mail-reading';
 import { useLocaleStore } from '../stores/locale-store';
 import {
@@ -62,12 +63,16 @@ import { replyComposeParams } from '../lib/reply-compose';
 import { heldReplyDraftContext, prepareReplyDrafts, resumableReplyDraftIds } from '../lib/reply-draft-resume';
 import { singleLine } from '../lib/single-line';
 import { buildForwardAsAttachmentPayload } from '../lib/forward-as-attachment';
-import { viewerInstance, viewerPages, type ViewerInstance } from '../lib/viewer-pages';
+import { replyActionToHandBack, useReplyAction } from '../lib/reply-action';
+import { PAGER_SETTLE_MS, pageAfterScroll, viewerInstance, viewerPages, type ViewerInstance } from '../lib/viewer-pages';
 import { accountScopedId, quickReplyTarget } from '../lib/thread-utils';
 import { scheduledEmailIdsInThread } from '../api/thread-scheduled';
 import { useProtectedSubject } from '../components/email/use-secure-message';
 import type { Email, EmailAddress, Identity } from '../api/types';
 import type { RootStackParamList } from '../navigation/types';
+import { mailSplitFit, paneFitToRemember, returnsToPane } from '../navigation/open-message';
+import { setPendingMailMessage } from '../navigation/pending-mail-message';
+import { useAuthStore } from '../stores/auth-store';
 import { MODAL_ORIENTATIONS } from '../lib/modal-orientations';
 import { useSheetInsets } from '../lib/use-layout';
 import { useSheetBottomInset } from '../lib/sheet-bottom-inset';
@@ -80,7 +85,7 @@ type Props = NativeStackScreenProps<RootStackParamList, 'EmailThread'> & {
   /** Shown in a split view's detail pane: no back button. */
   embedded?: boolean;
   /** The pager moved to another message (the list highlights it). */
-  onActiveChange?: (emailId: string) => void;
+  onActiveChange?: (emailId: string, threadId?: string) => void;
 };
 
 // How much of the card above the opened one stays in view when a long
@@ -133,9 +138,8 @@ function EmailViewer({ route, navigation, embedded = false, onActiveChange }: Pr
   const [activeEmailId, setActiveEmailId] = React.useState(route.params.emailId);
   const onActiveChangeRef = React.useRef(onActiveChange);
   onActiveChangeRef.current = onActiveChange;
-  React.useEffect(() => { onActiveChangeRef.current?.(activeEmailId); }, [activeEmailId]);
   const insets = useSafeAreaInsets();
-  const { width: windowWidth } = useWindowDimensions();
+  const { width: windowWidth, height: windowHeight } = useWindowDimensions();
   // Pages are as wide as the pager itself, which is the window on a phone
   // but only the detail pane in a split view. Measured, so a rotation or a
   // pane resize re-sizes them. The pages render only once it is measured:
@@ -145,6 +149,7 @@ function EmailViewer({ route, navigation, embedded = false, onActiveChange }: Pr
   // reopened.
   const [measuredWidth, setMeasuredWidth] = React.useState(0);
   const pageWidth = measuredWidth || windowWidth;
+  const wideWindow = useLayout().isSplit;
   const markRead = useEmailStore((s) => s.markRead);
   const setKeywordForEmails = useEmailStore((s) => s.setKeywordForEmails);
   const deleteEmail = useEmailStore((s) => s.deleteEmail);
@@ -200,8 +205,37 @@ function EmailViewer({ route, navigation, embedded = false, onActiveChange }: Pr
   const currentIndex = emails.findIndex((e) => e.id === activeEmailId);
   const prevEmail = currentIndex > 0 ? emails[currentIndex - 1] : null;
   const nextEmail = currentIndex >= 0 && currentIndex < emails.length - 1 ? emails[currentIndex + 1] : null;
+  const paged = emails.length > 1;
   const prevId = prevEmail?.id;
   const nextId = nextEmail?.id;
+
+  const readingPane = useSettingsStore((s) => s.readingPane);
+  const paneFit = mailSplitFit(windowWidth, windowHeight, useMeasuredMailContentWidth(windowWidth, layoutFor(windowWidth, windowHeight).isSplit));
+  const lastPaneFit = React.useRef(paneFit);
+  const focused = useIsFocused();
+  const openedAccount = React.useRef(useAuthStore.getState().activeAccountId);
+  React.useEffect(() => {
+    const before = lastPaneFit.current;
+    lastPaneFit.current = paneFitToRemember({ last: before, now: paneFit, focused });
+    if (embedded) return;
+    const stack = navigation.getState().routes.map((r) => r.name);
+    const sameAccount = useAuthStore.getState().activeAccountId === openedAccount.current;
+    if (!returnsToPane({ fromPane: route.params.fromPane === true, before, now: paneFit, readingPane, stack, focused, sameAccount })) return;
+    const page = emails.find((e) => e.id === activeEmailId);
+    setPendingMailMessage(
+      {
+        ...route.params,
+        emailId: activeEmailId,
+        threadId: page?.threadId ?? route.params.threadId,
+        subject: activeEmailId === route.params.emailId ? route.params.subject : undefined,
+        fromPane: undefined,
+        action: replyActionToHandBack({ action: route.params.action, opened: reply.opened.current, samePage: activeEmailId === route.params.emailId }),
+      },
+      openedAccount.current,
+    );
+    reply.handBack();
+    navigation.goBack();
+  }, [paneFit, focused, embedded, navigation, route.params, readingPane, emails, activeEmailId]);
 
   const [error, setError] = React.useState<string | null>(null);
   const [moreMenuOpen, setMoreMenuOpen] = React.useState(false);
@@ -238,6 +272,8 @@ function EmailViewer({ route, navigation, embedded = false, onActiveChange }: Pr
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [activeEmailId, cacheVersion, detailOf],
   );
+  const activeThreadId = email?.threadId ?? emails[currentIndex]?.threadId;
+  React.useEffect(() => { onActiveChangeRef.current?.(activeEmailId, activeThreadId); }, [activeEmailId, activeThreadId]);
   // Conversations whose fetch failed with nothing held: shown as one message.
   const failedThreads = React.useRef(new Set<string>()).current;
 
@@ -341,8 +377,21 @@ function EmailViewer({ route, navigation, embedded = false, onActiveChange }: Pr
     if (target) setActiveEmailId(target.id);
   }, [emails, pageWidth, releaseNeighbours]);
 
+  const settleUntil = React.useRef(0);
+  const onDragBegin = React.useCallback(() => {
+    settleUntil.current = 0;
+    releaseNeighbours();
+  }, [releaseNeighbours]);
   const onMomentumEnd = React.useCallback((e: NativeSyntheticEvent<NativeScrollEvent>) => {
-    const index = Math.round(e.nativeEvent.contentOffset.x / pageWidth);
+    const settling = Date.now() < settleUntil.current;
+    const index = pageAfterScroll({ settling, offset: e.nativeEvent.contentOffset.x, pageWidth, count: emails.length });
+    if (index === null) {
+      const active = emails.findIndex((m) => m.id === activeEmailId);
+      if (active >= 0 && Math.abs(e.nativeEvent.contentOffset.x - active * pageWidth) > 1) {
+        listRef.current?.scrollToOffset({ offset: active * pageWidth, animated: false });
+      }
+      return;
+    }
     const target = emails[index];
     if (target && target.id !== activeEmailId) setActiveEmailId(target.id);
   }, [emails, pageWidth, activeEmailId]);
@@ -357,6 +406,7 @@ function EmailViewer({ route, navigation, embedded = false, onActiveChange }: Pr
     if (index >= 0) listRef.current?.scrollToOffset({ offset: index * pageWidth, animated: false });
   }, [emails, activeEmailId, pageWidth]);
   React.useLayoutEffect(() => {
+    settleUntil.current = Date.now() + PAGER_SETTLE_MS;
     snapToActive();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pageWidth]);
@@ -707,6 +757,7 @@ function EmailViewer({ route, navigation, embedded = false, onActiveChange }: Pr
   const navigateCompose = React.useCallback((mode: 'reply' | 'replyAll' | 'forward', target?: Email, typed?: string) => {
     const source = target ?? email;
     if (!source) return;
+    if (mode !== 'forward' && source.id === route.params.emailId) reply.settle();
     if (mode !== 'forward' && !typed?.trim()) {
       const draft = heldReplyDraftContext(mode, source, ownerAccountId, scopedMailboxes);
       if (draft) {
@@ -716,21 +767,21 @@ function EmailViewer({ route, navigation, embedded = false, onActiveChange }: Pr
     }
     const params = replyComposeParams(mode, source, ownerAccountId, typed);
     if (params) navigation.navigate('Compose', params);
-  }, [email, navigation, ownerAccountId, scopedMailboxes]);
+  }, [email, navigation, ownerAccountId, scopedMailboxes, route.params.emailId]);
 
   // Opened to reply (a widget's Reply): the composer follows as soon as the
   // message is here, once. If it never loads, the reader's error says why.
   // The saved reply has only just started loading then, so it gets a moment.
-  const replyPending = React.useRef(route.params.action === 'reply');
-  React.useEffect(() => {
-    if (!replyPending.current || email?.id !== route.params.emailId) return;
-    replyPending.current = false;
-    const prepared = email.threadId
-      ? prepareReplyDrafts(email.threadId, ownerAccountId, scopedMailboxes)
-      : Promise.resolve();
-    void Promise.race([prepared, new Promise((r) => setTimeout(r, REPLY_DRAFT_WAIT_MS))])
-      .then(() => navigateCompose('reply', email));
-  }, [email, route.params.emailId, navigateCompose, ownerAccountId, scopedMailboxes]);
+  const reply = useReplyAction({
+    wanted: route.params.action === 'reply',
+    message: email && email.id === route.params.emailId ? email : null,
+    focused,
+    waitMs: REPLY_DRAFT_WAIT_MS,
+    start: (source) => ({
+      prepared: source.threadId ? prepareReplyDrafts(source.threadId, ownerAccountId, scopedMailboxes) : Promise.resolve(),
+      open: () => navigateCompose('reply', source),
+    }),
+  });
 
   // Forward the raw message as a message/rfc822 attachment (webmail 1.8.1).
   const onForwardAsAttachment = () => {
@@ -947,7 +998,7 @@ function EmailViewer({ route, navigation, embedded = false, onActiveChange }: Pr
             // Not removeClippedSubviews: with three pages it saves nothing,
             // and Android can leave the open page detached after a resize.
             scrollEnabled={!pagerLocked && kbObstruction === 0}
-            onScrollBeginDrag={releaseNeighbours}
+            onScrollBeginDrag={onDragBegin}
             onMomentumScrollEnd={onMomentumEnd}
             renderItem={({ item, index }) => (
               <View style={{ width: pageWidth }}>
@@ -979,6 +1030,7 @@ function EmailViewer({ route, navigation, embedded = false, onActiveChange }: Pr
                   scheduleMarkRead={scheduleMarkRead}
                   styles={styles}
                   bottomBarHeight={bottomBarHeight}
+                  subjectStar={!wideWindow}
                   kbObstruction={item.id === activeEmailId ? kbObstruction : 0}
                   onToggleStar={toggleStarFor}
                   onAddressPress={setAddressSheet}
@@ -996,12 +1048,14 @@ function EmailViewer({ route, navigation, embedded = false, onActiveChange }: Pr
           {/* Bottom action bar (hidden while keyboard is up so quick reply stays visible) */}
           {kbObstruction === 0 && (
             <View style={[styles.bottomBar, { paddingBottom: Math.max(insets.bottom, 4), paddingLeft: insets.left, paddingRight: insets.right }]}>
-              <BottomBarButton
-                icon={<ChevronLeft size={20} color={c.textMuted} />}
-                label={t('email_viewer.previous', 'Prev')}
-                onPress={prevEmail ? () => goToIndex(currentIndex - 1) : undefined}
-                disabled={!prevEmail}
-              />
+              {paged && (
+                <BottomBarButton
+                  icon={<ChevronLeft size={20} color={c.textMuted} />}
+                  label={t('email_viewer.previous', 'Prev')}
+                  onPress={prevEmail ? () => goToIndex(currentIndex - 1) : undefined}
+                  disabled={!prevEmail}
+                />
+              )}
               {bottomActions.map((id) => {
                 const def = quickActionRegistry[id];
                 return (
@@ -1014,12 +1068,14 @@ function EmailViewer({ route, navigation, embedded = false, onActiveChange }: Pr
                   />
                 );
               })}
-              <BottomBarButton
-                icon={<ChevronRight size={20} color={c.textMuted} />}
-                label={t('email_viewer.next', 'Next')}
-                onPress={nextEmail ? () => goToIndex(currentIndex + 1) : undefined}
-                disabled={!nextEmail}
-              />
+              {paged && (
+                <BottomBarButton
+                  icon={<ChevronRight size={20} color={c.textMuted} />}
+                  label={t('email_viewer.next', 'Next')}
+                  onPress={nextEmail ? () => goToIndex(currentIndex + 1) : undefined}
+                  disabled={!nextEmail}
+                />
+              )}
             </View>
           )}
         </>
@@ -1146,6 +1202,7 @@ interface EmailPaneProps {
   scheduleMarkRead: (email: Email) => () => void;
   styles: ReturnType<typeof makeStyles>;
   bottomBarHeight: number;
+  subjectStar: boolean;
   kbObstruction: number;
   onToggleStar: (email: Email) => void;
   onAddressPress: (address: EmailAddress) => void;
@@ -1166,7 +1223,7 @@ function EmailPane({
   id, active, bodyEnabled, onBodySettled, threadIdHint, email, row, threadIds, memberOf, threadSizeHint,
   threading, jmapAccountId, currentMailboxRole, identities, themeOverrides, plainOverrides, onShowFormatted,
   ensureDetail, ensureDetails,
-  ensureThread, scheduleMarkRead, styles, bottomBarHeight, kbObstruction, onToggleStar, onAddressPress,
+  ensureThread, scheduleMarkRead, styles, bottomBarHeight, subjectStar, kbObstruction, onToggleStar, onAddressPress,
   onEmailPatched, onReply, onSwipe, onZoomChange,
 }: EmailPaneProps) {
   const c = useColors();
@@ -1404,7 +1461,7 @@ function EmailPane({
             <View style={styles.threadCount}>
               <Text style={styles.threadCountText}>{conversation ? conversation.length : threadSizeHint}</Text>
             </View>
-          ) : (
+          ) : subjectStar && (
             <Pressable
               onPress={email ? () => onToggleStar(email) : undefined}
               hitSlop={8}

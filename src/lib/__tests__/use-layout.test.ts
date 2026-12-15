@@ -5,7 +5,8 @@ vi.mock('react-native-safe-area-context', () => ({ useSafeAreaInsets: () => ({ t
 
 import {
   DOCKED_WIDTH, READING_PANE_MIN, TAB_RAIL_WIDTH, contentWidthFor, floatingCardFrame, layoutFor, listPaneWidth,
-  mailLayoutFor, mailScreenLayoutFor, measuredContentWidth, paneLayoutFor, sheetSideInsets,
+  mailLayoutFor, mailScreenLayoutFor, measuredContentWidth, paneLayoutFor,
+  sheetSideInsets,
 } from '../use-layout';
 
 const NO_INSETS = { left: 0, right: 0 };

@@ -45,9 +45,9 @@ describe('reading pane setting wiring', () => {
 
   it('lets the open message go when the setting turned the split off, and keeps it when the room did', () => {
     for (const screen of ['screens/MailTab.tsx', 'screens/UnifiedInboxScreen.tsx']) {
-      expect(read(screen)).toMatch(/useMessagePane\(navigation, layout\.isSplit, readingPane === 'off'\)/);
+      expect(read(screen)).toMatch(/useMessagePane\(navigation, layout\.isSplit, readingPane === 'off', focused\)/);
     }
-    expect(read('lib/use-message-pane.ts')).toMatch(/if \(!turnedOff\) navigation\.navigate\('EmailThread', openRef\.current\.params\);\s+close\(\);/);
+    expect(read('lib/use-message-pane.ts')).toMatch(/foldOutStep\(\{ isSplit, hasOpen: current !== null, turnedOff, focused, ownAccount \}\)/);
   });
 
   it('is offered under Settings > Layout', () => {

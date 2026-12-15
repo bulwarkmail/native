@@ -82,6 +82,7 @@ export type RootStackParamList = {
     emailIds?: string[];
     /** Open the composer on a reply once the message has loaded (widget Reply). */
     action?: 'reply';
+    fromPane?: boolean;
   };
   EmailSource: { emailId: string; blobId: string; subject?: string; jmapAccountId?: string };
   Compose:
