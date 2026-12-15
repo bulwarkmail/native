@@ -1,6 +1,7 @@
 package com.anonymous.bulwarkmobile
 
 import android.app.Application
+import android.content.Context
 import android.content.res.Configuration
 
 import com.facebook.react.PackageList
@@ -38,6 +39,13 @@ class MainApplication : Application(), ReactApplication {
 
   override val reactHost: ReactHost
     get() = ReactNativeHostWrapper.createReactHost(applicationContext, reactNativeHost)
+
+  override fun attachBaseContext(base: Context) {
+    super.attachBaseContext(base)
+    // Before the content providers start, which run ahead of onCreate and
+    // may already open connections.
+    PostQuantumTls.install()
+  }
 
   override fun onCreate() {
     super.onCreate()

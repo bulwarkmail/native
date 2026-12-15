@@ -1,0 +1,59 @@
+package com.anonymous.bulwarkmobile
+
+import android.util.Log
+import java.security.Provider
+import java.security.Security
+import org.conscrypt.Conscrypt
+
+/**
+ * Puts the Conscrypt the app bundles in front of the platform's for TLS, so
+ * every connection the app opens offers the hybrid post-quantum key exchange
+ * X25519MLKEM768 (Conscrypt 2.7.0 and later do by default). The platform's
+ * Conscrypt doesn't offer it on the Android versions people run.
+ *
+ * Only `SSLContext` comes from the bundled library. That reaches every client
+ * in the process without touching it: React Native's OkHttp clients, the ones
+ * Expo modules and the push fetcher build themselves, and HttpsURLConnection,
+ * because each takes its context from `SSLContext.getInstance("TLS")` or the
+ * default context. Every other algorithm (Cipher, Signature, KeyFactory,
+ * SecureRandom, AndroidKeyStore) still comes from the platform, so
+ * SecureStore and the stored credentials work as before.
+ *
+ * Certificates are checked as before: Conscrypt on Android registers no trust
+ * manager of its own, so it takes the platform's default one, which follows
+ * the network security config (system and user CAs).
+ *
+ * When the native library can't load (an ABI the APK doesn't carry, a vendor
+ * ROM), nothing is installed and the app connects through the platform's TLS.
+ */
+object PostQuantumTls {
+    private const val TAG = "BulwarkTls"
+
+    /** Call once, before anything opens a connection. */
+    fun install() {
+        try {
+            Security.insertProviderAt(TlsOnlyProvider(Conscrypt.newProvider()), 1)
+        } catch (e: Throwable) {
+            Log.w(TAG, "Bundled Conscrypt unavailable, using the platform's TLS", e)
+        }
+    }
+}
+
+/**
+ * Offers only the `SSLContext` services of [conscrypt]. Lookups of anything
+ * else fall through to the next provider, as if this one weren't there.
+ */
+@Suppress("DEPRECATION")
+internal class TlsOnlyProvider(private val conscrypt: Provider) :
+    Provider("BulwarkTls", 1.0, "TLS from the bundled Conscrypt") {
+
+    override fun getService(type: String, algorithm: String): Service? =
+        if (type == SSL_CONTEXT) conscrypt.getService(type, algorithm) else null
+
+    override fun getServices(): Set<Service> =
+        conscrypt.services.filterTo(LinkedHashSet()) { it.type == SSL_CONTEXT }
+
+    private companion object {
+        const val SSL_CONTEXT = "SSLContext"
+    }
+}
