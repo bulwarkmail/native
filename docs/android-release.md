@@ -285,9 +285,11 @@ post-quantum key exchange. Android's monthly updates no longer fix TLS bugs
 for the app: only a new Conscrypt version in a new app release does.
 
 - Dependabot opens a pull request when Conscrypt has a new version
-  (`.github/dependabot.yml`). Merge it and run
-  `node scripts/generate-licences.mjs`, which reads the version from
-  `build.gradle`.
+  (`.github/dependabot.yml`). It changes only `build.gradle`, so the licences
+  test fails on it. Check out the Dependabot branch, run
+  `node scripts/generate-licences.mjs` (it reads the version from
+  `build.gradle`), push the updated `src/lib/licences.json` to the same pull
+  request, and merge once CI is green.
 - Before each release, check
   [Conscrypt's releases](https://github.com/google/conscrypt/releases) for a
   newer version.

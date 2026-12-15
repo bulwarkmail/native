@@ -23,7 +23,10 @@ describe('open-source licences', () => {
     const gradle = readFileSync(join(__dirname, '..', '..', '..', 'android', 'app', 'build.gradle'), 'utf8');
     const pinned = gradle.match(/['"]org\.conscrypt:conscrypt-android:([^'"]+)['"]/)?.[1];
     expect(pinned).toBeTruthy();
-    expect(licences.libraries.find((l) => l.name === 'Conscrypt')?.version).toBe(pinned);
+    expect(
+      licences.libraries.find((l) => l.name === 'Conscrypt')?.version,
+      'Conscrypt in src/lib/licences.json differs from android/app/build.gradle: run `node scripts/generate-licences.mjs`',
+    ).toBe(pinned);
   });
 
   it('names the app licence from package.json', () => {
