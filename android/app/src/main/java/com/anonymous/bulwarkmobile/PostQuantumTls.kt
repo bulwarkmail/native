@@ -27,14 +27,15 @@ import org.conscrypt.Conscrypt
  * ROM), nothing is installed and the app connects through the platform's TLS.
  */
 object PostQuantumTls {
-    private const val TAG = "BulwarkTls"
+    /** The provider's name, also the log tag. */
+    const val NAME = "BulwarkTls"
 
     /** Call once, before anything opens a connection. */
     fun install() {
         try {
             Security.insertProviderAt(TlsOnlyProvider(Conscrypt.newProvider()), 1)
         } catch (e: Throwable) {
-            Log.w(TAG, "Bundled Conscrypt unavailable, using the platform's TLS", e)
+            Log.w(NAME, "Bundled Conscrypt unavailable, using the platform's TLS", e)
         }
     }
 }
@@ -45,7 +46,7 @@ object PostQuantumTls {
  */
 @Suppress("DEPRECATION")
 internal class TlsOnlyProvider(private val conscrypt: Provider) :
-    Provider("BulwarkTls", 1.0, "TLS from the bundled Conscrypt") {
+    Provider(PostQuantumTls.NAME, 1.0, "TLS from the bundled Conscrypt") {
 
     override fun getService(type: String, algorithm: String): Service? =
         if (type == SSL_CONTEXT) conscrypt.getService(type, algorithm) else null
