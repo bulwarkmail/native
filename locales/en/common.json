@@ -5959,6 +5959,7 @@
     "rename_success": "Renamed",
     "rename_error": "Couldn't rename",
     "download_error": "Couldn't download",
+    "saved": "Saved {name}",
     "download_zip": "Download as zip",
     "zipping": "Preparing {name}",
     "download_canceled": "Download cancelled",

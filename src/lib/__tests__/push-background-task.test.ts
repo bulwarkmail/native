@@ -355,6 +355,17 @@ describe('pushBackgroundTask notifications', () => {
       expect(shown()).toEqual(['before', 'after']);
     });
 
+    it.each([
+      ['a muted Inbox', { accounts: [], mailboxes: { 'jmap-primary/inbox': true } }],
+      ['the Inbox of a muted account', { accounts: ['jmap-primary'], mailboxes: {} }],
+    ])('announces nothing for %s', async (_name, notificationMutes) => {
+      await AsyncStorage.setItem('webmail:settings:v1', JSON.stringify({ notificationMutes }));
+
+      await pushBackgroundTask({ kind: 'jmap-state-change', accountLabel: 'alice', changed: '{"jmap-primary":{"EmailDelivery":"s"}}' });
+
+      expect(shown()).toEqual([]);
+    });
+
     it("does not hold one account's push behind another account's slow lookup", async () => {
       const BOB = 'bob@other.example.com';
       await AsyncStorage.setItem('push:accountIds:v1', JSON.stringify([LOCAL, BOB]));
