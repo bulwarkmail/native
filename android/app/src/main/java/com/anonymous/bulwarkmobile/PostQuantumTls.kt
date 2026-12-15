@@ -56,12 +56,14 @@ object PostQuantumTls {
             warn("TLS provider not first (position $position)", null)
             return false
         }
-        // SSLSocketFactory.getDefault() still answers with the platform's
-        // class, which security.properties names. HttpsURLConnection took the
-        // default context instead on Android 12L, 14 and 16; setting it here
-        // makes that hold on every version.
-        // Below 26 the platform's HTTP code caps HttpsURLConnection at TLS 1.2,
-        // which has no post-quantum group: it keeps the platform's TLS there.
+        // On API 24 to 26 HttpsURLConnection's default factory is the
+        // platform's class that security.properties names. On 32, 34 and 36
+        // it came from the default SSLContext (the bundled one once this
+        // provider is first), which the first SSLContext.getDefault() call
+        // caches for good. Setting the default here makes HttpsURLConnection
+        // use the bundled TLS on every version from 26. Not below 26: the
+        // platform's HTTP code caps HttpsURLConnection at TLS 1.2 there,
+        // which has no post-quantum group.
         if (sdkInt >= Build.VERSION_CODES.O) {
             try {
                 HttpsURLConnection.setDefaultSSLSocketFactory(SSLContext.getInstance("Default").socketFactory)
