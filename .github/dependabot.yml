@@ -1,0 +1,11 @@
+version: 2
+updates:
+  # The app bundles Conscrypt for TLS on Android (docs/android-release.md,
+  # "TLS library"), so its security fixes reach users only through a version
+  # bump here. The other Gradle and npm dependencies are updated by hand.
+  - package-ecosystem: gradle
+    directory: /android
+    schedule:
+      interval: weekly
+    allow:
+      - dependency-name: "org.conscrypt:*"
