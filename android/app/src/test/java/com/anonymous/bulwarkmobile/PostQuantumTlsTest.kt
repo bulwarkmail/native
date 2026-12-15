@@ -63,7 +63,7 @@ class PostQuantumTlsTest {
 
     @Test
     fun `install puts the wrapper first and TLS lookups get the wrapped provider`() {
-        assertTrue(PostQuantumTls.install({ fake }, warn))
+        assertTrue(PostQuantumTls.install({ fake }, warn, sdkInt = 34))
         val first = Security.getProviders()[0]
         assertTrue(first is TlsOnlyProvider)
         assertEquals(PostQuantumTls.NAME, first.name)
@@ -73,15 +73,28 @@ class PostQuantumTlsTest {
     }
 
     @Test
+    fun `from Android 8 HttpsURLConnection gets the bundled TLS by default`() {
+        assertTrue(PostQuantumTls.install({ fake }, warn, sdkInt = 26))
+        assertTrue(HttpsURLConnection.getDefaultSSLSocketFactory() is FakeSocketFactory)
+    }
+
+    @Test
+    fun `below Android 8 HttpsURLConnection keeps the platform's default`() {
+        assertTrue(PostQuantumTls.install({ fake }, warn, sdkInt = 25))
+        assertSame(fake, SSLContext.getInstance("TLS").provider)
+        assertSame(httpsDefaultBefore, HttpsURLConnection.getDefaultSSLSocketFactory())
+    }
+
+    @Test
     fun `every other lookup skips it`() {
-        assertTrue(PostQuantumTls.install({ fake }, warn))
+        assertTrue(PostQuantumTls.install({ fake }, warn, sdkInt = 34))
         assertNotSame(fake, MessageDigest.getInstance("SHA-256").provider)
     }
 
     @Test
     fun `a library that fails to load leaves everything as it was`() {
         for (error in listOf(UnsatisfiedLinkError("no libconscrypt_jni"), NoClassDefFoundError("org/conscrypt/NativeCrypto"))) {
-            assertFalse(PostQuantumTls.install({ throw error }, warn))
+            assertFalse(PostQuantumTls.install({ throw error }, warn, sdkInt = 34))
             assertEquals(providersBefore, Security.getProviders().map { it.name })
             assertSame(httpsDefaultBefore, HttpsURLConnection.getDefaultSSLSocketFactory())
         }
@@ -90,8 +103,8 @@ class PostQuantumTlsTest {
 
     @Test
     fun `a second install reports that it did nothing`() {
-        assertTrue(PostQuantumTls.install({ fake }, warn))
-        assertFalse(PostQuantumTls.install({ fake }, warn))
+        assertTrue(PostQuantumTls.install({ fake }, warn, sdkInt = 34))
+        assertFalse(PostQuantumTls.install({ fake }, warn, sdkInt = 34))
         assertEquals(1, Security.getProviders().count { it.name == PostQuantumTls.NAME })
         assertEquals(1, warnings.size)
     }

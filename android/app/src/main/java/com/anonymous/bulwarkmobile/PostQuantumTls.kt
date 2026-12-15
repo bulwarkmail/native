@@ -1,5 +1,6 @@
 package com.anonymous.bulwarkmobile
 
+import android.os.Build
 import android.util.Log
 import java.security.Provider
 import java.security.Security
@@ -41,6 +42,7 @@ object PostQuantumTls {
     fun install(
         newProvider: () -> Provider = Conscrypt::newProvider,
         warn: (String, Throwable?) -> Unit = { message, e -> Log.w(NAME, message, e) },
+        sdkInt: Int = Build.VERSION.SDK_INT,
     ): Boolean {
         val provider = try {
             TlsOnlyProvider(newProvider())
@@ -58,10 +60,14 @@ object PostQuantumTls {
         // class, which security.properties names. HttpsURLConnection took the
         // default context instead on Android 12L, 14 and 16; setting it here
         // makes that hold on every version.
-        try {
-            HttpsURLConnection.setDefaultSSLSocketFactory(SSLContext.getInstance("Default").socketFactory)
-        } catch (e: Throwable) {
-            warn("HttpsURLConnection keeps the platform's TLS", e)
+        // Below 26 the platform's HTTP code caps HttpsURLConnection at TLS 1.2,
+        // which has no post-quantum group: it keeps the platform's TLS there.
+        if (sdkInt >= Build.VERSION_CODES.O) {
+            try {
+                HttpsURLConnection.setDefaultSSLSocketFactory(SSLContext.getInstance("Default").socketFactory)
+            } catch (e: Throwable) {
+                warn("HttpsURLConnection keeps the platform's TLS", e)
+            }
         }
         return true
     }
