@@ -14,8 +14,18 @@ import { fileURLToPath } from 'node:url';
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const pkg = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8'));
 
+// Native libraries that come from Gradle, with the version the build pins.
+const gradle = readFileSync(join(ROOT, 'android', 'app', 'build.gradle'), 'utf8');
+function gradleVersion(coordinate) {
+  const match = gradle.match(new RegExp(`['"]${coordinate.replaceAll('.', '\\.')}:([^'"]+)['"]`));
+  if (!match) throw new Error(`${coordinate} is not in android/app/build.gradle`);
+  return match[1];
+}
+
 // Code that isn't an npm dependency but ships in the app.
 const VENDORED = [
+  // TLS on Android (android/.../PostQuantumTls.kt), with BoringSSL inside.
+  { name: 'Conscrypt', version: gradleVersion('org.conscrypt:conscrypt-android'), license: 'Apache-2.0', url: 'https://github.com/google/conscrypt' },
   { name: 'Tabler Icons', version: '', license: 'MIT', url: 'https://tabler.io/icons' },
   // Reading fonts (scripts/build-reading-fonts.py).
   { name: 'Atkinson Hyperlegible Next', version: '', license: 'OFL-1.1', url: 'https://github.com/googlefonts/atkinson-hyperlegible-next' },

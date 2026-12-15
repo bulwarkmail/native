@@ -281,6 +281,12 @@
       "url": "https://github.com/pmndrs/zustand"
     },
     {
+      "name": "Conscrypt",
+      "version": "2.10.0",
+      "license": "Apache-2.0",
+      "url": "https://github.com/google/conscrypt"
+    },
+    {
       "name": "Tabler Icons",
       "version": "",
       "license": "MIT",
