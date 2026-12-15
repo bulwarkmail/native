@@ -3,21 +3,25 @@ package com.anonymous.bulwarkmobile
 import android.util.Log
 import java.security.Provider
 import java.security.Security
+import javax.net.ssl.HttpsURLConnection
+import javax.net.ssl.SSLContext
 import org.conscrypt.Conscrypt
 
 /**
  * Puts the Conscrypt the app bundles in front of the platform's for TLS, so
- * every connection the app opens offers the hybrid post-quantum key exchange
+ * the app's connections offer the hybrid post-quantum key exchange
  * X25519MLKEM768 (Conscrypt 2.7.0 and later do by default). The platform's
  * Conscrypt doesn't offer it on the Android versions people run.
  *
  * Only `SSLContext` comes from the bundled library. That reaches every client
- * in the process without touching it: React Native's OkHttp clients, the ones
- * Expo modules and the push fetcher build themselves, and HttpsURLConnection,
- * because each takes its context from `SSLContext.getInstance("TLS")` or the
- * default context. Every other algorithm (Cipher, Signature, KeyFactory,
+ * that takes its context from `SSLContext.getInstance("TLS")` or the default
+ * context: React Native's OkHttp clients, the ones Expo modules and the push
+ * fetcher build themselves, and HttpsURLConnection through the default socket
+ * factory set here. Every other algorithm (Cipher, Signature, KeyFactory,
  * SecureRandom, AndroidKeyStore) still comes from the platform, so
- * SecureStore and the stored credentials work as before.
+ * SecureStore and the stored credentials work as before. A library that sets
+ * its own socket factory, or adds a provider in front of this one (Google
+ * Play services' ProviderInstaller), takes TLS back for its connections.
  *
  * Certificates are checked as before: Conscrypt on Android registers no trust
  * manager of its own, so it takes the platform's default one, which follows
@@ -49,6 +53,15 @@ object PostQuantumTls {
             // -1: a provider with this name is there already (a second call).
             warn("TLS provider not first (position $position)", null)
             return false
+        }
+        // SSLSocketFactory.getDefault() still answers with the platform's
+        // class, which security.properties names. HttpsURLConnection took the
+        // default context instead on Android 12L, 14 and 16; setting it here
+        // makes that hold on every version.
+        try {
+            HttpsURLConnection.setDefaultSSLSocketFactory(SSLContext.getInstance("Default").socketFactory)
+        } catch (e: Throwable) {
+            warn("HttpsURLConnection keeps the platform's TLS", e)
         }
         return true
     }

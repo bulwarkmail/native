@@ -7,6 +7,7 @@ import java.security.MessageDigestSpi
 import java.security.Provider
 import java.security.SecureRandom
 import java.security.Security
+import javax.net.ssl.HttpsURLConnection
 import javax.net.ssl.KeyManager
 import javax.net.ssl.SSLContext
 import javax.net.ssl.SSLContextSpi
@@ -38,15 +39,18 @@ class PostQuantumTlsTest {
     private val warnings = mutableListOf<String>()
     private val warn: (String, Throwable?) -> Unit = { message, _ -> warnings += message }
     private lateinit var providersBefore: List<String>
+    private lateinit var httpsDefaultBefore: SSLSocketFactory
 
     @Before
     fun remember() {
         providersBefore = Security.getProviders().map { it.name }
+        httpsDefaultBefore = HttpsURLConnection.getDefaultSSLSocketFactory()
     }
 
     @After
     fun restore() {
         Security.removeProvider(PostQuantumTls.NAME)
+        HttpsURLConnection.setDefaultSSLSocketFactory(httpsDefaultBefore)
     }
 
     @Test
@@ -64,6 +68,7 @@ class PostQuantumTlsTest {
         assertTrue(first is TlsOnlyProvider)
         assertEquals(PostQuantumTls.NAME, first.name)
         assertSame(fake, SSLContext.getInstance("TLS").provider)
+        assertTrue(HttpsURLConnection.getDefaultSSLSocketFactory() is FakeSocketFactory)
         assertEquals(emptyList<String>(), warnings)
     }
 
@@ -78,6 +83,7 @@ class PostQuantumTlsTest {
         for (error in listOf(UnsatisfiedLinkError("no libconscrypt_jni"), NoClassDefFoundError("org/conscrypt/NativeCrypto"))) {
             assertFalse(PostQuantumTls.install({ throw error }, warn))
             assertEquals(providersBefore, Security.getProviders().map { it.name })
+            assertSame(httpsDefaultBefore, HttpsURLConnection.getDefaultSSLSocketFactory())
         }
         assertEquals(2, warnings.size)
     }
