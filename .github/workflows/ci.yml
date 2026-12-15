@@ -24,3 +24,66 @@ jobs:
 
       - name: Unit tests
         run: npm test
+
+  # The JVM unit tests of the Kotlin code under android/ (TLS setup, push,
+  # device sync). They run only when a push or pull request touches android/
+  # or the lockfile, which pins the Gradle plugins that settings.gradle loads
+  # from node_modules; other runs end after the check.
+  android-unit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Check for Android changes
+        id: changes
+        env:
+          EVENT: ${{ github.event_name }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          PUSH_BEFORE: ${{ github.event.before }}
+        run: |
+          if [ "$EVENT" = pull_request ]; then base="$PR_BASE"; else base="$PUSH_BEFORE"; fi
+          # A new branch has no previous commit to compare with: run.
+          if [ -z "$base" ] || ! git cat-file -e "$base^{commit}" 2>/dev/null; then
+            echo "run=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if git diff --quiet "$base" HEAD -- android package-lock.json .github/workflows/ci.yml; then
+            echo "run=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/setup-node@v4
+        if: steps.changes.outputs.run == 'true'
+        with:
+          node-version: 20
+          cache: npm
+
+      - if: steps.changes.outputs.run == 'true'
+        run: npm ci
+
+      - uses: actions/setup-java@v4
+        if: steps.changes.outputs.run == 'true'
+        with:
+          distribution: temurin
+          java-version: 17
+          cache: gradle
+
+      # As in release-android.yml: only platform-tools, Gradle fetches the
+      # platforms and build-tools it needs.
+      - uses: android-actions/setup-android@v3
+        if: steps.changes.outputs.run == 'true'
+        with:
+          packages: platform-tools
+
+      - name: Kotlin unit tests
+        if: steps.changes.outputs.run == 'true'
+        working-directory: android
+        run: |
+          chmod +x ./gradlew
+          ./gradlew :app:testGithubDebugUnitTest --no-daemon
