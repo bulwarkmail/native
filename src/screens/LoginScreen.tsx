@@ -108,6 +108,8 @@ export default function LoginScreen({ onLogin, isAddMode = false, onCancel }: Lo
   const [step, setStep] = React.useState<StepName>(start.step);
   const [history, setHistory] = React.useState<StepName[]>([]);
   const [email, setEmail] = React.useState(start.email);
+  // An OAuth client id the user entered for the browser sign-in (#195).
+  const [clientId, setClientId] = React.useState('');
   const [serverInput, setServerInput] = React.useState(start.serverUrl);
   const [serverUrl, setServerUrl] = React.useState(start.serverUrl);
   // The browser sign-in opens at the webmail an OAuth account signed in
@@ -347,7 +349,15 @@ export default function LoginScreen({ onLogin, isAddMode = false, onCancel }: Lo
       setBusy('browser');
       const wasAuthenticated = useAuthStore.getState().isAuthenticated;
       try {
-        await loginViaWebmail(target, { addAccount: isAddMode, signal: attempt.signal });
+        // The typed address lets the sign-in find an identity provider the
+        // server only accepts tokens from (#195).
+        const address = isEmailAddress(email.trim()) ? email.trim() : undefined;
+        await loginViaWebmail(target, {
+          addAccount: isAddMode,
+          signal: attempt.signal,
+          address,
+          clientId: clientId.trim() || undefined,
+        });
         if (!isLive(attempt)) return;
         // loginViaWebmail resolves quietly when the user closes the browser —
         // that's a cancellation, not a failure, so leave them where they were.
@@ -361,7 +371,7 @@ export default function LoginScreen({ onLogin, isAddMode = false, onCancel }: Lo
         if (endAttempt(attempt)) setBusy(null);
       }
     },
-    [beginAttempt, continueWithSecondFactor, endAttempt, finishIfSignedIn, isAddMode, loginViaWebmail, t],
+    [beginAttempt, clientId, continueWithSecondFactor, email, endAttempt, finishIfSignedIn, isAddMode, loginViaWebmail, t],
   );
 
   const handleEmailContinue = React.useCallback(async () => {
@@ -754,6 +764,8 @@ export default function LoginScreen({ onLogin, isAddMode = false, onCancel }: Lo
               goTo('server');
             }}
             onUsePassword={() => goTo('password')}
+            clientId={clientId}
+            onChangeClientId={setClientId}
             notice={notice}
           />
         ) : null}
