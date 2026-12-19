@@ -236,6 +236,7 @@ class FakeStyle {
   setProperty(name: string, value: string, priority = '') { this.props.set(name, { value, priority }); }
   getPropertyValue(name: string) { return this.props.get(name)?.value ?? ''; }
   getPropertyPriority(name: string) { return this.props.get(name)?.priority ?? ''; }
+  removeProperty(name: string) { this.props.delete(name); }
 }
 
 class FakeElement {
@@ -249,6 +250,7 @@ class FakeElement {
     add: (name: string) => { this.classes.add(name); },
   };
   isConnected = true;
+  ownerDocument: unknown = null;
   constructor(public tagName: string, public css: Css = {}, public id = '') {}
 
   contains(other: FakeElement | null): boolean {
@@ -342,6 +344,7 @@ function makeDoc(content: FakeElement[], opts: { htmlBg?: string; bodyBg?: strin
       : { complete: true, naturalWidth: 4, naturalHeight: 4, src: '' },
     byId: (id: string) => html.descendants().find((e) => e.id === id)!,
   };
+  for (const node of [html, ...html.descendants()]) node.ownerDocument = doc;
   return doc;
 }
 

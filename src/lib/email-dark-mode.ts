@@ -490,6 +490,56 @@ export const EMAIL_DARK_MODE_LIB = String.raw`(function () {
     return row(canvas.r / 255, 0).concat(row(canvas.g / 255, 1), row(canvas.b / 255, 2), [0, 0, 0, 1, 0]);
   }
 
+  // Every property the pass wrote, per document, with the value the mail had
+  // before. A copy puts the selection's colours into the clipboard, and the
+  // reader's dark ones would go into a reply (#1948): showAsSent takes the
+  // mail's own values back for that moment.
+  var darkWrites = new WeakMap();
+
+  function setDark(el, prop, value) {
+    var doc = el.ownerDocument;
+    var written = darkWrites.get(doc);
+    if (!written) {
+      written = new Map();
+      darkWrites.set(doc, written);
+    }
+    var props = written.get(el);
+    if (!props) {
+      props = {};
+      written.set(el, props);
+    }
+    if (!Object.prototype.hasOwnProperty.call(props, prop)) {
+      props[prop] = { value: el.style.getPropertyValue(prop), priority: el.style.getPropertyPriority(prop) };
+    }
+    el.style.setProperty(prop, value, 'important');
+  }
+
+  function putStyle(el, prop, was) {
+    if (was.value) el.style.setProperty(prop, was.value, was.priority);
+    else el.style.removeProperty(prop);
+  }
+
+  /**
+   * Puts the mail's own values back on everything the pass changed. Returns
+   * a function that brings the dark ones back.
+   */
+  function showAsSent(doc) {
+    var undo = [];
+    var written = darkWrites.get(doc);
+    if (written) {
+      written.forEach(function (props, el) {
+        Object.keys(props).forEach(function (prop) {
+          var now = { value: el.style.getPropertyValue(prop), priority: el.style.getPropertyPriority(prop) };
+          putStyle(el, prop, props[prop]);
+          undo.push(function () { putStyle(el, prop, now); });
+        });
+      });
+    }
+    return function () {
+      undo.forEach(function (fn) { fn(); });
+    };
+  }
+
   var flipFilters = new WeakMap();
 
   function flipFilterId(doc, bg) {
@@ -575,8 +625,25 @@ export const EMAIL_DARK_MODE_LIB = String.raw`(function () {
     });
   }
 
+  // The document's own origin: the webmail's, for the message frame (a
+  // srcdoc frame with allow-same-origin). Null when it can't be told.
+  function ownOrigin(doc) {
+    var view = docPart(doc, 'defaultView');
+    var origin = view && typeof view.origin === 'string' ? view.origin : '';
+    if (origin && origin !== 'null') return origin;
+    try { return new URL(docPart(doc, 'baseURI')).origin; } catch (e) { return null; }
+  }
+
+  // A copy whose pixels can be read: only from the webmail's own origin,
+  // where remote pictures come from while the admin's proxy is on. A copy
+  // from the sender's server needed it to send CORS headers, which few do,
+  // and the browser logged an error for every other picture.
   function loadCorsCopy(src, doc) {
     if (!/^https?:/i.test(src)) return Promise.resolve(null);
+    var origin = ownOrigin(doc);
+    var url;
+    try { url = new URL(src, origin || undefined); } catch (e) { return Promise.resolve(null); }
+    if (!origin || url.origin !== origin) return Promise.resolve(null);
     var copy = docCall(doc, 'createElement', ['img']);
     copy.crossOrigin = 'anonymous';
     copy.referrerPolicy = 'no-referrer';
@@ -615,11 +682,11 @@ export const EMAIL_DARK_MODE_LIB = String.raw`(function () {
     }).then(function (pixels) {
       if (!loaded || !img.isConnected || job.turn !== turn) return;
       if (!pixels) {
-        img.style.setProperty('background-color', formatColor(original), 'important');
+        setDark(img, 'background-color', formatColor(original));
         return;
       }
       var id = judgeImagePixels(pixels, bg) === 'flip' ? flipFilterId(doc, bg) : null;
-      if (id) img.style.setProperty('filter', (job.sender ? job.sender + ' ' : '') + 'url(#' + id + ')', 'important');
+      if (id) setDark(img, 'filter', (job.sender ? job.sender + ' ' : '') + 'url(#' + id + ')');
       else if (job.inline) img.style.setProperty('filter', job.inline, job.priority);
       else img.style.removeProperty('filter');
     });
@@ -677,6 +744,7 @@ export const EMAIL_DARK_MODE_LIB = String.raw`(function () {
       var painted = parseColor(htmlStyle.backgroundColor, doc);
       var mailCanvas = painted && painted.a === 1 ? painted : null;
       var base = mailCanvas ? darken(mailCanvas) : canvas;
+      var ownDarkPage = !!options.ownDarkStyles && !mailCanvas;
 
       var elements = [body];
       var all = body.querySelectorAll('*');
@@ -813,7 +881,7 @@ export const EMAIL_DARK_MODE_LIB = String.raw`(function () {
 
       var writes = [];
       var set = function (el, prop, value) {
-        writes.push(function () { el.style.setProperty(prop, value, 'important'); });
+        writes.push(function () { setDark(el, prop, value); });
       };
       var rootImage = htmlStyle.backgroundImage;
       var root = { bg: base, original: mailCanvas || WHITE, onImage: false, clear: rootClear };
@@ -868,7 +936,10 @@ export const EMAIL_DARK_MODE_LIB = String.raw`(function () {
             var original = composite(snap.bg, parent.original);
             var keptDark = snap.bg.a >= 0.9 && toLch(original).l <= DARK_L;
             var framed = snap.borders.some(function (b) { return !!b && b.a > 0; });
-            if (keptDark && !framed && contrastRatio(original, parent.original) >= 3) next = liftApart(next, parent.bg, SEPARATION);
+            // With the mail's own dark styles on, a dark fill right on the
+            // page is that mail's dark page, not a dark block on a white one.
+            var ownPage = ownDarkPage && parent === root;
+            if (keptDark && !framed && !ownPage && contrastRatio(original, parent.original) >= 3) next = liftApart(next, parent.bg, SEPARATION);
             var clear = mayClear && landsOnCanvas(next, parent.bg);
             surface = {
               bg: clear ? parent.bg : composite(next, parent.bg), original: original, onImage: false, clear: clear, kept: keptDark,
@@ -989,7 +1060,8 @@ export const EMAIL_DARK_MODE_LIB = String.raw`(function () {
     judgeImagePixels: judgeImagePixels,
     flipFilterMatrix: flipFilterMatrix,
     hasImage: hasImage,
-    apply: apply
+    apply: apply,
+    showAsSent: showAsSent
   };
 })`;
 
