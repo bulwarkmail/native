@@ -21,6 +21,7 @@ import {
   discoverExternalProvider,
   endProviderSession,
   parseOAuthClientIdMeta,
+  findWebmailClientId,
   readWebmailClientId,
   revokeRefreshToken,
 } from '../oauth-native';
@@ -125,6 +126,41 @@ describe("Lite's client id", () => {
 
     fetchMock.mockResolvedValue(json({ client_id: 'x' }));
     expect(await readWebmailClientId(`${SERVER}/webmail`)).toBeNull();
+  });
+});
+
+describe("the client id from Lite's usual mounts", () => {
+  const page = (byUrl: Record<string, string>) =>
+    fetchMock.mockImplementation(async (url: string) =>
+      byUrl[url] ? html(byUrl[url]) : new Response('not found', { status: 404 }));
+
+  it('is found at /webmail when only the origin is known', async () => {
+    page({ [`${SERVER}/webmail/`]: LITE_PAGE });
+    expect(await findWebmailClientId(SERVER)).toBe('lite-client');
+  });
+
+  it('is found at /mail when only the origin is known', async () => {
+    page({ [`${SERVER}/mail/`]: LITE_PAGE });
+    expect(await findWebmailClientId(SERVER)).toBe('lite-client');
+  });
+
+  it('comes from the given address first', async () => {
+    page({
+      [`${SERVER}/custom/`]: LITE_PAGE,
+      [`${SERVER}/webmail/`]: LITE_PAGE.replace('lite-client', 'other-client'),
+    });
+    expect(await findWebmailClientId(`${SERVER}/custom`)).toBe('lite-client');
+  });
+
+  it('loads each page once, with or without a trailing slash', async () => {
+    page({ [`${SERVER}/webmail/`]: LITE_PAGE });
+    expect(await findWebmailClientId(`${SERVER}/webmail/`)).toBe('lite-client');
+    expect(fetchMock.mock.calls.map(([url]) => url).sort()).toEqual([`${SERVER}/mail/`, `${SERVER}/webmail/`]);
+  });
+
+  it("skips Stalwart's own apps, whose page names no client", async () => {
+    page({ [`${SERVER}/`]: '<meta name="oauth-client-id" content="" />' });
+    expect(await findWebmailClientId(SERVER)).toBeNull();
   });
 });
 

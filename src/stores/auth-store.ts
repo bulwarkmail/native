@@ -43,7 +43,7 @@ import {
   endProviderSession,
   loginWithPkce,
   probeWebmail,
-  readWebmailClientId,
+  findWebmailClientId,
   revokeRefreshToken,
   type OAuthMetadata,
 } from '../lib/oauth-native';
@@ -757,8 +757,8 @@ function clientIdOf(opts?: SignInOptions): string | undefined {
 // Sign in at the external identity provider of a Stalwart OpenID Connect
 // directory (#195). Stalwart accepts its tokens for a client in the
 // directory's accepted audiences: the one the user entered, else the one
-// Bulwark Lite signs in with when the address is Lite's, else the webmail's
-// default client. The admin adds the app's redirect URI to that client at the
+// Bulwark Lite signs in with, at the address or at its usual mounts, else the
+// webmail's default client. The admin adds the app's redirect URI to that client at the
 // provider. JMAP is at the server's origin, wherever Lite is mounted.
 async function signInAtExternalProvider(
   set: (partial: Partial<AuthState>) => void,
@@ -769,7 +769,7 @@ async function signInAtExternalProvider(
 ): Promise<void> {
   const origin = /^(https?:\/\/[^/?#]+)/i.exec(webmailUrl)?.[1] ?? webmailUrl.replace(/\/+$/, '');
   await signInWithPkce(set, get, origin, async () => {
-    const clientId = clientIdOf(opts) ?? (await readWebmailClientId(webmailUrl)) ?? DEFAULT_CLIENT_ID;
+    const clientId = clientIdOf(opts) ?? (await findWebmailClientId(webmailUrl)) ?? DEFAULT_CLIENT_ID;
     cancelledSignIn(set, opts);
     return loginWithPkce(origin, provider, { clientId, addAccount: opts?.addAccount });
   }, opts);

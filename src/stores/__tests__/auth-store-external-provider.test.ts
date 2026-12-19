@@ -57,7 +57,7 @@ vi.mock('../../lib/oauth-native', async (importOriginal) => ({
   revokeRefreshToken: vi.fn(async () => undefined),
   endProviderSession: vi.fn(async () => undefined),
   discoverExternalProvider: vi.fn(async () => null),
-  readWebmailClientId: vi.fn(async () => null),
+  findWebmailClientId: vi.fn(async () => null),
   loginWithPkce: vi.fn(),
 }));
 
@@ -67,7 +67,7 @@ import {
   discoverOAuthMetadata,
   endProviderSession,
   loginWithPkce,
-  readWebmailClientId,
+  findWebmailClientId,
   revokeRefreshToken,
   type OAuthMetadata,
 } from '../../lib/oauth-native';
@@ -84,7 +84,7 @@ const PROVIDER: OAuthMetadata = {
 const TOKENS = { accessToken: 'at', refreshToken: 'rt', tokenEndpoint: PROVIDER.token_endpoint, clientId: 'lite-client', source: 'native' as const };
 
 const discover = discoverExternalProvider as ReturnType<typeof vi.fn>;
-const clientIdOf = readWebmailClientId as ReturnType<typeof vi.fn>;
+const clientIdOf = findWebmailClientId as ReturnType<typeof vi.fn>;
 const pkce = loginWithPkce as ReturnType<typeof vi.fn>;
 const connectWithOAuth = jmapClient.connectWithOAuth as unknown as ReturnType<typeof vi.fn>;
 

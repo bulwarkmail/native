@@ -209,6 +209,24 @@ export async function readWebmailClientId(webmailUrl: string): Promise<string | 
   }
 }
 
+// Where Bulwark Lite is usually mounted, tried at the server's origin when the
+// address the app has is not Lite's own (#195): with only an email address,
+// server discovery finds the origin and not Lite's mount.
+const WEBMAIL_PATHS = ['/webmail', '/mail'];
+
+/**
+ * The client id from Lite's page at `webmailUrl`, else at the usual mounts
+ * at its origin. The first one that names a client wins, in that order.
+ */
+export async function findWebmailClientId(webmailUrl: string): Promise<string | null> {
+  const given = webmailUrl.replace(/\/+$/, '');
+  const origin = originOf(given);
+  const urls = [given, ...(origin ? WEBMAIL_PATHS.map((path) => `${origin}${path}`) : [])];
+  const unique = urls.filter((url, i) => urls.indexOf(url) === i);
+  const found = await Promise.all(unique.map(readWebmailClientId));
+  return found.find((id) => id !== null) ?? null;
+}
+
 /**
  * Is a Bulwark webmail serving the given origin? The hand-off opens
  * `${origin}/login?mobile_redirect_uri=…`, which only works when it is.
