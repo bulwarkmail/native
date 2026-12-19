@@ -56,6 +56,32 @@ describe('stripDangerousTags', () => {
     expect(stripDangerousTags('<a href="java\nscript:alert(1)">x</a>')).toContain('#blocked');
   });
 
+  it('blocks a scheme spelled with a named character reference the decoder does not know', () => {
+    const hrefOf = (value: string) => /href="([^"]*)"/.exec(stripDangerousTags(`<a href="${value}">x</a>`))?.[1];
+    expect(hrefOf('org&period;bulwarkmail&period;mobile://compose?subject=X')).toBe('#blocked');
+    expect(hrefOf('x&plus;y://z')).toBe('#blocked');
+    expect(hrefOf('x&fjlig;y://z')).toBe('#blocked');
+    expect(hrefOf('intent&colon;//x#Intent;end')).toBe('#blocked');
+  });
+
+  it('keeps allowed schemes, fragments and relative URLs', () => {
+    const hrefOf = (value: string) => /href="([^"]*)"/.exec(stripDangerousTags(`<a href="${value}">x</a>`))?.[1];
+    for (const url of [
+      'http://example.org/a?b=c:d',
+      'https://example.org/a#x:y',
+      'mailto:a@example.org?subject=Hi',
+      'tel:+4912345',
+      'cid:part1@example.org',
+      '#foo',
+      '/path',
+      'foo/bar',
+      'foo/bar:baz',
+      '?q=a:b',
+    ]) {
+      expect(hrefOf(url)).toBe(url);
+    }
+  });
+
   // GHSA-g35q-3gpc-x2rr: the browser starts a new attribute after a slash or
   // right after a closing quote, with no whitespace in between.
   it('drops on* handlers that follow a slash or a quote', () => {
