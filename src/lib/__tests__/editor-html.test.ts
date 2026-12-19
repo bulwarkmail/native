@@ -84,6 +84,17 @@ describe('buildEditorHtml', () => {
     expect(script).toContain('getHtml: function (id)');
     expect(script).toContain("post('htmlSnapshot', { id: id, html: editor.innerHTML })");
   });
+
+  // Outlook writes color: rgb(0, 0, 0) on most lines; quoted in a reply it was
+  // black on the dark editor. The quote is inverted by the style sheet only,
+  // so the sent HTML (editor.innerHTML) keeps the sender's colours.
+  it('inverts the quoted original on a dark theme only', () => {
+    const quote = '<p><br></p><div data-quoted-html="true"><div style="color: rgb(0, 0, 0)">Hi</div></div>';
+    const style = (c: typeof DARK_COLORS) => buildEditorHtml({ ...base, initialHtml: quote, c }).match(/<style>([\s\S]*?)<\/style>/)![1];
+    expect(style(DARK_COLORS)).toMatch(/#editor \[data-quoted-html\] \{ color: #1a1a1a; color-scheme: light; filter: invert\(1\) hue-rotate\(180deg\); \}/);
+    expect(style(DARK_COLORS)).toMatch(/#editor \[data-quoted-html\] :is\(img, video, picture, canvas, svg\) \{ filter: invert\(1\) hue-rotate\(180deg\); \}/);
+    expect(style(LIGHT_COLORS)).not.toContain('invert(');
+  });
 });
 
 describe('editor CSP', () => {
