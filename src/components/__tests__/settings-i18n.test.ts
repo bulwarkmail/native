@@ -28,7 +28,8 @@ const TRANSLATED_PANES: Record<string, string[]> = {
   ],
   // The raw keyword prefix shown next to a tag id.
   'settings/KeywordSettings.tsx': ['$label:'],
-  'settings/LanguageSettings.tsx': [],
+  // Date order patterns next to the translated names (#218).
+  'settings/LanguageSettings.tsx': ['(YYYY-MM-DD)', '(DD/MM/YYYY)', '(MM/DD/YYYY)'],
   'settings/LayoutSettings.tsx': [],
   'settings/NotificationSettings.tsx': [],
   'settings/LicencesSettings.tsx': ['GNU Affero General Public License v3.0'],

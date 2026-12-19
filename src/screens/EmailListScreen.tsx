@@ -215,6 +215,7 @@ const EmailRow = React.memo(function EmailRow({
   const density = useDensity();
   // Read the date-rendering prefs here so each row re-renders when they change.
   const dateFormat = useSettingsStore((s) => s.dateFormat);
+  const dateLocale = useSettingsStore((s) => s.dateLocale);
   const timeFormat = useSettingsStore((s) => s.timeFormat);
   const locale = useLocaleStore((s) => s.locale);
   const tr = useLocaleStore((s) => s.t);
@@ -363,7 +364,7 @@ const EmailRow = React.memo(function EmailRow({
                 <Text style={styles.threadBadgeText}>{threadCount}</Text>
               </View>
             )}
-            <Text style={[styles.emailDate, dyn.caption]}>{formatListDate(item.receivedAt, { dateFormat, timeFormat, locale, t: tr })}</Text>
+            <Text style={[styles.emailDate, dyn.caption]}>{formatListDate(item.receivedAt, { dateFormat, dateLocale, timeFormat, locale, t: tr })}</Text>
           </View>
         </View>
 

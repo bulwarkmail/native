@@ -113,6 +113,12 @@ export type TimeFormat = '12h' | '24h';
 //   relative — "1h ago", "2d ago"
 //   full     — always the full locale date + time
 export type DateFormat = 'smart' | 'relative' | 'full';
+// Order of numeric dates (the webmail `dateLocale` setting, #456): `auto`
+// follows the language and the device region; the others fix it whatever
+// the language - ISO (YYYY-MM-DD), day first (DD/MM/YYYY), month first
+// (MM/DD/YYYY). Weekday and month names stay in the app language.
+export type DateLocale = 'auto' | 'iso' | 'en-GB' | 'en-US';
+export const DATE_LOCALES: readonly DateLocale[] = ['auto', 'iso', 'en-GB', 'en-US'];
 export type CalendarHoverPreview = 'instant' | 'delay-500ms' | 'delay-1s' | 'delay-2s' | 'off';
 export type FilesFolderLayout = 'inline' | 'sidebar';
 export type FilesViewMode = 'list' | 'grid';
@@ -162,6 +168,7 @@ export interface PersistedSettings {
 
   // Language, region & time
   dateFormat: DateFormat;
+  dateLocale: DateLocale;
   timeFormat: TimeFormat;
 
   // Unified inbox: also pull in group/shared inboxes reachable through each
@@ -412,6 +419,7 @@ export interface PersistedSettings {
 
 export const DEFAULT_PERSISTED: PersistedSettings = {
   dateFormat: 'smart',
+  dateLocale: 'auto',
   timeFormat: '24h',
   includeGroupInUnified: true,
 
@@ -722,6 +730,7 @@ const VALIDATORS: Partial<Record<keyof PersistedSettings, (v: unknown) => boolea
   externalContentPolicy: oneOf(['allow', 'block', 'ask']),
   trustedSenders: stringArray,
   dateFormat: oneOf(['smart', 'relative', 'full']),
+  dateLocale: oneOf(DATE_LOCALES),
   timeFormat: oneOf(['12h', '24h']),
   theme: oneOf(['light', 'dark', 'system']),
   messageListOrderScope: oneOf(['inbox', 'all']),

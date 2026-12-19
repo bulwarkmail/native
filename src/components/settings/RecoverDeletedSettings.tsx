@@ -52,6 +52,7 @@ export function RecoverDeletedSettings() {
   const t = useLocaleStore((s) => s.t);
   const locale = useLocaleStore((s) => s.locale);
   const timeFormat = useSettingsStore((s) => s.timeFormat);
+  const dateLocale = useSettingsStore((s) => s.dateLocale);
   const { available, accountId, key } = useDeletedItemsRecovery();
   const days = usePolicyStore((s) => recoveryPolicy(s.effective).days);
   const record = useRecoveryStore((s) => s.record);
@@ -175,7 +176,7 @@ export function RecoverDeletedSettings() {
     }
   };
 
-  const dateOf = (iso: string | null) => (iso ? formatListDate(iso, { dateFormat: 'full', timeFormat, locale, t }) : '');
+  const dateOf = (iso: string | null) => (iso ? formatListDate(iso, { dateFormat: 'full', dateLocale, timeFormat, locale, t }) : '');
   const outcomeLines = [
     outcome.restored > 0
       ? t('recover_deleted.restored', '{count, plural, one {# message is} other {# messages are}} on the way back to your Inbox.', { count: outcome.restored })

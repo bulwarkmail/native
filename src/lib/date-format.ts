@@ -1,4 +1,4 @@
-import type { DateFormat, TimeFormat } from '../stores/settings-store';
+import type { DateFormat, DateLocale, TimeFormat } from '../stores/settings-store';
 import { intlLocale } from './intl-locale';
 
 /**
@@ -12,6 +12,10 @@ import { intlLocale } from './intl-locale';
  *       older        → full locale date   ("28.04.2026", "04/28/2026")
  *   - `relative` — relative format ("1h ago", "2d ago").
  *   - `full` — always the full locale date+time.
+ *
+ * The order of a numeric date (the older bucket and `full`) follows the
+ * `dateLocale` setting: `auto` (the default) keeps the language's and device
+ * region's order, the others fix it (see resolveDateLocale).
  *
  * `locale` is the language subtag from the locale store (e.g. "en", "de").
  */
@@ -76,9 +80,28 @@ function relativeLabel(
   return t(key, `${count}${unit[0]} ago`, { count });
 }
 
+/**
+ * The Intl locale for NUMERIC date parts under the `dateLocale` setting, as
+ * the webmail's resolveDateLocale (lib/date-format.ts, #456): `auto` keeps
+ * `fallback`; `iso` is en-CA (YYYY-MM-DD), `en-GB` DD/MM/YYYY and `en-US`
+ * MM/DD/YYYY. Names (weekday, month) keep the app language.
+ */
+export function resolveDateLocale(dateLocale: DateLocale | undefined, fallback: string): string {
+  switch (dateLocale) {
+    case 'iso':
+      return 'en-CA';
+    case 'en-GB':
+      return 'en-GB';
+    case 'en-US':
+      return 'en-US';
+    default:
+      return fallback;
+  }
+}
+
 export function formatListDate(
   date: Date | string,
-  opts: { dateFormat: DateFormat; timeFormat: TimeFormat; locale: string; t?: Translate },
+  opts: { dateFormat: DateFormat; timeFormat: TimeFormat; locale: string; dateLocale?: DateLocale; t?: Translate },
 ): string {
   const d = typeof date === 'string' ? new Date(date) : date;
   if (isNaN(d.getTime())) return '';
@@ -89,6 +112,7 @@ export function formatListDate(
   const localeRaw = opts.locale;
   const locale = localeRaw && localeRaw.length > 0 ? localeRaw : 'en';
   const intlTag = intlLocale(locale);
+  const numericTag = resolveDateLocale(opts.dateLocale, intlTag);
   const hour12 = timeFormat === '12h';
 
   if (dateFormat === 'relative') {
@@ -104,7 +128,7 @@ export function formatListDate(
   }
 
   if (dateFormat === 'full') {
-    return formatWith(d, intlTag, hour12 ? 'full12' : 'full24');
+    return formatWith(d, numericTag, hour12 ? 'full12' : 'full24');
   }
 
   // 'smart' (default)
@@ -124,7 +148,7 @@ export function formatListDate(
     return `${weekday} ${timeStr}`;
   }
 
-  return formatWith(d, intlTag, 'date');
+  return formatWith(d, numericTag, 'date');
 }
 
 export type CalendarDateStyle = 'weekdayMonthDay' | 'longWeekdayMonthDayYear' | 'monthDay' | 'monthDayYear';

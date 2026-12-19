@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
-import { formatListDate } from '../date-format';
+import { formatListDate, resolveDateLocale } from '../date-format';
+import { DEFAULT_PERSISTED, mergeWithDefaults, SYNCED_SETTING_KEYS, toExportShape, type DateLocale } from '../../stores/settings-store';
 
 afterEach(() => {
   vi.useRealTimers();
@@ -50,6 +51,52 @@ describe('formatListDate', () => {
   it('full: always includes the year', () => {
     const out = formatListDate('2026-04-28T15:31:00Z', { dateFormat: 'full', timeFormat: '24h', locale: 'en' });
     expect(out).toContain('2026');
+  });
+});
+
+describe('formatListDate with a date order picked (#218)', () => {
+  // Noon UTC is the same calendar day in every time zone the tests run in.
+  const OLD = new Date('2026-04-03T12:00:00Z');
+  const numeric = (dateLocale: DateLocale, locale: string, dateFormat: 'smart' | 'full' = 'smart') => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-05-30T12:00:00Z'));
+    return formatListDate(OLD, { dateFormat, timeFormat: '24h', locale, dateLocale });
+  };
+
+  it('orders an older date day first, month first or ISO whatever the language', () => {
+    for (const locale of ['en', 'de', 'fr', 'ja']) {
+      expect(numeric('en-GB', locale)).toBe('03/04/2026');
+      expect(numeric('en-US', locale)).toBe('04/03/2026');
+      expect(numeric('iso', locale)).toBe('2026-04-03');
+    }
+  });
+
+  it('keeps the language\'s own order on auto, and when no order is given', () => {
+    expect(numeric('auto', 'de')).toBe(formatListDate(OLD, { dateFormat: 'smart', timeFormat: '24h', locale: 'de' }));
+    expect(numeric('auto', 'de')).toBe('03.04.2026');
+  });
+
+  it('orders the full date and time too, and leaves today\'s time and the weekday alone', () => {
+    expect(numeric('en-GB', 'en', 'full')).toMatch(/^03\/04\/2026/);
+    expect(numeric('en-US', 'en', 'full')).toMatch(/^04\/03\/2026/);
+    vi.setSystemTime(new Date('2026-04-05T12:00:00Z'));
+    expect(formatListDate(OLD, { dateFormat: 'smart', timeFormat: '24h', locale: 'de', dateLocale: 'en-US' })).toMatch(/^Fr /);
+  });
+
+  it('maps the webmail\'s dateLocale values to their Intl locales', () => {
+    expect(resolveDateLocale('iso', 'de-DE')).toBe('en-CA');
+    expect(resolveDateLocale('en-GB', 'de-DE')).toBe('en-GB');
+    expect(resolveDateLocale('en-US', 'de-DE')).toBe('en-US');
+    expect(resolveDateLocale('auto', 'de-DE')).toBe('de-DE');
+    expect(resolveDateLocale(undefined, 'de-DE')).toBe('de-DE');
+  });
+
+  it('is a setting that keeps only the webmail\'s values and syncs under the webmail\'s name', () => {
+    expect(DEFAULT_PERSISTED.dateLocale).toBe('auto');
+    expect(mergeWithDefaults({ dateLocale: 'en-GB' }).dateLocale).toBe('en-GB');
+    expect(mergeWithDefaults({ dateLocale: 'dd/mm' as never }).dateLocale).toBe('auto');
+    expect(SYNCED_SETTING_KEYS).toContain('dateLocale');
+    expect(toExportShape(DEFAULT_PERSISTED)).toHaveProperty('dateLocale', 'auto');
   });
 });
 

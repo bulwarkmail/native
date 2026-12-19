@@ -110,6 +110,7 @@ export default function UnifiedInboxScreen({ navigation, role = 'inbox', view, w
   const activeAccountId = useAuthStore((s) => s.activeAccountId);
   const switchAccount = useAuthStore((s) => s.switchAccount);
   const dateFormat = useSettingsStore((s) => s.dateFormat);
+  const dateLocale = useSettingsStore((s) => s.dateLocale);
   const timeFormat = useSettingsStore((s) => s.timeFormat);
   const includeGroup = useSettingsStore((s) => s.includeGroupInUnified);
   const crossAccount = useSettingsStore((s) => s.unifiedCrossAccount);
@@ -644,7 +645,7 @@ export default function UnifiedInboxScreen({ navigation, role = 'inbox', view, w
                   </Text>
                   {starred && <Star size={12} color={c.starred} fill={c.starred} />}
                   {item.hasAttachment && <Paperclip size={12} color={c.textMuted} />}
-                  <Text style={[styles.time, dyn.caption]}>{formatListDate(item.receivedAt, { dateFormat, timeFormat, locale, t })}</Text>
+                  <Text style={[styles.time, dyn.caption]}>{formatListDate(item.receivedAt, { dateFormat, dateLocale, timeFormat, locale, t })}</Text>
                 </View>
                 <Text style={[styles.subject, dyn.body, unread && styles.bold]} numberOfLines={1}>
                   {item.searchSnippet?.subject

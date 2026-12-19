@@ -161,12 +161,13 @@ export function formatFileSize(bytes?: number): string {
  */
 function useFormatModified(): (iso?: string) => string {
   const dateFormat = useSettingsStore((s) => s.dateFormat);
+  const dateLocale = useSettingsStore((s) => s.dateLocale);
   const timeFormat = useSettingsStore((s) => s.timeFormat);
   const locale = useLocaleStore((s) => s.locale);
   const t = useLocaleStore((s) => s.t);
   return React.useCallback(
-    (iso?: string) => (iso ? formatListDate(iso, { dateFormat, timeFormat, locale, t }) : ''),
-    [dateFormat, timeFormat, locale, t],
+    (iso?: string) => (iso ? formatListDate(iso, { dateFormat, dateLocale, timeFormat, locale, t }) : ''),
+    [dateFormat, dateLocale, timeFormat, locale, t],
   );
 }
 

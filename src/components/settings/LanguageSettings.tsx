@@ -5,7 +5,7 @@ import { SettingsSection, SettingItem, RadioGroup } from './settings-section';
 import { spacing, radius, typography, type ThemePalette } from '../../theme/tokens';
 import { useColors } from '../../theme/colors';
 import { useLocaleStore } from '../../stores/locale-store';
-import { useSettingsStore, type DateFormat, type TimeFormat } from '../../stores/settings-store';
+import { useSettingsStore, type DateFormat, type DateLocale, type TimeFormat } from '../../stores/settings-store';
 import { formatListDate } from '../../lib/date-format';
 import { SUPPORTED_LOCALES, detectDeviceLocale, type LocaleCode } from '../../i18n';
 import { radioOptionA11y } from '../radio-a11y';
@@ -23,6 +23,7 @@ export function LanguageSettings() {
   const settingsHydrated = useSettingsStore((s) => s.hydrated);
   const hydrateSettings = useSettingsStore((s) => s.hydrate);
   const dateFormat = useSettingsStore((s) => s.dateFormat);
+  const dateLocale = useSettingsStore((s) => s.dateLocale);
   const timeFormat = useSettingsStore((s) => s.timeFormat);
   const update = useSettingsStore((s) => s.updateSetting);
 
@@ -34,7 +35,7 @@ export function LanguageSettings() {
 
   // Build live preview samples so the user sees what each format looks like.
   const now = new Date();
-  const fmtOpts = { dateFormat, timeFormat, locale };
+  const fmtOpts = { dateFormat, dateLocale, timeFormat, locale };
   const previewToday = formatListDate(now, fmtOpts);
   const previewWeek = formatListDate(new Date(now.getTime() - 3 * 86400000), fmtOpts);
   const previewOlder = formatListDate(new Date(now.getTime() - 40 * 86400000), fmtOpts);
@@ -112,6 +113,22 @@ export function LanguageSettings() {
             <Text style={styles.previewValue}>{previewOlder}</Text>
           </View>
         </View>
+      </SettingsSection>
+
+      <SettingsSection
+        title={t('settings.language_region.date_locale.label', 'Date format region')}
+        description={t('settings.language_region.date_locale.description', 'How numeric dates are ordered (day, month, year)')}
+      >
+        <RadioGroup
+          value={dateLocale}
+          onChange={(v) => update('dateLocale', v as DateLocale)}
+          options={[
+            { value: 'auto', label: t('settings.language_region.date_locale.auto', 'Automatic') },
+            { value: 'iso', label: `${t('settings.language_region.date_locale.iso', 'ISO 8601')} (YYYY-MM-DD)` },
+            { value: 'en-GB', label: `${t('settings.language_region.date_locale.dmy', 'Day/Month/Year')} (DD/MM/YYYY)` },
+            { value: 'en-US', label: `${t('settings.language_region.date_locale.mdy', 'Month/Day/Year')} (MM/DD/YYYY)` },
+          ]}
+        />
       </SettingsSection>
 
       <SettingsSection
