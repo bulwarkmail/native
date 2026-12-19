@@ -12,7 +12,7 @@
 import { PAGE_DOM_SOURCE } from './page-dom';
 
 /** Stops CSS animations and transitions in a mail. */
-export const MAIL_REDUCED_MOTION_CSS = '*,*::before,*::after{animation-duration:0.01ms!important;animation-iteration-count:1!important;animation-delay:0s!important;transition-duration:0.01ms!important;transition-delay:0s!important;scroll-behavior:auto!important}';
+export const MAIL_REDUCED_MOTION_CSS = '*,*::before,*::after{animation-duration:0.01ms!important;animation-iteration-count:1!important;animation-delay:0s!important;transition-duration:0s!important;transition-delay:0s!important;scroll-behavior:auto!important}';
 
 /** Puts the reduce-motion style sheet into a built body document. */
 export function withReducedMotion(html: string): string {

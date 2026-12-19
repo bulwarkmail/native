@@ -43,6 +43,14 @@ describe('reduce motion in mail', () => {
     expect(MAIL_REDUCED_MOTION_CSS).toContain('animation-duration:0.01ms!important');
   });
 
+  // A 0.01ms transition still makes the dark-mode pass read the colour from
+  // before the pending class came off, so text without a colour of its own
+  // stays #1a1a1a on the dark page (#189, webmail #1832, f2e2388740).
+  it('stops transitions outright, so the dark-mode pass reads the final colours', () => {
+    expect(MAIL_REDUCED_MOTION_CSS).toContain('transition-duration:0s!important');
+    expect(MAIL_REDUCED_MOTION_CSS).not.toContain('transition-duration:0.01ms');
+  });
+
   it('swaps an animated image for a still frame with a Play button, and plays it on tap', () => {
     const made: FakeEl[] = [];
     let clickHandler: ((e: unknown) => void) | null = null;
