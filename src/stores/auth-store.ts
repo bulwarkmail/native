@@ -37,7 +37,16 @@ import {
   type HandoffResult,
   type OAuthTokens,
 } from '../lib/oauth';
-import { discoverOAuthMetadata, endProviderSession, loginWithPkce, probeWebmail, revokeRefreshToken } from '../lib/oauth-native';
+import {
+  discoverExternalProvider,
+  discoverOAuthMetadata,
+  endProviderSession,
+  loginWithPkce,
+  probeWebmail,
+  readWebmailClientId,
+  revokeRefreshToken,
+  type OAuthMetadata,
+} from '../lib/oauth-native';
 import {
   teardownPushNotifications,
   teardownPushNotificationsForAccount,
@@ -48,6 +57,7 @@ import { deviceSyncSignedIn, releaseDeviceSyncBeforeSignOut } from '../device-sy
 import { perfMark } from '../lib/perf-marks';
 import { abortable, isSignInCancelled, throwIfCancelled } from '../lib/sign-in-abort';
 import { toAsciiEmail } from '../lib/idn';
+import { DEFAULT_CLIENT_ID } from '../lib/totp-login';
 
 // Persist middleware hydrates asynchronously on cold start. Without this
 // guard, restoreSession() can read the account-store before AsyncStorage has
@@ -398,6 +408,16 @@ export interface SignInOptions {
    * pairing), kept on the account for its organisation policy.
    */
   webmailUrl?: string;
+  /**
+   * The email address the user typed, when there was one. The browser
+   * sign-in asks the server which identity provider signs it in (#195).
+   */
+  address?: string;
+  /**
+   * The OAuth client id the user entered for the browser sign-in, in place
+   * of the one the app would pick (#195). The webmail hand-off keeps its own.
+   */
+  clientId?: string;
 }
 
 interface SignedIn {
@@ -594,8 +614,10 @@ async function revokeStoredRefreshToken(accountId: string): Promise<void> {
     const tokens = await jmapClient.getStoredOAuthTokens(accountId);
     forgetRefreshRotations(tokens?.refreshToken);
     if (!entry || !tokens || tokens.source === 'pairing') return;
-    await revokeRefreshToken(entry.serverUrl, tokens);
-    void endProviderSession(entry.serverUrl, tokens);
+    // The address finds the external provider that issued them, if any (#195).
+    const address = entry.email || entry.username;
+    await revokeRefreshToken(entry.serverUrl, tokens, address);
+    void endProviderSession(entry.serverUrl, tokens, address);
   } catch {
     // never block sign-out
   }
@@ -694,6 +716,63 @@ async function completeOAuthHandoff(
     const { session, username, accountId } = await jmapClient.connectWithOAuth(result.serverUrl, result.tokens);
     return { session, serverUrl: result.serverUrl.replace(/\/+$/, ''), username, accountId };
   });
+}
+
+// The browser sign-in, then the JMAP session with its tokens. Closing the
+// browser is a quiet exit.
+async function signInWithPkce(
+  set: (partial: Partial<AuthState>) => void,
+  get: () => AuthState,
+  serverUrl: string,
+  browserSignIn: () => Promise<OAuthTokens>,
+  opts?: SignInOptions,
+): Promise<void> {
+  let tokens: OAuthTokens;
+  try {
+    tokens = await browserSignIn();
+    cancelledSignIn(set, opts);
+  } catch (err) {
+    if (err instanceof HandoffCancelledError) {
+      set({ isLoading: false, error: null });
+      return;
+    }
+    if (isSignInCancelled(err)) throw err;
+    const message = err instanceof Error ? err.message : 'Sign-in failed';
+    set({ isLoading: false, error: message });
+    throw err;
+  }
+  try {
+    await completeOAuthHandoff(set, get, { flow: 'oauth', serverUrl, tokens }, opts);
+  } catch (err) {
+    set({ isLoading: false, error: oauthSignInMessage(err) });
+    throw err;
+  }
+}
+
+// The client id the user entered, if any.
+function clientIdOf(opts?: SignInOptions): string | undefined {
+  return opts?.clientId?.trim() || undefined;
+}
+
+// Sign in at the external identity provider of a Stalwart OpenID Connect
+// directory (#195). Stalwart accepts its tokens for a client in the
+// directory's accepted audiences: the one the user entered, else the one
+// Bulwark Lite signs in with when the address is Lite's, else the webmail's
+// default client. The admin adds the app's redirect URI to that client at the
+// provider. JMAP is at the server's origin, wherever Lite is mounted.
+async function signInAtExternalProvider(
+  set: (partial: Partial<AuthState>) => void,
+  get: () => AuthState,
+  webmailUrl: string,
+  provider: OAuthMetadata,
+  opts?: SignInOptions,
+): Promise<void> {
+  const origin = /^(https?:\/\/[^/?#]+)/i.exec(webmailUrl)?.[1] ?? webmailUrl.replace(/\/+$/, '');
+  await signInWithPkce(set, get, origin, async () => {
+    const clientId = clientIdOf(opts) ?? (await readWebmailClientId(webmailUrl)) ?? DEFAULT_CLIENT_ID;
+    cancelledSignIn(set, opts);
+    return loginWithPkce(origin, provider, { clientId, addAccount: opts?.addAccount });
+  }, opts);
 }
 
 // After an await of a sign-in step that takes no signal: stop when the user
@@ -827,6 +906,15 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     const hasWebmail = await probeWebmail(webmailUrl);
     cancelledSignIn(set, opts);
     if (!hasWebmail) {
+      // An address whose domain signs in at an external identity provider
+      // (a Stalwart OpenID Connect directory): neither a hand-off nor the
+      // server's own sign-in page can sign it in (#195).
+      const external = opts?.address ? await discoverExternalProvider(webmailUrl, opts.address) : null;
+      cancelledSignIn(set, opts);
+      if (external) {
+        await signInAtExternalProvider(set, get, webmailUrl, external, opts);
+        return;
+      }
       const metadata = await discoverOAuthMetadata(webmailUrl);
       cancelledSignIn(set, opts);
       if (metadata) {
@@ -876,28 +964,11 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     set({ isLoading: true, error: null });
     refuseAddWhenFull(set, opts);
     const base = serverUrl.replace(/\/+$/, '');
-    let tokens;
-    try {
+    await signInWithPkce(set, get, base, async () => {
       const metadata = await discoverOAuthMetadata(base);
       if (!metadata) throw new HandoffError('This server does not offer OAuth sign-in');
-      tokens = await loginWithPkce(base, metadata, { addAccount: opts?.addAccount });
-      cancelledSignIn(set, opts);
-    } catch (err) {
-      if (err instanceof HandoffCancelledError) {
-        set({ isLoading: false, error: null });
-        return;
-      }
-      if (isSignInCancelled(err)) throw err;
-      const message = err instanceof Error ? err.message : 'Sign-in failed';
-      set({ isLoading: false, error: message });
-      throw err;
-    }
-    try {
-      await completeOAuthHandoff(set, get, { flow: 'oauth', serverUrl: base, tokens }, opts);
-    } catch (err) {
-      set({ isLoading: false, error: oauthSignInMessage(err) });
-      throw err;
-    }
+      return loginWithPkce(base, metadata, { addAccount: opts?.addAccount, clientId: clientIdOf(opts) });
+    }, opts);
   },
 
   loginViaPairing: async (webmailUrl, code, opts) => {

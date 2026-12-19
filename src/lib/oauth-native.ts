@@ -94,6 +94,121 @@ export async function discoverOAuthMetadata(serverUrl: string): Promise<OAuthMet
   return null;
 }
 
+function originOf(url: string): string | null {
+  return /^(https?:\/\/[^/?#]+)/i.exec(url)?.[1] ?? null;
+}
+
+/**
+ * The identity provider that signs `address` in, when it is not the mail
+ * server itself (#195). Stalwart answers `GET /api/discover/<address>` with
+ * the metadata of whoever signs that address in: itself, or the external
+ * provider of an OpenID Connect directory, which Stalwart only accepts tokens
+ * from and does not broker a sign-in to. Lite and Stalwart's WebUI ask the
+ * same (webmail lib/auth/lite-oauth.ts).
+ *
+ * Returns null when the server has no such endpoint (not Stalwart), the
+ * answer is unusable, or the provider is the server itself: the server's own
+ * metadata then covers the sign-in. Stalwart names its own endpoints
+ * relative, with the address it is configured with, or with one only its own
+ * metadata document confirms (behind a reverse proxy). An external provider's
+ * endpoints must be https: the code and verifier go there.
+ */
+export async function discoverExternalProvider(serverUrl: string, address: string): Promise<OAuthMetadata | null> {
+  const origin = originOf(serverUrl);
+  const account = address.trim();
+  if (!origin || !account) return null;
+  const url = `${origin}/api/discover/${encodeURIComponent(account)}`;
+  const t = withTimeout(DISCOVERY_TIMEOUT_MS);
+  let doc: Partial<Record<keyof OAuthMetadata, unknown>>;
+  try {
+    const res = await fetchWithoutForeignRedirect(url, { headers: { Accept: 'application/json' }, signal: t.signal });
+    if (!res.ok) return null;
+    if (res.url && !followedOnlyAllowedRedirects(res) && !mayFollowRedirect(url, res.url)) return null;
+    const data = (await res.json()) as unknown;
+    if (!data || typeof data !== 'object') return null;
+    doc = data as typeof doc;
+  } catch {
+    return null;
+  } finally {
+    t.done();
+  }
+
+  const { authorization_endpoint: authorization, token_endpoint: token } = doc;
+  if (typeof authorization !== 'string' || typeof token !== 'string') return null;
+  if (!/^https?:\/\//i.test(authorization)) return null; // relative: the server itself
+  if (sameHost(authorization, origin)) return null;
+  if (!/^https:\/\//i.test(authorization) || !/^https:\/\//i.test(token)) return null;
+  const own = await discoverOAuthMetadata(origin);
+  if (own?.authorization_endpoint === authorization) return null;
+
+  const optional = (value: unknown): string | undefined =>
+    typeof value === 'string' && /^https:\/\//i.test(value) ? value : undefined;
+  const scopes = Array.isArray(doc.scopes_supported)
+    ? doc.scopes_supported.filter((s): s is string => typeof s === 'string')
+    : undefined;
+  const prompts = Array.isArray(doc.prompt_values_supported)
+    ? doc.prompt_values_supported.filter((s): s is string => typeof s === 'string')
+    : undefined;
+  return {
+    ...(typeof doc.issuer === 'string' && doc.issuer ? { issuer: doc.issuer } : {}),
+    authorization_endpoint: authorization,
+    token_endpoint: token,
+    ...(optional(doc.revocation_endpoint) ? { revocation_endpoint: optional(doc.revocation_endpoint) } : {}),
+    ...(optional(doc.end_session_endpoint) ? { end_session_endpoint: optional(doc.end_session_endpoint) } : {}),
+    ...(scopes ? { scopes_supported: scopes } : {}),
+    ...(prompts ? { prompt_values_supported: prompts } : {}),
+  };
+}
+
+const HTML_ENTITIES: Record<string, string> = { amp: '&', quot: '"', apos: "'", lt: '<', gt: '>' };
+
+function decodeAttribute(value: string): string {
+  return value.replace(/&(#x[0-9a-f]+|#\d+|[a-z]+);/gi, (whole, name: string) => {
+    if (name[0] === '#') {
+      const code = name[1] === 'x' || name[1] === 'X' ? parseInt(name.slice(2), 16) : parseInt(name.slice(1), 10);
+      return Number.isFinite(code) && code > 0 && code <= 0x10ffff ? String.fromCodePoint(code) : whole;
+    }
+    return HTML_ENTITIES[name.toLowerCase()] ?? whole;
+  });
+}
+
+/** The `content` of `<meta name="oauth-client-id">` in an HTML page, or null. */
+export function parseOAuthClientIdMeta(html: string): string | null {
+  for (const [tag] of html.matchAll(/<meta\b[^>]*>/gi)) {
+    if (!/\bname\s*=\s*(["'])oauth-client-id\1/i.test(tag)) continue;
+    const content = /\bcontent\s*=\s*(?:"([^"]*)"|'([^']*)')/i.exec(tag);
+    const value = decodeAttribute(content?.[1] ?? content?.[2] ?? '').trim();
+    return value || null;
+  }
+  return null;
+}
+
+/**
+ * The client id a Bulwark Lite served by Stalwart signs in with (#195).
+ * Stalwart writes the Application's client id into Lite's page as
+ * `<meta name="oauth-client-id">` and answers every path under the mount with
+ * that page. The external provider already knows this client and Stalwart
+ * already accepts its tokens; the admin only adds the app's redirect URI to
+ * it. Null when the page is not Lite's, names no client, or came from
+ * another host.
+ */
+export async function readWebmailClientId(webmailUrl: string): Promise<string | null> {
+  const url = `${webmailUrl.replace(/\/+$/, '')}/`;
+  if (!/^https?:\/\//i.test(url)) return null;
+  const t = withTimeout(DISCOVERY_TIMEOUT_MS);
+  try {
+    const res = await fetchWithoutForeignRedirect(url, { headers: { Accept: 'text/html' }, signal: t.signal });
+    if (!res.ok) return null;
+    if (res.url && !followedOnlyAllowedRedirects(res) && !mayFollowRedirect(url, res.url)) return null;
+    if (!/html/i.test(res.headers.get('content-type') ?? '')) return null;
+    return parseOAuthClientIdMeta(await res.text());
+  } catch {
+    return null;
+  } finally {
+    t.done();
+  }
+}
+
 /**
  * Is a Bulwark webmail serving the given origin? The hand-off opens
  * `${origin}/login?mobile_redirect_uri=…`, which only works when it is.
@@ -331,6 +446,33 @@ export function buildEndSessionUrl(
   };
 }
 
+// Whether the server's own provider issued a browser sign-in's tokens. Other
+// sources keep going there as before.
+function issuedBy(metadata: OAuthMetadata, tokens: OAuthTokens): boolean {
+  return tokens.source !== 'native' || !tokens.tokenEndpoint || tokens.tokenEndpoint === metadata.token_endpoint;
+}
+
+/**
+ * The provider that issued an account's tokens, for revoking them and ending
+ * its session: the server's own, or the external provider of a Stalwart
+ * OpenID Connect directory that signs the account's address in (#195). Null
+ * when neither has the token endpoint the tokens came from, so a provider's
+ * refresh token and id token never go to another one's endpoints.
+ */
+async function issuingProvider(serverUrl: string, tokens: OAuthTokens, address?: string): Promise<OAuthMetadata | null> {
+  const own = await discoverOAuthMetadata(serverUrl);
+  if (own && issuedBy(own, tokens)) return own;
+  if (tokens.source !== 'native' || !address) return null;
+  const external = await discoverExternalProvider(serverUrl, address);
+  if (!external || external.token_endpoint !== tokens.tokenEndpoint) return null;
+  // Stalwart 1.2 leaves the revocation endpoint out of its answer; the
+  // provider's own metadata, at its issuer, names it.
+  if (external.revocation_endpoint || !external.issuer || !/^https:\/\//i.test(external.issuer)) return external;
+  const issuer = await discoverOAuthMetadata(external.issuer);
+  const revocation = issuer?.token_endpoint === external.token_endpoint ? issuer.revocation_endpoint : undefined;
+  return revocation && /^https:\/\//i.test(revocation) ? { ...external, revocation_endpoint: revocation } : external;
+}
+
 let endSessionQueue: Promise<void> = Promise.resolve();
 
 /**
@@ -343,11 +485,11 @@ let endSessionQueue: Promise<void> = Promise.resolve();
  * auth browser session, one at a time. Never throws and is not awaited by
  * the sign-out.
  */
-export function endProviderSession(serverUrl: string, tokens: OAuthTokens): Promise<void> {
+export function endProviderSession(serverUrl: string, tokens: OAuthTokens, address?: string): Promise<void> {
   if (tokens.source !== 'native') return Promise.resolve();
   const run = async () => {
     try {
-      const metadata = await discoverOAuthMetadata(serverUrl);
+      const metadata = await issuingProvider(serverUrl, tokens, address);
       const target = metadata ? buildEndSessionUrl(serverUrl, metadata, tokens) : null;
       if (!target) return;
       await WebBrowser.openAuthSessionAsync(target.url, target.returnUrl);
@@ -363,10 +505,10 @@ export function endProviderSession(serverUrl: string, tokens: OAuthTokens): Prom
  * Best-effort RFC 7009 revocation of a refresh token on sign-out. Never
  * throws; the caller is already dropping the credentials.
  */
-export async function revokeRefreshToken(serverUrl: string, tokens: OAuthTokens): Promise<void> {
+export async function revokeRefreshToken(serverUrl: string, tokens: OAuthTokens, address?: string): Promise<void> {
   if (!tokens.refreshToken) return;
   try {
-    const metadata = await discoverOAuthMetadata(serverUrl);
+    const metadata = await issuingProvider(serverUrl, tokens, address);
     const endpoint = metadata?.revocation_endpoint;
     if (!endpoint || !/^https?:\/\//i.test(endpoint)) return;
     const body = new URLSearchParams({
