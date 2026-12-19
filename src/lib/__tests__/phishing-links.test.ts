@@ -87,7 +87,9 @@ describe('reader', () => {
     const body = fs.readFileSync(path.resolve(__dirname, '..', '..', 'components/EmailBodyView.tsx'), 'utf8');
     expect(body).toMatch(/const phishingMarked = isPhishingMarked\(email\);/);
     expect(body).toMatch(/html: phishingMarked \? turnOffLinks\(html, linksOff\) : html/);
-    expect(body).toMatch(/if \(phishingMarked\) return false;\r?\n\s*if \(\/\^mailto:\/i\.test\(url\)\)/);
+    // Link taps are decided by messageBodyNavigation, which refuses them all
+    // for a marked message (webview-navigation.test.ts).
+    expect(body).toMatch(/messageBodyNavigation\(request, Platform\.OS, \{ phishingMarked \}\)/);
     expect(body).toMatch(/\{phishingMarked && \(\r?\n\s*<View style=\{styles\.phishingBanner\}/);
     expect(body).toMatch(/phishing_report\.banner/);
   });

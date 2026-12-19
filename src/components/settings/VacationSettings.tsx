@@ -21,6 +21,7 @@ import type { VacationForward } from '../../lib/sieve/types';
 import { htmlToPlainText } from '../../lib/compose-html';
 import { stripDangerousTags, escapeHtml } from '../../lib/email-html';
 import { isEditorNavigationAllowed } from '../../lib/editor-html';
+import { WEBVIEW_ORIGIN_WHITELIST } from '../../lib/webview-navigation';
 import {
   isValidLocalInput,
   localInputToUtcIso,
@@ -520,7 +521,7 @@ export function VacationSettings() {
               {subject.length > 0 && <Text style={styles.previewSubject}>{subject}</Text>}
               {showHtmlPreview ? (
                 <WebView
-                  originWhitelist={['about:blank']}
+                  originWhitelist={WEBVIEW_ORIGIN_WHITELIST}
                   source={{ html: previewHtml }}
                   style={styles.previewWeb}
                   scrollEnabled={false}

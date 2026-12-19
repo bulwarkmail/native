@@ -5,6 +5,7 @@ import { useColors } from '../theme/colors';
 import type { ThemePalette } from '../theme/tokens';
 import { perfEndAfterPaint } from '../lib/perf-marks';
 import { buildEditorHtml, isEditorNavigationAllowed, MIN_EDITOR_HEIGHT } from '../lib/editor-html';
+import { WEBVIEW_ORIGIN_WHITELIST } from '../lib/webview-navigation';
 import { focusEditorWithKeyboard } from '../lib/editor-keyboard-handoff';
 
 export type RichTextCommand =
@@ -310,7 +311,7 @@ const RichTextEditor = React.forwardRef<RichTextEditorHandle, Props>(function Ri
     <View style={[styles.container, { height }]}>
       <WebView
         ref={webViewRef}
-        originWhitelist={['about:blank']}
+        originWhitelist={WEBVIEW_ORIGIN_WHITELIST}
         source={{ html }}
         onMessage={onMessage}
         javaScriptEnabled
