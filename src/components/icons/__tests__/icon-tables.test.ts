@@ -46,7 +46,7 @@ describe('icon tables', () => {
   it('draws each tab with its app glyph', () => {
     const app = read('App.tsx');
     const tabs: Record<string, string> = {};
-    for (const m of app.matchAll(/name="(\w+)"[\s\S]*?tabBarIcon: \(\{ color, size \}\) => <(\w+) /g)) {
+    for (const m of app.matchAll(/name="(\w+)"[\s\S]*?<TabIcon Icon=\{(\w+)\}/g)) {
       tabs[m[1]] = glyphs[m[2]];
     }
     expect(tabs).toEqual({
