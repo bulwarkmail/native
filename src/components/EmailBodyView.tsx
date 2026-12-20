@@ -14,6 +14,7 @@ import { bodyDocument } from '../lib/email-body-document';
 import { estimateBodyHeight, lastBodyHeight, rememberBodyHeight } from '../lib/body-heights';
 import { parseMailtoUrl } from '../lib/unsubscribe';
 import { fetchInlineImageDataUri } from '../lib/email-export';
+import { fetchInlineWithRetry, INLINE_IMAGE_CONCURRENCY, runWithConcurrency } from '../lib/inline-images';
 import { isSenderContentTrusted, isTrustedSendersSyncOn } from '../lib/trusted-senders';
 import { senderVerificationOf } from '../lib/email-headers';
 import { isPhishingMarked, turnOffLinks } from '../lib/phishing-links';
@@ -678,17 +679,16 @@ export default function EmailBodyView({
     let cancelled = false;
     void (async () => {
       const next: Record<string, string> = {};
-      await Promise.all(
-        toFetch.map(async ({ ref, att }) => {
-          try {
-            const uri = await fetchInlineImageDataUri(att, jmapAccountId);
-            if (cancelled || !uri) return;
-            next[ref] = uri;
-          } catch (err) {
-            console.warn('[EmailBodyView] cid fetch failed', ref, err);
-          }
-        }),
-      );
+      await runWithConcurrency(toFetch, INLINE_IMAGE_CONCURRENCY, async ({ ref, att }) => {
+        if (cancelled) return;
+        try {
+          const uri = await fetchInlineWithRetry(() => fetchInlineImageDataUri(att, jmapAccountId));
+          if (cancelled || !uri) return;
+          next[ref] = uri;
+        } catch (err) {
+          console.warn('[EmailBodyView] cid fetch failed', ref, err);
+        }
+      });
       if (!cancelled && Object.keys(next).length > 0) {
         setCidMap((prev) => ({ ...prev, ...next }));
       }
