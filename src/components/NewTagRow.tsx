@@ -4,6 +4,7 @@ import { Plus } from './icons';
 import { spacing, radius, typography, type ThemePalette } from '../theme/tokens';
 import { useColors } from '../theme/colors';
 import { useLocaleStore } from '../stores/locale-store';
+import { usePolicyFeature } from '../stores/policy-store';
 import { keywordToken, useKeywordsStore, type KeywordDef } from '../stores/keywords-store';
 import { checkNewTag, newTagDefinition } from '../lib/new-tag';
 
@@ -27,12 +28,15 @@ export function NewTagRow({ keywords, onCreated }: {
   const styles = React.useMemo(() => makeStyles(c), [c]);
   const t = useLocaleStore((s) => s.t);
   const addKeyword = useKeywordsStore((s) => s.add);
+  const customKeywordsEnabled = usePolicyFeature('customKeywordsEnabled');
   const [creating, setCreating] = React.useState(false);
   const [name, setName] = React.useState('');
   const { error } = checkNewTag(name, keywords);
   const errorText = error === 'tag_exists'
     ? t('email_viewer.tag_exists', 'A tag with this name already exists')
     : error === 'tag_name_invalid' ? t('email_viewer.tag_name_invalid', 'Choose a shorter name') : null;
+
+  if (!customKeywordsEnabled) return null;
 
   const create = () => {
     const def = newTagDefinition(name, keywords);

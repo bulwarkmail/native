@@ -549,7 +549,7 @@ export const DEFAULT_PERSISTED: PersistedSettings = {
   compactSharedMailboxes: false,
   clearSearchOnFolderChange: false,
   searchDefaultScope: 'all',
-  unifiedCrossAccount: false,
+  unifiedCrossAccount: true,
   enableCrossUnreadView: false,
   enableCrossStarredView: false,
   enableCrossAllView: false,
@@ -1043,10 +1043,10 @@ let identitiesInFlight: { scope: string | null; promise: Promise<void> } | null 
 let policyRules: SettingsRules = EMPTY_SETTINGS_RULES;
 let lockedWriteListener: ((key: keyof PersistedSettings) => void) | null = null;
 
-/** Settings a policy may set: plain values, and the theme. Lists and maps stay the user's. */
+/** Settings a policy may set: plain values, the theme, and string-list defaults such as attachmentReminderKeywords. */
 export function isPolicySettingKey(key: string): boolean {
   if (key === 'explicitSettings' || !Object.prototype.hasOwnProperty.call(DEFAULT_PERSISTED, key)) return false;
-  if (key === 'activeThemeId') return true;
+  if (key === 'activeThemeId' || key === 'attachmentReminderKeywords') return true;
   const type = typeof DEFAULT_PERSISTED[key as keyof PersistedSettings];
   return type === 'boolean' || type === 'number' || type === 'string';
 }
@@ -1058,6 +1058,9 @@ const POLICY_BUILT_IN: Record<string, unknown> = Object.fromEntries(
 function isValidPolicyValue(key: string, value: unknown): boolean {
   if (key === 'activeThemeId') return value === null || (typeof value === 'string' && value.length > 0);
   const def = DEFAULT_PERSISTED[key as keyof PersistedSettings];
+  if (Array.isArray(def)) {
+    return Array.isArray(value) && value.every((item) => typeof item === 'string');
+  }
   if (typeof value !== typeof def) return false;
   if (typeof value === 'number' && !Number.isFinite(value)) return false;
   const validator = VALIDATORS[key as keyof PersistedSettings];
@@ -1081,6 +1084,7 @@ const LEGACY_DEFAULTS: Readonly<Partial<Record<keyof PersistedSettings, unknown>
   includeGroupInUnified: false,
   autoSelectReplyIdentity: true,
   showBirthdayCalendar: true,
+  unifiedCrossAccount: false,
 };
 
 function isLegacyDefault(source: Record<string, unknown>, key: string): boolean {
@@ -1094,13 +1098,14 @@ function isLegacyDefault(source: Record<string, unknown>, key: string): boolean 
  * default doesn't (webmail migrateNotificationSoundDefault).
  */
 export function legacyExplicitSettings(source: Record<string, unknown>): string[] {
-  return Object.keys(source).filter(
-    (key) =>
-      isPolicySettingKey(key) &&
-      source[key] !== undefined &&
-      source[key] !== POLICY_BUILT_IN[key] &&
-      !isLegacyDefault(source, key),
-  );
+  return Object.keys(source).filter((key) => {
+    if (!isPolicySettingKey(key) || source[key] === undefined || isLegacyDefault(source, key)) return false;
+    const builtIn = POLICY_BUILT_IN[key];
+    if (Array.isArray(builtIn) && Array.isArray(source[key])) {
+      return source[key].length !== builtIn.length || source[key].some((v, i) => v !== builtIn[i]);
+    }
+    return source[key] !== builtIn;
+  });
 }
 
 /**

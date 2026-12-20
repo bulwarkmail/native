@@ -26,7 +26,7 @@ describe('customFromEnabled', () => {
     expect(src).toMatch(/\{customFromEnabled && \(\s+<View style=\{styles\.switchRow\}>\s+<Text style=\{styles\.switchLabel\}>\{t\('email_composer\.from_override\.toggle_off'/);
     expect(src).toMatch(/\{overrideEnabled && customFromEnabled && \(/);
     expect(src).toMatch(/if \(overrideEnabled && customFromEnabled\) \{/);
-    expect(src).toMatch(/composeSenderAddress\(identity, \{ fromOverride, customFromEnabled, subAddressTag, subAddressDelimiter \}\)/);
+    expect(src).toMatch(/composeSenderAddress\(identity, \{\s*fromOverride,\s*customFromEnabled,\s*subAddressTag: subAddressingEnabled \? subAddressTag : '',\s*subAddressDelimiter,\s*\}\)/);
   });
 });
 

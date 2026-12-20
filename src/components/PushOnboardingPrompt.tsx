@@ -10,7 +10,9 @@ import { useColors } from '../theme/colors';
 import { useAnimDuration } from '../theme/dynamic';
 import { useAuthStore } from '../stores/auth-store';
 import { useLocaleStore } from '../stores/locale-store';
+import { usePolicyStore } from '../stores/policy-store';
 import { useSettingsStore } from '../stores/settings-store';
+import { isNotificationPromptSuppressed } from '../lib/org-policy';
 import {
   DEFAULT_RELAY_BASE_URL,
   dismissPushPrompt,
@@ -46,6 +48,8 @@ export function PushOnboardingPrompt({ active = true }: { active?: boolean } = {
   const activeAccountId = useAuthStore((s) => s.activeAccountId);
   const username = useAuthStore((s) => s.username);
   const emailNotificationsEnabled = useSettingsStore((s) => s.emailNotificationsEnabled);
+  const effectivePolicy = usePolicyStore((s) => s.effective);
+  const promptSuppressed = isNotificationPromptSuppressed(effectivePolicy);
 
   const [visible, setVisible] = React.useState(false);
   const [busy, setBusy] = React.useState(false);
@@ -65,7 +69,7 @@ export function PushOnboardingPrompt({ active = true }: { active?: boolean } = {
   React.useEffect(() => {
     setVisible(false);
     setError(null);
-    if (!isAuthenticated || !client || !activeAccountId || !emailNotificationsEnabled) return;
+    if (!isAuthenticated || !client || !activeAccountId || !emailNotificationsEnabled || promptSuppressed) return;
     if (!isPushSupported()) return;
 
     let cancelled = false;
@@ -80,7 +84,7 @@ export function PushOnboardingPrompt({ active = true }: { active?: boolean } = {
       cancelled = true;
       clearTimeout(timer);
     };
-  }, [isAuthenticated, client, activeAccountId, emailNotificationsEnabled]);
+  }, [isAuthenticated, client, activeAccountId, emailNotificationsEnabled, promptSuppressed]);
 
   React.useEffect(() => {
     if (!visible) return;

@@ -42,4 +42,11 @@ describe('organisation policy in the UI', () => {
     expect(about).toContain('const operatorLinks = usePolicyStore((s) => s.links);');
     expect(about).toContain('{helpLinks(operatorLinks).map((link) => (');
   });
+
+  it('gates new tags, sub-addressing, and the notification prompt by policy', () => {
+    expect(read('src/components/NewTagRow.tsx')).toContain("usePolicyFeature('customKeywordsEnabled')");
+    expect(read('src/components/settings/ComposingSettings.tsx')).toContain("usePolicyFeature('subAddressingEnabled')");
+    expect(read('src/screens/ComposeScreen.tsx')).toContain("usePolicyFeature('subAddressingEnabled')");
+    expect(read('src/components/PushOnboardingPrompt.tsx')).toContain('isNotificationPromptSuppressed(effectivePolicy)');
+  });
 });

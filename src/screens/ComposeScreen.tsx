@@ -454,6 +454,7 @@ export default function ComposeScreen({ route, navigation }: Props) {
   const autoSelectReplyIdentity = useSettingsStore((s) => s.autoSelectReplyIdentity);
   const replyIdentityMatch = useSettingsStore((s) => s.replyIdentityMatch);
   const customFromEnabled = usePolicyFeature('customFromEnabled');
+  const subAddressingEnabled = usePolicyFeature('subAddressingEnabled');
   // No third-party traffic (webmail #903), or External content locked to
   // "block": a quoted original's remote images stay blocked, trusted or not.
   const remoteBlockedByOrg = useRemoteContentBlockedByOrg();
@@ -1547,8 +1548,13 @@ export default function ComposeScreen({ route, navigation }: Props) {
   // Without the organisation's custom From, an override set earlier no longer applies.
   const senderAddress = React.useCallback(
     (identity: Identity): { from: EmailAddress; envelopeMailFrom?: string } =>
-      composeSenderAddress(identity, { fromOverride, customFromEnabled, subAddressTag, subAddressDelimiter }),
-    [fromOverride, customFromEnabled, subAddressTag, subAddressDelimiter],
+      composeSenderAddress(identity, {
+        fromOverride,
+        customFromEnabled,
+        subAddressTag: subAddressingEnabled ? subAddressTag : '',
+        subAddressDelimiter,
+      }),
+    [fromOverride, customFromEnabled, subAddressingEnabled, subAddressTag, subAddressDelimiter],
   );
   const shownFromOverride = activeFromOverride(fromOverride, customFromEnabled);
 
@@ -2629,8 +2635,9 @@ export default function ComposeScreen({ route, navigation }: Props) {
   const [overrideName, setOverrideName] = React.useState('');
   const [overrideEmail, setOverrideEmail] = React.useState('');
   const openFromOptions = () => {
-    setTagDraft(subAddressTag);
-    setOverrideEnabled(!!shownFromOverride);
+    if (!subAddressingEnabled && !customFromEnabled) return;
+    setTagDraft(subAddressingEnabled ? subAddressTag : '');
+    setOverrideEnabled(customFromEnabled && !!shownFromOverride);
     setOverrideName(shownFromOverride?.name ?? primaryIdentity?.name ?? '');
     setOverrideEmail(shownFromOverride?.email ?? primaryIdentity?.email ?? '');
     setFromOptionsOpen(true);
@@ -2655,8 +2662,12 @@ export default function ComposeScreen({ route, navigation }: Props) {
       setSubAddressTag('');
     } else {
       setFromOverride(null);
-      if (tagDraft && tagError) return;
-      setSubAddressTag(tagDraft.trim());
+      if (!subAddressingEnabled) {
+        setSubAddressTag('');
+      } else {
+        if (tagDraft && tagError) return;
+        setSubAddressTag(tagDraft.trim());
+      }
     }
     setFromOptionsOpen(false);
   };
@@ -4067,7 +4078,7 @@ export default function ComposeScreen({ route, navigation }: Props) {
         <View style={styles.modalBackdrop}>
           <View style={styles.modalCard}>
             <Text style={styles.modalTitle}>{t('email_composer.from', 'From')}</Text>
-            {!(overrideEnabled && customFromEnabled) && (
+            {subAddressingEnabled && !(overrideEnabled && customFromEnabled) && (
               <>
                 <Text style={styles.modalLabel}>{t('identities.sub_address.popover_title', 'Add Sub-Address Tag')}</Text>
                 <TextInput

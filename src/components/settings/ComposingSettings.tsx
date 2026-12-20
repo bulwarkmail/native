@@ -32,6 +32,7 @@ export function ComposingSettings() {
   // Catch-all matching only rewrites From, which the organisation can turn
   // off (webmail composing-settings.tsx customFromEnabled).
   const customFromEnabled = usePolicyFeature('customFromEnabled');
+  const subAddressingEnabled = usePolicyFeature('subAddressingEnabled');
   const signaturePosition = useSettingsStore((s) => s.signaturePosition);
   const signatureSeparatorEnabled = useSettingsStore((s) => s.signatureSeparatorEnabled);
   const signatureNewMailEnabled = useSettingsStore((s) => s.signatureNewMailEnabled);
@@ -249,17 +250,19 @@ export function ComposingSettings() {
         {segmented(AUTOSAVE_OPTIONS, autoSaveDraftInterval, (v) => updateSetting('autoSaveDraftInterval', v))}
       </View>
 
-      <View style={styles.subBlock}>
-        <Text style={styles.subLabel}>{t('settings.email_behavior.sub_address_delimiter.label', "Sub-Address Delimiter")}</Text>
-        <Text style={styles.subDescription}>
-          {t('settings.email_behavior.sub_address_delimiter.description', "Character separating your username from a sub-address tag. Match the delimiter your mail server uses (e.g. user{delimiter}tag@domain.com).", { delimiter: subAddressDelimiter })}
-        </Text>
-        {segmented(
-          SUPPORTED_SUB_ADDRESS_DELIMITERS.map((d) => ({ label: `user${d}tag`, value: d as string })),
-          subAddressDelimiter,
-          (v) => updateSetting('subAddressDelimiter', v),
-        )}
-      </View>
+      {subAddressingEnabled && (
+        <View style={styles.subBlock}>
+          <Text style={styles.subLabel}>{t('settings.email_behavior.sub_address_delimiter.label', "Sub-Address Delimiter")}</Text>
+          <Text style={styles.subDescription}>
+            {t('settings.email_behavior.sub_address_delimiter.description', "Character separating your username from a sub-address tag. Match the delimiter your mail server uses (e.g. user{delimiter}tag@domain.com).", { delimiter: subAddressDelimiter })}
+          </Text>
+          {segmented(
+            SUPPORTED_SUB_ADDRESS_DELIMITERS.map((d) => ({ label: `user${d}tag`, value: d as string })),
+            subAddressDelimiter,
+            (v) => updateSetting('subAddressDelimiter', v),
+          )}
+        </View>
+      )}
 
       <View style={styles.subBlock}>
         <Text style={styles.subLabel}>{t('settings.email_behavior.send_delay.label', "Undo send / send delay")}</Text>

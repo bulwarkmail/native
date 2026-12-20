@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   isFeatureEnabled,
   isLockedSetting,
+  isNotificationPromptSuppressed,
   policyReleasePatch,
   policySettingsPatch,
   resolvePolicy,
@@ -16,7 +17,7 @@ import {
 // (resolvePolicy) and settings-store.ts (adminPolicyPatch,
 // adminPolicyReleasePatch).
 
-const keyFor = (key: string) => (key === 'firstDayOfWeek' ? 'calendarFirstDayOfWeek' : ['density', 'theme', 'markAsReadDelay', 'fontSize', 'toastDuration', 'activeThemeId', 'enableCalendarTasks', 'debugMode', 'unifiedCrossAccount', 'enableCrossUnreadView', 'enableCrossStarredView', 'enableCrossAllView'].includes(key) ? key : null);
+const keyFor = (key: string) => (key === 'firstDayOfWeek' ? 'calendarFirstDayOfWeek' : ['density', 'theme', 'markAsReadDelay', 'fontSize', 'toastDuration', 'activeThemeId', 'enableCalendarTasks', 'debugMode', 'unifiedCrossAccount', 'enableCrossUnreadView', 'enableCrossStarredView', 'enableCrossAllView', 'attachmentReminderKeywords'].includes(key) ? key : null);
 const opts = { keyFor, themeIds: ['builtin-nord', 'builtin-qui'] };
 
 const builtIn = {
@@ -33,6 +34,7 @@ const builtIn = {
   enableCrossUnreadView: false,
   enableCrossStarredView: false,
   enableCrossAllView: false,
+  attachmentReminderKeywords: ['attached'],
 };
 
 const ctx = (explicit: string[] = []): PolicyPatchContext => ({
@@ -116,8 +118,15 @@ describe('settingsRulesFromPolicy', () => {
 
   it('pins the settings of gates that are off', () => {
     const rules = settingsRulesFromPolicy(policy({ features: { calendarTasksEnabled: false, debugModeEnabled: false, crossUnreadViewEnabled: true } }), opts);
-    expect(rules.locks).toMatchObject({ enableCalendarTasks: false, debugMode: false, unifiedCrossAccount: false, enableCrossStarredView: false, enableCrossAllView: false });
+    expect(rules.locks).toMatchObject({ enableCalendarTasks: false, debugMode: false, enableCrossStarredView: false, enableCrossAllView: false });
+    expect(rules.locks).not.toHaveProperty('unifiedCrossAccount');
     expect(rules.locks).not.toHaveProperty('enableCrossUnreadView');
+  });
+
+  it('recognizes organisation notification prompt suppression', () => {
+    expect(isNotificationPromptSuppressed(null)).toBe(false);
+    expect(isNotificationPromptSuppressed(policy({}))).toBe(false);
+    expect(isNotificationPromptSuppressed(policy({ organisation: { devices: { noNotificationPrompt: true } } }))).toBe(true);
   });
 
   it('turns the theme policy into a color-mode default or lock and theme rules', () => {
@@ -186,6 +195,16 @@ describe('policyReleasePatch', () => {
     expect(policyReleasePatch(state, before, after, ctx(['density']))).toEqual({ markAsReadDelay: 0 });
     // A value the user changed since stays.
     expect(policyReleasePatch({ ...state, density: 'comfortable' }, before, after, ctx())).toEqual({ markAsReadDelay: 0 });
+  });
+
+  it('applies and releases string-list policy defaults for untouched users', () => {
+    const before = settingsRulesFromPolicy(policy({ defaults: { attachmentReminderKeywords: [' enclosed ', ''] } }), opts);
+    const after = settingsRulesFromPolicy(policy({}), opts);
+    expect(policySettingsPatch(builtIn, before, ctx())).toEqual({ attachmentReminderKeywords: ['enclosed'] });
+    expect(policySettingsPatch({ ...builtIn, attachmentReminderKeywords: ['enclosed'] }, before, ctx())).toEqual({});
+    expect(policyReleasePatch({ ...builtIn, attachmentReminderKeywords: ['enclosed'] }, before, after, ctx())).toEqual({
+      attachmentReminderKeywords: ['attached'],
+    });
   });
 });
 
