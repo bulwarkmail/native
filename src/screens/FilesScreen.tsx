@@ -22,11 +22,12 @@ import {
   FileAudio, FileArchive, FileSpreadsheet, FileCode2, LayoutGrid,
   MoreVertical, Trash2, Upload, X, Download, Search,
   ArrowUpDown, FolderInput, Copy, Check, Eye, ExternalLink, FileSymlink, Star,
-  FolderOpen, type AppIcon,
+  FolderOpen, Plus, type AppIcon,
   TrashX, Restore,
   History,
   CursorText, Share, ArrowDownWideNarrow, ArrowUpNarrowWide, LayoutList,
 } from '../components/icons';
+import ActionListSheet, { type ActionListItem } from '../components/contacts/ActionListSheet';
 import { useFocusEffect } from '@react-navigation/native';
 import { File, Paths } from 'expo-file-system';
 import * as Sharing from 'expo-sharing';
@@ -283,6 +284,9 @@ export default function FilesScreen() {
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [sortSheetOpen, setSortSheetOpen] = useState(false);
+  const [headerMenuOpen, setHeaderMenuOpen] = useState(false);
+  const [createSheetOpen, setCreateSheetOpen] = useState(false);
+  const [selectionMenuOpen, setSelectionMenuOpen] = useState(false);
 
   const showIcons = useSettingsStore((s) => s.filesShowIcons);
   const coloredIcons = useSettingsStore((s) => s.filesColoredIcons);
@@ -319,7 +323,7 @@ export default function FilesScreen() {
   // go to that account, and only where its rights allow them. Nothing is
   // added to the trash other than by deleting.
   const canCreateHere = !inTrash && mayCreateIn(currentParentId, driveNodes);
-  const rootLabel = t('files.title', 'Files');
+  const rootLabel = t('files.my_files', 'My files');
   const trashLabel = t('files.trash', 'Trash');
   const headerName = inTrash ? trashLabel : path.length === 0 ? rootLabel : path[path.length - 1].name;
   const sharingEnabled = supportsSharing();
@@ -989,68 +993,14 @@ export default function FilesScreen() {
 
   const sortLabel = t(`files.${sortKey}`, sortKey);
   const SortDirIcon = sortDir === 'desc' ? ArrowDownWideNarrow : ArrowUpNarrowWide;
+  const allVisibleSelected = visibleFiles.length > 0 && visibleFiles.every((r) => selection.has(r.id));
+  const toggleSelectAll = () => {
+    setSelection(allVisibleSelected ? new Set() : new Set(visibleFiles.map((r) => r.id)));
+  };
 
   const renderHeader = () => {
     const canBack = path.length > 0 || inTrash;
-    const ToggleIcon = viewMode === 'list' ? LayoutGrid : LayoutList;
-    if (selectionMode) {
-      const selectedRows = visibleFiles.filter((r) => selection.has(r.id));
-      return (
-        <View style={besideControls([styles.header, headerInsets])}>
-          <View style={styles.headerRow}>
-            <Pressable
-              onPress={clearSelection}
-              hitSlop={8}
-              style={styles.headerBtn}
-              accessibilityRole="button"
-              accessibilityLabel={t('email_list.batch_actions.clear_selection', 'Clear selection')}
-            >
-              <X size={22} color={c.text} />
-            </Pressable>
-            <Text style={styles.title}>
-              {t('files.selected_count', '{count, plural, one {# selected} other {# selected}}', { count: selection.size })}
-            </Text>
-            <View style={styles.headerActions}>
-              {inTrash ? (
-                <Pressable
-                  onPress={() => void restoreRows(selectedRows)}
-                  hitSlop={8}
-                  style={styles.headerBtn}
-                  accessibilityLabel={t('files.restore', 'Restore')}
-                >
-                  <Restore size={20} color={c.text} />
-                </Pressable>
-              ) : (
-                <Pressable
-                  onPress={() => void downloadSelection(selectedRows)}
-                  hitSlop={8}
-                  style={styles.headerBtn}
-                  accessibilityLabel={t('files.download', 'Download')}
-                  disabled={batchBusy != null}
-                >
-                  {batchBusy != null ? (
-                    <ActivityIndicator size="small" color={c.text} />
-                  ) : (
-                    <Download size={20} color={c.text} />
-                  )}
-                </Pressable>
-              )}
-              <Pressable
-                onPress={() => requestDelete(selectedRows)}
-                hitSlop={8}
-                style={styles.headerBtn}
-                accessibilityLabel={inTrash ? t('files.delete_forever', 'Delete permanently') : t('files.delete', 'Delete')}
-              >
-                <Trash2 size={20} color={c.error} />
-              </Pressable>
-            </View>
-          </View>
-        </View>
-      );
-    }
-    // Search and view toggle; New folder and Upload; Trash at the top level.
-    // Only the list column next to the docked preview is that narrow.
-    const headerButtons = 2 + (canCreateHere ? 2 : 0) + (path.length === 0 && !inTrash ? 1 : 0);
+    const headerButtons = 2;
     const titleOwnRow = isSplit && previewTarget != null && filesTitleOnOwnRow(headerWidth, headerButtons, canBack);
     return (
       <View style={besideControls([styles.header, headerInsets])} onLayout={(e) => setHeaderWidth(e.nativeEvent.layout.width)}>
@@ -1081,54 +1031,20 @@ export default function FilesScreen() {
               }}
               hitSlop={8}
               style={[styles.headerBtn, searchOpen && styles.headerBtnActive]}
+              accessibilityRole="button"
               accessibilityLabel={t('files.search_placeholder', 'Search files...')}
             >
               <Search size={20} color={c.text} />
             </Pressable>
-            {canCreateHere ? (
-              <Pressable
-                onPress={() => setNewFolderOpen(true)}
-                hitSlop={8}
-                style={styles.headerBtn}
-                accessibilityLabel={t('files.new_folder', 'New Folder')}
-              >
-                <FolderPlus size={20} color={c.text} />
-              </Pressable>
-            ) : null}
-            {canCreateHere ? (
-              <Pressable
-                onPress={() => void startUpload()}
-                hitSlop={8}
-                style={styles.headerBtn}
-                accessibilityLabel={t('files.upload', 'Upload')}
-                disabled={uploading}
-              >
-                {uploading ? (
-                  <ActivityIndicator size="small" color={c.text} />
-                ) : (
-                  <Upload size={20} color={c.text} />
-                )}
-              </Pressable>
-            ) : null}
             <Pressable
-              onPress={toggleView}
+              onPress={() => setHeaderMenuOpen(true)}
               hitSlop={8}
               style={styles.headerBtn}
-              accessibilityLabel={viewMode === 'list' ? t('files.grid_view', 'Grid view') : t('files.list_view', 'List view')}
+              accessibilityRole="button"
+              accessibilityLabel={t('files.context_menu', 'Actions')}
             >
-              <ToggleIcon size={20} color={c.text} />
+              <MoreVertical size={20} color={c.text} />
             </Pressable>
-            {path.length === 0 && !inTrash ? (
-              <Pressable
-                onPress={openTrash}
-                hitSlop={8}
-                style={styles.headerBtn}
-                accessibilityRole="button"
-                accessibilityLabel={trashLabel}
-              >
-                <Trash2 size={20} color={c.text} />
-              </Pressable>
-            ) : null}
           </View>
         </View>
         {titleOwnRow ? (
@@ -1143,42 +1059,72 @@ export default function FilesScreen() {
         ) : null}
         <View style={styles.toolbarRow}>
           {searchOpen ? (
-            <TextInput
-              accessibilityLabel={t('files.search_placeholder', 'Search files...')}
-              value={searchQuery}
-              onChangeText={setSearchQuery}
-              placeholder={t('files.search_placeholder', 'Search files...')}
-              placeholderTextColor={c.textMuted}
-              style={styles.searchInput}
-              autoFocus
-              autoCapitalize="none"
-              autoCorrect={false}
-              clearButtonMode="while-editing"
-            />
-          ) : <View style={{ flex: 1 }} />}
-          {inTrash ? (
-            <Pressable
-              onPress={() => setConfirmEmptyTrash(true)}
-              hitSlop={6}
-              style={[styles.sortChip, trashItems.length === 0 && { opacity: 0.5 }]}
-              disabled={trashItems.length === 0}
-              accessibilityRole="button"
-              accessibilityState={{ disabled: trashItems.length === 0 }}
-            >
-              <TrashX size={12} color={c.error} />
-              <Text style={[styles.sortChipText, { color: c.error }]}>{t('files.empty_trash', 'Empty trash')}</Text>
-            </Pressable>
-          ) : null}
-          <Pressable
-            onPress={() => setSortSheetOpen(true)}
-            hitSlop={6}
-            style={styles.sortChip}
-            accessibilityLabel={t('files.settings_default_sort', 'Default sort')}
-          >
-            <ArrowUpDown size={12} color={c.textMuted} />
-            <Text style={styles.sortChipText}>{sortLabel}</Text>
-            <SortDirIcon size={12} color={c.textMuted} />
-          </Pressable>
+            <View style={styles.searchRow}>
+              <TextInput
+                accessibilityLabel={t('files.search_placeholder', 'Search files...')}
+                value={searchQuery}
+                onChangeText={setSearchQuery}
+                placeholder={t('files.search_placeholder', 'Search files...')}
+                placeholderTextColor={c.textMuted}
+                style={styles.searchInput}
+                autoFocus
+                autoCapitalize="none"
+                autoCorrect={false}
+              />
+              <Pressable
+                onPress={() => {
+                  setSearchQuery('');
+                  setSearchOpen(false);
+                }}
+                hitSlop={8}
+                accessibilityRole="button"
+                accessibilityLabel={t('files.clear_search', 'Clear search')}
+              >
+                <X size={18} color={c.textMuted} />
+              </Pressable>
+            </View>
+          ) : (
+            <>
+              <View style={styles.toolbarLeft}>
+                <Pressable
+                  onPress={toggleSelectAll}
+                  hitSlop={8}
+                  style={styles.selectAllBtn}
+                  disabled={visibleFiles.length === 0}
+                  accessibilityRole="checkbox"
+                  accessibilityState={{ checked: allVisibleSelected, disabled: visibleFiles.length === 0 }}
+                  accessibilityLabel={t('files.select_all', 'Select all')}
+                >
+                  <View style={[styles.checkbox, allVisibleSelected && styles.checkboxSelected]}>
+                    {allVisibleSelected ? <Check size={13} color={c.primaryForeground} /> : null}
+                  </View>
+                </Pressable>
+                <Pressable
+                  onPress={() => setSortSheetOpen(true)}
+                  hitSlop={6}
+                  style={styles.sortTrigger}
+                  accessibilityRole="button"
+                  accessibilityLabel={t('files.settings_default_sort', 'Default sort')}
+                >
+                  <Text style={styles.sortTriggerText}>{sortLabel}</Text>
+                  <SortDirIcon size={14} color={c.textMuted} />
+                </Pressable>
+              </View>
+              {inTrash ? (
+                <Pressable
+                  onPress={() => setConfirmEmptyTrash(true)}
+                  hitSlop={6}
+                  style={[styles.emptyTrashBtn, trashItems.length === 0 && { opacity: 0.5 }]}
+                  disabled={trashItems.length === 0}
+                  accessibilityRole="button"
+                  accessibilityState={{ disabled: trashItems.length === 0 }}
+                >
+                  <TrashX size={14} color={c.error} />
+                  <Text style={styles.emptyTrashText}>{t('files.empty_trash', 'Empty trash')}</Text>
+                </Pressable>
+              ) : null}
+            </>
+          )}
         </View>
         {uploadProgress ? (
           <View style={styles.progressRow}>
@@ -1253,6 +1199,11 @@ export default function FilesScreen() {
           pressed && !selected && { backgroundColor: c.surfaceHover },
         ]}
       >
+        {selectionMode ? (
+          <View style={[styles.checkbox, selected && styles.checkboxSelected]}>
+            {selected ? <Check size={13} color={c.primaryForeground} /> : null}
+          </View>
+        ) : null}
         {renderIcon(item, showThumbnails && !isDir && isImageName(item.displayName) ? 36 : 20)}
         <View style={styles.fileInfo}>
           <View style={styles.fileNameRow}>
@@ -1582,6 +1533,7 @@ export default function FilesScreen() {
         keyExtractor={(item) => item.id}
         renderItem={({ item }) => renderRow(item)}
         ListHeaderComponent={placesHeader}
+        contentContainerStyle={styles.listContent}
         keyboardShouldPersistTaps="handled"
         refreshControl={
           <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={c.primary} />
@@ -1611,6 +1563,72 @@ export default function FilesScreen() {
         {renderHeader()}
         <OrgAnnouncementBanner />
         {body}
+        {canCreateHere && !selectionMode ? (
+          <Pressable
+            onPress={() => setCreateSheetOpen(true)}
+            style={({ pressed }) => [
+              styles.fab,
+              { right: spacing.lg + insets.right },
+              pressed && styles.fabPressed,
+            ]}
+            accessibilityRole="button"
+            accessibilityLabel={t('files.new', 'New')}
+          >
+            <Plus size={24} color={c.primaryForeground} />
+          </Pressable>
+        ) : null}
+        {selectionMode ? (() => {
+          const selectedRows = visibleFiles.filter((r) => selection.has(r.id));
+          return (
+            <View style={styles.selectionBar}>
+              <Pressable
+                onPress={clearSelection}
+                hitSlop={8}
+                style={styles.selectionClearBtn}
+                accessibilityRole="button"
+                accessibilityLabel={t('files.clear_selection', 'Clear selection')}
+              >
+                <X size={20} color={c.text} />
+              </Pressable>
+              <Text style={styles.selectionCount} numberOfLines={1}>
+                {t('files.selected_count', '{count, plural, one {1 selected} other {# selected}}', { count: selection.size })}
+              </Text>
+              {inTrash ? (
+                <Pressable
+                  onPress={() => void restoreRows(selectedRows)}
+                  style={({ pressed }) => [styles.selectionPrimaryBtn, pressed && styles.fabPressed]}
+                  accessibilityRole="button"
+                >
+                  <Restore size={16} color={c.primaryForeground} />
+                  <Text style={styles.selectionPrimaryText}>{t('files.restore', 'Restore')}</Text>
+                </Pressable>
+              ) : (
+                <Pressable
+                  onPress={() => void downloadSelection(selectedRows)}
+                  disabled={batchBusy != null}
+                  style={({ pressed }) => [styles.selectionPrimaryBtn, pressed && styles.fabPressed]}
+                  accessibilityRole="button"
+                >
+                  {batchBusy != null ? (
+                    <ActivityIndicator size="small" color={c.primaryForeground} />
+                  ) : (
+                    <Download size={16} color={c.primaryForeground} />
+                  )}
+                  <Text style={styles.selectionPrimaryText}>{t('files.download', 'Download')}</Text>
+                </Pressable>
+              )}
+              <Pressable
+                onPress={() => setSelectionMenuOpen(true)}
+                hitSlop={8}
+                style={styles.headerBtn}
+                accessibilityRole="button"
+                accessibilityLabel={t('files.context_menu', 'Actions')}
+              >
+                <MoreVertical size={20} color={c.text} />
+              </Pressable>
+            </View>
+          );
+        })() : null}
       </View>
       {previewDocked && (
         <View style={styles.previewPane}>
@@ -1716,6 +1734,81 @@ export default function FilesScreen() {
       />
 
       <PlaceActionsSheet menu={placeMenu} t={t} onClose={() => setPlaceMenu(null)} />
+
+      <ActionListSheet
+        visible={headerMenuOpen}
+        onClose={() => setHeaderMenuOpen(false)}
+        title={headerName}
+        items={[
+          ...(canCreateHere ? [
+            {
+              key: 'new-folder',
+              icon: <FolderPlus size={16} color={c.textSecondary} />,
+              label: t('files.new_folder', 'New Folder'),
+              onPress: () => setNewFolderOpen(true),
+            },
+            {
+              key: 'upload',
+              icon: <Upload size={16} color={c.textSecondary} />,
+              label: t('files.upload', 'Upload'),
+              onPress: () => { void startUpload(); },
+            },
+          ] satisfies ActionListItem[] : []),
+          {
+            key: 'toggle-view',
+            icon: viewMode === 'list' ? <LayoutGrid size={16} color={c.textSecondary} /> : <LayoutList size={16} color={c.textSecondary} />,
+            label: viewMode === 'list' ? t('files.grid_view', 'Grid view') : t('files.list_view', 'List view'),
+            onPress: toggleView,
+          },
+          ...(path.length === 0 && !inTrash ? [{
+            key: 'trash',
+            icon: <Trash2 size={16} color={c.textSecondary} />,
+            label: trashLabel,
+            onPress: openTrash,
+          }] : []),
+        ]}
+      />
+
+      <ActionListSheet
+        visible={createSheetOpen}
+        onClose={() => setCreateSheetOpen(false)}
+        title={t('files.new', 'New')}
+        items={[
+          {
+            key: 'upload',
+            icon: <Upload size={16} color={c.textSecondary} />,
+            label: t('files.upload', 'Upload'),
+            onPress: () => { void startUpload(); },
+          },
+          {
+            key: 'new-folder',
+            icon: <FolderPlus size={16} color={c.textSecondary} />,
+            label: t('files.new_folder', 'New Folder'),
+            onPress: () => setNewFolderOpen(true),
+          },
+        ]}
+      />
+
+      <ActionListSheet
+        visible={selectionMenuOpen}
+        onClose={() => setSelectionMenuOpen(false)}
+        title={t('files.selected_count', '{count, plural, one {1 selected} other {# selected}}', { count: selection.size })}
+        items={[
+          ...(!allVisibleSelected ? [{
+            key: 'select-all',
+            icon: <Check size={16} color={c.textSecondary} />,
+            label: t('files.select_all', 'Select all'),
+            onPress: toggleSelectAll,
+          }] : []),
+          {
+            key: 'delete',
+            icon: <Trash2 size={16} color={c.error} />,
+            label: inTrash ? t('files.delete_forever', 'Delete permanently') : t('files.delete', 'Delete'),
+            onPress: () => requestDelete(visibleFiles.filter((r) => selection.has(r.id))),
+            destructive: true,
+          },
+        ]}
+      />
 
       <SortSheet
         visible={sortSheetOpen}
@@ -2224,10 +2317,12 @@ function makeStyles(c: ThemePalette) {
     listColumn: { flex: 1 },
     // The rest of the row; the list column gets filesListWidth.
     previewPane: { flex: 1, borderLeftWidth: 1, borderLeftColor: c.border },
+    listContent: {
+      paddingBottom: 80,
+    },
     header: {
-      paddingBottom: spacing.sm,
-      borderBottomWidth: 1,
-      borderBottomColor: c.border,
+      borderBottomWidth: StyleSheet.hairlineWidth,
+      borderBottomColor: c.borderLight,
     },
     headerRow: {
       flexDirection: 'row',
@@ -2270,33 +2365,125 @@ function makeStyles(c: ThemePalette) {
     toolbarRow: {
       flexDirection: 'row',
       alignItems: 'center',
+      justifyContent: 'space-between',
       gap: spacing.sm,
-      marginTop: spacing.sm,
+      minHeight: 40,
+      marginTop: spacing.xs,
+      paddingTop: spacing.xs,
+      borderTopWidth: StyleSheet.hairlineWidth,
+      borderTopColor: c.borderLight,
+    },
+    toolbarLeft: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: spacing.sm,
+    },
+    selectAllBtn: {
+      width: 28,
+      height: 32,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    checkbox: {
+      width: 20,
+      height: 20,
+      borderRadius: 4,
+      borderWidth: 1.5,
+      borderColor: c.border,
+      alignItems: 'center',
+      justifyContent: 'center',
+      backgroundColor: c.background,
+    },
+    checkboxSelected: {
+      backgroundColor: c.primary,
+      borderColor: c.primary,
+    },
+    searchRow: {
+      flex: 1,
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: spacing.sm,
     },
     searchInput: {
       flex: 1,
-      borderWidth: 1,
-      borderColor: c.border,
-      borderRadius: radius.md,
-      paddingHorizontal: spacing.md,
-      paddingVertical: 6,
+      paddingVertical: 4,
       color: c.text,
       fontSize: typography.body.fontSize,
-      backgroundColor: c.surface,
     },
-    sortChip: {
+    sortTrigger: {
       flexDirection: 'row',
       alignItems: 'center',
       gap: 4,
-      paddingHorizontal: spacing.sm,
       paddingVertical: 4,
-      borderRadius: radius.full,
-      borderWidth: 1,
-      borderColor: c.border,
+      paddingHorizontal: 4,
     },
-    sortChipText: {
+    sortTriggerText: {
       fontSize: typography.caption.fontSize,
-      color: c.textMuted,
+      fontWeight: '500' as const,
+      color: c.text,
+    },
+    emptyTrashBtn: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 4,
+      paddingVertical: 4,
+      paddingHorizontal: 4,
+    },
+    emptyTrashText: {
+      fontSize: typography.caption.fontSize,
+      fontWeight: '500' as const,
+      color: c.error,
+    },
+    fab: {
+      position: 'absolute',
+      right: spacing.lg,
+      bottom: spacing.lg,
+      width: componentSizes.fab,
+      height: componentSizes.fab,
+      borderRadius: radius.full,
+      backgroundColor: c.primary,
+      alignItems: 'center',
+      justifyContent: 'center',
+      elevation: 6,
+      shadowColor: '#000',
+      shadowOpacity: 0.25,
+      shadowRadius: 6,
+      shadowOffset: { width: 0, height: 3 },
+    },
+    fabPressed: { opacity: 0.85 },
+    selectionBar: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: spacing.sm,
+      paddingHorizontal: spacing.md,
+      paddingVertical: spacing.sm,
+      borderTopWidth: StyleSheet.hairlineWidth,
+      borderTopColor: c.border,
+      backgroundColor: c.background,
+    },
+    selectionClearBtn: {
+      width: 36,
+      height: 36,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    selectionCount: {
+      ...typography.bodyMedium,
+      color: c.text,
+      flex: 1,
+    },
+    selectionPrimaryBtn: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: spacing.xs,
+      height: 38,
+      paddingHorizontal: spacing.md,
+      borderRadius: radius.md,
+      backgroundColor: c.primary,
+    },
+    selectionPrimaryText: {
+      ...typography.bodyMedium,
+      color: c.primaryForeground,
     },
     progressRow: {
       flexDirection: 'row',
