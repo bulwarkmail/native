@@ -376,6 +376,8 @@
     "attachment_reminder_body": "Your message mentions \"{keyword}\" but no file is attached. Send anyway?",
     "attachment_reminder_title": "Forgot an attachment?",
     "attachments_too_large_total": "The attachments would exceed the {max} this server allows per message.",
+    "different_account_body": "This message came to {origin}, and you are replying from {sender}.",
+    "different_account_title": "Send from another account?",
     "draft_kept_body": "It goes to Drafts once you are signed in and online again.",
     "draft_kept_title": "Saved on this device",
     "editor_unavailable": "Could not read the message content. Copy your text, then close and reopen the composer.",
@@ -1425,6 +1427,10 @@
         "allow_mobile": "Allow",
         "ask_mobile": "Ask",
         "block_mobile": "Block"
+      },
+      "mark_read_on_reply": {
+        "description": "A message you reply to or forward is marked as read, also when messages are never marked as read on opening.",
+        "label": "Mark as read after replying or forwarding"
       },
       "message_zoom": {
         "default": "100% (Default)",

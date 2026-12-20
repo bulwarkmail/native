@@ -38,6 +38,7 @@ import {
 } from '../api/email';
 import type { KeywordPatch } from '../lib/keyword-patch';
 import type { ArchiveMode } from './settings-store';
+import { replyKeywordPatch } from '../lib/reply-mark-read';
 import {
   afterFailure, canCancel, checkRegisteredOutboxPolicy, classifySendFailure, newQueuedSend, restoreAfterRestart, startAttempt,
   type QueuedSend, type QueuedSendPayload,
@@ -619,7 +620,14 @@ export const useOutboxStore = create<OutboxState>((set, get) => ({
         }
         if (released) {
           if (p.original) {
-            patchKeywordsForEmails([p.original.emailId], { [p.original.keyword]: true }, p.original.accountId).catch(() => undefined);
+            const orig = p.original;
+            void import('./settings-store')
+              .then(({ useSettingsStore }) => patchKeywordsForEmails(
+                [orig.emailId],
+                replyKeywordPatch(orig.keyword, useSettingsStore.getState().markReadOnReply !== false),
+                orig.accountId,
+              ))
+              .catch(() => undefined);
           }
           void notifyAlreadySent(send);
           return true;
@@ -785,7 +793,13 @@ type QueuedSendOutcomeLike = { kind: 'sent'; result: { refusedRecipients?: Array
 async function afterQueuedSend(send: QueuedSend, outcome: QueuedSendOutcomeLike): Promise<void> {
   const original = send.payload.original;
   if (original) {
-    patchKeywordsForEmails([original.emailId], { [original.keyword]: true }, original.accountId).catch(() => undefined);
+    void import('./settings-store')
+      .then(({ useSettingsStore }) => patchKeywordsForEmails(
+        [original.emailId],
+        replyKeywordPatch(original.keyword, useSettingsStore.getState().markReadOnReply !== false),
+        original.accountId,
+      ))
+      .catch(() => undefined);
   }
   try {
     const [{ toast }, { useLocaleStore }, { partlyRefusedWarning }] = await Promise.all([

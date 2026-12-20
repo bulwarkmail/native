@@ -37,6 +37,8 @@ import { checkProtection } from '../../lib/outgoing/data-protection';
 import { recipientsToConfirm } from '../../lib/outgoing/external-recipients';
 import { confirmExternalRecipientsAlert } from '../../lib/outgoing/confirm-external-alert';
 import { quickReplyKey, useQuickReplyDraft } from '../../lib/quick-reply-drafts';
+import { replyKeywordPatch } from '../../lib/reply-mark-read';
+import { markEarlierUnreadInThread } from '../../lib/mark-answered-in-reply-to';
 
 interface Props {
   email: Email;
@@ -312,13 +314,18 @@ export function QuickReplyBox({
         from: [{ name: identity.name, email: identity.email }],
       });
       void pruneEmailSubmissions();
+      const markReadOnReply = useSettingsStore.getState().markReadOnReply !== false;
+      const keywordPatch = replyKeywordPatch('$answered', markReadOnReply);
       try {
         // After a switch during the send the id names another message.
         if (!loginMovedFrom(ownerLoginRef.current)) {
-          await patchKeywordsForEmails([email.id], { $answered: true }, jmapAccountId);
+          await patchKeywordsForEmails([email.id], keywordPatch, jmapAccountId);
+          if (markReadOnReply) {
+            void markEarlierUnreadInThread(email.id, email.threadId, jmapAccountId);
+          }
         }
       } catch { /* the reply is out; the flag is cosmetic */ }
-      onSent?.({ ...email, keywords: { ...email.keywords, $answered: true } });
+      onSent?.({ ...email, keywords: { ...email.keywords, ...keywordPatch } });
       setText('');
       // The keyboard would cover the undo bar or the toast.
       Keyboard.dismiss();

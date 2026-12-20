@@ -61,6 +61,8 @@ import {
   type OutgoingAttachment, type OutgoingEmail,
 } from '../api/email';
 import { draftContextFromEmail } from '../lib/draft-context';
+import { replyKeywordPatch } from '../lib/reply-mark-read';
+import { markAnsweredByInReplyTo, markEarlierUnreadInThread } from '../lib/mark-answered-in-reply-to';
 import { showDraftSavedNotice } from '../lib/compose-draft-close-notice';
 import { jmapClient, RequestTimeoutError, ScheduleTooLateError } from '../api/jmap-client';
 import { pruneEmailSubmissions } from '../api/submissions';
@@ -1367,6 +1369,8 @@ export default function ComposeScreen({ route, navigation }: Props) {
   const sendingRef = React.useRef(false);
   // The login this message was started in (see lib/draft-login).
   const ownerLoginRef = React.useRef(useAccountStore.getState().activeAccountId);
+  const discardedRef = React.useRef(false);
+  const hasMultipleAccounts = useAccountStore((s) => s.accounts.length > 1);
   const loginMoved = () => loginMovedFrom(ownerLoginRef.current);
   /** The address of the login this message was started in, for the "switch back" alerts. */
   const ownerAccountLabel = () => {
@@ -1991,6 +1995,7 @@ export default function ComposeScreen({ route, navigation }: Props) {
   };
 
   const discardAndClose = (proceed: () => void) => {
+    discardedRef.current = true;
     if (saveTimerRef.current) {
       clearTimeout(saveTimerRef.current);
       saveTimerRef.current = null;
@@ -2993,9 +2998,9 @@ export default function ComposeScreen({ route, navigation }: Props) {
         );
       }),
     });
-    if (!protectionOk) return;
+    if (!protectionOk || discardedRef.current) return;
     if (refuseSendAfterSwitch()) return;
-    if (!(await passesSendConfirmation())) return;
+    if (!(await passesSendConfirmation()) || discardedRef.current) return;
 
     // Autosave must not race the send: cancel a scheduled save and let an
     // in-flight one finish so its version can be destroyed after the send.
@@ -3007,8 +3012,17 @@ export default function ComposeScreen({ route, navigation }: Props) {
       try { await inflightSaveRef.current; } catch { /* stale version stays; cleaned up below */ }
     }
     // The confirmations above wait for the user, long enough for a
-    // notification tap to switch logins.
-    if (refuseSendAfterSwitch()) return;
+    // notification tap to switch logins or a discard to close the composer.
+    if (discardedRef.current || refuseSendAfterSwitch()) return;
+    // Re-read the body after async waits so edits made meanwhile go out.
+    if (!plainTextMode) {
+      try {
+        liveBodyHtml = (await editorRef.current?.getHtml()) ?? latestRef.current.bodyHtml;
+      } catch {
+        liveBodyHtml = latestRef.current.bodyHtml;
+      }
+      if (discardedRef.current) return;
+    }
 
     // Offline, or the connection fails on the way: the message waits in the
     // Outbox and goes out once the app is back online (parity 04/09/10
@@ -3073,13 +3087,38 @@ export default function ComposeScreen({ route, navigation }: Props) {
       // A group or shared identity sends from its own account, and its Sent
       // copy goes there (#1090).
       const target = await sendTargetFor(primaryIdentity, outgoing.from[0]?.email ?? primaryIdentity.email, mailboxes);
-      if (refuseSendAfterSwitch()) return;
+      if (discardedRef.current || refuseSendAfterSwitch()) return;
+      // Warn before replying from another account than the message arrived in (#1666).
+      if (replyTo?.originalEmailId && mode !== 'forward') {
+        const originAccount = replyTo.jmapAccountId ?? jmapClient.accountId;
+        const sendAccount = target.accountId ?? jmapClient.accountId;
+        if (originAccount && sendAccount && originAccount !== sendAccount) {
+          const originName = jmapClient.currentSession?.accounts?.[originAccount]?.name || originAccount;
+          const sendName = jmapClient.currentSession?.accounts?.[sendAccount]?.name || outgoing.from[0]?.email || sendAccount;
+          const confirmed = await new Promise<boolean>((resolve) => {
+            Alert.alert(
+              t('email_composer.different_account_title', 'Send from another account?'),
+              t(
+                'email_composer.different_account_body',
+                'This message came to {origin}, and you are replying from {sender}.',
+                { origin: originName, sender: sendName },
+              ),
+              [
+                { text: t('email_composer.cancel', 'Cancel'), style: 'cancel', onPress: () => resolve(false) },
+                { text: t('email_composer.send', 'Send'), onPress: () => resolve(true) },
+              ],
+              { cancelable: true, onDismiss: () => resolve(false) },
+            );
+          });
+          if (!confirmed || discardedRef.current || refuseSendAfterSwitch()) return;
+        }
+      }
       const submissionAccountId = target.accountId ?? jmapClient.connectedAccountId ?? undefined;
       let rawBlobId: string | undefined;
       if (secureChoice) {
         const blobId = await prepareSecureBlob(secureChoice, outgoing, target.accountId);
         if (!blobId) return;
-        if (refuseSendAfterSwitch()) return;
+        if (discardedRef.current || refuseSendAfterSwitch()) return;
         rawBlobId = blobId;
       }
       if (sendLabel?.requireEncryption && !rawBlobId) {
@@ -3120,14 +3159,21 @@ export default function ComposeScreen({ route, navigation }: Props) {
       // A switch during the send: the original's id and the trusted senders
       // book below are the other login's now.
       const sameLogin = !loginMoved();
-      // Flag the original so the list shows the reply/forward arrow; best
-      // effort - the message already left.
+      // Flag the original so the list shows the reply/forward arrow (and mark
+      // it and earlier unread thread messages read when enabled); best effort.
+      const markReadOnReply = useSettingsStore.getState().markReadOnReply !== false;
       if (replyTo?.originalEmailId && sameLogin) {
+        const keyword: '$answered' | '$forwarded' = mode === 'forward' ? '$forwarded' : '$answered';
         void patchKeywordsForEmails(
           [replyTo.originalEmailId],
-          { [mode === 'forward' ? '$forwarded' : '$answered']: true },
+          replyKeywordPatch(keyword, markReadOnReply),
           replyTo.jmapAccountId,
         ).catch(() => undefined);
+        if (markReadOnReply && mode !== 'forward') {
+          void markEarlierUnreadInThread(replyTo.originalEmailId, undefined, replyTo.jmapAccountId);
+        }
+      } else if (!replyTo?.originalEmailId && draft?.inReplyTo?.length && sameLogin) {
+        void markAnsweredByInReplyTo(result.emailId, draft.inReplyTo, target.accountId, markReadOnReply);
       }
       // People you reply to are people you trust: allow their remote content
       // from now on (webmail 1.5.x). Not while the organisation blocks remote
@@ -3228,8 +3274,16 @@ export default function ComposeScreen({ route, navigation }: Props) {
     const { from } = senderAddress(primaryIdentity);
     // An IDN domain arrives in its xn-- form; show it as written (#1100).
     const email = toUnicodeEmail(from.email);
-    return from.name ? `${from.name} <${email}>` : email;
-  }, [primaryIdentity, identityError, senderAddress, t]);
+    const base = from.name ? `${from.name} <${email}>` : email;
+    if (hasMultipleAccounts) {
+      const acct = ownerAccountLabel();
+      if (acct && !base.toLowerCase().includes(acct.toLowerCase())) {
+        return `${base} (${acct})`;
+      }
+    }
+    return base;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [primaryIdentity, identityError, senderAddress, t, hasMultipleAccounts]);
 
   const draftStatusText =
     savingDraft || draftStatus === 'saving' ? t('email_composer.saving', 'Saving...')

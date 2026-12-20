@@ -403,7 +403,7 @@ The six December phone choices are covered under Compose, Calendar, Contacts and
     - Next and Previous in the reader step through the rows the list shows, as j and k do (#1904) (CHANGELOG.md:343, 1.23.0)
   - What RN does (src/lib/viewer-pages.ts:30) The pager follows one page per thread or explicit list IDs. Check Next and Previous on collapsed conversations. Spot-check on device.
 
-- [ ] **Read state on reply** (to build, P2)
+- [x] **Read state on reply** (to build, P2)
   - What WEB does (lib/replied-thread.ts:22)
     - Replying marks the conversation's earlier unread messages read too (#2005) (CHANGELOG.md:341, 1.23.0)
     - A message you reply to or forward is marked as read, also when messages are never marked as read on opening. Turn this off with "Mark as read after replying or forwarding" in Settings > Reading (#1756) (CHANGELOG.md:760, 1.21.3)
@@ -806,7 +806,7 @@ The six December phone choices are covered under Compose, Calendar, Contacts and
   - What RN does (src/screens/ComposeScreen.tsx:3024) The post-send path marks the original. It doesn't offer the new archive or joint filing preference.
   - Fix hint. After successful delivery and Undo expiry, optionally archive or file the source and sent copy in the chosen account.
 
-- [ ] **Sending account warning** (to build, P2)
+- [x] **Sending account warning** (to build, P2)
   - What WEB does (components/email/email-composer.tsx:119)
     - The composer shows the account a message is sent from, and asks before a reply goes out from another account than the one the message came to (#1666) (CHANGELOG.md:646, 1.22.0)
   - What RN does (src/screens/ComposeScreen.tsx:1019) Identity selection follows the source, with separate account routing.
@@ -869,7 +869,7 @@ The six December phone choices are covered under Compose, Calendar, Contacts and
     - A quick reply that failed or was undone after you moved on to another message is kept as a draft reply (CHANGELOG.md:366, 1.23.0)
   - What RN does (src/lib/quick-reply-drafts.ts:30) Drafts and busy state are keyed by message. Undo a reply after opening another message and check both drafts. Spot-check on device.
 
-- [ ] **Late editor writes** (to build, P2)
+- [x] **Late editor writes** (to build, P2)
   - What WEB does (components/email/rich-text-editor.tsx:203)
     - Keys typed in the composer stay when its own text arrives late (#2169) (CHANGELOG.md:367, 1.23.0)
     - Closing or discarding the composer while Send waits sends nothing, and edits made while Send waits go out with the message (CHANGELOG.md:369, 1.23.0)
@@ -881,7 +881,7 @@ The six December phone choices are covered under Compose, Calendar, Contacts and
     - A send whose connection broke after the message left is reported as unconfirmed instead of failed, and a send that never reached the server waits in the outbox as not sent. A retry that finds the device offline no longer queues a second copy (CHANGELOG.md:368, 1.23.0)
   - What RN does (src/api/queued-send.ts:132) Maybe-sent reconciliation probes a prior attempt before resending. Test disconnect before submission and after server acceptance. Spot-check on device.
 
-- [ ] **Mark the original after a deferred reply** (to build, P2)
+- [x] **Mark the original after a deferred reply** (to build, P2)
   - What WEB does (lib/draft-source.ts:31)
     - Sending a reply from a draft or a delayed message marks the original as answered (#985) (CHANGELOG.md:150, 1.24.0)
   - What RN does (src/screens/ComposeScreen.tsx:2936) The source keyword depends on replyTo.originalEmailId. Draft and delayed paths must recover that identity later.

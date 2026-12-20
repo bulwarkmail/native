@@ -34,6 +34,7 @@ export function ReadingSettings() {
   // action off (webmail message-list-settings.tsx).
   const archiveEnabled = usePolicyFeature('archiveActionEnabled');
   const markAsReadDelay = useSettingsStore((s) => s.markAsReadDelay);
+  const markReadOnReply = useSettingsStore((s) => s.markReadOnReply);
   const deleteAction = useSettingsStore((s) => s.deleteAction);
   const permanentlyDeleteJunk = useSettingsStore((s) => s.permanentlyDeleteJunk);
   const showPreview = useSettingsStore((s) => s.showPreview);
@@ -154,6 +155,13 @@ export function ReadingSettings() {
           />
         </SettingItem>
       )}
+
+      <SettingItem
+        label={t('settings.email_behavior.mark_read_on_reply.label', 'Mark as read after replying or forwarding')}
+        description={t('settings.email_behavior.mark_read_on_reply.description', 'A message you reply to or forward is marked as read, also when messages are never marked as read on opening.')}
+      >
+        <ToggleSwitch checked={markReadOnReply} onChange={(v) => update('markReadOnReply', v)} />
+      </SettingItem>
 
       {!deleteActionHidden && (
         <View style={styles.group}>

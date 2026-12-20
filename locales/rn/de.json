@@ -347,6 +347,8 @@
     "attachment_reminder_body": "Ihre Nachricht erwähnt \"{keyword}\", aber es ist keine Datei angehängt. Trotzdem senden?",
     "attachment_reminder_title": "Anhang vergessen?",
     "attachments_too_large_total": "Die Anhänge würden die {max} überschreiten, die dieser Server pro Nachricht erlaubt.",
+    "different_account_body": "Diese Nachricht ging an {origin}, und Sie antworten von {sender}.",
+    "different_account_title": "Von einem anderen Konto senden?",
     "draft_kept_body": "Er kommt in die Entwürfe, sobald Sie wieder angemeldet und online sind.",
     "draft_kept_title": "Auf diesem Gerät gespeichert",
     "editor_unavailable": "Der Nachrichteninhalt konnte nicht gelesen werden. Kopieren Sie Ihren Text, schließen Sie dann den Editor und öffnen Sie ihn erneut.",
@@ -1260,6 +1262,10 @@
         "allow_mobile": "Erlauben",
         "ask_mobile": "Fragen",
         "block_mobile": "Blockieren"
+      },
+      "mark_read_on_reply": {
+        "description": "Eine Nachricht, auf die Sie antworten oder die Sie weiterleiten, wird als gelesen markiert, auch wenn Nachrichten beim Öffnen nie als gelesen markiert werden.",
+        "label": "Nach dem Antworten oder Weiterleiten als gelesen markieren"
       },
       "placeholder_warning": {
         "description": "Vor dem Senden einer Nachricht nachfragen, die noch Platzhalter wie [TIME] oder [Ihr Name], leere Vorlagenfelder oder unfertigen Text wie TODO oder TBD enthält.",
