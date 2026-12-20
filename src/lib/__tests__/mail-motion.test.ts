@@ -41,6 +41,7 @@ describe('reduce motion in mail', () => {
     const html = withReducedMotion('<html><body><p>hi</p></body></html>');
     expect(html).toContain(`<style data-bulwark-reduced-motion>${MAIL_REDUCED_MOTION_CSS}</style></body>`);
     expect(MAIL_REDUCED_MOTION_CSS).toContain('animation-duration:0.01ms!important');
+    expect(MAIL_REDUCED_MOTION_CSS).toContain('transition-duration:0s!important');
   });
 
   it('swaps an animated image for a still frame with a Play button, and plays it on tap', () => {

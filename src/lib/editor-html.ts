@@ -153,6 +153,30 @@ export function jsonForScript(value: unknown): string {
     .replace(/\u2029/g, '\\u2029');
 }
 
+function isDarkHex(color: string): boolean {
+  const m = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(color.trim());
+  if (!m) return false;
+  const h = m[1].length === 3 ? m[1].split('').map((ch) => ch + ch).join('') : m[1];
+  const r = Number.parseInt(h.slice(0, 2), 16);
+  const g = Number.parseInt(h.slice(2, 4), 16);
+  const b = Number.parseInt(h.slice(4, 6), 16);
+  return (0.299 * r + 0.587 * g + 0.114 * b) / 255 < 0.5;
+}
+
+/**
+ * Display-only dark-theme stylesheet for quoted replies inside the editor so
+ * dark inline text or light table backgrounds stay legible without modifying
+ * the serialized HTML that is saved or sent.
+ */
+export function quoteDarkCss(c: ThemePalette): string {
+  if (!isDarkHex(c.background)) return '';
+  return [
+    `  #editor [data-quoted-html], #editor [data-quoted-html] * { color: ${c.textSecondary} !important; background-color: transparent !important; background-image: none !important; border-color: ${c.border} !important; }`,
+    `  #editor [data-quoted-html] a, #editor [data-quoted-html] a * { color: ${c.textLink} !important; }`,
+    `  #editor blockquote, #editor blockquote * { border-color: ${c.border} !important; }`,
+  ].join('\n');
+}
+
 function escapeAttr(value: string): string {
   return value.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 }
@@ -264,6 +288,7 @@ export function buildEditorHtml(opts: {
     font-size: 11px;
   }
   #rne-quote-toggle svg { vertical-align: middle; }
+${quoteDarkCss(c)}
 </style>
 </head>
 <body>

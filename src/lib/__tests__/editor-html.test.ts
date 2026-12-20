@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import fs from 'node:fs';
 import path from 'node:path';
 import {
-  buildEditorCsp, buildEditorHtml, CHANGE_THROTTLE_MS, isEditorNavigationAllowed, shouldBlockEditorRemoteImages,
+  buildEditorCsp, buildEditorHtml, CHANGE_THROTTLE_MS, isEditorNavigationAllowed, quoteDarkCss, shouldBlockEditorRemoteImages,
 } from '../editor-html';
 import { LIGHT_COLORS, DARK_COLORS } from '../../theme/tokens';
 
@@ -634,5 +634,19 @@ describe('a quoted mail that names its elements like the page', () => {
     // The helpers are pasted once, at the top.
     expect(script.match(/function pageCall\(/g)).toHaveLength(1);
     expect(script.indexOf('function pageCall(')).toBeLessThan(script.indexOf('var editor ='));
+  });
+});
+
+describe('quoteDarkCss', () => {
+  it('emits display-only readable quote styles for dark palettes and nothing for light palettes', () => {
+    expect(quoteDarkCss(LIGHT_COLORS)).toBe('');
+    const darkCss = quoteDarkCss(DARK_COLORS);
+    expect(darkCss).toContain('#editor [data-quoted-html]');
+    expect(darkCss).toContain(`color: ${DARK_COLORS.textSecondary} !important`);
+    expect(darkCss).toContain('background-color: transparent !important');
+    expect(darkCss).toContain(`color: ${DARK_COLORS.textLink} !important`);
+    const html = buildEditorHtml({ initialHtml: '<div data-quoted-html=""><p style="color:#000">hi</p></div>', placeholder: '', c: DARK_COLORS });
+    expect(html).toContain(darkCss);
+    expect(html).toContain('color:#000');
   });
 });
