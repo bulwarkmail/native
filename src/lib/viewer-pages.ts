@@ -87,6 +87,37 @@ export function logicalPageIndex(visualIndex: number, count: number, rtl: boolea
   return rtl ? count - 1 - clamped : clamped;
 }
 
+export interface PagerWindow {
+  pages: Email[];
+  activeSlot: number;
+  logicalIndices: number[];
+}
+
+/**
+ * Returns at most 3 pages ([prev, active, next] in LTR; [next, active, prev] in
+ * RTL) in visual LTR order so a horizontal ScrollView never exceeds 3 viewports
+ * wide and never hits VirtualizedList RTL scroll-offset inversion.
+ */
+export function pagerWindow(emails: Email[], activeIndex: number, rtl: boolean): PagerWindow {
+  if (emails.length === 0) return { pages: [], activeSlot: 0, logicalIndices: [] };
+  const idx = Math.min(emails.length - 1, Math.max(0, activeIndex));
+  const indices: number[] = [];
+  if (rtl) {
+    if (idx + 1 < emails.length) indices.push(idx + 1);
+    indices.push(idx);
+    if (idx - 1 >= 0) indices.push(idx - 1);
+  } else {
+    if (idx - 1 >= 0) indices.push(idx - 1);
+    indices.push(idx);
+    if (idx + 1 < emails.length) indices.push(idx + 1);
+  }
+  return {
+    pages: indices.map((i) => emails[i]),
+    activeSlot: indices.indexOf(idx),
+    logicalIndices: indices,
+  };
+}
+
 export function pageAfterScroll({ settling, offset, pageWidth, count, rtl }: {
   settling: boolean;
   offset: number;

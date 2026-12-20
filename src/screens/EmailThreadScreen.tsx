@@ -1,7 +1,7 @@
 import React from 'react';
 import {
   View, Text, StyleSheet, ScrollView, Pressable, ActivityIndicator,
-  Modal, useWindowDimensions, Animated, Easing, Alert, FlatList,
+  Modal, useWindowDimensions, Animated, Easing, Alert,
   Keyboard, Dimensions, Platform, PixelRatio, I18nManager,
 } from 'react-native';
 import type { LayoutChangeEvent, NativeSyntheticEvent, NativeScrollEvent } from 'react-native';
@@ -74,7 +74,7 @@ import { heldReplyDraftContext, prepareReplyDrafts, resumableReplyDraftIds } fro
 import { singleLine } from '../lib/single-line';
 import { buildForwardAsAttachmentPayload } from '../lib/forward-as-attachment';
 import { replyActionToHandBack, useReplyAction } from '../lib/reply-action';
-import { PAGER_SETTLE_MS, logicalPageIndex, pageAfterScroll, viewerInstance, viewerPages, visualPageIndex, type ViewerInstance } from '../lib/viewer-pages';
+import { PAGER_SETTLE_MS, pageAfterScroll, pagerWindow, viewerInstance, viewerPages, type ViewerInstance } from '../lib/viewer-pages';
 import { accountScopedId, quickReplyTarget } from '../lib/thread-utils';
 import { scheduledEmailIdsInThread } from '../api/thread-scheduled';
 import { useProtectedSubject } from '../components/email/use-secure-message';
@@ -288,18 +288,15 @@ function EmailViewer({ route, navigation, embedded = false, onActiveChange }: Pr
   const failedThreads = React.useRef(new Set<string>()).current;
 
   // --- Pager -------------------------------------------------------------
-  // A horizontal, page-snapping FlatList over `emails`. Native scroll provides
-  // the swipe + snap; Prev/Next scroll programmatically. When scrolling
-  // settles, the centred page's id becomes `activeEmailId`, which is what the
-  // toolbar and action handlers operate on.
-  const listRef = React.useRef<FlatList<Email>>(null);
+  // A 3-page windowed horizontal ScrollView in explicit LTR layout coordinates
+  // so total width stays <= 3 viewports and RN VirtualizedList RTL offset math
+  // is never invoked (#243).
+  const pagerRef = React.useRef<ScrollView>(null);
   const isRtl = I18nManager.isRTL;
-  const displayEmails = React.useMemo(
-    () => (isRtl ? [...emails].reverse() : emails),
-    [emails, isRtl],
-  );
-  const initialIndexRef = React.useRef(
-    Math.max(0, emails.findIndex((e) => e.id === route.params.emailId)),
+  const activeLogicalIndex = Math.max(0, emails.findIndex((e) => e.id === activeEmailId));
+  const windowState = React.useMemo(
+    () => pagerWindow(emails, activeLogicalIndex, isRtl),
+    [emails, activeLogicalIndex, isRtl],
   );
 
   // What each page's list row said about its message the first time it is
@@ -388,11 +385,9 @@ function EmailViewer({ route, navigation, embedded = false, onActiveChange }: Pr
   const goToIndex = React.useCallback((index: number) => {
     if (index < 0 || index >= emails.length) return;
     releaseNeighbours();
-    const visualIndex = visualPageIndex(index, emails.length, isRtl);
-    listRef.current?.scrollToOffset({ offset: visualIndex * pageWidth, animated: true });
     const target = emails[index];
     if (target) setActiveEmailId(target.id);
-  }, [emails, isRtl, pageWidth, releaseNeighbours]);
+  }, [emails, releaseNeighbours]);
 
   const settleUntil = React.useRef(0);
   const onDragBegin = React.useCallback(() => {
@@ -401,47 +396,32 @@ function EmailViewer({ route, navigation, embedded = false, onActiveChange }: Pr
   }, [releaseNeighbours]);
   const onMomentumEnd = React.useCallback((e: NativeSyntheticEvent<NativeScrollEvent>) => {
     const settling = Date.now() < settleUntil.current;
-    const index = pageAfterScroll({ settling, offset: e.nativeEvent.contentOffset.x, pageWidth, count: emails.length, rtl: isRtl });
-    if (index === null) {
-      const active = emails.findIndex((m) => m.id === activeEmailId);
-      const visualActive = visualPageIndex(active, emails.length, isRtl);
-      if (active >= 0 && Math.abs(e.nativeEvent.contentOffset.x - visualActive * pageWidth) > 1) {
-        listRef.current?.scrollToOffset({ offset: visualActive * pageWidth, animated: false });
+    const slot = pageAfterScroll({ settling, offset: e.nativeEvent.contentOffset.x, pageWidth, count: windowState.pages.length });
+    if (slot === null) {
+      if (Math.abs(e.nativeEvent.contentOffset.x - windowState.activeSlot * pageWidth) > 1) {
+        pagerRef.current?.scrollTo({ x: windowState.activeSlot * pageWidth, y: 0, animated: false });
       }
       return;
     }
-    const target = emails[index];
+    const target = windowState.pages[slot];
     if (target && target.id !== activeEmailId) setActiveEmailId(target.id);
-  }, [emails, isRtl, pageWidth, activeEmailId]);
+  }, [windowState, pageWidth, activeEmailId]);
 
-  // A width change (rotation, split-screen, pane resize) leaves the native
-  // scroll offset where it was in pixels, so the pager would show half of a
-  // neighbour. Snap back to the open message once the pages have their new
-  // width, which is when the content size changes; the layout effect covers
-  // a width change that doesn't change the content size.
   const snapToActive = React.useCallback(() => {
-    const index = emails.findIndex((e) => e.id === activeEmailId);
-    if (index >= 0) {
-      listRef.current?.scrollToOffset({
-        offset: visualPageIndex(index, emails.length, isRtl) * pageWidth,
-        animated: false,
-      });
-    }
-  }, [emails, isRtl, activeEmailId, pageWidth]);
+    pagerRef.current?.scrollTo({ x: windowState.activeSlot * pageWidth, y: 0, animated: false });
+  }, [windowState.activeSlot, pageWidth]);
   React.useLayoutEffect(() => {
     settleUntil.current = Date.now() + PAGER_SETTLE_MS;
     snapToActive();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pageWidth]);
+  React.useLayoutEffect(() => {
+    snapToActive();
+  }, [activeEmailId, snapToActive]);
   const onPagerLayout = React.useCallback((e: LayoutChangeEvent) => {
     const width = e.nativeEvent.layout.width;
     if (width > 0) setMeasuredWidth((prev) => (Math.abs(prev - width) < 0.01 ? prev : width));
   }, []);
-
-  const pagerExtraData = React.useMemo(
-    () => [cacheVersion, neighboursReady, pageWidth],
-    [cacheVersion, neighboursReady, pageWidth],
-  );
 
   // While the body is pinch-zoomed the pager must not treat horizontal
   // gestures as page swipes.
@@ -1098,32 +1078,25 @@ function EmailViewer({ route, navigation, embedded = false, onActiveChange }: Pr
         <>
           <View style={styles.pagerViewport} onLayout={onPagerLayout}>
           {measuredWidth > 0 && (
-          <FlatList
-            ref={listRef}
+          <ScrollView
+            ref={pagerRef}
             style={[styles.pagerViewport, isRtl && styles.pagerLtr]}
-            onContentSizeChange={snapToActive}
-            data={displayEmails}
-            extraData={pagerExtraData}
-            keyExtractor={(item) => item.id}
             horizontal
             pagingEnabled
             // Else the first tap on the quick reply's Send only closes the keyboard.
             keyboardShouldPersistTaps="handled"
             showsHorizontalScrollIndicator={false}
-            initialScrollIndex={visualPageIndex(initialIndexRef.current, emails.length, isRtl)}
-            getItemLayout={(_, index) => ({ length: pageWidth, offset: pageWidth * index, index })}
-            windowSize={3}
-            initialNumToRender={1}
-            maxToRenderPerBatch={2}
-            // Not removeClippedSubviews: with three pages it saves nothing,
-            // and Android can leave the open page detached after a resize.
+            contentOffset={{ x: windowState.activeSlot * pageWidth, y: 0 }}
+            onLayout={snapToActive}
+            onContentSizeChange={snapToActive}
             scrollEnabled={!pagerLocked && kbObstruction === 0}
             onScrollBeginDrag={onDragBegin}
             onMomentumScrollEnd={onMomentumEnd}
-            renderItem={({ item, index }) => {
-              const logicalIndex = logicalPageIndex(index, emails.length, isRtl);
+          >
+            {windowState.pages.map((item, slotIdx) => {
+              const logicalIndex = windowState.logicalIndices[slotIdx];
               return (
-              <View style={{ width: pageWidth, ...(isRtl ? styles.paneRtl : null) }}>
+              <View key={item.id} style={{ width: pageWidth, ...(isRtl ? styles.paneRtl : null) }}>
                 <EmailPane
                   id={item.id}
                   active={item.id === activeEmailId}
@@ -1163,8 +1136,8 @@ function EmailViewer({ route, navigation, embedded = false, onActiveChange }: Pr
                 />
               </View>
               );
-            }}
-          />
+            })}
+          </ScrollView>
           )}
           </View>
 

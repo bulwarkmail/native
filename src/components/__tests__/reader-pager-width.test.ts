@@ -14,16 +14,18 @@ const src = fs.readFileSync(path.resolve(__dirname, '..', '..', 'screens/EmailTh
 
 describe('reader pager width', () => {
   it('renders the pages only once the pager is measured', () => {
-    expect(src).toMatch(/<View style=\{styles\.pagerViewport\} onLayout=\{onPagerLayout\}>\s+\{measuredWidth > 0 && \(\s+<FlatList/);
+    expect(src).toMatch(/<View style=\{styles\.pagerViewport\} onLayout=\{onPagerLayout\}>\s+\{measuredWidth > 0 && \(\s+<ScrollView/);
     expect(src).toMatch(/const pageWidth = measuredWidth \|\| windowWidth;/);
   });
 
-  it('does not clip the pages away', () => {
-    const pager = src.slice(src.indexOf('<FlatList'), src.indexOf('renderItem={({ item, index })'));
+  it('uses a bounded 3-page window and does not clip pages away', () => {
+    expect(src).toMatch(/pagerWindow\(emails, activeLogicalIndex, isRtl\)/);
+    const pager = src.slice(src.indexOf('<ScrollView'), src.indexOf('windowState.pages.map'));
     expect(pager).not.toMatch(/^\s+removeClippedSubviews\s*$/m);
   });
 
-  it('re-renders the pages when their width changes', () => {
-    expect(src).toMatch(/\(\) => \[cacheVersion, neighboursReady, pageWidth\]/);
+  it('sizes every windowed page to the measured pager width', () => {
+    expect(src).toMatch(/style=\{\{ width: pageWidth,/);
+    expect(src).toMatch(/\},\s*\[windowState\.activeSlot, pageWidth\]\);/);
   });
 });
