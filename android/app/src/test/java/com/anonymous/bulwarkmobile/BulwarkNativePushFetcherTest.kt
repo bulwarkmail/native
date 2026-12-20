@@ -109,8 +109,13 @@ class BulwarkNativePushFetcherTest {
         assertEquals("B", BulwarkNativePushFetcher.getEmailInitials("", "bob@example.org"))
         assertEquals("?", BulwarkNativePushFetcher.getEmailInitials("", ""))
 
-        val hex = BulwarkNativePushFetcher.generateEmailAvatarColorHex("Alice Lovelace", "alice@example.org")
-        assertTrue("Expected #rrggbb, got $hex", hex.matches(Regex("^#[0-9a-f]{6}$")))
+        assertEquals("#ea580c", BulwarkNativePushFetcher.generateEmailAvatarColorHex("Alice Lovelace", "alice@example.org"))
+        assertEquals("#16a34a", BulwarkNativePushFetcher.generateEmailAvatarColorHex("Bob Example", "userb@example.org"))
+        assertEquals("#16a34a", BulwarkNativePushFetcher.generateEmailAvatarColorHex("Bob Example", "USERB@EXAMPLE.ORG"))
+        assertEquals("#16a34a", BulwarkNativePushFetcher.generateEmailAvatarColorHex("", "userb@example.org"))
+        assertEquals("#9333ea", BulwarkNativePushFetcher.generateEmailAvatarColorHex("Name Only", ""))
+        assertEquals("#16a34a", BulwarkNativePushFetcher.generateEmailAvatarColorHex("userb@example.org", ""))
+        assertEquals("#2563eb", BulwarkNativePushFetcher.generateEmailAvatarColorHex("", ""))
 
         assertNull(BulwarkNativePushFetcher.getFaviconDomain("user@gmail.com"))
         assertNull(BulwarkNativePushFetcher.getFaviconDomain("user@example.org"))

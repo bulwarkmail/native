@@ -130,6 +130,14 @@ describe('initials, as the webmail Avatar works them out', () => {
     expect(generateEmailAvatarColor('Ada Lovelace', 'Ada@Example.org')).toBe(generateEmailAvatarColor('', 'ada@example.org'));
     expect(generateEmailAvatarColor('', 'ada@example.org')).toBe(generateAvatarColor('ada@example.org'));
     expect(generateEmailAvatarColor('ada@example.org')).toBe(generateAvatarColor('ada@example.org'));
+    // Shared parity vectors checked against BulwarkNativePushFetcherTest.kt (#232).
+    expect(generateEmailAvatarColor('Alice Lovelace', 'alice@example.org')).toBe('#ea580c');
+    expect(generateEmailAvatarColor('Bob Example', 'userb@example.org')).toBe('#16a34a');
+    expect(generateEmailAvatarColor('Bob Example', 'USERB@EXAMPLE.ORG')).toBe('#16a34a');
+    expect(generateEmailAvatarColor('', 'userb@example.org')).toBe('#16a34a');
+    expect(generateEmailAvatarColor('Name Only', '')).toBe('#9333ea');
+    expect(generateEmailAvatarColor('userb@example.org', '')).toBe('#16a34a');
+    expect(generateEmailAvatarColor('', '')).toBe('#2563eb');
   });
 
   it('works the same for account avatars, which the webmail draws with the same Avatar', () => {

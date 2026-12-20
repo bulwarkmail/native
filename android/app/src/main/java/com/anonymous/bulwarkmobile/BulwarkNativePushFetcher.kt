@@ -34,9 +34,6 @@ import javax.crypto.spec.GCMParameterSpec
 import javax.net.ssl.SSLSocketFactory
 import javax.net.ssl.X509TrustManager
 import kotlin.math.abs
-import kotlin.math.max
-import kotlin.math.min
-import kotlin.math.roundToInt
 
 /**
  * Handles incoming mail push notifications directly in native Kotlin.
@@ -626,28 +623,32 @@ object BulwarkNativePushFetcher {
         return "?"
     }
 
-    fun generateEmailAvatarColorHex(name: String?, email: String?): String {
-        val str = name?.takeIf { it.isNotEmpty() } ?: email?.takeIf { it.isNotEmpty() } ?: ""
-        var hash = 0
-        for (i in 0 until str.length) {
-            hash = str[i].code + ((hash shl 5) - hash)
-        }
-        // Maintain identical 32-bit signed/unsigned modulus behavior with JS `Math.abs(hash) % 360`
-        val hue = abs(hash.toLong()) % 360L
-        return hslToHex(hue.toInt(), 70, 50)
+    private val ACCOUNT_AVATAR_PALETTE = listOf(
+        "#2563eb", "#7c3aed", "#db2777", "#dc2626", "#ea580c", "#d97706",
+        "#65a30d", "#16a34a", "#0d9488", "#0891b2", "#6366f1", "#9333ea",
+    )
+
+    private fun isAddress(value: String): Boolean {
+        val v = value.trim()
+        return v.contains('@') && v.none { it.isWhitespace() }
     }
 
-    fun hslToHex(h: Int, sPercent: Int, lPercent: Int): String {
-        val s = sPercent / 100.0
-        val l = lPercent / 100.0
-        val a = s * min(l, 1.0 - l)
-        fun component(n: Int): String {
-            val k = (n + h / 30.0) % 12.0
-            val c = l - a * max(-1.0, min(min(k - 3.0, 9.0 - k), 1.0))
-            val byteVal = (255.0 * c).roundToInt().coerceIn(0, 255)
-            return byteVal.toString(16).padStart(2, '0')
+    /** Matches `src/lib/avatar-utils.ts` `generateEmailAvatarColor` byte-for-byte. */
+    fun generateEmailAvatarColorHex(name: String?, email: String?): String {
+        val trimmedEmail = email?.trim().orEmpty()
+        val trimmedName = name?.trim().orEmpty()
+        val key = when {
+            trimmedEmail.isNotEmpty() -> trimmedEmail.lowercase()
+            trimmedName.isNotEmpty() && isAddress(trimmedName) -> trimmedName.lowercase()
+            trimmedName.isNotEmpty() -> trimmedName
+            else -> ""
         }
-        return "#${component(0)}${component(8)}${component(4)}"
+        var hash = 0
+        for (i in 0 until key.length) {
+            hash = ((hash shl 5) - hash) + key[i].code
+        }
+        val index = (abs(hash.toLong()) % ACCOUNT_AVATAR_PALETTE.size).toInt()
+        return ACCOUNT_AVATAR_PALETTE[index]
     }
 
     private val MULTI_PART_TLDS = setOf(
