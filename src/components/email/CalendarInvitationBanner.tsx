@@ -514,7 +514,7 @@ function MessageInvitationBanner({
               )}
               <Text style={styles.removeBtnText}>{t('calendar.invitation.remove_from_calendar', 'Remove from calendar')}</Text>
             </Pressable>
-          ) : !existing && method !== 'reply' && method !== 'cancel' ? (
+          ) : !existing && method !== 'cancel' ? (
             <Pressable
               style={[styles.importBtn, (busy || !targetCalendar) && { opacity: 0.5 }]}
               onPress={() => { void handleImport(); }}
