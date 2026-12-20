@@ -106,6 +106,7 @@ import { OrgAnnouncementBanner } from '../components/OrgAnnouncementBanner';
 import { OfflineBanner } from '../components/OfflineBanner';
 import { friendlyLoadError } from '../lib/friendly-error';
 import { useNetworkStore } from '../stores/network-store';
+import { onStateChangeType } from '../lib/state-change-bus';
 import { useHeaderBesideWindowControls } from '../lib/window-controls';
 
 // A file row carries the display name alongside the rest of the node.
@@ -372,6 +373,25 @@ export default function FilesScreen() {
   );
   const loadFilesRef = useRef(loadFiles);
   loadFilesRef.current = loadFiles;
+
+  // Refresh quietly when FileNode changes arrive over the live push stream,
+  // preserving the current folder path and selection (#2087).
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const off = onStateChangeType('FileNode', () => {
+      if (timer) clearTimeout(timer);
+      timer = setTimeout(() => {
+        timer = null;
+        if (useAuthStore.getState().activeAccountId) {
+          void loadFilesRef.current('quiet');
+        }
+      }, 250);
+    });
+    return () => {
+      off();
+      if (timer) clearTimeout(timer);
+    };
+  }, []);
 
   // Load on mount and reset the whole drive whenever the active account, or
   // the server behind it, changes: the node cache, folder stack and

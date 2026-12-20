@@ -288,7 +288,8 @@
       "not_found": "Gruppe nicht gefunden",
       "remove_member": "Mitglied entfernen",
       "remove_member_confirm": "\"{name}\" aus dieser Gruppe entfernen?",
-      "remove_member_failed": "Mitglied konnte nicht entfernt werden"
+      "remove_member_failed": "Mitglied konnte nicht entfernt werden",
+      "title": "Gruppen"
     },
     "import": {
       "change_target": "Ändern",
@@ -1305,6 +1306,8 @@
     },
     "filters": {
       "apply_existing_regex": "Eine Regel mit regulärem Ausdruck lässt sich nicht auf vorhandene Nachrichten anwenden.",
+      "plugin_section_label": "Regeln von {id}",
+      "plugin_sections_title": "Verwaiste Plugin-Regeln",
       "remove_action": "Aktion entfernen",
       "remove_condition": "Bedingung entfernen",
       "sieve_editor": {

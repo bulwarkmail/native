@@ -22,7 +22,7 @@ import {
 import type { RootStackParamList } from '../navigation/types';
 import { openExternalUrl } from '../lib/open-url';
 import type { ContactCard } from '../api/types';
-import { useContactsStore } from '../stores/contacts-store';
+import { selectGroupsForContact, useContactsStore } from '../stores/contacts-store';
 import {
   getContactDisplayName, getContactPrimaryEmail, getContactPhotoRef,
   getPrimaryOrg, formatPartialDate, formatAddress,
@@ -175,6 +175,11 @@ export default function ContactDetailScreen() {
       .map((mid) => allContacts.find((c) => c.id === mid || c.uid === mid))
       .filter(Boolean) as ContactCard[];
   }, [members, allContacts]);
+  const memberOfGroups = React.useMemo(
+    () => (contact && !isGroup(contact) ? selectGroupsForContact({ contacts: allContacts }, contact) : []),
+    [contact, allContacts],
+  );
+  const updateContact = useContactsStore((s) => s.updateContact);
 
   if (!contact) {
     return (
@@ -728,11 +733,45 @@ export default function ContactDetailScreen() {
                         <Text style={[styles.value, styles.linkText]} numberOfLines={2}>{relatedName}</Text>
                       </Pressable>
                     ) : (
-                      <Text style={styles.value} numberOfLines={2}>{uri}</Text>
+                      <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: spacing.sm }}>
+                        <Text style={[styles.value, { flex: 1 }]} numberOfLines={2}>{uri}</Text>
+                        {!readOnly && (
+                          <Pressable
+                            onPress={() => {
+                              const next = { ...(contact.relatedTo ?? {}) };
+                              delete next[uri];
+                              void updateContact(contact.id, { relatedTo: next }).catch((err) =>
+                                Alert.alert(t('common.error', 'Error'), err instanceof Error ? err.message : String(err)),
+                              );
+                            }}
+                            hitSlop={8}
+                            accessibilityRole="button"
+                            accessibilityLabel={t('common.remove', 'Remove')}
+                          >
+                            <Text style={[styles.linkText, { fontSize: typography.caption.fontSize }]}>{t('common.remove', 'Remove')}</Text>
+                          </Pressable>
+                        )}
+                      </View>
                     )}
                   </DetailRow>
                 );
               })}
+            </Section>
+          )}
+
+          {memberOfGroups.length > 0 && (
+            <Section icon={<UsersGroup size={16} color={c.textMuted} />} label={t('contacts.groups.title', 'Groups')}>
+              {memberOfGroups.map((g) => (
+                <Pressable
+                  key={g.id}
+                  style={styles.memberRow}
+                  onPress={() => navigation.push('GroupDetail', { groupId: g.id })}
+                  accessibilityRole="button"
+                >
+                  <UsersGroup size={18} color={c.textSecondary} />
+                  <Text style={styles.memberName} numberOfLines={1}>{getContactDisplayName(g) || t('contacts.group', 'Group')}</Text>
+                </Pressable>
+              ))}
             </Section>
           )}
 

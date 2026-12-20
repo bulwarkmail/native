@@ -12,6 +12,7 @@ import { VACATION_FORWARD_MARKER, isValidVacationForward, normalizeVacationForwa
 import { isValidVacationAudience, normalizeVacationAudience } from './vacation-audience';
 import { usesRegex } from './regex';
 import { renderServerRules } from './server-rules';
+import type { PluginSection } from './plugin-sections';
 
 // Ported from the webmail's lib/sieve/generator.ts. Emits an RFC 5228 Sieve
 // script with a leading `@metadata` JSON comment that lets the parser round-trip
@@ -387,6 +388,8 @@ export interface GenerateOptions {
    * lists "mailboxid"; without it they target the folder path only.
    */
   extensions?: string[];
+  /** Plugin-managed sections preserved verbatim across saves. */
+  pluginSections?: PluginSection[];
 }
 
 /** Name of the script a server builds for VacationResponse (RFC 9661). */
@@ -521,7 +524,9 @@ export function generateScript(
     if (forwardSpamGuard) bulwarkRequires.push(...SPAM_GUARD_REQUIRES);
   }
   const externalRequires = options.externalRequires ?? [];
-  const allRequires = [...new Set([...bulwarkRequires, ...externalRequires])].sort();
+  const pluginSections = options.pluginSections ?? [];
+  const pluginRequires = pluginSections.flatMap((s) => s.requires);
+  const allRequires = [...new Set([...bulwarkRequires, ...externalRequires, ...pluginRequires])].sort();
 
   if (allRequires.length > 0) {
     lines.push(`require [${allRequires.map(r => `"${r}"`).join(', ')}];`);
@@ -654,6 +659,13 @@ export function generateScript(
     lines.push('');
     lines.push('# --- External rules (managed outside Bulwark) ---');
     lines.push(externalBlocks.join('\n\n'));
+  }
+
+  for (const section of pluginSections) {
+    const trimmed = section.text.trim();
+    if (!trimmed) continue;
+    lines.push('');
+    lines.push(trimmed);
   }
 
   lines.push('');

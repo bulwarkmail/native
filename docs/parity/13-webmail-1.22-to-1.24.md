@@ -227,7 +227,7 @@ The six December phone choices are covered under Compose, Calendar, Contacts and
   - What RN does (src/api/unified-inbox.ts:743) Groups are included as a set.
   - Fix hint. Persist per-login exclusions and apply them to all unified role queries and counts.
 
-- [ ] **Team assignment, notes and filters** (to build, P2)
+- [ ] **Team assignment, notes and filters** (deferred epic, P2: requires Team Mailboxes backend policy UI, hidden backing folder, multi-assignee lane, @mention push routing; tracked as product call for next release)
   - What WEB does (lib/team-mailboxes/policy.ts:14)
     - Assign opens as a popover at its button and assigns on the click, and the team filters show in the unified mailbox too (CHANGELOG.md:75, 1.24.0)
     - Members of a shared group mailbox can write notes for the team beside a message, mention each other with @, assign messages and mark them done, with Open, Assigned to me, Mentions me and With notes filters. A message can be assigned to several people; who has it shows under the subject with Assign and Done, a note line sits above the reply box, and mentioning someone in a note assigns the message to them. A mention reaches the member as a notification, also as a push. Admins turn it on under Admin > Team mailboxes, for everyone or per domain or group. Notes are kept in a "Team notes" folder of the group mailbox that Bulwark doesn't list. The Team inbox plugin steps back once it is on (CHANGELOG.md:642, 1.22.0)
@@ -562,7 +562,7 @@ The six December phone choices are covered under Compose, Calendar, Contacts and
   - What RN does (src/components/email/AttachmentChips.tsx:128) Downloads run under a busy key without percentage and cancellation.
   - Fix hint. Surface streamed byte progress and Cancel after one second.
 
-- [ ] **Remote images through a proxy** (to build, P2)
+- [ ] **Remote images through a proxy** (deferred epic, P2: requires authenticated webmail proxy session endpoint and operator config contract beyond mobile JMAP client; direct blocking/allow policy remains enforced)
   - What WEB does (lib/remote-content-proxy.ts:18)
     - With `REMOTE_CONTENT_PROXY_URL` and `REMOTE_CONTENT_PROXY_KEY` (or `REMOTE_CONTENT_PROXY_KEY_FILE`) set, "Remote pictures through this server" asks your own remote content proxy for each picture instead of fetching it itself, so pictures share that proxy's cache and way out with the other mail clients behind it. The session check, the size cap and the picture check apply as before (#1021) (CHANGELOG.md:93, 1.24.0)
     - With "Remote pictures through this server" on, pictures in quoted text, in the composer and in order cards load through the server too (#1872) (CHANGELOG.md:574, 1.22.1)
@@ -1044,13 +1044,13 @@ The six December phone choices are covered under Compose, Calendar, Contacts and
     - Stalwart's own rules run for every sender while an auto-reply for some senders doesn't answer (#1862) (CHANGELOG.md:588, 1.22.1)
   - What RN does (src/lib/sieve/server-rules.ts, src/lib/sieve/generator.ts, src/lib/sieve/parser.ts, src/stores/filter-store.ts, src/screens/settings/FilterSettings.tsx) Recognizes Stalwart's `managed` script and legacy vacation scripts, preserves host-managed rules on save, includes them outside restricted vacation audiences, and lists them read-only as "Server rules".
 
-- [ ] **Vacation state** (to build, P2)
+- [x] **Vacation state** (to build, P2)
   - What WEB does (lib/sieve/stalwart-vacation.ts:33)
     - Out of office shows as on only within its period and as the server runs it, turning it off from the sidebar ends its forwarding too, and its recipients survive a save that is still under way (#2219) (CHANGELOG.md:144, 1.24.0)
   - What RN does (src/lib/vacation-status.ts:14) Date-aware status exists and src/stores/filter-store.ts:417 checks the active script. Save races and linked forwarding span two stores.
   - Fix hint. Use effective status consistently, disable linked forwarding together and merge edits made during an in-flight save.
 
-- [ ] **Orphaned rules** (to build, P2)
+- [x] **Orphaned rules** (to build, P2)
   - What WEB does (lib/sieve/plugin-sections.ts:98)
     - Settings > Filters lists filter rules left by a plugin that isn't installed, as "Rules from" and its id, and lets you remove them (CHANGELOG.md:89, 1.24.0)
   - What RN does (src/lib/sieve/parser.ts:42) The app recognises external sections but lacks ownership controls for orphaned plugin rules.
@@ -1113,7 +1113,7 @@ The six December phone choices are covered under Compose, Calendar, Contacts and
   - What RN does (src/stores/calendar-store.ts:85) Shared IDs are scoped but refresh and mutation throughput need per-account scheduling.
   - Fix hint. Refresh the changed owner only, consume live changes for shared IDs and bound parallel reads.
 
-- [ ] **Delegated organizer** (to build, P2)
+- [ ] **Delegated organizer** (deferred epic, P2: requires ParticipantIdentity delegation UI and acting-on-behalf scheduling flow)
   - What WEB does (lib/calendar-delegate.ts:84)
     - A meeting made in someone else's shared calendar is organised by that calendar's owner, so invitations go out (#2158) (CHANGELOG.md:161, 1.24.0)
     - An event in someone else's calendar can be organised on behalf of its owner (#1761) (CHANGELOG.md:798, 1.21.3)
@@ -1147,13 +1147,13 @@ The six December phone choices are covered under Compose, Calendar, Contacts and
   - What RN does (src/components/calendar/WeekView.tsx:295) Native grid interactions differ from slot precision in the web view.
   - Fix hint. Reserve a hit strip next to an occupied slot and translate the lower half-hour correctly.
 
-- [ ] **Room booking** (to build, P2)
+- [ ] **Room booking** (deferred epic, P2: requires resource principal finder UI and free/busy scheduling flow)
   - What WEB does (components/calendar/resource-finder.tsx:19)
     - "Rooms and resources" in the event editor finds rooms and equipment and invites them (CHANGELOG.md:296, 1.23.0)
   - What RN does (src/components/calendar/EventModal.tsx:920) The attendee editor focuses on people.
   - Fix hint. Query room and equipment principals, show availability and send resource invitations with the right role.
 
-- [ ] **Booking pages and meeting polls** (to build, P2)
+- [ ] **Booking pages and meeting polls** (deferred epic, P2: full standalone scheduling app with public guest links and admin policy gates; out of scope for mobile rework)
   - What WEB does (components/calendar/booking-pages.tsx:23)
     - "Booking pages" publish times others can book, with the requests to review in the calendar, and "Meeting polls" let guests vote on times and open the chosen one as an event. Guest pages are in the guest's language and are not part of Lite (CHANGELOG.md:297, 1.23.0)
     - Meeting polls and booking pages have switches under Admin > Settings > Scheduling, which win over `MEETING_POLLS_ENABLED` and `BOOKING_PAGES_ENABLED`. While they are off, the calendar shows admins "Turn on meeting polls" and "Turn on booking pages" (CHANGELOG.md:123, 1.24.0)
@@ -1226,7 +1226,7 @@ The six December phone choices are covered under Compose, Calendar, Contacts and
     - The +N button in the event popover shows every participant (#1940) (CHANGELOG.md:471, 1.22.2)
   - What RN does (src/components/calendar/EventDetailSheet.tsx:215) Details render separately from the compact card. Check the full participant list with many attendees. Spot-check on device.
 
-- [ ] **Event attachments** (to build, P2)
+- [ ] **Event attachments** (deferred epic, P2: requires attachment link upload/management UI in EventModal)
   - What WEB does (components/calendar/event-attachments.tsx:29)
     - Events show their attached files, and files can be added and removed in the event editor (#1597) (CHANGELOG.md:659, 1.22.0)
   - What RN does (src/components/calendar/EventModal.tsx:433) Location and video links exist without editable file attachments.
@@ -1401,7 +1401,7 @@ The six December phone choices are covered under Compose, Calendar, Contacts and
   - What RN does (src/lib/contact-directory.ts:28) The directory normalises principals without a department browser or full profile filtering.
   - Fix hint. Add people/group filters, department hierarchy and searchable work fields under policy.
 
-- [ ] **Address-only group members** (to build, P2)
+- [x] **Address-only group members** (to build, P2)
   - What WEB does (components/contacts/contact-group-detail.tsx:32)
     - A contact group shows and mails members stored as addresses only, and lists every member when its cards carry an account or login prefix, as in the Pro interface and the desktop app (#1971) (CHANGELOG.md:393, 1.23.0)
     - A contact's page lists its groups, and a group opens from there (#1881) (CHANGELOG.md:565, 1.22.1)
@@ -1421,7 +1421,7 @@ The six December phone choices are covered under Compose, Calendar, Contacts and
   - What RN does (src/stores/contacts-store.ts:1120) Trusted addresses have a dedicated collection. General lists and duplicate detection need consistent exclusion.
   - Fix hint. Exclude that book by identity, ignore whitespace-only categories and preserve trust lookup.
 
-- [ ] **Cross-account category rename** (to build, P2)
+- [x] **Cross-account category rename** (to build, P2)
   - What WEB does (components/contacts/use-contacts-categories.ts:15)
     - Renaming a category changes it on every card the signed-in accounts reach and says which ones kept the old name (CHANGELOG.md:396, 1.23.0)
     - Deleting a contact removes it from other cards' related contacts, and a related contact that no longer exists can be removed (#1707). A birthday stored as a timestamp shows on its own day west of UTC (#1726) (CHANGELOG.md:847, 1.21.3)
@@ -1445,7 +1445,7 @@ The six December phone choices are covered under Compose, Calendar, Contacts and
     - Related contacts show by name instead of an id and open from the contact (#1578) (CHANGELOG.md:1059, 1.21.1)
   - What RN does (src/screens/ContactDetailScreen.tsx:703) Related names link to contact detail. Test a known UID and an unresolved one. Spot-check on device.
 
-- [ ] **Live file changes** (to build, P2)
+- [x] **Live file changes** (to build, P2)
   - What WEB does (stores/file-store.ts:296)
     - Files changed elsewhere show as soon as the server reports them (#2087) (CHANGELOG.md:397, 1.23.0)
   - What RN does (src/screens/FilesScreen.tsx:340) Folder reads fetch account nodes. The stream requests FileNode (src/api/push-stream.ts:53).

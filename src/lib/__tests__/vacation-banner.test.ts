@@ -16,6 +16,8 @@ describe('the out-of-office hint in the mail drawer', () => {
     expect(vacationBannerShown({ ...on, hasLoaded: false })).toBe(false);
     expect(vacationBannerShown({ ...on, isSupported: false })).toBe(false);
     expect(vacationBannerShown({ ...on, accountId: 'team' })).toBe(false);
+    expect(vacationBannerShown({ ...on, fromDate: '2099-01-01T00:00:00Z' }, new Date('2026-12-20T00:00:00Z'))).toBe(false);
+    expect(vacationBannerShown({ ...on, toDate: '2026-12-01T00:00:00Z' }, new Date('2026-12-20T00:00:00Z'))).toBe(false);
   });
 
   // No render setup in the repo: the drawer is checked for showing it.
@@ -23,6 +25,6 @@ describe('the out-of-office hint in the mail drawer', () => {
     const drawer = readFileSync(join(__dirname, '../../components/SidebarDrawer.tsx'), 'utf-8');
     expect(drawer).toMatch(/<VacationDrawerBanner\r?\n\s+onOpenSettings=\{\(\) => \{ onClose\(\); setPendingSettingsTab\('vacation'\);/);
     const banner = readFileSync(join(__dirname, '../../components/VacationDrawerBanner.tsx'), 'utf-8');
-    expect(banner).toMatch(/save\(\{ isEnabled: false \}\)/);
+    expect(banner).toMatch(/save\(\{\s*isEnabled: false/);
   });
 });

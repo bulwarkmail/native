@@ -18,6 +18,8 @@ export function VacationDrawerBanner({ onOpenSettings }: { onOpenSettings: () =>
   const styles = React.useMemo(() => makeStyles(c), [c]);
   const t = useLocaleStore((s) => s.t);
   const isEnabled = useVacationStore((s) => s.isEnabled);
+  const fromDate = useVacationStore((s) => s.fromDate);
+  const toDate = useVacationStore((s) => s.toDate);
   const isSupported = useVacationStore((s) => s.isSupported);
   const isSaving = useVacationStore((s) => s.isSaving);
   const hasLoaded = useVacationStore((s) => s.hasLoaded);
@@ -30,14 +32,18 @@ export function VacationDrawerBanner({ onOpenSettings }: { onOpenSettings: () =>
     if (!state.hasLoaded && !state.isLoading) void state.fetch().catch(() => undefined);
   }, []);
 
-  if (!vacationBannerShown({ isEnabled, isSupported, hasLoaded, accountId })) return null;
+  if (!vacationBannerShown({ isEnabled, isSupported, hasLoaded, accountId, fromDate, toDate })) return null;
 
-  // Like Gmail's "End now": off on the server, without opening Settings.
+  // Like Gmail's "End now": off on the server, ending linked forwarding too (#2219).
   const turnOff = async () => {
     if (turningOff) return;
     setTurningOff(true);
     try {
-      await useVacationStore.getState().save({ isEnabled: false });
+      const hasForward = !!useVacationStore.getState().forward?.enabled;
+      await useVacationStore.getState().save({
+        isEnabled: false,
+        ...(hasForward ? { forward: null } : {}),
+      });
     } catch {
       toast.error(t('notifications.vacation_save_failed', 'Failed to save out of office settings'));
     } finally {

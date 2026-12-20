@@ -3,6 +3,7 @@ import type {
   FilterRule, SieveCapabilities, VacationAudience, VacationForward, VacationSieveConfig,
 } from '../lib/sieve/types';
 import { parseScript } from '../lib/sieve/parser';
+import type { PluginSection } from '../lib/sieve/plugin-sections';
 import {
   findServerVacationScript,
   generateScript,
@@ -57,6 +58,8 @@ interface FilterStore {
   vacationAudienceIdle: boolean;
   /** Host-managed server rules region preserved verbatim across saves. */
   serverRules: string;
+  /** Plugin-managed sections preserved verbatim and removable when orphaned. */
+  pluginSections: PluginSection[];
   /** Forwarding from the vacation card; carried through every save. */
   vacationForward: VacationForward | null;
   /** Who gets the auto-reply, when not everyone; carried through every save. */
@@ -71,6 +74,7 @@ interface FilterStore {
   addRule: (rule: FilterRule) => void;
   updateRule: (ruleId: string, updates: Partial<FilterRule>) => void;
   deleteRule: (ruleId: string) => void;
+  removePluginSection: (sectionId: string) => void;
   /**
    * Delete a rule and save at once, as the webmail does with an Undo (R3).
    * Resolves to the undo, or null when there is no such rule; throws, with
@@ -103,6 +107,7 @@ export const useFilterStore = create<FilterStore>()((set, get) => ({
   vacationScriptName: VACATION_SCRIPT_NAME,
   vacationAudienceIdle: false,
   serverRules: '',
+  pluginSections: [],
   vacationForward: null,
   vacationAudience: null,
   selectedAccountId: null,
@@ -148,6 +153,7 @@ export const useFilterStore = create<FilterStore>()((set, get) => ({
           vacationScriptName: nextVacationScriptName,
           vacationAudienceIdle: false,
           serverRules: '',
+          pluginSections: [],
           vacationForward: null,
           vacationAudience: null,
         });
@@ -172,6 +178,7 @@ export const useFilterStore = create<FilterStore>()((set, get) => ({
         vacationScriptName: vacationScriptToInclude(allScripts, result),
         vacationAudienceIdle: !result.isOpaque && !!result.vacationAudienceIdle,
         serverRules: result.isOpaque ? '' : result.serverRules ?? '',
+        pluginSections: result.isOpaque ? [] : result.pluginSections ?? [],
         vacationForward: result.isOpaque ? null : result.vacationForward ?? null,
         vacationAudience: result.isOpaque ? null : result.vacationAudience ?? null,
       });
@@ -199,6 +206,7 @@ export const useFilterStore = create<FilterStore>()((set, get) => ({
       vacationScriptName: VACATION_SCRIPT_NAME,
       vacationAudienceIdle: false,
       serverRules: '',
+      pluginSections: [],
       vacationForward: null,
       vacationAudience: null,
     });
@@ -210,7 +218,7 @@ export const useFilterStore = create<FilterStore>()((set, get) => ({
     try {
       const {
         isOpaque, rawScript, rules, activeScriptId, vacationSettings, externalRequires, includeVacation,
-        vacationScriptName, vacationAudienceIdle, serverRules,
+        vacationScriptName, vacationAudienceIdle, serverRules, pluginSections,
         vacationForward, vacationAudience, selectedAccountId, sieveCapabilities,
       } = get();
       const accountId = selectedAccountId ?? undefined;
@@ -223,6 +231,7 @@ export const useFilterStore = create<FilterStore>()((set, get) => ({
           vacationScriptName,
           vacationAudienceIdle,
           serverRules,
+          pluginSections,
           vacationForward,
           vacationAudience,
           extensions: sieveCapabilities?.sieveExtensions,
@@ -274,6 +283,12 @@ export const useFilterStore = create<FilterStore>()((set, get) => ({
         if (r.id !== ruleId) return true;
         return r.origin === 'external' || r.origin === 'opaque';
       }),
+    }));
+  },
+
+  removePluginSection: (sectionId) => {
+    set((state) => ({
+      pluginSections: state.pluginSections.filter((s) => s.id !== sectionId),
     }));
   },
 

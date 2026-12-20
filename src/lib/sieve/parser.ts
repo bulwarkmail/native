@@ -13,6 +13,7 @@ import { isPeriodBoundary } from './period';
 import { VACATION_FORWARD_MARKER_RE, isValidVacationForward } from './vacation-forward';
 import { isValidVacationAudience } from './vacation-audience';
 import { extractServerRules } from './server-rules';
+import { extractPluginSections, type PluginSection } from './plugin-sections';
 import {
   lineAt,
   pastLine,
@@ -42,6 +43,8 @@ export interface ParseResult {
   vacationAudienceIdle?: boolean;
   /** The host's server rules region, preserved verbatim. */
   serverRules?: string;
+  /** Plugin-managed sections preserved verbatim and removable when orphaned. */
+  pluginSections?: PluginSection[];
   /** Forwarding from the vacation card, on or off. */
   vacationForward?: VacationForward;
   /** Who gets the auto-reply, when not everyone. */
@@ -919,7 +922,8 @@ export function parseScript(content: string): ParseResult {
       content.slice(endIdx + METADATA_END.length),
     );
     const server = extractServerRules(afterMetadata);
-    const nextcloud = extractNextcloudRegions(server.cleaned);
+    const plugins = extractPluginSections(server.cleaned);
+    const nextcloud = extractNextcloudRegions(plugins.cleaned);
     const external = parseExternalRules(nextcloud.cleaned, 'ext');
 
     // Parsed bulwark rules intentionally omit an explicit `origin` field so
@@ -996,6 +1000,7 @@ export function parseScript(content: string): ParseResult {
       } : {}),
       ...(vacationAudienceIdle ? { vacationAudienceIdle: true } : {}),
       ...(server.serverRules ? { serverRules: server.serverRules } : {}),
+      ...(plugins.sections.length > 0 ? { pluginSections: plugins.sections } : {}),
       ...(metadata.vacationForward ? { vacationForward: metadata.vacationForward } : {}),
       ...(metadata.vacationAudience ? { vacationAudience: metadata.vacationAudience } : {}),
     };
@@ -1009,7 +1014,8 @@ export function parseScript(content: string): ParseResult {
   // parsed as a series of loose if-blocks (which would lose the outer markers
   // and mis-label later blocks as generic "External").
   const server = extractServerRules(content);
-  const nextcloud = extractNextcloudRegions(server.cleaned);
+  const plugins = extractPluginSections(server.cleaned);
+  const nextcloud = extractNextcloudRegions(plugins.cleaned);
   const external = parseExternalRules(nextcloud.cleaned, 'ext');
 
   const allRules = [...nextcloud.rules, ...external.rules];
@@ -1017,7 +1023,10 @@ export function parseScript(content: string): ParseResult {
     ...external.externalRequires,
     ...nextcloud.requires.filter(r => !external.externalRequires.includes(r)),
   ];
-  const serverPart = server.serverRules ? { serverRules: server.serverRules } : {};
+  const serverPart = {
+    ...(server.serverRules ? { serverRules: server.serverRules } : {}),
+    ...(plugins.sections.length > 0 ? { pluginSections: plugins.sections } : {}),
+  };
 
   if (!external.hasContent && allRules.length === 0) {
     // Entirely empty or whitespace/comments only - treat as empty, editable.

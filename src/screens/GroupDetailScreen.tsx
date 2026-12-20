@@ -13,6 +13,7 @@ import type { RootStackParamList } from '../navigation/types';
 import type { ContactCard } from '../api/types';
 import {
   useContactsStore,
+  selectAddressOnlyGroupMembers,
   selectGroupMembers,
 } from '../stores/contacts-store';
 import {
@@ -53,10 +54,15 @@ export default function GroupDetailScreen() {
     () => selectGroupMembers({ contacts: allContacts } as Parameters<typeof selectGroupMembers>[0], groupId),
     [allContacts, groupId],
   );
+  const addressOnlyMembers = React.useMemo(
+    () => selectAddressOnlyGroupMembers({ contacts: allContacts } as Parameters<typeof selectAddressOnlyGroupMembers>[0], groupId),
+    [allContacts, groupId],
+  );
 
   const [pickerOpen, setPickerOpen] = React.useState(false);
   const [confirmDelete, setConfirmDelete] = React.useState(false);
   const [removingMember, setRemovingMember] = React.useState<ContactCard | null>(null);
+  const [removingAddress, setRemovingAddress] = React.useState<string | null>(null);
   // Before the not-found return, so deleting the group doesn't change the
   // number of hooks (React throws on that).
   const excludedIds = React.useMemo(() => new Set(members.map((m) => m.id)), [members]);
@@ -123,6 +129,20 @@ export default function GroupDetailScreen() {
     }
   };
 
+  const removeAddressMember = async (addr: string) => {
+    const existing = group.members ? { ...group.members } : {};
+    const target = addr.toLowerCase();
+    for (const key of Object.keys(existing)) {
+      const bare = key.trim().replace(/^mailto:/i, '').toLowerCase();
+      if (bare === target) delete existing[key];
+    }
+    try {
+      await updateContact(group.id, { members: existing });
+    } catch (err) {
+      Alert.alert(t('contacts.groups.remove_member_failed', 'Failed to remove member'), err instanceof Error ? err.message : t('identities.validation_errors.unknown_error', 'Unknown error'));
+    }
+  };
+
   const doDelete = async () => {
     setConfirmDelete(false);
     try {
@@ -177,7 +197,7 @@ export default function GroupDetailScreen() {
         </View>
         <Text style={styles.heroName}>{name}</Text>
         <Text style={styles.heroSubtitle}>
-          {t('contacts.groups.member_count', '{count, plural, =0 {No members} one {1 member} other {# members}}', { count: members.length })}
+          {t('contacts.groups.member_count', '{count, plural, =0 {No members} one {1 member} other {# members}}', { count: members.length + addressOnlyMembers.length })}
         </Text>
       </View>
 
@@ -219,13 +239,38 @@ export default function GroupDetailScreen() {
           </View>
         )}
         ItemSeparatorComponent={() => <View style={styles.separator} />}
-        ListEmptyComponent={
+        ListFooterComponent={addressOnlyMembers.length > 0 ? (
+          <View>
+            {addressOnlyMembers.map((addr) => (
+              <View key={addr} style={styles.memberRow}>
+                <Pressable
+                  style={styles.addressMemberRow}
+                  onPress={() => navigation.navigate('Compose', { prefillTo: [{ email: addr }] })}
+                  accessibilityRole="button"
+                >
+                  <Mail size={16} color={c.textSecondary} />
+                  <Text style={styles.addressMemberText} numberOfLines={1}>{addr}</Text>
+                </Pressable>
+                <Pressable
+                  onPress={() => setRemovingAddress(addr)}
+                  style={styles.removeMemberBtn}
+                  hitSlop={8}
+                  accessibilityRole="button"
+                  accessibilityLabel={t('contacts.groups.remove_member', 'Remove member')}
+                >
+                  <UserMinus size={16} color={c.error} />
+                </Pressable>
+              </View>
+            ))}
+          </View>
+        ) : null}
+        ListEmptyComponent={addressOnlyMembers.length === 0 ? (
           <View style={styles.empty}>
             <UsersGroup size={40} color={c.surfaceActive} />
             <Text style={styles.emptyTitle}>{t('contacts.groups.no_members', 'No members in this group')}</Text>
             <Text style={styles.emptySubtitle}>{t('contacts.groups.no_members_hint', 'Tap "Add member" to get started')}</Text>
           </View>
-        }
+        ) : null}
         contentContainerStyle={{ paddingBottom: spacing.xxxl }}
       />
 
@@ -261,6 +306,21 @@ export default function GroupDetailScreen() {
           setRemovingMember(null);
         }}
         onCancel={() => setRemovingMember(null)}
+      />
+
+      <Dialog
+        visible={!!removingAddress}
+        title={t('contacts.groups.remove_member', 'Remove member')}
+        message={t('contacts.groups.remove_member_confirm', 'Remove "{name}" from this group?', {
+          name: removingAddress ?? '',
+        })}
+        variant="destructive"
+        confirmText={t('common.remove', 'Remove')}
+        onConfirm={() => {
+          if (removingAddress) void removeAddressMember(removingAddress);
+          setRemovingAddress(null);
+        }}
+        onCancel={() => setRemovingAddress(null)}
       />
     </SafeAreaView>
   );
@@ -327,6 +387,15 @@ function makeStyles(c: ThemePalette) {
     flexDirection: 'row',
     alignItems: 'center',
   },
+  addressMemberRow: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.md,
+    paddingHorizontal: spacing.lg,
+    minHeight: 48,
+  },
+  addressMemberText: { ...typography.body, color: c.text, flex: 1 },
   removeMemberBtn: {
     width: 40, height: 40,
     alignItems: 'center', justifyContent: 'center',

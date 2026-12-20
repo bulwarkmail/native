@@ -316,7 +316,8 @@
       "not_found": "Group not found",
       "remove_member": "Remove member",
       "remove_member_confirm": "Remove \"{name}\" from this group?",
-      "remove_member_failed": "Failed to remove member"
+      "remove_member_failed": "Failed to remove member",
+      "title": "Groups"
     },
     "import": {
       "change_target": "Change",
@@ -1479,6 +1480,8 @@
     },
     "filters": {
       "apply_existing_regex": "A rule that matches a regular expression cannot run on existing messages.",
+      "plugin_section_label": "Rules from {id}",
+      "plugin_sections_title": "Orphaned plugin rules",
       "remove_action": "Remove action",
       "remove_condition": "Remove condition",
       "server_rules": "Server rules",
