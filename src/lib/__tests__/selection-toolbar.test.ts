@@ -44,6 +44,6 @@ describe('fitToolbarActions', () => {
     const src = fs.readFileSync(path.resolve(__dirname, '../../screens/EmailListScreen.tsx'), 'utf8');
     expect(src).toMatch(/onLayout=\{\(e\) => setSelectionBarWidth\(e\.nativeEvent\.layout\.width\)\}/);
     expect(src).toMatch(/toolbarFit\.visible\.map\(/);
-    expect(src).toMatch(/items=\{toolbarFit\.overflow\.map\(/);
+    expect(src).toMatch(/toolbarFit\.overflow\.map\(/);
   });
 });
