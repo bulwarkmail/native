@@ -873,6 +873,7 @@ export default function App() {
       const extra: Promise<unknown>[] = [];
       if (own?.SieveScript) extra.push(useFilterStore.getState().fetchFilters().catch(() => undefined));
       if (own?.VacationResponse) extra.push(useVacationStore.getState().fetch().catch(() => undefined));
+      if (own?.Identity) extra.push(useSettingsStore.getState().fetchIdentities().catch(() => undefined));
       dispatchStateChange(change);
       await Promise.all([
         useEmailStore.getState().handleStateChange(change),
@@ -901,12 +902,17 @@ export default function App() {
       }
     };
 
+    let lastIdentitiesRefresh = Date.now();
     const refreshAfterResume = () => {
       const email = useEmailStore.getState();
       void email.fetchMailboxes();
       if (email.currentMailboxId) void email.refreshEmails();
       void useOutboxStore.getState().flush();
       void pruneEmailSubmissions();
+      if (Date.now() - lastIdentitiesRefresh > 30_000) {
+        lastIdentitiesRefresh = Date.now();
+        void useSettingsStore.getState().fetchIdentities();
+      }
     };
 
     // Foreground liveness for the per-account connection dot: the open

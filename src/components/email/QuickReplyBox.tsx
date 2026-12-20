@@ -19,6 +19,7 @@ import { composerSendFailureMessage, partlyRefusedWarning } from '../../lib/send
 import { buildReplySubject } from '../../lib/subject-prefix';
 import { computeReplyThreadingHeaders } from '../../lib/email-threading';
 import { deliveryAddresses, resolveReplyIdentity } from '../../lib/reply-identity';
+import { defaultSenderIdentity } from '../../lib/identity-order';
 import { signatureIdentityFor, signPlainTextReply } from '../../lib/signature-utils';
 import { effectiveSignatureIdentity, finalizeOrgOutgoing, orgSignatureSetup } from '../../lib/org-signature';
 import { policyForSender } from '../../lib/sender-policy';
@@ -68,6 +69,7 @@ export function QuickReplyBox({
   const locale = useLocaleStore((s) => s.locale);
   const timeFormat = useSettingsStore((s) => s.timeFormat);
   const identities = useSettingsStore((s) => s.identities);
+  const preferredIdentityIds = useSettingsStore((s) => s.preferredIdentityIds);
   const sendDelaySeconds = useSettingsStore((s) => s.sendDelaySeconds);
   const signaturePosition = useSettingsStore((s) => s.signaturePosition);
   const signatureSeparatorEnabled = useSettingsStore((s) => s.signatureSeparatorEnabled);
@@ -155,7 +157,11 @@ export function QuickReplyBox({
       from, to: email.to ?? undefined, cc: email.cc ?? undefined, bcc: email.bcc ?? undefined,
       deliveredTo: deliveryAddresses(email.headers),
     }, { ownEmails, catchAll: false });
-    const identity = identities.find((i) => i.id === resolved?.identityId) ?? identities[0];
+    const activeEmail = useAccountStore.getState().getActiveAccount()?.email || jmapClient.username;
+    const connectedAccountId = jmapClient.connectedAccountId;
+    const preferredId = connectedAccountId ? preferredIdentityIds[connectedAccountId] : undefined;
+    const identity = identities.find((i) => i.id === resolved?.identityId)
+      ?? defaultSenderIdentity(identities, activeEmail, preferredId);
     if (!identity) {
       Alert.alert(t('common.error', 'Error'), t('email_viewer.unsubscribe_banner.no_identity', 'No sending identity available'));
       return;

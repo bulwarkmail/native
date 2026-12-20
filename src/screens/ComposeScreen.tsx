@@ -882,8 +882,10 @@ export default function ComposeScreen({ route, navigation }: Props) {
       const result = await loadComposerIdentities(login, () => getIdentities());
       if (cancelled) return;
       if (result.identities.length > 0 || result.fresh) {
-        setIdentities(sortIdentities(result.identities, username));
+        const sorted = sortIdentities(result.identities, username);
+        setIdentities(sorted);
         setIdentityError(null);
+        if (result.fresh) useSettingsStore.getState().setFreshIdentities(sorted);
       } else if (result.error) {
         setIdentityError(result.error);
       }
@@ -1071,11 +1073,11 @@ export default function ComposeScreen({ route, navigation }: Props) {
   const primaryIdentity = React.useMemo(() => {
     if (identities.length === 0) return null;
     const activeEmail = useAccountStore.getState().getActiveAccount()?.email || jmapClient.username;
-    const defaultIdentity = identities.find(
-      (i) => i.email.toLowerCase() === activeEmail?.toLowerCase()
-    ) ?? identities[0];
+    const connectedAccountId = jmapClient.connectedAccountId;
+    const preferredId = connectedAccountId ? preferredIdentityIds[connectedAccountId] : undefined;
+    const defaultIdentity = defaultSenderIdentity(identities, activeEmail, preferredId)!;
     return identities.find((i) => i.id === selectedIdentityId) ?? defaultIdentity;
-  }, [identities, selectedIdentityId]);
+  }, [identities, selectedIdentityId, preferredIdentityIds]);
 
   // Classification label (webmail use-composer-classification.ts): the
   // labels of the identity the message goes out from; the user's pick, else
@@ -1443,13 +1445,19 @@ export default function ComposeScreen({ route, navigation }: Props) {
   // it off nothing is inserted or swapped, and what the body already carries
   // stays.
   const autoSignatureEnabled = mode === 'compose' ? signatureNewMailEnabled : signatureReplyForwardEnabled;
+  const signatureKey = signatureIdentity
+    ? `${signatureIdentity.id}\0${signatureIdentity.htmlSignature ?? ''}\0${signatureIdentity.textSignature ?? ''}`
+    : '';
+  const prevSignatureKeyRef = React.useRef('');
   const signatureEmbeddedRef = React.useRef(false);
   const prevSignatureIdentityRef = React.useRef<Identity | null>(null);
   React.useEffect(() => {
     if (!primaryIdentity || !autoSignatureEnabled) return;
+    if (!selectedIdentityId) return;
     if (!signatureEmbeddedRef.current) {
       signatureEmbeddedRef.current = true;
       prevSignatureIdentityRef.current = signatureIdentity;
+      prevSignatureKeyRef.current = signatureKey;
       if (draft || !signatureIdentity) return;
       if (plainTextMode) {
         const next = placeSignaturePlain(latestRef.current.plainBody, signatureIdentity);
@@ -1490,10 +1498,18 @@ export default function ComposeScreen({ route, navigation }: Props) {
       }
       return;
     }
-    // Identity switch: swap the signature block, leaving the text alone.
+    // Identity switch or fresh server signature for the same identity: swap
+    // the signature block, leaving the text alone. A reopened draft keeps its
+    // saved body unless the user switches to another identity.
     const prev = prevSignatureIdentityRef.current;
-    if (prev?.id === signatureIdentity?.id) return;
+    if (prevSignatureKeyRef.current === signatureKey) return;
+    if (draft && prev?.id === signatureIdentity?.id) {
+      prevSignatureIdentityRef.current = signatureIdentity;
+      prevSignatureKeyRef.current = signatureKey;
+      return;
+    }
     prevSignatureIdentityRef.current = signatureIdentity;
+    prevSignatureKeyRef.current = signatureKey;
     if (plainTextMode) {
       setPlainBody((body) => {
         let stripped = body;
@@ -1525,7 +1541,7 @@ export default function ComposeScreen({ route, navigation }: Props) {
       }
     })();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [primaryIdentity?.id, signatureIdentity?.id]);
+  }, [primaryIdentity?.id, selectedIdentityId, signatureKey]);
 
   // ── Outgoing message assembly ─────────────────────────────────────────
 
