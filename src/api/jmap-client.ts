@@ -1132,82 +1132,94 @@ export class JMAPClient {
     };
     let response = await fetchSessionDoc();
 
-    // A redirect the platform followed may have dropped the Authorization
-    // header (iOS NSURLSession does; OkHttp does for another scheme, host or
-    // port). The server then answers 401, or - Stalwart - 200 with an empty
-    // session, although the credentials are fine. RN's fetch never sets
-    // `response.redirected`, so also compare the final URL with the one
-    // requested, and refetch it with the header (webmail #892).
-    const finalUrl = canonicalUrl((response as { url?: string }).url || requested);
-    const redirected =
-      Boolean((response as { redirected?: boolean }).redirected) || finalUrl !== canonicalUrl(requested);
-    let refetched = false;
-    const refetchRedirected = async (): Promise<Response> => {
-      // Credentials only follow a redirect within the same host (or its
-      // https upgrade), the rule secureFetch applies. Anything else fails as
-      // a discovery error, not an auth one, so a stored account survives it.
-      if (!mayFollowRedirect(canonicalUrl(requested), finalUrl)) {
-        throw new Error(`Session discovery failed: redirected to ${finalUrl}`);
+    const statusAccountId = this.credentials
+      ? generateAccountId(this.credentials.username, this.credentials.serverUrl)
+      : null;
+    try {
+      // A redirect the platform followed may have dropped the Authorization
+      // header (iOS NSURLSession does; OkHttp does for another scheme, host or
+      // port). The server then answers 401, or - Stalwart - 200 with an empty
+      // session, although the credentials are fine. RN's fetch never sets
+      // `response.redirected`, so also compare the final URL with the one
+      // requested, and refetch it with the header (webmail #892).
+      const finalUrl = canonicalUrl((response as { url?: string }).url || requested);
+      const redirected =
+        Boolean((response as { redirected?: boolean }).redirected) || finalUrl !== canonicalUrl(requested);
+      let refetched = false;
+      const refetchRedirected = async (): Promise<Response> => {
+        // Credentials only follow a redirect within the same host (or its
+        // https upgrade), the rule secureFetch applies. Anything else fails as
+        // a discovery error, not an auth one, so a stored account survives it.
+        if (!mayFollowRedirect(canonicalUrl(requested), finalUrl)) {
+          throw new Error(`Session discovery failed: redirected to ${finalUrl}`);
+        }
+        refetched = true;
+        return getSessionDoc(finalUrl);
+      };
+      if (redirected && response.status === 401) {
+        response = await refetchRedirected();
       }
-      refetched = true;
-      return getSessionDoc(finalUrl);
-    };
-    if (redirected && response.status === 401) {
-      response = await refetchRedirected();
-    }
 
-    if (response.status === 401) {
-      throw new AuthenticationError('Invalid credentials');
-    }
-    if (response.status === 402) {
-      // Stalwart answers 402 with a problem+json whose title names the
-      // missing factor ("TOTP code required" / "MFA code required").
-      let title = '';
-      try {
-        const body = (await response.json()) as { title?: string; detail?: string };
-        title = `${body?.title ?? ''} ${body?.detail ?? ''}`.toLowerCase();
-      } catch {
-        // fall through - treat any 402 as an MFA challenge
+      if (response.status === 401) {
+        throw new AuthenticationError('Invalid credentials');
       }
-      if (!title || title.includes('totp') || title.includes('mfa') || title.includes('factor')) {
-        throw new TotpRequiredError();
+      if (response.status === 402) {
+        // Stalwart answers 402 with a problem+json whose title names the
+        // missing factor ("TOTP code required" / "MFA code required").
+        let title = '';
+        try {
+          const body = (await response.json()) as { title?: string; detail?: string };
+          title = `${body?.title ?? ''} ${body?.detail ?? ''}`.toLowerCase();
+        } catch {
+          // fall through - treat any 402 as an MFA challenge
+        }
+        if (!title || title.includes('totp') || title.includes('mfa') || title.includes('factor')) {
+          throw new TotpRequiredError();
+        }
       }
-    }
-    if (!response.ok) {
-      throw new Error(`Session discovery failed: ${response.status} ${response.statusText}`);
-    }
-
-    let session = await readSessionDocument(response);
-
-    // Stalwart 307-redirects /.well-known/jmap to /jmap/session and answers
-    // the header-less redirected request with a 200 empty session.
-    const redirectedEmpty =
-      redirected &&
-      !refetched &&
-      (!session?.accounts || Object.keys(session.accounts).length === 0) &&
-      !session?.username;
-    if (redirectedEmpty) {
-      response = await refetchRedirected();
-      if (response.status === 401) throw new AuthenticationError('Invalid credentials');
       if (!response.ok) {
         throw new Error(`Session discovery failed: ${response.status} ${response.statusText}`);
       }
-      session = await readSessionDocument(response);
-    }
 
-    if (!fetchSessionDescribes(session)) {
-      throw new Error('Session discovery failed: response is not a JMAP session');
+      let session = await readSessionDocument(response);
+
+      // Stalwart 307-redirects /.well-known/jmap to /jmap/session and answers
+      // the header-less redirected request with a 200 empty session.
+      const redirectedEmpty =
+        redirected &&
+        !refetched &&
+        (!session?.accounts || Object.keys(session.accounts).length === 0) &&
+        !session?.username;
+      if (redirectedEmpty) {
+        response = await refetchRedirected();
+        if (response.status === 401) throw new AuthenticationError('Invalid credentials');
+        if (!response.ok) {
+          throw new Error(`Session discovery failed: ${response.status} ${response.statusText}`);
+        }
+        session = await readSessionDocument(response);
+      }
+
+      if (!fetchSessionDescribes(session)) {
+        throw new Error('Session discovery failed: response is not a JMAP session');
+      }
+      // Stalwart answers 200 with an empty session (no accounts) for missing or
+      // invalid credentials rather than a 401. Surface that as an auth failure
+      // so the user sees "Invalid credentials" instead of "No account found".
+      const hasAccount =
+        Object.keys(session.primaryAccounts ?? {}).length > 0 ||
+        Object.keys(session.accounts ?? {}).length > 0;
+      if (!hasAccount) {
+        throw new AuthenticationError('Invalid credentials');
+      }
+      return session;
+    } catch (err) {
+      // A 200 HTML sign-in page or invalid session payload cleared serverStatus
+      // inside authenticatedFetch; restore unreachable so the banner appears (#172).
+      if (!(err instanceof AuthenticationError) && !(err instanceof TotpRequiredError)) {
+        this.notifyServerStatus(statusAccountId, 'unreachable');
+      }
+      throw err;
     }
-    // Stalwart answers 200 with an empty session (no accounts) for missing or
-    // invalid credentials rather than a 401. Surface that as an auth failure
-    // so the user sees "Invalid credentials" instead of "No account found".
-    const hasAccount =
-      Object.keys(session.primaryAccounts ?? {}).length > 0 ||
-      Object.keys(session.accounts ?? {}).length > 0;
-    if (!hasAccount) {
-      throw new AuthenticationError('Invalid credentials');
-    }
-    return session;
   }
 
   private resolveAccountId(session: JMAPSession): string {

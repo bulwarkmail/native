@@ -6,7 +6,7 @@ vi.mock('../../lib/oauth', async (importOriginal) => ({
   clearRefreshBackoff,
 }));
 
-import { SHOW_AFTER_MS, useServerStatusStore } from '../server-status-store';
+import { resolveServerStatusBanner, SHOW_AFTER_MS, useServerStatusStore } from '../server-status-store';
 import { useNetworkStore } from '../network-store';
 
 const report = (accountId: string | null, problem: Parameters<ReturnType<typeof useServerStatusStore.getState>['report']>[1], now: number) =>
@@ -71,5 +71,43 @@ describe('server status store (#167)', () => {
     expect(clearRefreshBackoff).not.toHaveBeenCalled();
     useNetworkStore.setState({ online: true, connected: true });
     expect(clearRefreshBackoff).toHaveBeenCalledTimes(1);
+  });
+
+  it('shows the banner immediately when online with no live session and a session error (#172)', () => {
+    expect(resolveServerStatusBanner({
+      online: true,
+      activeAccountId: 'a',
+      statusAccountId: 'a',
+      shown: false,
+      problem: null,
+      isAuthenticated: true,
+      hasLiveSession: false,
+      hasReauth: false,
+      accountHasError: true,
+    })).toBe('unreachable');
+
+    expect(resolveServerStatusBanner({
+      online: true,
+      activeAccountId: 'a',
+      statusAccountId: 'a',
+      shown: false,
+      problem: 'server_error',
+      isAuthenticated: true,
+      hasLiveSession: false,
+      hasReauth: false,
+      accountHasError: true,
+    })).toBe('server_error');
+
+    expect(resolveServerStatusBanner({
+      online: true,
+      activeAccountId: 'a',
+      statusAccountId: 'a',
+      shown: false,
+      problem: null,
+      isAuthenticated: true,
+      hasLiveSession: false,
+      hasReauth: true,
+      accountHasError: true,
+    })).toBeNull();
   });
 });

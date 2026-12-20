@@ -50,6 +50,33 @@ export const useServerStatusStore = create<ServerStatusState>((set, get) => ({
   },
 }));
 
+/**
+ * Decides whether ServerStatusBanner should be visible and which problem to show.
+ * A failed session discovery with no live session shows immediately instead of
+ * waiting SHOW_AFTER_MS (#172).
+ */
+export function resolveServerStatusBanner(input: {
+  online: boolean;
+  activeAccountId: string | null;
+  statusAccountId: string | null;
+  shown: boolean;
+  problem: ServerProblem | null;
+  isAuthenticated: boolean;
+  hasLiveSession: boolean;
+  hasReauth: boolean;
+  accountHasError: boolean;
+}): ServerProblem | null {
+  if (!input.online || !input.activeAccountId) return null;
+  const activeProblem = input.statusAccountId === input.activeAccountId ? input.problem : null;
+  if (input.shown && input.statusAccountId === input.activeAccountId && activeProblem) {
+    return activeProblem;
+  }
+  if (input.isAuthenticated && !input.hasReauth && !input.hasLiveSession && input.accountHasError) {
+    return activeProblem ?? 'unreachable';
+  }
+  return null;
+}
+
 jmapClient.onServerStatus((problem, accountId) => {
   useServerStatusStore.getState().report(accountId, problem);
 });

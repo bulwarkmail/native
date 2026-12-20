@@ -7,7 +7,7 @@ import { useLocaleStore } from '../stores/locale-store';
 import { useAuthStore } from '../stores/auth-store';
 import { useAccountStore } from '../stores/account-store';
 import { useNetworkStore } from '../stores/network-store';
-import { useServerStatusStore } from '../stores/server-status-store';
+import { resolveServerStatusBanner, useServerStatusStore } from '../stores/server-status-store';
 import { clearRefreshBackoff } from '../lib/oauth';
 import { serverHostLabel } from '../lib/account-utils';
 import { jmapClient } from '../api/jmap-client';
@@ -28,12 +28,30 @@ export function ServerStatusBanner({ onRetry }: ServerStatusBannerProps) {
   const t = useLocaleStore((s) => s.t);
   const online = useNetworkStore((s) => s.online);
   const activeAccountId = useAuthStore((s) => s.activeAccountId);
+  const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
+  const hasLiveSession = useAuthStore((s) => !!s.session);
+  const hasReauth = useAuthStore((s) => !!s.reauth);
   const signInAgain = useAuthStore((s) => s.signInAgain);
   const retrySession = useAuthStore((s) => s.retrySession);
   const serverUrl = useAccountStore((s) => (activeAccountId ? s.getAccountById(activeAccountId)?.serverUrl : undefined));
-  const shown = useServerStatusStore((s) => s.shown && s.accountId === activeAccountId);
-  const problem = useServerStatusStore((s) => s.problem);
-  if (!online || !shown || !problem || !activeAccountId) return null;
+  const accountHasError = useAccountStore((s) => (activeAccountId ? !!s.getAccountById(activeAccountId)?.hasError : false));
+  const statusAccountId = useServerStatusStore((s) => s.accountId);
+  const shown = useServerStatusStore((s) => s.shown);
+  const rawProblem = useServerStatusStore((s) => s.problem);
+  const [retrying, setRetrying] = React.useState(false);
+
+  const problem = resolveServerStatusBanner({
+    online,
+    activeAccountId,
+    statusAccountId,
+    shown,
+    problem: rawProblem,
+    isAuthenticated,
+    hasLiveSession,
+    hasReauth,
+    accountHasError,
+  });
+  if (!problem || !activeAccountId) return null;
 
   const host = serverUrl ? serverHostLabel(serverUrl) : '';
   const text = {
@@ -53,18 +71,26 @@ export function ServerStatusBanner({ onRetry }: ServerStatusBannerProps) {
         </Pressable>
       )}
       <Pressable
+        disabled={retrying}
         onPress={() => {
+          if (retrying) return;
           clearRefreshBackoff();
           // Started while the server was failing: no session yet, so no list
           // to reload. Bring the session up instead.
-          if (jmapClient.isConnected) onRetry();
-          else void retrySession();
+          if (jmapClient.isConnected) {
+            onRetry();
+            return;
+          }
+          setRetrying(true);
+          void retrySession().finally(() => setRetrying(false));
         }}
         style={styles.button}
         hitSlop={6}
         accessibilityRole="button"
       >
-        <Text style={styles.buttonText}>{t('common.retry', 'Retry')}</Text>
+        <Text style={styles.buttonText}>
+          {retrying ? t('server_status.reconnecting', 'Reconnecting…') : t('common.retry', 'Retry')}
+        </Text>
       </Pressable>
     </View>
   );
