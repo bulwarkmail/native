@@ -1501,6 +1501,10 @@
     },
     "layout": {
       "description": "Tune the email list interactions for mobile.",
+      "open_at_start": {
+        "description": "Choose which tab opens on a fresh start. Notification taps and links still open directly.",
+        "label": "Open at start"
+      },
       "quick_actions": {
         "description": "The three buttons shown between Prev/Next at the bottom of an open email. Defaults to Reply, Reply All and Forward.",
         "label": "Reader quick actions",

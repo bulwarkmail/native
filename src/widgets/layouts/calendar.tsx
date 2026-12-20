@@ -797,6 +797,26 @@ export const TodayEventsLayout: Layout = ({ s, p, f, now, height }) => {
 };
 
 // ---------------------------------------------------------------------------
+// Calendar date (1x1)
+
+export const CalendarDateLayout: Layout = ({ s, p, f, now }) => (
+  <Surface p={p} click={open(links.calendar())} style={{ justifyContent: 'center', alignItems: 'center', padding: 6 }}>
+    <TextWidget
+      text={upper(f.weekdayShort(now), s.locale)}
+      maxLines={1}
+      allowFontScaling={false}
+      style={{ color: p.today, fontSize: 11, fontWeight: '700' }}
+    />
+    <TextWidget
+      text={String(new Date(now).getDate())}
+      maxLines={1}
+      allowFontScaling={false}
+      style={{ color: p.fg, fontSize: 28, fontWeight: '700' }}
+    />
+  </Surface>
+);
+
+// ---------------------------------------------------------------------------
 // Next event (2x2)
 
 export const NextEventLayout: Layout = ({ s, p, f, now, height }) => {

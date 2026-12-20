@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+  <shortcut
+      android:shortcutId="compose"
+      android:enabled="true"
+      android:icon="@mipmap/ic_launcher"
+      android:shortcutShortLabel="@string/shortcut_compose">
+    <intent
+        android:action="android.intent.action.VIEW"
+        android:targetPackage="com.anonymous.bulwarkmobile"
+        android:targetClass="com.anonymous.bulwarkmobile.MainActivity"
+        android:data="bulwarkmobile://compose" />
+  </shortcut>
+  <shortcut
+      android:shortcutId="calendar"
+      android:enabled="true"
+      android:icon="@mipmap/ic_launcher"
+      android:shortcutShortLabel="@string/shortcut_calendar">
+    <intent
+        android:action="android.intent.action.VIEW"
+        android:targetPackage="com.anonymous.bulwarkmobile"
+        android:targetClass="com.anonymous.bulwarkmobile.MainActivity"
+        android:data="bulwarkmobile://calendar" />
+  </shortcut>
+  <shortcut
+      android:shortcutId="contacts"
+      android:enabled="true"
+      android:icon="@mipmap/ic_launcher"
+      android:shortcutShortLabel="@string/shortcut_contacts">
+    <intent
+        android:action="android.intent.action.VIEW"
+        android:targetPackage="com.anonymous.bulwarkmobile"
+        android:targetClass="com.anonymous.bulwarkmobile.MainActivity"
+        android:data="bulwarkmobile://contacts" />
+  </shortcut>
+  <shortcut
+      android:shortcutId="tasks"
+      android:enabled="true"
+      android:icon="@mipmap/ic_launcher"
+      android:shortcutShortLabel="@string/shortcut_tasks">
+    <intent
+        android:action="android.intent.action.VIEW"
+        android:targetPackage="com.anonymous.bulwarkmobile"
+        android:targetClass="com.anonymous.bulwarkmobile.MainActivity"
+        android:data="bulwarkmobile://calendar/tasks" />
+  </shortcut>
+</shortcuts>

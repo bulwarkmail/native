@@ -260,9 +260,89 @@ struct InboxWidget: Widget {
   }
 }
 
+struct CalendarDateEntry: TimelineEntry {
+  let date: Date
+}
+
+struct CalendarDateProvider: TimelineProvider {
+  func placeholder(in context: Context) -> CalendarDateEntry {
+    CalendarDateEntry(date: Date())
+  }
+
+  func getSnapshot(in context: Context, completion: @escaping (CalendarDateEntry) -> Void) {
+    completion(CalendarDateEntry(date: Date()))
+  }
+
+  func getTimeline(in context: Context, completion: @escaping (Timeline<CalendarDateEntry>) -> Void) {
+    let now = Date()
+    let nextMidnight = Calendar.current.nextDate(
+      after: now,
+      matching: DateComponents(hour: 0, minute: 0),
+      matchingPolicy: .nextTime
+    ) ?? now.addingTimeInterval(60 * 60)
+    completion(Timeline(entries: [CalendarDateEntry(date: now)], policy: .after(nextMidnight)))
+  }
+}
+
+struct CalendarDateWidgetView: View {
+  @Environment(\.widgetFamily) private var family
+  @Environment(\.colorScheme) private var systemScheme
+  let entry: CalendarDateEntry
+
+  private var weekday: String {
+    let formatter = DateFormatter()
+    formatter.dateFormat = "EEE"
+    return formatter.string(from: entry.date).uppercased()
+  }
+
+  private var day: String {
+    String(Calendar.current.component(.day, from: entry.date))
+  }
+
+  var body: some View {
+    let palette = Palette(dark: systemScheme == .dark)
+    let isAccessory: Bool = {
+      if #available(iOS 16.0, *) {
+        return family == .accessoryCircular
+      }
+      return false
+    }()
+    VStack(spacing: isAccessory ? 0 : 2) {
+      Text(weekday)
+        .font(.system(size: isAccessory ? 9 : 13, weight: .bold))
+        .foregroundColor(isAccessory ? .primary : palette.foreground)
+      Text(day)
+        .font(.system(size: isAccessory ? 22 : 44, weight: .bold))
+        .foregroundColor(isAccessory ? .primary : palette.foreground)
+    }
+    .frame(maxWidth: .infinity, maxHeight: .infinity)
+    .widgetBackground(palette.background)
+    .widgetURL(URL(string: "bulwarkmobile://calendar"))
+  }
+}
+
+struct CalendarDateWidget: Widget {
+  private var families: [WidgetFamily] {
+    if #available(iOS 16.0, *) {
+      return [.systemSmall, .accessoryCircular]
+    }
+    return [.systemSmall]
+  }
+
+  var body: some WidgetConfiguration {
+    StaticConfiguration(kind: "BulwarkCalendarDate", provider: CalendarDateProvider()) { entry in
+      CalendarDateWidgetView(entry: entry)
+    }
+    .configurationDisplayName("Calendar date")
+    .description("Today's date that opens the calendar.")
+    .supportedFamilies(families)
+  }
+}
+
 @main
 struct BulwarkWidgets: WidgetBundle {
   var body: some Widget {
     InboxWidget()
+    CalendarDateWidget()
   }
 }

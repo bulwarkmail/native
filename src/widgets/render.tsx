@@ -46,6 +46,7 @@ const LAYOUTS: Record<string, Layout> = {
   TodayEventsWidget: calendar.TodayEventsLayout,
   NextEventWidget: calendar.NextEventLayout,
   DateNextWidget: calendar.DateNextLayout,
+  CalendarDateWidget: calendar.CalendarDateLayout,
   UpNextWidget: calendar.UpNextLayout,
   InvitationsWidget: plans.InvitationsLayout,
   FreeTimeWidget: plans.FreeTimeLayout,
@@ -62,6 +63,8 @@ const LAYOUTS: Record<string, Layout> = {
 };
 
 const STATIC = new Set(catalog.widgets.filter((w) => 'static' in w && w.static).map((w) => w.name));
+// Widgets that only need the device clock (keep periodic updates enabled so the date rolls over past midnight).
+const LOCAL_ONLY = new Set(['CalendarDateWidget']);
 
 // Widgets whose data only the running app can load (calendar, tasks, files,
 // scheduled sends): until it has, they ask for the app to be opened instead
@@ -87,7 +90,7 @@ function draw(
   if (!layout) {
     return <Surface p={p}><Placeholder p={p} iconName="mail" title="Bulwark" click={openApp} /></Surface>;
   }
-  if (!STATIC.has(name)) {
+  if (!STATIC.has(name) && !LOCAL_ONLY.has(name)) {
     if (!s.signedIn && s.generatedAt > 0) {
       return (
         <Surface p={p}>

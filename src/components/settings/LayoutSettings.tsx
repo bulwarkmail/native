@@ -17,6 +17,7 @@ import {
 import { useEmailStore } from '../../stores/email-store';
 import { useKeywordsStore } from '../../stores/keywords-store';
 import { usePolicyFeature, useSettingLocked } from '../../stores/policy-store';
+import { type StartTab } from '../../lib/start-tab';
 import { bottomQuickActionsFor, swipeActionShown, withoutArchive } from '../../lib/swipe-actions';
 import {
   ORDER_PRESETS, detectPreset, presetLevels, sanitizeSortLevels,
@@ -90,6 +91,8 @@ export function LayoutSettings() {
   const showCalendarTab = useSettingsStore((s) => s.showCalendarTab);
   const showContactsTab = useSettingsStore((s) => s.showContactsTab);
   const showFilesTab = useSettingsStore((s) => s.showFilesTab);
+  const openAtStart = useSettingsStore((s) => s.openAtStart);
+  const enableCalendarTasks = useSettingsStore((s) => s.enableCalendarTasks);
   const SWIPE_OPTIONS = React.useMemo(() => withoutArchive(swipeOptions(t), archiveEnabled), [t, archiveEnabled]);
   const SWIPE_MODE_OPTIONS = React.useMemo(() => swipeModeOptions(t), [t]);
   const READING_PANE_OPTIONS = React.useMemo(() => readingPaneOptions(t), [t]);
@@ -158,53 +161,73 @@ export function LayoutSettings() {
   };
   const relocated = REPLY_QUICK_ACTIONS.filter((a) => !bottomActions.includes(a));
 
-  const hasTabToggles = calendarAllowed || contactsAllowed || filesAllowed;
+  const startTabOptions: { value: StartTab; label: string }[] = [
+    { value: 'mail', label: t('sidebar.mail', 'Mail') },
+    ...((calendarAllowed && showCalendarTab) || openAtStart === 'calendar'
+      ? [{ value: 'calendar' as const, label: t('sidebar.calendar', 'Calendar') }]
+      : []),
+    ...((contactsAllowed && showContactsTab) || openAtStart === 'contacts'
+      ? [{ value: 'contacts' as const, label: t('sidebar.contacts', 'Contacts') }]
+      : []),
+    ...((calendarAllowed && showCalendarTab && enableCalendarTasks) || openAtStart === 'tasks'
+      ? [{ value: 'tasks' as const, label: t('sidebar.tasks', 'Tasks') }]
+      : []),
+  ];
 
   return (
     <View style={{ gap: spacing.xxxl }}>
-    {hasTabToggles && (
-      <SettingsSection
-        title={t('settings.layout.visible_tabs.title', 'Navigation')}
-        description={t('settings.layout.visible_tabs.description', 'Choose which tabs appear on this device. Mail and Settings always stay visible.')}
+    <SettingsSection
+      title={t('settings.layout.visible_tabs.title', 'Navigation')}
+      description={t('settings.layout.visible_tabs.description', 'Choose which tabs appear on this device. Mail and Settings always stay visible.')}
+    >
+      <SettingItem
+        label={t('settings.layout.open_at_start.label', 'Open at start')}
+        description={t('settings.layout.open_at_start.description', 'Choose which tab opens on a fresh start. Notification taps and links still open directly.')}
+        noBorder={!calendarAllowed && !contactsAllowed && !filesAllowed}
       >
-        {calendarAllowed && (
-          <SettingItem
-            label={t('sidebar.calendar', 'Calendar')}
-            noBorder={!contactsAllowed && !filesAllowed}
-          >
-            <ToggleSwitch
-              checked={showCalendarTab}
-              onChange={(v) => update('showCalendarTab', v)}
-              accessibilityLabel={t('sidebar.calendar', 'Calendar')}
-            />
-          </SettingItem>
-        )}
-        {contactsAllowed && (
-          <SettingItem
-            label={t('sidebar.contacts', 'Contacts')}
-            noBorder={!filesAllowed}
-          >
-            <ToggleSwitch
-              checked={showContactsTab}
-              onChange={(v) => update('showContactsTab', v)}
-              accessibilityLabel={t('sidebar.contacts', 'Contacts')}
-            />
-          </SettingItem>
-        )}
-        {filesAllowed && (
-          <SettingItem
-            label={t('sidebar.files', 'Files')}
-            noBorder
-          >
-            <ToggleSwitch
-              checked={showFilesTab}
-              onChange={(v) => update('showFilesTab', v)}
-              accessibilityLabel={t('sidebar.files', 'Files')}
-            />
-          </SettingItem>
-        )}
-      </SettingsSection>
-    )}
+        <Select
+          value={openAtStart}
+          onChange={(v) => update('openAtStart', v as StartTab)}
+          options={startTabOptions}
+        />
+      </SettingItem>
+      {calendarAllowed && (
+        <SettingItem
+          label={t('sidebar.calendar', 'Calendar')}
+          noBorder={!contactsAllowed && !filesAllowed}
+        >
+          <ToggleSwitch
+            checked={showCalendarTab}
+            onChange={(v) => update('showCalendarTab', v)}
+            accessibilityLabel={t('sidebar.calendar', 'Calendar')}
+          />
+        </SettingItem>
+      )}
+      {contactsAllowed && (
+        <SettingItem
+          label={t('sidebar.contacts', 'Contacts')}
+          noBorder={!filesAllowed}
+        >
+          <ToggleSwitch
+            checked={showContactsTab}
+            onChange={(v) => update('showContactsTab', v)}
+            accessibilityLabel={t('sidebar.contacts', 'Contacts')}
+          />
+        </SettingItem>
+      )}
+      {filesAllowed && (
+        <SettingItem
+          label={t('sidebar.files', 'Files')}
+          noBorder
+        >
+          <ToggleSwitch
+            checked={showFilesTab}
+            onChange={(v) => update('showFilesTab', v)}
+            accessibilityLabel={t('sidebar.files', 'Files')}
+          />
+        </SettingItem>
+      )}
+    </SettingsSection>
     <SettingsSection title={t('settings.tabs.layout', 'Layout')} description={t('settings.layout.description', 'Tune the email list interactions for mobile.')}>
       <View style={{ gap: spacing.sm }}>
         <View style={styles.row}>

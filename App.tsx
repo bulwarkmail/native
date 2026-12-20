@@ -63,6 +63,8 @@ import { useHasCalendar, useHasContacts, useHasFiles } from './src/lib/capabilit
 import { useSettingsStore } from './src/stores/settings-store';
 import { startPolicySync, usePolicyFeature } from './src/stores/policy-store';
 import { resolveVisibleTabs } from './src/lib/visible-tabs';
+import { resolveStartTab } from './src/lib/start-tab';
+import { setPendingCalendarDate } from './src/navigation/pending-calendar-date';
 import { startScreenPrivacySync } from './src/lib/screen-privacy';
 import { useLocaleStore } from './src/stores/locale-store';
 import { useLayout } from './src/lib/use-layout';
@@ -233,6 +235,41 @@ function LoadingScreen({ message }: { message: string }) {
   );
 }
 
+// Track cold-start deep links, notification taps, and shares so Open at start
+// never pulls the user away from what they tapped to open the app.
+let externalLaunchClaimed = false;
+let initialLaunchSettled = false;
+const launchSettledListeners = new Set<() => void>();
+let pendingLaunchChecks = 0;
+
+function beginLaunchCheck() {
+  pendingLaunchChecks += 1;
+}
+
+function claimExternalLaunch() {
+  externalLaunchClaimed = true;
+}
+
+function finishLaunchCheck() {
+  pendingLaunchChecks = Math.max(0, pendingLaunchChecks - 1);
+  if (pendingLaunchChecks === 0 && !initialLaunchSettled) {
+    initialLaunchSettled = true;
+    for (const listener of launchSettledListeners) listener();
+    launchSettledListeners.clear();
+  }
+}
+
+function whenInitialLaunchSettled(cb: () => void): () => void {
+  if (initialLaunchSettled) {
+    cb();
+    return () => undefined;
+  }
+  launchSettledListeners.add(cb);
+  return () => {
+    launchSettledListeners.delete(cb);
+  };
+}
+
 function MainTabsNavigator({ navigation }: NativeStackScreenProps<RootStackParamList, 'MainTabs'>) {
   const c = useColors();
   // Select the count, not the list: every mailbox fetch sets a new array, and
@@ -253,10 +290,35 @@ function MainTabsNavigator({ navigation }: NativeStackScreenProps<RootStackParam
   const showCalendarTab = useSettingsStore((state) => state.showCalendarTab);
   const showContactsTab = useSettingsStore((state) => state.showContactsTab);
   const showFilesTab = useSettingsStore((state) => state.showFilesTab);
+  const openAtStart = useSettingsStore((state) => state.openAtStart);
+  const enableCalendarTasks = useSettingsStore((state) => state.enableCalendarTasks);
+  const settingsHydrated = useSettingsStore((state) => state.hydrated);
   const visibleTabs = resolveVisibleTabs({
     policy: { calendar: calendarAllowed, contacts: contactsAllowed, files: filesAllowed },
     prefs: { calendar: showCalendarTab, contacts: showContactsTab, files: showFilesTab },
   });
+  const startTabTarget = resolveStartTab(openAtStart, {
+    calendarVisible: visibleTabs.calendar,
+    contactsVisible: visibleTabs.contacts,
+    hasCalendar,
+    hasContacts,
+    enableCalendarTasks,
+  });
+  const initialRouteRef = React.useRef(startTabTarget.tab);
+  const appliedStartTabRef = React.useRef(false);
+  React.useEffect(() => {
+    if (!settingsHydrated || appliedStartTabRef.current) return undefined;
+    return whenInitialLaunchSettled(() => {
+      if (appliedStartTabRef.current) return;
+      appliedStartTabRef.current = true;
+      if (externalLaunchClaimed || usePendingSignInLinkStore.getState().pending !== null) return;
+      if (openAtStart === 'mail') return;
+      if (startTabTarget.openTasks) setPendingCalendarDate({ view: 'tasks' });
+      if (startTabTarget.tab !== 'Mail' && navigationRef.isReady()) {
+        navigationRef.navigate('MainTabs', { screen: startTabTarget.tab } as never);
+      }
+    });
+  }, [settingsHydrated, openAtStart, startTabTarget.tab, startTabTarget.openTasks]);
   const hiddenTab = { tabBarItemStyle: { display: 'none' as const }, tabBarButton: () => null };
   const t = useLocaleStore((state) => state.t);
   // The webmail's navigation names; a tab the server lacks says so.
@@ -295,6 +357,7 @@ function MainTabsNavigator({ navigation }: NativeStackScreenProps<RootStackParam
       <AppIconBadge />
       <SessionTimeoutGuard />
     <Tab.Navigator
+      initialRouteName={initialRouteRef.current}
       screenLayout={besideRail}
       screenListeners={perfMarksEnabled() ? ({ route }) => ({
         tabPress: () => perfStart('tab-switch'),
@@ -621,10 +684,16 @@ export default function App() {
     if (!isAuthenticated) return;
 
     let cancelled = false;
+    beginLaunchCheck();
     void (async () => {
-      const initial = await getInitialNotificationTap();
-      if (cancelled || !initial) return;
-      await navigateToNotificationTap(initial);
+      try {
+        const initial = await getInitialNotificationTap();
+        if (cancelled || !initial) return;
+        claimExternalLaunch();
+        await navigateToNotificationTap(initial);
+      } finally {
+        finishLaunchCheck();
+      }
     })();
 
     const unsubscribe = addNotificationTapListener((payload) => {
@@ -642,6 +711,7 @@ export default function App() {
   React.useEffect(() => {
     if (!isAuthenticated) return;
     return startCalendarReminderTapHandling((target) => {
+      claimExternalLaunch();
       void openCalendarReminder(target);
     });
   }, [isAuthenticated]);
@@ -656,21 +726,34 @@ export default function App() {
       // Give the navigator a tick to mount after the auth gate flips.
       setTimeout(() => { void openDeepLink(link); }, 50);
     };
-    void Linking.getInitialURL().then((url) => open(url ? parseDeepLink(url) : null));
-    void getInitialShare().then((share) => {
-      if (!share) return;
-      const link = shareToDeepLink(share);
-      if (link.kind === 'compose' && share.uris?.length) {
-        navigationRef.isReady() && navigationRef.navigate('Compose', {
-          prefillTo: link.to,
-          prefillSubject: link.subject,
-          prefillBody: link.body,
-          prefillAttachments: shareAttachments(share),
-        });
-        return;
-      }
-      open(link);
-    });
+    beginLaunchCheck();
+    void Linking.getInitialURL()
+      .then((url) => {
+        const link = url ? parseDeepLink(url) : null;
+        if (link) {
+          claimExternalLaunch();
+          open(link);
+        }
+      })
+      .finally(finishLaunchCheck);
+    beginLaunchCheck();
+    void getInitialShare()
+      .then((share) => {
+        if (!share) return;
+        claimExternalLaunch();
+        const link = shareToDeepLink(share);
+        if (link.kind === 'compose' && share.uris?.length) {
+          navigationRef.isReady() && navigationRef.navigate('Compose', {
+            prefillTo: link.to,
+            prefillSubject: link.subject,
+            prefillBody: link.body,
+            prefillAttachments: shareAttachments(share),
+          });
+          return;
+        }
+        open(link);
+      })
+      .finally(finishLaunchCheck);
     const urlSub = Linking.addEventListener('url', ({ url }) => open(parseDeepLink(url)));
     const shareSub = addShareListener((share) => {
       const link = shareToDeepLink(share);

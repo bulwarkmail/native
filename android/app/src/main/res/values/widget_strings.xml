@@ -39,6 +39,8 @@
   <string name="widgetprovider_nexteventwidget_description">What\'s next, when and where.</string>
   <string name="widgetprovider_datenextwidget_label">Date and next two</string>
   <string name="widgetprovider_datenextwidget_description">Today\'s date with the next two events.</string>
+  <string name="widgetprovider_calendardatewidget_label">Calendar date</string>
+  <string name="widgetprovider_calendardatewidget_description">Today\'s date in a 1x1 tile that opens the calendar.</string>
   <string name="widgetprovider_upnextwidget_label">Up next</string>
   <string name="widgetprovider_upnextwidget_description">Countdown to the next event with join and running-late buttons.</string>
   <string name="widgetprovider_invitationswidget_label">Invitations</string>

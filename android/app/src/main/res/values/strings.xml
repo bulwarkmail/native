@@ -12,4 +12,8 @@
   <string name="notification_code_copied">Code copied</string>
   <string name="notification_no_subject">(No Subject)</string>
   <string name="notification_new_email">New email</string>
+  <string name="shortcut_compose">Compose</string>
+  <string name="shortcut_calendar">Calendar</string>
+  <string name="shortcut_contacts">Contacts</string>
+  <string name="shortcut_tasks">Tasks</string>
 </resources>

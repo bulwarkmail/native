@@ -8,6 +8,7 @@ import { sortIdentities } from '../lib/identity-order';
 import { getActiveIdentityLogin, writeCachedIdentities } from '../lib/identity-cache';
 import type { SortLevel, MessageListOrderScope } from '../lib/message-list-order';
 import { MESSAGE_ZOOM_LEVELS, type MessageZoom } from '../lib/mail-reading';
+import { START_TABS, type StartTab } from '../lib/start-tab';
 import { EMPTY_NOTIFICATION_MUTES, normalizeNotificationMutes, type NotificationMutes } from '../lib/notification-mutes';
 import {
   EMPTY_SETTINGS_RULES,
@@ -201,6 +202,7 @@ export interface PersistedSettings {
   showCalendarTab: boolean;
   showContactsTab: boolean;
   showFilesTab: boolean;
+  openAtStart: StartTab;
   animationsEnabled: boolean;
   emailAlwaysLightMode: boolean;
   activeThemeId: string | null;
@@ -456,6 +458,7 @@ export const DEFAULT_PERSISTED: PersistedSettings = {
   showCalendarTab: true,
   showContactsTab: true,
   showFilesTab: true,
+  openAtStart: 'mail',
   animationsEnabled: true,
   emailAlwaysLightMode: false,
   activeThemeId: null,
@@ -792,6 +795,7 @@ const VALIDATORS: Partial<Record<keyof PersistedSettings, (v: unknown) => boolea
   showCalendarTab: (v) => typeof v === 'boolean',
   showContactsTab: (v) => typeof v === 'boolean',
   showFilesTab: (v) => typeof v === 'boolean',
+  openAtStart: oneOf(START_TABS),
   archiveMode: oneOf(['single', 'year', 'month']),
   calendarDefaultView: oneOf(['month', 'week', 'day', 'agenda']),
   calendarFirstDayOfWeek: oneOf([0, 1, 6]),
@@ -874,6 +878,7 @@ export const SETTINGS_KEY_MAP: Partial<Record<keyof PersistedSettings, string>> 
 export const DEVICE_LOCAL_KEYS: ReadonlySet<keyof PersistedSettings> = new Set<keyof PersistedSettings>([
   'mobileFontSize',
   'messageZoom',
+  'openAtStart',
   'showCalendarTab',
   'showContactsTab',
   'showFilesTab',
