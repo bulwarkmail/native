@@ -11,7 +11,7 @@ describe('Archive swipe inside the Archive folder', () => {
     expect(src).toMatch(/const inArchive = archiveOpen && !item\.jmapAccountId;/);
     expect(src).toMatch(/\(\{ unread, starred, pinned, inJunk, inArchive \}\)/);
     expect(src).toMatch(/archiveOpen=\{archiveOpen\}/);
-    expect(src).toMatch(/if \(archiveOpen && inboxMailboxId && !email\.jmapAccountId\) \{\s+reportFailure\(leave\(moveEmailsToMailbox\(idsForRow\(id\), inboxMailboxId\)\)\);\s+\} else if \(currentMailboxId !== archiveMailboxId\) \{/);
+    expect(src).toMatch(/if \(archiveOpen && inboxMailboxId && !email\.jmapAccountId\) \{[\s\S]*?reportFailure\(leave\(moveEmailsToMailbox\(ids, inboxMailboxId\)\)\);\s+\} else if \(currentMailboxId !== archiveMailboxId\) \{/);
   });
 
   it('labels the band Move to Inbox and moves the row to Inbox in All Archive', () => {

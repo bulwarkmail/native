@@ -66,8 +66,8 @@ describe('rows leave and come back animated, like the web list', () => {
     const screen = read('src/screens/EmailListScreen.tsx');
     expect(screen).toMatch(/departures\.visible\(collapseThreads\(emails, disableThreading\), rowKeyOf\)/);
     expect(screen).toMatch(/reportFailure\(leave\(confirmMailRemoval\('archive'/);
-    expect(screen).toMatch(/reportFailure\(leave\(deleteIds\(idsForRow\(id\)\)\)\)/);
-    expect(screen).toMatch(/reportFailure\(leave\(markSpam\(idsForRow\(id\)\)\)\)/);
+    expect(screen).toMatch(/reportFailure\(leave\(deleteIds\(ids\)\)\)/);
+    expect(screen).toMatch(/reportFailure\(leave\(markSpam\(ids\)\)\)/);
     expect(screen).toMatch(/appearing=\{/);
   });
 
