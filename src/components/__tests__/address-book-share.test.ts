@@ -19,9 +19,9 @@ describe('address book sharing', () => {
     expect(sheet).toMatch(/addRights=\{ADDRESS_BOOK_PRESETS\.read\}/);
   });
 
-  it('is opened from the address book settings for own books the user may share', () => {
+  it('is opened from the address book settings for any book the user may share', () => {
     const settings = read('components/settings/ContactsSettings.tsx');
-    expect(settings).toMatch(/\{!book\.isShared && book\.myRights\?\.mayShare \? \(\s*<Pressable\s*onPress=\{\(\) => setShareTarget\(book\)\}/);
+    expect(settings).toMatch(/\{book\.myRights\?\.mayShare \? \(\s*<Pressable\s*onPress=\{\(\) => setShareTarget\(book\)\}/);
     expect(settings).toMatch(/<AddressBookShareSheet\s*book=\{shareTarget\}\s*onShare=\{shareAddressBook\}/);
   });
 
