@@ -1722,11 +1722,10 @@ function makeStyles(c: ThemePalette) {
     sectionIcon: { width: 16 },
     sectionLabel: {
       flex: 1,
-      ...typography.bodyMedium,
+      fontSize: 13,
+      lineHeight: 18,
+      fontWeight: '600',
       color: c.textSecondary,
-      textTransform: 'uppercase',
-      fontSize: 11,
-      letterSpacing: 0.6,
     },
     sectionBody: { gap: spacing.sm, paddingLeft: spacing.lg + spacing.xs },
 

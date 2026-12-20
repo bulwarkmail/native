@@ -279,11 +279,10 @@ function makeStyles(c: ThemePalette) {
     // Fill the row: shrink-wrapped, Android measured the letter-spaced
     // label a few px short and wrapped its last word out of sight ("WOR").
     flex: 1,
-    ...typography.bodyMedium,
+    fontSize: 13,
+    lineHeight: 18,
+    fontWeight: '600',
     color: c.textSecondary,
-    textTransform: 'uppercase',
-    fontSize: 11,
-    letterSpacing: 0.6,
   },
   sectionBody: { paddingLeft: spacing.lg + spacing.xs, gap: spacing.xs },
   loading: { paddingVertical: spacing.sm, alignItems: 'flex-start' },

@@ -593,12 +593,12 @@ function makeStyles(c: ThemePalette) {
     height: 10,
     borderRadius: 5,
     marginLeft: -5,
-    backgroundColor: c.errorForeground,
+    backgroundColor: c.error,
   },
   nowBar: {
     height: 2,
     flex: 1,
-    backgroundColor: c.errorForeground,
+    backgroundColor: c.error,
   },
   phoneEmptyDay: {
     paddingHorizontal: spacing.lg,

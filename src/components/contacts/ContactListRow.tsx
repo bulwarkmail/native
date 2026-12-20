@@ -113,7 +113,7 @@ function makeStyles(c: ThemePalette) {
     gap: spacing.md,
   },
   rowPressed: { backgroundColor: c.surfaceHover },
-  rowSelected: { backgroundColor: c.primaryBg },
+  rowSelected: { backgroundColor: c.selection },
   // Same as the open message in the mail list (webmail bg-selection + bar).
   rowActive: {
     backgroundColor: c.selection,

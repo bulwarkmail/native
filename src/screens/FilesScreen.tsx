@@ -1195,7 +1195,7 @@ export default function FilesScreen() {
         delayLongPress={300}
         style={({ pressed }) => [
           styles.fileRow,
-          selected && { backgroundColor: c.primaryBg },
+          selected && { backgroundColor: c.selection },
           pressed && !selected && { backgroundColor: c.surfaceHover },
         ]}
       >
@@ -2321,6 +2321,7 @@ function makeStyles(c: ThemePalette) {
       paddingBottom: 80,
     },
     header: {
+      paddingBottom: 4,
       borderBottomWidth: StyleSheet.hairlineWidth,
       borderBottomColor: c.borderLight,
     },
@@ -2368,10 +2369,7 @@ function makeStyles(c: ThemePalette) {
       justifyContent: 'space-between',
       gap: spacing.sm,
       minHeight: 40,
-      marginTop: spacing.xs,
-      paddingTop: spacing.xs,
-      borderTopWidth: StyleSheet.hairlineWidth,
-      borderTopColor: c.borderLight,
+      marginTop: 2,
     },
     toolbarLeft: {
       flexDirection: 'row',

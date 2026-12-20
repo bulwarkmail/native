@@ -3114,12 +3114,11 @@ export default function ComposeScreen({ route, navigation }: Props) {
     }
   };
 
-  // A new message has no title: the empty fields already say what it is.
   const headerTitle =
     mode === 'forward' ? t('email_composer.forward', 'Forward')
     : mode === 'replyAll' ? t('email_composer.reply_all', 'Reply All')
     : replyTo ? t('email_composer.reply', 'Reply')
-    : '';
+    : t('email_composer.new_message', 'New message');
 
   const fromDisplay = React.useMemo(() => {
     if (!primaryIdentity) return identityError ? t('email_composer.identity_unavailable', 'Identity unavailable') : t('common.loading', 'Loading...');
