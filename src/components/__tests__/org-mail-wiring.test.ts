@@ -16,7 +16,7 @@ describe('classification labels', () => {
 
   it('refuse a send without a required label before anything is asked, and open the labels', () => {
     expect(compose).toMatch(
-      /if \(labelMissing\(labelsPolicy, sendLabel\)\) \{\s+setLabelInvalid\(true\);\s+toast\.error\(t\('classification\.required_toast'[^)]*\)\);\s+setOptionsSheetOpen\(true\);\s+return;\s+\}\s+if \(!\(await passesSendWarnings\(/,
+      /if \(labelMissing\(labelsPolicy, sendLabel\)\) \{\s+setLabelInvalid\(true\);\s+toast\.error\(t\('classification\.required_toast'[^)]*\)\);\s+setOptionsSheetOpen\(true\);\s+return;\s+\}\s+if \(sendLabel\?\.requireEncryption && !secureEncrypt\) \{\s+toast\.error\(t\('classification\.encryption_required'[^)]*\)\);\s+setOptionsSheetOpen\(true\);\s+return;\s+\}\s+if \(!\(await passesSendWarnings\(/,
     );
   });
 
@@ -40,7 +40,7 @@ describe('classification labels', () => {
 
   it('send a quick reply with the automatic label, or hand it to the composer when one is required', () => {
     const quick = read('components/email/QuickReplyBox.tsx');
-    expect(quick).toMatch(/const quickLabel = automaticLabel\(identity\.email, \{ headers: email\.headers, from: email\.from \}\);\s+if \(quickLabel\.missing\) \{\s+toast\.info\([^;]+;\s+onMoreOptions\(text\);\s+return;/);
+    expect(quick).toMatch(/const quickLabel = automaticLabel\(identity\.email, \{ headers: email\.headers, from: email\.from \}\);\s+if \(quickLabel\.label\?\.requireEncryption\) \{\s+toast\.info\([^;]+;\s+onMoreOptions\(text\);\s+return;\s+\}\s+if \(quickLabel\.missing\) \{\s+toast\.info\([^;]+;\s+onMoreOptions\(text\);\s+return;/);
     expect(quick).toMatch(/labelHeaders: labelled\.headers,/);
   });
 

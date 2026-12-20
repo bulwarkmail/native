@@ -13,19 +13,19 @@ const read = (rel: string) => fs.readFileSync(path.resolve(__dirname, '..', '..'
 describe('BIMI logo wiring', () => {
   it('gives list rows the brand domain, none on rows that show the recipient', () => {
     const src = read('screens/EmailListScreen.tsx');
-    expect(src).toMatch(/\(\) => \(showRecipient \? undefined : brandIndicatorDomain\(item, internalDomains\)\),\s*\[showRecipient, item, internalDomains\],/);
+    expect(src).toMatch(/\(\) => \(showRecipient \? undefined : brandIndicatorDomain\(item, internalDomains, activeAccountId\)\),\s*\[showRecipient, item, internalDomains, activeAccountId\],/);
     expect(src).toMatch(/senderWarning=\{senderWarning\}\s+brandDomain=\{brandDomain\}/);
   });
 
   it('gives unified inbox rows the brand domain', () => {
     const src = read('screens/UnifiedInboxScreen.tsx');
-    expect(src).toMatch(/brandDomain=\{showRecipient \? undefined : brandIndicatorDomain\(item, internalDomains\)\}/);
+    expect(src).toMatch(/brandDomain=\{showRecipient \? undefined : brandIndicatorDomain\(item, internalDomains, item\.sourceAccountId \?\? activeAccountId\)\}/);
   });
 
   it('gives the reader header and collapsed thread cards the brand domain', () => {
-    expect(read('components/email/MessageHeader.tsx')).toMatch(/brandDomain=\{brandIndicatorDomain\(email, internalDomains\)\}/);
+    expect(read('components/email/MessageHeader.tsx')).toMatch(/brandDomain=\{brandIndicatorDomain\(email, internalDomains, activeAccountId\)\}/);
     expect(read('components/email/ThreadMessageCard.tsx')).toMatch(
-      /<SenderAvatar [^>]*brandDomain=\{brandIndicatorDomain\(email, internalDomains\)\}/,
+      /<SenderAvatar [^>]*brandDomain=\{brandIndicatorDomain\(email, internalDomains, activeAccountId\)\}/,
     );
   });
 

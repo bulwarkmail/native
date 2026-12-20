@@ -10,8 +10,10 @@ import { labelsPolicyOf } from '../classification-labels';
 import { checkOutboxPolicy, checkProtection } from '../outgoing/data-protection';
 import { usePolicyStore } from '../../stores/policy-store';
 import { useSettingsStore } from '../../stores/settings-store';
-import { DEFAULT_ORG_POLICY, resolvePolicy } from '../org-policy';
+import { resolvePolicy, sanitizePolicy } from '../org-policy';
 import type { QueuedSend } from '../send-queue';
+
+const EMPTY_POLICY = sanitizePolicy({})!;
 
 const t = (_k: string, fallback: string) => fallback;
 
@@ -28,7 +30,7 @@ function setEffectiveOrg(organisation: Record<string, unknown> | undefined) {
   usePolicyStore.setState({
     accountId: 'acc-1',
     effective: {
-      ...DEFAULT_ORG_POLICY,
+      ...EMPTY_POLICY,
       organisation,
     },
   });
@@ -94,7 +96,7 @@ describe('data-protection', () => {
 
   it('replaces dataProtection as a whole section when resolving scopes', () => {
     const resolved = resolvePolicy({
-      ...DEFAULT_ORG_POLICY,
+      ...EMPTY_POLICY,
       organisation: { dataProtection: { rules: [baseRule] } },
       scopes: [
         {

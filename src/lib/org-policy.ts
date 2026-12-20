@@ -577,7 +577,7 @@ export interface WebmailLinks {
 
 /** The accessibility and help links, in the webmail's fixed order (lib/help-links.ts). */
 /** The keys of WebmailLinks that hold a help link. */
-export type WebmailLinkKey = Exclude<keyof WebmailLinks, 'companyName' | 'noThirdPartyTraffic' | 'accountManagementUrl' | 'accountManagementLabel'>;
+export type WebmailLinkKey = Exclude<keyof WebmailLinks, 'companyName' | 'noThirdPartyTraffic' | 'trustedAuthservIds' | 'accountManagementUrl' | 'accountManagementLabel'>;
 
 export const HELP_LINK_ORDER: ReadonlyArray<[HelpLinkId, WebmailLinkKey]> = [
   ['statement', 'accessibilityStatementUrl'],
