@@ -5,7 +5,7 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import { AccessibilityInfo } from 'react-native';
-import { useSettingsStore, type FontSize } from '../stores/settings-store';
+import { effectiveFontSize, useSettingsStore, type FontSize } from '../stores/settings-store';
 import { typography as baseTypography, spacing as baseSpacing } from './tokens';
 
 export type FontScale = FontSize;
@@ -54,8 +54,10 @@ function scaleStyle(
 
 export function useTypography() {
   const fontSize = useSettingsStore((s) => s.fontSize);
+  const mobileFontSize = useSettingsStore((s) => s.mobileFontSize);
+  const effective = effectiveFontSize(fontSize, mobileFontSize);
   return useMemo(() => {
-    const f = FONT_SCALE[fontSize] ?? 1;
+    const f = FONT_SCALE[effective] ?? 1;
     if (f === 1) return baseTypography;
     return {
       h1: scaleStyle(baseTypography.h1, f),
@@ -72,7 +74,7 @@ export function useTypography() {
       small: scaleStyle(baseTypography.small, f),
       tabLabel: scaleStyle(baseTypography.tabLabel, f),
     };
-  }, [fontSize]);
+  }, [effective]);
 }
 
 export function useDensity() {

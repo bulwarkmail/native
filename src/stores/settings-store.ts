@@ -23,6 +23,12 @@ export type ThemeMode = 'light' | 'dark' | 'system';
 // Text size, 87.5% to 200% (webmail lib/accessibility-settings.ts FONT_SIZES).
 export type FontSize = 'small' | 'medium' | 'large' | 'x-large' | 'xx-large' | 'xxx-large' | 'huge';
 export const FONT_SIZES: readonly FontSize[] = ['small', 'medium', 'large', 'x-large', 'xx-large', 'xxx-large', 'huge'];
+export type LocalFontSize = 'default' | FontSize;
+export const LOCAL_FONT_SIZES: readonly LocalFontSize[] = ['default', ...FONT_SIZES];
+
+export function effectiveFontSize(fontSize: FontSize, mobileFontSize: LocalFontSize): FontSize {
+  return mobileFontSize === 'default' ? fontSize : mobileFontSize;
+}
 export type Density = 'extra-compact' | 'compact' | 'regular' | 'regular-no-avatars' | 'comfortable';
 export type DeleteAction = 'trash' | 'trash-and-read' | 'permanent';
 export type MailAttachmentAction = 'preview' | 'download';
@@ -188,6 +194,7 @@ export interface PersistedSettings {
   // Appearance
   theme: ThemeMode;
   fontSize: FontSize;
+  mobileFontSize: LocalFontSize;
   density: Density;
   showToolbarLabels: boolean;
   animationsEnabled: boolean;
@@ -438,6 +445,7 @@ export const DEFAULT_PERSISTED: PersistedSettings = {
 
   theme: 'system',
   fontSize: 'medium',
+  mobileFontSize: 'default',
   density: 'regular',
   showToolbarLabels: true,
   animationsEnabled: true,
@@ -649,6 +657,7 @@ export interface SettingsState extends PersistedSettings {
   setGroupContactsByLetter: (enabled: boolean) => void;
   setTheme: (theme: ThemeMode) => void;
   setFontSize: (size: FontSize) => void;
+  setMobileFontSize: (mobileFontSize: LocalFontSize) => void;
   setDensity: (density: Density) => void;
   setShowToolbarLabels: (enabled: boolean) => void;
   setAnimationsEnabled: (enabled: boolean) => void;
@@ -742,6 +751,7 @@ const VALIDATORS: Partial<Record<keyof PersistedSettings, (v: unknown) => boolea
   // Levels are sanitized by the consumer (lib/message-list-order sanitizeSortLevels).
   messageListOrder: (v) => Array.isArray(v),
   fontSize: oneOf(FONT_SIZES),
+  mobileFontSize: oneOf(LOCAL_FONT_SIZES),
   // a11y-reading:
   appFont: oneOf(APP_FONTS),
   readingWidth: oneOf(READING_WIDTHS),
@@ -849,6 +859,7 @@ export const SETTINGS_KEY_MAP: Partial<Record<keyof PersistedSettings, string>> 
 
 // Keys that describe this device rather than the user's preferences.
 export const DEVICE_LOCAL_KEYS: ReadonlySet<keyof PersistedSettings> = new Set<keyof PersistedSettings>([
+  'mobileFontSize',
   'swipeMode',
   'readingPane',
   'bottomQuickActions',
@@ -1255,6 +1266,7 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
   setGroupContactsByLetter: (enabled) => get().updateSetting('groupContactsByLetter', enabled),
   setTheme: (theme) => get().updateSetting('theme', theme),
   setFontSize: (fontSize) => get().updateSetting('fontSize', fontSize),
+  setMobileFontSize: (mobileFontSize) => get().updateSetting('mobileFontSize', mobileFontSize),
   setDensity: (density) => get().updateSetting('density', density),
   setShowToolbarLabels: (enabled) => get().updateSetting('showToolbarLabels', enabled),
   setAnimationsEnabled: (enabled) => get().updateSetting('animationsEnabled', enabled),

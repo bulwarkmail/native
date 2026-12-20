@@ -1152,7 +1152,9 @@
         "description_mobile": "Turns off sliding panels and transitions. The app also does this when reduced motion is on in your device's settings."
       },
       "text_size": {
-        "description_mobile": "Scales the app's text on top of your device's text size. 100% is your device's size."
+        "description_mobile": "Scales the app's text on top of your device's text size. 100% is your device's size.",
+        "description_mobile_device": "Picking a size sets it on this device only. Default follows your account's synced size, on top of your device's text size.",
+        "follow_account": "Default ({size})"
       },
       "toast_duration": {
         "automatic": "Automatic (longer with a screen reader)"
