@@ -478,3 +478,40 @@ export function shareToDeepLink(share: SharePayload): DeepLink {
     body: text || undefined,
   };
 }
+
+/**
+ * Wait until the root navigation container is ready before dispatching a deep
+ * link or shared-content navigation (cold start / auth-gate flip).
+ */
+export async function waitForNavigationReady(
+  nav: { isReady(): boolean },
+  timeoutMs = 5000,
+  stepMs = 50,
+): Promise<boolean> {
+  if (nav.isReady()) return true;
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    await new Promise((resolve) => setTimeout(resolve, stepMs));
+    if (nav.isReady()) return true;
+  }
+  return nav.isReady();
+}
+
+/**
+ * Bind a NavigationContainer ref without letting an older unmounting Activity
+ * root clear a newer root's attached container instance.
+ */
+export function createGuardedNavRefBinder<T>(
+  target: { current: T | null },
+): (instance: T | null) => void {
+  let attached: T | null = null;
+  return (instance) => {
+    if (instance != null) {
+      attached = instance;
+      target.current = instance;
+    } else if (attached != null && target.current === attached) {
+      target.current = null;
+      attached = null;
+    }
+  };
+}

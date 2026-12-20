@@ -83,11 +83,13 @@ import { startSettingsSync } from './src/stores/settings-sync-store';
 import { draftContextFromEmail } from './src/lib/draft-context';
 import {
   acceptSignInLink,
+  createGuardedNavRefBinder,
   enterLinkAccount,
   handleDeepLink,
   parseDeepLink,
   routeParkedSignInLink,
   shareToDeepLink,
+  waitForNavigationReady,
   type AccountSwitchResult,
   type DeepLink,
 } from './src/navigation/linking';
@@ -113,6 +115,8 @@ const navigationRef = createNavigationContainerRef<RootStackParamList>();
 // The launch URL is read once per process: Android hands the same intent back
 // on every getInitialURL(), and a sign-in link must not run twice.
 let initialSignInLinkRead = false;
+let initialDeepLinkHandled = false;
+let initialShareHandled = false;
 
 // Move to the account a notification, reminder or link names. An account
 // that was signed out meanwhile has nothing safe to open.
@@ -165,6 +169,8 @@ async function openCalendarReminder(target: CalendarReminderTarget): Promise<voi
 // Deep links (bulwarkmobile://, webmail https permalinks, mailto:) and
 // Android share-sheet payloads all end up here once the navigator is ready.
 async function openDeepLink(link: DeepLink): Promise<void> {
+  const ready = await waitForNavigationReady(navigationRef);
+  if (!ready) return;
   const opened = await handleDeepLink(link, {
     navigation: navigationRef,
     resolveThreadId: async (emailId, jmapAccountId) => {
@@ -557,6 +563,7 @@ function TabIcon({
 }
 
 export default function App() {
+  const bindNavigationRef = React.useMemo(() => createGuardedNavRefBinder(navigationRef), []);
   const hasRestoredSession = useAuthStore((state) => state.hasRestoredSession);
   const isAuthenticated = useAuthStore((state) => state.isAuthenticated);
   const client = useAuthStore((state) => state.client);
@@ -752,51 +759,50 @@ export default function App() {
     let cancelled = false;
     const open = (link: DeepLink | null) => {
       if (!link || cancelled) return;
-      // Give the navigator a tick to mount after the auth gate flips.
-      setTimeout(() => { void openDeepLink(link); }, 50);
+      void openDeepLink(link);
     };
-    beginLaunchCheck();
-    void Linking.getInitialURL()
-      .then((url) => {
-        const link = url ? parseDeepLink(url) : null;
-        if (link) {
-          claimExternalLaunch();
-          open(link);
-        }
-      })
-      .finally(finishLaunchCheck);
-    beginLaunchCheck();
-    void getInitialShare()
-      .then((share) => {
-        if (!share) return;
-        claimExternalLaunch();
-        const link = shareToDeepLink(share);
-        if (link.kind === 'compose' && share.uris?.length) {
-          navigationRef.isReady() && navigationRef.navigate('Compose', {
+    const openShared = (share: Parameters<typeof shareToDeepLink>[0]) => {
+      const link = shareToDeepLink(share);
+      if (link.kind === 'compose' && share.uris?.length) {
+        void waitForNavigationReady(navigationRef).then((ready) => {
+          if (!ready || cancelled) return;
+          navigationRef.navigate('Compose', {
             prefillTo: link.to,
             prefillSubject: link.subject,
             prefillBody: link.body,
             prefillAttachments: shareAttachments(share),
           });
-          return;
-        }
-        open(link);
-      })
-      .finally(finishLaunchCheck);
-    const urlSub = Linking.addEventListener('url', ({ url }) => open(parseDeepLink(url)));
-    const shareSub = addShareListener((share) => {
-      const link = shareToDeepLink(share);
-      if (link.kind === 'compose' && share.uris?.length && navigationRef.isReady()) {
-        navigationRef.navigate('Compose', {
-          prefillTo: link.to,
-          prefillSubject: link.subject,
-          prefillBody: link.body,
-          prefillAttachments: shareAttachments(share),
         });
         return;
       }
       open(link);
-    });
+    };
+    if (!initialDeepLinkHandled) {
+      initialDeepLinkHandled = true;
+      beginLaunchCheck();
+      void Linking.getInitialURL()
+        .then((url) => {
+          const link = url ? parseDeepLink(url) : null;
+          if (link) {
+            claimExternalLaunch();
+            open(link);
+          }
+        })
+        .finally(finishLaunchCheck);
+    }
+    if (!initialShareHandled) {
+      initialShareHandled = true;
+      beginLaunchCheck();
+      void getInitialShare()
+        .then((share) => {
+          if (!share) return;
+          claimExternalLaunch();
+          openShared(share);
+        })
+        .finally(finishLaunchCheck);
+    }
+    const urlSub = Linking.addEventListener('url', ({ url }) => open(parseDeepLink(url)));
+    const shareSub = addShareListener((share) => openShared(share));
     return () => {
       cancelled = true;
       urlSub.remove();
@@ -1125,7 +1131,7 @@ export default function App() {
   return (
     <SafeAreaProvider initialMetrics={initialWindowMetrics} style={{ backgroundColor: background }}>
       <WindowControlsSafeArea>
-        <NavigationContainer ref={navigationRef} theme={navigationTheme}>
+        <NavigationContainer ref={bindNavigationRef} theme={navigationTheme}>
           <StatusBar style={statusBarStyle} />
           {/* On Fabric, native-stack keeps the screen right below the top live and
               freezes the ones further down. */}

@@ -1,5 +1,7 @@
 import { describe, it, expect, vi } from 'vitest';
-import { acceptSignInLink, enterLinkAccount, handleDeepLink, parseDeepLink, parseSignInLink, shareToDeepLink } from '../linking';
+import fs from 'node:fs';
+import path from 'node:path';
+import { acceptSignInLink, createGuardedNavRefBinder, enterLinkAccount, handleDeepLink, parseDeepLink, parseSignInLink, shareToDeepLink, waitForNavigationReady } from '../linking';
 import { usePendingMailFolder } from '../pending-mail-folder';
 import { usePendingSignInLinkStore } from '../pending-sign-in-link';
 import { usePendingSettingsTab } from '../pending-settings-tab';
@@ -413,5 +415,53 @@ describe('sign-in links', () => {
       payload: { kind: 'connect', webmailUrl: 'https://mail.example.com' },
     });
     usePendingSignInLinkStore.getState().clear();
+  });
+});
+
+describe('waitForNavigationReady (#231)', () => {
+  it('returns true immediately when the navigator is already ready', async () => {
+    expect(await waitForNavigationReady({ isReady: () => true }, 200, 10)).toBe(true);
+  });
+
+  it('polls until the navigator becomes ready', async () => {
+    let checks = 0;
+    const ready = await waitForNavigationReady({ isReady: () => ++checks >= 3 }, 200, 5);
+    expect(ready).toBe(true);
+    expect(checks).toBe(3);
+  });
+
+  it('returns false after the timeout expires', async () => {
+    expect(await waitForNavigationReady({ isReady: () => false }, 25, 10)).toBe(false);
+  });
+
+  it('guards initial URL and share reads in App.tsx', () => {
+    const app = fs.readFileSync(path.resolve(__dirname, '..', '..', '..', 'App.tsx'), 'utf8');
+    expect(app).toMatch(/if \(!initialDeepLinkHandled\)/);
+    expect(app).toMatch(/if \(!initialShareHandled\)/);
+    expect(app).toMatch(/await waitForNavigationReady\(navigationRef\)/);
+    expect(app).toMatch(/const bindNavigationRef = React\.useMemo\(\(\) => createGuardedNavRefBinder\(navigationRef\), \[\]\);/);
+    expect(app).toMatch(/<NavigationContainer ref=\{bindNavigationRef}/);
+  });
+});
+
+describe('createGuardedNavRefBinder (#231)', () => {
+  it('keeps the newer root ref when an older unmounting root detaches later', () => {
+    const target: { current: { id: string } | null } = { current: null };
+    const bind1 = createGuardedNavRefBinder(target);
+    const bind2 = createGuardedNavRefBinder(target);
+    const nav1 = { id: 'root-1' };
+    const nav2 = { id: 'root-2' };
+
+    bind1(nav1);
+    expect(target.current).toBe(nav1);
+
+    bind2(nav2);
+    expect(target.current).toBe(nav2);
+
+    bind1(null);
+    expect(target.current).toBe(nav2);
+
+    bind2(null);
+    expect(target.current).toBeNull();
   });
 });
