@@ -28,6 +28,7 @@ import { previewTitle } from '../../lib/preview-title';
 import { attachmentViewerNavigation, WEBVIEW_ORIGIN_WHITELIST, type WebViewNavigationRequest } from '../../lib/webview-navigation';
 import { openExternalUrl } from '../../lib/open-url';
 import { Watermark } from '../Watermark';
+import { ToastHost } from '../ToastHost';
 
 export interface PreviewItem {
   kind: PreviewKind;
@@ -458,6 +459,7 @@ export function AttachmentPreviewModal({
   return (
     <SafeAreaModal supportedOrientations={MODAL_ORIENTATIONS} visible={!!item || loading} animationType="slide" onRequestClose={onClose}>
       {content}
+      <ToastHost />
     </SafeAreaModal>
   );
 }
