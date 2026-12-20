@@ -11,6 +11,7 @@ import { PERIOD_REQUIRES, hasPeriod, periodTests } from './period';
 import { VACATION_FORWARD_MARKER, isValidVacationForward, normalizeVacationForward } from './vacation-forward';
 import { isValidVacationAudience, normalizeVacationAudience } from './vacation-audience';
 import { usesRegex } from './regex';
+import { renderServerRules } from './server-rules';
 
 // Ported from the webmail's lib/sieve/generator.ts. Emits an RFC 5228 Sieve
 // script with a leading `@metadata` JSON comment that lets the parser round-trip
@@ -361,6 +362,16 @@ export interface GenerateOptions {
    * while the filters stay active.
    */
   includeVacation?: boolean;
+  /** Which server vacation script to include ("managed" on Stalwart 1.2+, else "vacation"). */
+  vacationScriptName?: string;
+  /**
+   * When true, emit the vacation include unconditionally outside the audience
+   * test so Stalwart's managed rules still run for every sender while the
+   * auto-reply is off.
+   */
+  vacationAudienceIdle?: boolean;
+  /** Opaque host-managed server rules region preserved verbatim ahead of user rules. */
+  serverRules?: string;
   /**
    * Forwarding from the vacation card. Always kept in the metadata; it runs
    * while it is switched on, with or without the auto-reply.
@@ -380,6 +391,53 @@ export interface GenerateOptions {
 
 /** Name of the script a server builds for VacationResponse (RFC 9661). */
 export const VACATION_SCRIPT_NAME = 'vacation';
+
+/**
+ * Stalwart 1.2 and later keep the auto-reply, together with the server's own
+ * mail rules, in one read-only script of this name (compared without case).
+ */
+export const MANAGED_SCRIPT_NAME = 'managed';
+
+/** Stalwart 1.2's "managed" script, compared without case as Stalwart does. */
+export function isManagedScriptName(name: string): boolean {
+  return name.toLowerCase() === MANAGED_SCRIPT_NAME;
+}
+
+/** A script the server writes for VacationResponse; nothing else may change it. */
+export function isServerVacationScript(name: string): boolean {
+  return name === VACATION_SCRIPT_NAME || isManagedScriptName(name);
+}
+
+/**
+ * The script the server runs the auto-reply from: "managed" where the server
+ * keeps one, else "vacation". Next to "managed", a "vacation" script is left
+ * over from before Stalwart 1.2.
+ */
+export function findServerVacationScript<T extends { name: string }>(scripts: readonly T[]): T | undefined {
+  return scripts.find((s) => isManagedScriptName(s.name)) ?? scripts.find((s) => s.name === VACATION_SCRIPT_NAME);
+}
+
+/**
+ * Which server vacation script the filters script should include when written:
+ * the active one it takes over from; else the one it includes now (migrating
+ * legacy "vacation" to "managed" when the server has "managed"); else the
+ * server's own.
+ */
+export function vacationScriptToInclude(
+  scripts: readonly { name: string; isActive?: boolean }[],
+  parsed?: { includeVacation?: boolean; vacationScriptName?: string },
+): string {
+  const managed = scripts.find((s) => isManagedScriptName(s.name));
+  const active = scripts.find((s) => s.isActive && isServerVacationScript(s.name));
+  if (active) return active.name;
+  if (parsed?.includeVacation) {
+    if (managed && (!parsed.vacationScriptName || parsed.vacationScriptName === VACATION_SCRIPT_NAME)) {
+      return managed.name;
+    }
+    return parsed.vacationScriptName ?? VACATION_SCRIPT_NAME;
+  }
+  return findServerVacationScript(scripts)?.name ?? VACATION_SCRIPT_NAME;
+}
 
 export function generateScript(
   rules: FilterRule[],
@@ -443,10 +501,13 @@ export function generateScript(
   lines.push('@metadata:end */');
   lines.push('');
 
+  const serverRules = options.serverRules?.trim() ?? '';
   const useMailboxId = options.extensions?.includes('mailboxid') ?? false;
   const bulwarkRequires = computeRequires(bulwarkRules, vacation, useMailboxId, options.extensions);
+  if (serverRules && /\binclude\b/.test(serverRules)) bulwarkRequires.push('include');
+  const effectiveAudience = options.vacationAudienceIdle ? undefined : metadata.vacationAudience;
   if (options.includeVacation) bulwarkRequires.push('include');
-  if (options.includeVacation && metadata.vacationAudience) bulwarkRequires.push('envelope');
+  if (options.includeVacation && effectiveAudience) bulwarkRequires.push('envelope');
 
   // Forwarding from the vacation card runs whenever it is switched on, with
   // or without the auto-reply, ahead of every rule. A period it cannot read
@@ -466,20 +527,25 @@ export function generateScript(
     lines.push(`require [${allRequires.map(r => `"${r}"`).join(', ')}];`);
   }
 
+  if (serverRules) {
+    lines.push('');
+    lines.push(...renderServerRules(serverRules));
+  }
+
   if (options.includeVacation) {
     // The "# Vacation auto-reply" comment marks the block as Bulwark's, so
     // the parser does not re-import it as an external rule.
+    const scriptName = options.vacationScriptName ?? VACATION_SCRIPT_NAME;
     lines.push('');
     lines.push('# Vacation auto-reply');
-    const include = `include :personal :optional "${VACATION_SCRIPT_NAME}";`;
-    const audience = metadata.vacationAudience;
-    if (audience) {
+    const include = `include :personal :optional "${escapeString(singleLine(scriptName))}";`;
+    if (effectiveAudience) {
       // Only senders from (or not from) the account's own domains. The reply
       // goes to the envelope sender, so that is the address to judge: a From
       // header can name a colleague on mail from anywhere, and the reply
       // meant for colleagues would go to whoever sent it.
-      const domains = audience.domains.map(d => `"${escapeString(singleLine(d))}"`).join(', ');
-      lines.push(`if ${audience.only === 'external' ? 'not ' : ''}envelope :domain :is "from" [${domains}] {`);
+      const domains = effectiveAudience.domains.map(d => `"${escapeString(singleLine(d))}"`).join(', ');
+      lines.push(`if ${effectiveAudience.only === 'external' ? 'not ' : ''}envelope :domain :is "from" [${domains}] {`);
       lines.push(`    ${include}`);
       lines.push('}');
     } else {

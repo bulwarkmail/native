@@ -8,7 +8,7 @@ import {
   updateSieveScript,
 } from './sieve';
 import { parseScript, type ParseResult } from '../lib/sieve/parser';
-import { generateScript, VACATION_SCRIPT_NAME } from '../lib/sieve/generator';
+import { generateScript, isServerVacationScript, vacationScriptToInclude } from '../lib/sieve/generator';
 import type { FilterRule } from '../lib/sieve/types';
 import { servedLoginOf } from '../lib/draft-login';
 
@@ -36,7 +36,7 @@ export class FiltersLoginChangedError extends Error {
 /** The account's filters as the server has them now (its active script, parsed). */
 export async function readAccountFilters(accountId: string = getSieveAccountId()): Promise<ParseResult> {
   const all = await getSieveScripts(accountId);
-  const scripts = all.filter((s) => s.name !== VACATION_SCRIPT_NAME);
+  const scripts = all.filter((s) => !isServerVacationScript(s.name));
   const script = scripts.find((s) => s.isActive) || scripts[0] || null;
   return script
     ? parseScript(await getSieveScriptContent(script.blobId, accountId))
@@ -64,9 +64,9 @@ export async function updateAccountFilters(
   if (expectedLogin !== undefined && login !== expectedLogin) throw new FiltersLoginChangedError();
   const capabilities = getSieveCapabilities(accountId);
   const all = await getSieveScripts(accountId);
-  const scripts = all.filter((s) => s.name !== VACATION_SCRIPT_NAME);
+  const scripts = all.filter((s) => !isServerVacationScript(s.name));
   const vacationActive =
-    all.some((s) => s.name === VACATION_SCRIPT_NAME && s.isActive) &&
+    all.some((s) => isServerVacationScript(s.name) && s.isActive) &&
     !!capabilities?.sieveExtensions?.includes('include');
   const script = scripts.find((s) => s.isActive) || scripts[0] || null;
   const parsed: ParseResult = script
@@ -79,6 +79,9 @@ export async function updateAccountFilters(
   const content = generateScript(rules, parsed.vacation, {
     externalRequires: parsed.externalRequires,
     includeVacation: !!parsed.includeVacation || vacationActive,
+    vacationScriptName: vacationScriptToInclude(all, parsed),
+    vacationAudienceIdle: parsed.vacationAudienceIdle,
+    serverRules: parsed.serverRules,
     vacationForward: parsed.vacationForward,
     vacationAudience: parsed.vacationAudience,
     extensions: capabilities?.sieveExtensions,

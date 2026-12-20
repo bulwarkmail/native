@@ -3,7 +3,15 @@ import type {
   FilterRule, SieveCapabilities, VacationAudience, VacationForward, VacationSieveConfig,
 } from '../lib/sieve/types';
 import { parseScript } from '../lib/sieve/parser';
-import { generateScript, supportsSpamGuard, VACATION_SCRIPT_NAME } from '../lib/sieve/generator';
+import {
+  findServerVacationScript,
+  generateScript,
+  isManagedScriptName,
+  isServerVacationScript,
+  supportsSpamGuard,
+  VACATION_SCRIPT_NAME,
+  vacationScriptToInclude,
+} from '../lib/sieve/generator';
 import { supportsPeriods } from '../lib/sieve/period';
 import { isValidVacationForward, withVacationPeriod } from '../lib/sieve/vacation-forward';
 import { isValidVacationAudience, normalizeVacationAudience } from '../lib/sieve/vacation-audience';
@@ -41,8 +49,14 @@ interface FilterStore {
   rawScript: string;
   vacationSettings: VacationSieveConfig | null;
   externalRequires: string[];
-  /** The script runs the server's vacation script via `include`. */
+  /** The script runs the server's vacation ("vacation" or Stalwart 1.2 "managed") script via `include`. */
   includeVacation: boolean;
+  /** The server vacation script name to include on save. */
+  vacationScriptName: string;
+  /** When true, the vacation include runs outside an audience guard so managed server rules run for everyone. */
+  vacationAudienceIdle: boolean;
+  /** Host-managed server rules region preserved verbatim across saves. */
+  serverRules: string;
   /** Forwarding from the vacation card; carried through every save. */
   vacationForward: VacationForward | null;
   /** Who gets the auto-reply, when not everyone; carried through every save. */
@@ -86,6 +100,9 @@ export const useFilterStore = create<FilterStore>()((set, get) => ({
   vacationSettings: null,
   externalRequires: [],
   includeVacation: false,
+  vacationScriptName: VACATION_SCRIPT_NAME,
+  vacationAudienceIdle: false,
+  serverRules: '',
   vacationForward: null,
   vacationAudience: null,
   selectedAccountId: null,
@@ -108,15 +125,16 @@ export const useFilterStore = create<FilterStore>()((set, get) => ({
       const allScripts = await getSieveScripts(resolvedId);
       if (stale()) return;
 
-      // Skip the server-managed 'vacation' script (RFC 9661 §4) - it can only
-      // be modified via VacationResponse/set, not SieveScript/set.
-      const scripts = allScripts.filter((s) => s.name !== VACATION_SCRIPT_NAME);
+      // Skip the server-managed 'vacation' / Stalwart 1.2 'managed' script (RFC 9661 §4) -
+      // it can only be modified via VacationResponse/set, not SieveScript/set.
+      const scripts = allScripts.filter((s) => !isServerVacationScript(s.name));
 
       // Saving activates the filters script, which switches off an active
       // server vacation script. Include it instead so both keep working.
       const vacationActive =
-        allScripts.some((s) => s.name === VACATION_SCRIPT_NAME && s.isActive) &&
+        allScripts.some((s) => isServerVacationScript(s.name) && s.isActive) &&
         supportsInclude(capabilities);
+      const nextVacationScriptName = vacationScriptToInclude(allScripts);
 
       const activeScript = scripts.find((s) => s.isActive) || scripts[0];
       if (!activeScript) {
@@ -127,6 +145,9 @@ export const useFilterStore = create<FilterStore>()((set, get) => ({
           rawScript: '',
           isOpaque: false,
           includeVacation: vacationActive,
+          vacationScriptName: nextVacationScriptName,
+          vacationAudienceIdle: false,
+          serverRules: '',
           vacationForward: null,
           vacationAudience: null,
         });
@@ -148,6 +169,9 @@ export const useFilterStore = create<FilterStore>()((set, get) => ({
         vacationSettings: result.vacation || null,
         externalRequires: result.externalRequires,
         includeVacation: !result.isOpaque && (!!result.includeVacation || vacationActive),
+        vacationScriptName: vacationScriptToInclude(allScripts, result),
+        vacationAudienceIdle: !result.isOpaque && !!result.vacationAudienceIdle,
+        serverRules: result.isOpaque ? '' : result.serverRules ?? '',
         vacationForward: result.isOpaque ? null : result.vacationForward ?? null,
         vacationAudience: result.isOpaque ? null : result.vacationAudience ?? null,
       });
@@ -172,6 +196,9 @@ export const useFilterStore = create<FilterStore>()((set, get) => ({
       vacationSettings: null,
       externalRequires: [],
       includeVacation: false,
+      vacationScriptName: VACATION_SCRIPT_NAME,
+      vacationAudienceIdle: false,
+      serverRules: '',
       vacationForward: null,
       vacationAudience: null,
     });
@@ -183,6 +210,7 @@ export const useFilterStore = create<FilterStore>()((set, get) => ({
     try {
       const {
         isOpaque, rawScript, rules, activeScriptId, vacationSettings, externalRequires, includeVacation,
+        vacationScriptName, vacationAudienceIdle, serverRules,
         vacationForward, vacationAudience, selectedAccountId, sieveCapabilities,
       } = get();
       const accountId = selectedAccountId ?? undefined;
@@ -192,6 +220,9 @@ export const useFilterStore = create<FilterStore>()((set, get) => ({
         : generateScript(rules, vacationSettings || undefined, {
           externalRequires,
           includeVacation,
+          vacationScriptName,
+          vacationAudienceIdle,
+          serverRules,
           vacationForward,
           vacationAudience,
           extensions: sieveCapabilities?.sieveExtensions,
@@ -300,7 +331,7 @@ export const useFilterStore = create<FilterStore>()((set, get) => ({
   // atomically with the new content (mirrors the webmail save-sieve flow).
   setOpaqueScript: (content) => set({ isOpaque: true, rawScript: content, rules: [] }),
 
-  resetToVisualBuilder: () => set({ isOpaque: false, rawScript: '', rules: [], externalRequires: [] }),
+  resetToVisualBuilder: () => set({ isOpaque: false, rawScript: '', rules: [], externalRequires: [], serverRules: '', vacationAudienceIdle: false }),
 
   clearState: () => set({
     rules: [],
@@ -315,6 +346,9 @@ export const useFilterStore = create<FilterStore>()((set, get) => ({
     vacationSettings: null,
     externalRequires: [],
     includeVacation: false,
+    vacationScriptName: VACATION_SCRIPT_NAME,
+    vacationAudienceIdle: false,
+    serverRules: '',
     vacationForward: null,
     vacationAudience: null,
     selectedAccountId: null,
@@ -327,12 +361,12 @@ function supportsInclude(capabilities: SieveCapabilities | null): boolean {
 
 async function loadManagedScript(accountId: string) {
   const scripts = await getSieveScripts(accountId);
-  const vacationScript = scripts.find((s) => s.name === VACATION_SCRIPT_NAME);
-  const filters = scripts.filter((s) => s.name !== VACATION_SCRIPT_NAME);
+  const vacationScript = findServerVacationScript(scripts);
+  const filters = scripts.filter((s) => !isServerVacationScript(s.name));
   const target = filters.find((s) => s.isActive) || filters[0];
-  if (!target) return { vacationScript, target: undefined, parsed: undefined };
+  if (!target) return { scripts, vacationScript, target: undefined, parsed: undefined };
   const parsed = parseScript(await getSieveScriptContent(target.blobId, accountId));
-  return { vacationScript, target, parsed: parsed.isOpaque ? undefined : parsed };
+  return { scripts, vacationScript, target, parsed: parsed.isOpaque ? undefined : parsed };
 }
 
 /**
@@ -473,7 +507,7 @@ export async function syncVacationWithFilters(
   const canInclude = supportsInclude(capabilities);
   if (enabled && !canInclude && forward === undefined && audience === undefined) return;
 
-  const { vacationScript, target, parsed } = await loadManagedScript(sieveAccountId);
+  const { scripts, vacationScript, target, parsed } = await loadManagedScript(sieveAccountId);
   const opaque = !!target && !parsed;
   const storedForward = parsed?.vacationForward ?? null;
   const storedAudience = parsed?.vacationAudience ?? null;
@@ -497,6 +531,10 @@ export async function syncVacationWithFilters(
 
   const rules = parsed?.rules ?? [];
   const forwarding = !!nextForward?.enabled;
+  const scriptName = vacationScriptToInclude(scripts, parsed);
+  const keepsManaged = canInclude && isManagedScriptName(scriptName);
+  const includeVacation = enabled || keepsManaged;
+  const vacationAudienceIdle = !enabled && keepsManaged && !!nextAudience;
   if (enabled) {
     // Act when the vacation script took over from filters that must keep
     // running, or when something changed. An auto-reply for some senders
@@ -508,17 +546,22 @@ export async function syncVacationWithFilters(
     // Forwarding also runs without the auto-reply, from an active filters
     // script; turning the auto-reply off can leave no script active.
     const forwardingIdle = forwarding && !target?.isActive;
-    if (!changed && !parsed?.includeVacation && !forwardingIdle) return;
+    const managedMissing = keepsManaged && !parsed?.includeVacation;
+    const audienceStillActive = keepsManaged && !!nextAudience && !parsed?.vacationAudienceIdle;
+    if (!changed && !(parsed?.includeVacation && !keepsManaged) && !forwardingIdle && !managedMissing && !audienceStillActive) return;
   }
 
   const content = generateScript(rules, parsed?.vacation, {
     externalRequires: parsed?.externalRequires,
-    includeVacation: enabled,
+    includeVacation,
+    vacationScriptName: scriptName,
+    vacationAudienceIdle,
+    serverRules: parsed?.serverRules,
     vacationForward: nextForward,
     vacationAudience: nextAudience,
     extensions: capabilities?.sieveExtensions,
   });
-  const activate = enabled || forwarding || !!target?.isActive;
+  const activate = enabled || forwarding || !!parsed?.serverRules?.trim() || !!target?.isActive;
   if (login !== undefined && servedLoginOf(jmapClient) !== login) throw new FiltersLoginChangedError();
   if (target) {
     await updateSieveScript(target.id, content, activate, sieveAccountId);

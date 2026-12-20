@@ -12,6 +12,7 @@ import type {
 import { isPeriodBoundary } from './period';
 import { VACATION_FORWARD_MARKER_RE, isValidVacationForward } from './vacation-forward';
 import { isValidVacationAudience } from './vacation-audience';
+import { extractServerRules } from './server-rules';
 import {
   lineAt,
   pastLine,
@@ -33,8 +34,14 @@ export interface ParseResult {
   isOpaque: boolean;
   vacation?: VacationSieveConfig;
   externalRequires: string[];
-  /** The script runs the server's "vacation" script via `include`. */
+  /** The script runs the server's "vacation" (or Stalwart 1.2 "managed") script via `include`. */
   includeVacation?: boolean;
+  /** The script name that vacation include targets, when parsed from the block. */
+  vacationScriptName?: string;
+  /** True when the include stands outside an audience test (server rules keep running while auto-reply is off). */
+  vacationAudienceIdle?: boolean;
+  /** The host's server rules region, preserved verbatim. */
+  serverRules?: string;
   /** Forwarding from the vacation card, on or off. */
   vacationForward?: VacationForward;
   /** Who gets the auto-reply, when not everyone. */
@@ -911,7 +918,8 @@ export function parseScript(content: string): ParseResult {
     const afterMetadata = stripBulwarkExternalHeader(
       content.slice(endIdx + METADATA_END.length),
     );
-    const nextcloud = extractNextcloudRegions(afterMetadata);
+    const server = extractServerRules(afterMetadata);
+    const nextcloud = extractNextcloudRegions(server.cleaned);
     const external = parseExternalRules(nextcloud.cleaned, 'ext');
 
     // Parsed bulwark rules intentionally omit an explicit `origin` field so
@@ -952,11 +960,28 @@ export function parseScript(content: string): ParseResult {
       return true;
     });
 
-    // "include" belongs to the vacation include, which the generator adds
-    // back on its own; keep it only if an external rule uses it too, so that
-    // turning the auto-reply off drops it from the script.
+    let vacationScriptName: string | undefined;
+    let vacationAudienceIdle = false;
+    if (metadata.includeVacation === true) {
+      for (const r of external.rules) {
+        const raw = r.rawBlock || '';
+        const commentLines = topLevelCommentLines(raw).map((start) => lineAt(raw, start));
+        if (!commentLines.some((line) => /#\s*Vacation auto-reply/i.test(line))) continue;
+        const statement = raw.match(/^[ \t]*include\b[^;"]*"((?:[^"\\]|\\.)*)"[ \t]*;/m);
+        if (statement?.[1]) {
+          vacationScriptName = unescapeSieveString(statement[1]);
+          vacationAudienceIdle = !!metadata.vacationAudience && !/^[ \t]*if\b/m.test(raw);
+          break;
+        }
+      }
+    }
+
+    // "include" belongs to the vacation include and the server rules, which
+    // the generator adds back on its own; keep it only if an external rule
+    // uses it too, so that turning the auto-reply off drops it from the
+    // script.
     const otherRules = [...nextcloud.rules, ...filteredExternal];
-    if (!otherRules.some(r => /\binclude\b/.test(r.rawBlock || ''))) {
+    if (!otherRules.some(r => /\binclude\b/.test(r.rawBlock || '')) && !/\binclude\b/.test(server.serverRules)) {
       externalRequires = externalRequires.filter(r => r !== 'include');
     }
 
@@ -965,7 +990,12 @@ export function parseScript(content: string): ParseResult {
       isOpaque: false,
       vacation: metadata.vacation,
       externalRequires,
-      ...(metadata.includeVacation === true ? { includeVacation: true } : {}),
+      ...(metadata.includeVacation === true ? {
+        includeVacation: true,
+        ...(vacationScriptName ? { vacationScriptName } : {}),
+      } : {}),
+      ...(vacationAudienceIdle ? { vacationAudienceIdle: true } : {}),
+      ...(server.serverRules ? { serverRules: server.serverRules } : {}),
       ...(metadata.vacationForward ? { vacationForward: metadata.vacationForward } : {}),
       ...(metadata.vacationAudience ? { vacationAudience: metadata.vacationAudience } : {}),
     };
@@ -978,7 +1008,8 @@ export function parseScript(content: string): ParseResult {
   // Extract Nextcloud-managed marker regions first so their interior is not
   // parsed as a series of loose if-blocks (which would lose the outer markers
   // and mis-label later blocks as generic "External").
-  const nextcloud = extractNextcloudRegions(content);
+  const server = extractServerRules(content);
+  const nextcloud = extractNextcloudRegions(server.cleaned);
   const external = parseExternalRules(nextcloud.cleaned, 'ext');
 
   const allRules = [...nextcloud.rules, ...external.rules];
@@ -986,18 +1017,19 @@ export function parseScript(content: string): ParseResult {
     ...external.externalRequires,
     ...nextcloud.requires.filter(r => !external.externalRequires.includes(r)),
   ];
+  const serverPart = server.serverRules ? { serverRules: server.serverRules } : {};
 
   if (!external.hasContent && allRules.length === 0) {
     // Entirely empty or whitespace/comments only - treat as empty, editable.
     // Preserve any require tokens lifted out of Nextcloud marker regions so
     // they can be re-emitted in the top-level require line.
-    return { rules: [], isOpaque: false, externalRequires: allRequires };
+    return { rules: [], isOpaque: false, externalRequires: allRequires, ...serverPart };
   }
 
   // If at least one block parsed into a structured rule, expose them as external.
   const anyParsed = external.rules.some(r => r.origin === 'external');
   if (anyParsed || allRules.length > 0) {
-    return { rules: allRules, isOpaque: false, externalRequires: allRequires };
+    return { rules: allRules, isOpaque: false, externalRequires: allRequires, ...serverPart };
   }
 
   return OPAQUE;

@@ -168,7 +168,7 @@ export function FilterSettings({ onOpenVacation }: FilterSettingsProps = {}) {
 
   const {
     rules, isLoading, isSaving, error, isSupported, isOpaque, rawScript, vacationSettings, includeVacation,
-    vacationForward, sieveCapabilities,
+    serverRules, vacationForward, sieveCapabilities,
     selectAccount, saveFilters, addRule, updateRule, reorderRules, toggleRule,
     setOpaqueScript, resetToVisualBuilder, validateScript,
   } = useFilterStore();
@@ -389,7 +389,21 @@ export function FilterSettings({ onOpenVacation }: FilterSettingsProps = {}) {
           </Pressable>
         )}
 
-        {!isOpaque && rules.length === 0 && !showVacationBanner && (
+        {!isOpaque && !!serverRules.trim() && (
+          <View style={styles.ruleRow}>
+            <Lock size={16} color={c.mutedForeground} style={{ marginTop: 2 }} />
+            <View style={{ flex: 1, minWidth: 0 }}>
+              <View style={styles.ruleNameRow}>
+                <Text style={styles.ruleName} numberOfLines={1}>
+                  {t('settings.filters.server_rules', 'Server rules')}
+                </Text>
+                <Badge>{t('settings.filters.origin_external', 'External')}</Badge>
+              </View>
+            </View>
+          </View>
+        )}
+
+        {!isOpaque && rules.length === 0 && !showVacationBanner && !serverRules.trim() && (
           <View style={styles.emptyState}>
             <FilterCog size={40} color={c.mutedForeground} style={{ opacity: 0.4 }} />
             <Text style={styles.emptyText}>{t('settings.filters.no_rules', 'No filter rules')}</Text>

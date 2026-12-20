@@ -1415,6 +1415,7 @@
       "apply_existing_regex": "A rule that matches a regular expression cannot run on existing messages.",
       "remove_action": "Remove action",
       "remove_condition": "Remove condition",
+      "server_rules": "Server rules",
       "sieve_editor": {
         "confirm_save": "Confirm save",
         "line_count": "{count, plural, one {# line} other {# lines}}",
