@@ -8,7 +8,8 @@ import type { Density } from '../../stores/settings-store';
 const DENSITY_PREVIEW: Record<Density, { py: number; gap: number; showAvatar: boolean; showPreview: boolean }> = {
   'extra-compact': { py: 2, gap: 6, showAvatar: false, showPreview: false },
   compact: { py: 4, gap: 8, showAvatar: true, showPreview: false },
-  regular: { py: 10, gap: 12, showAvatar: true, showPreview: true },
+  regular: { py: 12, gap: 12, showAvatar: true, showPreview: true },
+  'regular-no-avatars': { py: 12, gap: 12, showAvatar: false, showPreview: true },
   comfortable: { py: 16, gap: 16, showAvatar: true, showPreview: true },
 };
 

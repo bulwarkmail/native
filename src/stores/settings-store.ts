@@ -22,7 +22,7 @@ export type ThemeMode = 'light' | 'dark' | 'system';
 // Text size, 87.5% to 200% (webmail lib/accessibility-settings.ts FONT_SIZES).
 export type FontSize = 'small' | 'medium' | 'large' | 'x-large' | 'xx-large' | 'xxx-large' | 'huge';
 export const FONT_SIZES: readonly FontSize[] = ['small', 'medium', 'large', 'x-large', 'xx-large', 'xxx-large', 'huge'];
-export type Density = 'extra-compact' | 'compact' | 'regular' | 'comfortable';
+export type Density = 'extra-compact' | 'compact' | 'regular' | 'regular-no-avatars' | 'comfortable';
 export type DeleteAction = 'trash' | 'trash-and-read' | 'permanent';
 export type MailAttachmentAction = 'preview' | 'download';
 export type AttachmentPosition = 'beside-sender' | 'below-header';
@@ -740,7 +740,7 @@ const VALIDATORS: Partial<Record<keyof PersistedSettings, (v: unknown) => boolea
   // a11y-reading:
   appFont: oneOf(APP_FONTS),
   readingWidth: oneOf(READING_WIDTHS),
-  density: oneOf(['extra-compact', 'compact', 'regular', 'comfortable']),
+  density: oneOf(['extra-compact', 'compact', 'regular', 'regular-no-avatars', 'comfortable']),
   attachmentReminderKeywords: stringArray,
   // Same set the webmail accepts (stores/settings-store.ts importSettings).
   sendDelaySeconds: oneOf([0, 5, 10, 30, 60]),

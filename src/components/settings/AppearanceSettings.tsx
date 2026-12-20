@@ -102,7 +102,6 @@ export function AppearanceSettings() {
   return (
     <SettingsSection
       title={t('settings.appearance.title', "Appearance")}
-      description={t('settings.appearance.description_mobile', 'Customize how the app looks')}
     >
       <SettingItem label={t('settings.appearance.theme.label', "Theme")} description={t('settings.appearance.theme.description', "Choose your preferred color scheme")} locked={themeLocked}>
         <RadioGroup
@@ -132,9 +131,10 @@ export function AppearanceSettings() {
               value={density}
               onChange={(v) => setDensity(v as Density)}
               options={[
-                { value: 'extra-compact', label: t('settings.appearance.list_density.extra_compact', "Extra Compact") },
+                { value: 'extra-compact', label: t('settings.appearance.list_density.extra_compact', "Extra compact") },
                 { value: 'compact', label: t('settings.appearance.list_density.compact', "Compact") },
                 { value: 'regular', label: t('settings.appearance.list_density.regular', "Regular") },
+                { value: 'regular-no-avatars', label: t('settings.appearance.list_density.regular_no_avatars', "Regular without avatars") },
                 { value: 'comfortable', label: t('settings.appearance.list_density.comfortable', "Comfortable") },
               ]}
             />
@@ -163,10 +163,9 @@ function makeStyles(c: ThemePalette) {
   return StyleSheet.create({
   densityPreview: {
     marginTop: spacing.md,
-    borderRadius: radius.md,
-    borderWidth: 1,
+    borderTopWidth: 1,
+    borderBottomWidth: 1,
     borderColor: c.border,
-    overflow: 'hidden',
     backgroundColor: c.background,
   },
   densityRow: {

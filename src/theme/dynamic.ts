@@ -9,7 +9,7 @@ import { useSettingsStore, type FontSize } from '../stores/settings-store';
 import { typography as baseTypography, spacing as baseSpacing } from './tokens';
 
 export type FontScale = FontSize;
-export type DensityKind = 'extra-compact' | 'compact' | 'regular' | 'comfortable';
+export type DensityKind = 'extra-compact' | 'compact' | 'regular' | 'regular-no-avatars' | 'comfortable';
 
 // The webmail's text sizes (lib/accessibility-settings.ts FONT_SIZE_SCALE),
 // 87.5% to 200%, on top of the system font scale RN applies to Text anyway.
@@ -23,21 +23,22 @@ export const FONT_SCALE: Record<FontScale, number> = {
   huge: 2,
 };
 
-// How tall an email-list-style row should be. Mirrors the webmail
-// `--density-item-py` token, halved for the per-side padding.
+// Per-side vertical padding matching webmail lib/density.ts.
 const ROW_PADY: Record<DensityKind, number> = {
-  'extra-compact': 4,
-  compact: 8,
+  'extra-compact': 2,
+  compact: 4,
   regular: 12,
+  'regular-no-avatars': 12,
   comfortable: 16,
 };
 
-// Vertical gap between rows (used for the FlatList separator strength too).
+// Gap between avatar/text columns matching webmail lib/density.ts.
 const ROW_GAP: Record<DensityKind, number> = {
-  'extra-compact': 2,
-  compact: 6,
-  regular: 10,
-  comfortable: 14,
+  'extra-compact': 6,
+  compact: 8,
+  regular: 12,
+  'regular-no-avatars': 12,
+  comfortable: 16,
 };
 
 function scaleStyle(
@@ -84,7 +85,7 @@ export function useDensity() {
       // Compact modes hide secondary content so rows breathe less. The
       // webmail uses extra-compact to drop preview lines entirely.
       showPreview: density !== 'extra-compact' && density !== 'compact',
-      showAvatar: density !== 'extra-compact',
+      showAvatar: density !== 'extra-compact' && density !== 'regular-no-avatars',
       verticalSpacing: Math.max(2, baseSpacing.sm - (4 - ROW_PADY[density] / 4)),
     }),
     [density],
