@@ -38,15 +38,19 @@ describe('push prompt placement', () => {
     expect(pushPromptBottom(20, true)).toBe(20 + READER_BAR_CLEARANCE);
   });
 
-  it('keeps the toast placement above the tab bar on a phone', () => {
+  it('lifts the phone placement above the Mail tab compose button (#238)', () => {
     const phone = { left: 12, right: 12, bottom: 64 };
-    expect(pushPromptFrame({ frame: phone, split: false, windowWidth: 412, listColumn: { x: 0, width: 412 } })).toEqual(phone);
+    expect(pushPromptFrame({ frame: phone, split: false, windowWidth: 412, listColumn: { x: 0, width: 412 } }))
+      .toEqual({ left: 12, right: 12, bottom: 64 + LIST_FAB_CLEARANCE });
   });
 
-  it('is what the prompt uses, with the column the mail list reports', () => {
+  it('is what the prompt uses, gated to the Mail tab, with the column the mail list reports', () => {
     const src = fs.readFileSync(path.resolve(__dirname, '..', '..', 'components/PushOnboardingPrompt.tsx'), 'utf8');
     expect(src).toMatch(/pushPromptFrame\(\{ frame, split: isSplit, windowWidth, listColumn \}\)/);
     expect(src).toMatch(/bottom: insets\.bottom \+ place\.bottom/);
+    expect(src).toMatch(/if \(!active \|\| !visible \|\| !activeAccountId\) return null;/);
+    const app = fs.readFileSync(path.resolve(__dirname, '..', '..', '..', 'App.tsx'), 'utf8');
+    expect(app).toMatch(/<PushOnboardingPrompt active=\{activeTab === 'Mail'\} \/>/);
     const list = fs.readFileSync(path.resolve(__dirname, '..', '..', 'screens/EmailListScreen.tsx'), 'utf8');
     expect(list).toMatch(/measureInWindow\(\(x, _y, width\) => setPromptListColumn\(\{ x, width \}\)\)/);
     expect(list).toMatch(/onLayout=\{reportListColumn\}/);

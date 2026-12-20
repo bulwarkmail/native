@@ -60,9 +60,9 @@ export function pushPromptBottom(frameBottom: number, split: boolean): number {
 
 /**
  * The prompt's left, right and bottom offsets (bottom before the safe-area
- * inset). A phone keeps the toast frame; a split view with the mail list on
- * screen puts it in the list column; any other split view keeps the bottom
- * right corner, above where a reader's bar would be.
+ * inset). A phone lifts it above the Mail tab's compose button; a split view
+ * with the mail list on screen puts it in the list column; any other split
+ * view keeps the bottom right corner, above where a reader's bar would be.
  */
 export function pushPromptFrame(opts: {
   frame: { left: number; right: number; bottom: number };
@@ -71,7 +71,7 @@ export function pushPromptFrame(opts: {
   listColumn: ListColumnFrame | null;
 }): { left: number; right: number; bottom: number } {
   const { frame, split, windowWidth, listColumn: column } = opts;
-  if (!split) return frame;
+  if (!split) return { left: frame.left, right: frame.right, bottom: frame.bottom + LIST_FAB_CLEARANCE };
   if (column && column.width > 2 * LIST_COLUMN_MARGIN) {
     // Kept to the column's right edge, above the compose button.
     const right = Math.max(LIST_COLUMN_MARGIN, windowWidth - (column.x + column.width) + LIST_COLUMN_MARGIN);

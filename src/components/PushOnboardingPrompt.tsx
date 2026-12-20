@@ -37,7 +37,7 @@ const PROMPT_DELAY_MS = 1500;
  * than taking space at the top: arriving 1.5 s into a launch it used to push
  * the whole mail list down, and it drew under the status bar.
  */
-export function PushOnboardingPrompt(): React.ReactElement | null {
+export function PushOnboardingPrompt({ active = true }: { active?: boolean } = {}): React.ReactElement | null {
   const c = useColors();
   const styles = React.useMemo(() => makeStyles(c), [c]);
   const t = useLocaleStore((s) => s.t);
@@ -93,7 +93,7 @@ export function PushOnboardingPrompt(): React.ReactElement | null {
     }).start();
   }, [visible, appear, duration]);
 
-  if (!visible || !activeAccountId) return null;
+  if (!active || !visible || !activeAccountId) return null;
 
   const handleDismiss = () => {
     setVisible(false);
@@ -185,10 +185,10 @@ function makeStyles(c: ThemePalette) {
       borderColor: c.border,
       backgroundColor: c.card,
       shadowColor: '#000',
-      shadowOpacity: 0.25,
-      shadowRadius: 10,
-      shadowOffset: { width: 0, height: 4 },
-      elevation: 6,
+      shadowOpacity: 0.12,
+      shadowRadius: 6,
+      shadowOffset: { width: 0, height: 2 },
+      elevation: 2,
     },
     iconWrap: {
       width: 36,

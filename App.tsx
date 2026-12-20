@@ -314,6 +314,7 @@ function MainTabsNavigator({ navigation }: NativeStackScreenProps<RootStackParam
     enableCalendarTasks,
   });
   const initialRouteRef = React.useRef(startTabTarget.tab);
+  const [activeTab, setActiveTab] = React.useState<string>(initialRouteRef.current);
   const appliedStartTabRef = React.useRef(false);
   React.useEffect(() => {
     if (!settingsHydrated || appliedStartTabRef.current) return undefined;
@@ -362,16 +363,19 @@ function MainTabsNavigator({ navigation }: NativeStackScreenProps<RootStackParam
     <View style={{ flex: 1, backgroundColor: c.background, paddingBottom: isSplit ? bottomInset : 0 }}>
       <UpdateBanner />
       <OfflineCacheBanner />
-      <PushOnboardingPrompt />
+      <PushOnboardingPrompt active={activeTab === 'Mail'} />
       <AppIconBadge />
       <SessionTimeoutGuard />
     <Tab.Navigator
       initialRouteName={initialRouteRef.current}
       screenLayout={besideRail}
-      screenListeners={perfMarksEnabled() ? ({ route }) => ({
-        tabPress: () => perfStart('tab-switch'),
-        focus: () => perfEndAfterPaint('tab-switch', { to: route.name }),
-      }) : undefined}
+      screenListeners={({ route }) => ({
+        ...(perfMarksEnabled() ? { tabPress: () => perfStart('tab-switch') } : null),
+        focus: () => {
+          setActiveTab(route.name);
+          if (perfMarksEnabled()) perfEndAfterPaint('tab-switch', { to: route.name });
+        },
+      })}
       screenOptions={{
         headerShown: false,
         // Tabs out of view stop re-rendering until they are shown again.
