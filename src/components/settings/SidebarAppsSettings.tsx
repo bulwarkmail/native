@@ -285,7 +285,7 @@ function makeFormStyles(c: ThemePalette) {
     },
     modeBtnActive: {
       borderColor: c.primary,
-      backgroundColor: 'rgba(59, 130, 246, 0.1)',
+      backgroundColor: c.muted,
     },
     modeBtnText: { ...typography.caption, color: c.text },
   });

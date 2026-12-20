@@ -3090,8 +3090,8 @@ function makeStyles(c: ThemePalette) {
     backgroundColor: c.background,
   },
   triToggleOn: {
-    backgroundColor: 'rgba(59, 130, 246, 0.1)',
-    borderColor: 'rgba(59, 130, 246, 0.3)',
+    backgroundColor: c.muted,
+    borderColor: c.primary,
   },
   triToggleOff: {
     backgroundColor: c.muted,
@@ -3103,6 +3103,7 @@ function makeStyles(c: ThemePalette) {
   },
   triToggleTextOn: {
     color: c.primary,
+    fontWeight: '500',
   },
   triToggleTextOff: {
     color: c.textMuted,
