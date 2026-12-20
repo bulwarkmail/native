@@ -2175,6 +2175,29 @@ describe('teardownPushNotificationsForAccount', () => {
     expect(await AsyncStorage.getItem(SUB_KEY)).toBeNull();
   });
 
+  it('records refused subscription ids for retry and throws only on explicit disable', async () => {
+    await AsyncStorage.setItem(deviceClientIdKey(ACCOUNT_ID), OUR_DCID);
+    await AsyncStorage.setItem(SUB_KEY, 'recorded');
+    listMock.mockResolvedValue([sub('recorded', OUR_DCID)]);
+    destroyMock.mockRejectedValueOnce(new Error('notDestroyed: refused'));
+
+    await expect(disablePushForAccount(ACCOUNT_ID)).rejects.toThrow('notDestroyed: refused');
+    expect(JSON.parse((await AsyncStorage.getItem(`push:pendingDestroy:v1:${ACCOUNT_ID}`)) ?? '[]')).toEqual(['recorded']);
+    expect(await AsyncStorage.getItem(SUB_KEY)).toBe('recorded');
+
+    // Best-effort sign-out teardown keeps going and still records failures.
+    destroyMock.mockRejectedValueOnce(new Error('still refused'));
+    await expect(teardownPushNotificationsForAccount(ACCOUNT_ID)).resolves.toBeUndefined();
+    expect(JSON.parse((await AsyncStorage.getItem(`push:pendingDestroy:v1:${ACCOUNT_ID}`)) ?? '[]')).toEqual(['recorded']);
+
+    // Next teardown retries the pending id and clears the retry record on success.
+    listMock.mockResolvedValueOnce([]);
+    destroyMock.mockResolvedValueOnce(undefined);
+    await teardownPushNotificationsForAccount(ACCOUNT_ID);
+    expect(destroyMock).toHaveBeenLastCalledWith('recorded', expect.anything());
+    expect(await AsyncStorage.getItem(`push:pendingDestroy:v1:${ACCOUNT_ID}`)).toBeNull();
+  });
+
   describe('for a signed-in account the client does not serve', () => {
     const OTHER = 'bob@other.example.net';
     const OTHER_DCID = 'bobsphonebobsphonebobsphonebobsp';

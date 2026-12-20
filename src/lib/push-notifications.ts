@@ -118,6 +118,28 @@ function optedOutKey(accountId: string): string {
   return OPTED_OUT_PREFIX + accountId;
 }
 
+const PENDING_DESTROY_PREFIX = 'push:pendingDestroy:v1:';
+
+function pendingDestroyKey(accountId: string): string {
+  return PENDING_DESTROY_PREFIX + accountId;
+}
+
+async function readPendingDestroyIds(accountId: string): Promise<string[]> {
+  const raw = await AsyncStorage.getItem(pendingDestroyKey(accountId));
+  if (!raw) return [];
+  try {
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed.filter((s): s is string => typeof s === 'string') : [];
+  } catch {
+    return [];
+  }
+}
+
+async function writePendingDestroyIds(accountId: string, ids: string[]): Promise<void> {
+  if (ids.length === 0) await AsyncStorage.removeItem(pendingDestroyKey(accountId));
+  else await AsyncStorage.setItem(pendingDestroyKey(accountId), JSON.stringify([...new Set(ids)]));
+}
+
 export async function readPushAccountIds(): Promise<string[]> {
   const raw = await AsyncStorage.getItem(PUSH_ACCOUNT_IDS_KEY);
   if (!raw) return [];
@@ -2058,12 +2080,14 @@ export async function recordPushSubscriptionExpires(accountId: string, expires: 
  */
 export async function teardownPushNotificationsForAccount(
   accountId: string,
+  opts?: { throwOnRefusal?: boolean },
 ): Promise<void> {
   await migrateLegacyPushKeys();
 
   const storedSubId = await AsyncStorage.getItem(subscriptionIdKey(accountId));
   const storedDcid = await AsyncStorage.getItem(deviceClientIdKey(accountId));
   const relayBaseUrl = await getStoredRelayBaseUrl();
+  const pendingIds = await readPendingDestroyIds(accountId);
 
   // Destroy every subscription the server holds for this device, not just the
   // id we happen to have recorded - a destroy that lost its round-trip or a
@@ -2071,7 +2095,7 @@ export async function teardownPushNotificationsForAccount(
   // The recorded id alone is trusted only when the server can't be asked: on
   // a server reinstalled at the same address it can name another device's.
   const client = await clientServing(accountId);
-  const idsToDestroy = new Set<string>();
+  const idsToDestroy = new Set<string>(pendingIds);
   const existing = client && storedDcid ? await listPushSubscriptions(client).catch(() => null) : null;
   if (existing) {
     for (const s of existing) {
@@ -2081,8 +2105,23 @@ export async function teardownPushNotificationsForAccount(
   } else if (storedSubId) {
     idsToDestroy.add(storedSubId);
   }
+  const failedIds: string[] = [];
+  let firstDestroyError: unknown = null;
   if (client) {
-    for (const id of idsToDestroy) await destroyPushSubscription(id, client).catch(() => undefined);
+    for (const id of idsToDestroy) {
+      try {
+        await destroyPushSubscription(id, client);
+      } catch (err) {
+        failedIds.push(id);
+        if (firstDestroyError === null) firstDestroyError = err;
+      }
+    }
+    await writePendingDestroyIds(accountId, failedIds);
+    if (opts?.throwOnRefusal && firstDestroyError !== null) {
+      throw firstDestroyError instanceof Error
+        ? firstDestroyError
+        : new Error(String(firstDestroyError));
+    }
   }
   if (relayBaseUrl && storedDcid) {
     await deregisterFromRelay(relayBaseUrl, storedDcid);
@@ -2113,7 +2152,7 @@ async function clientServing(accountId: string): Promise<JMAPClient | null> {
  * again. Enabling push for it again clears the mark.
  */
 export async function disablePushForAccount(accountId: string): Promise<void> {
-  await teardownPushNotificationsForAccount(accountId);
+  await teardownPushNotificationsForAccount(accountId, { throwOnRefusal: true });
   await AsyncStorage.setItem(optedOutKey(accountId), String(Date.now()));
 }
 

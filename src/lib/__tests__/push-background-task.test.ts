@@ -1083,9 +1083,9 @@ describe('selectNotifiableEmails', () => {
   const email = (id: string, keywords: Record<string, boolean> = {}): Email =>
     ({ id, threadId: 't', keywords, mailboxIds: {}, size: 0, receivedAt: '', hasAttachment: false } as Email);
 
-  it('drops read, junk and already-notified messages', () => {
+  it('drops read, junk, draft and already-notified messages', () => {
     const out = selectNotifiableEmails(
-      [email('a'), email('b', { $seen: true }), email('c', { $junk: true }), email('d')],
+      [email('a'), email('b', { $seen: true }), email('c', { $junk: true }), email('e', { $draft: true }), email('d')],
       ['d'],
     );
     expect(out.map((e) => e.id)).toEqual(['a']);

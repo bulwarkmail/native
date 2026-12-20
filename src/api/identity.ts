@@ -6,6 +6,27 @@ import { sanitizeDisplayName } from '../lib/rfc5322-mailbox';
 
 const USING = [CAPABILITIES.CORE, CAPABILITIES.SUBMISSION];
 
+/**
+ * The server refused an identity's signature (Identity/set answered
+ * invalidProperties on htmlSignature or textSignature). Stalwart enforces its
+ * own limit (2047 bytes up to 1.2.1, maxSignatureSize from 1.2.2).
+ */
+export class SignatureRefusedError extends Error {
+  constructor(description?: string) {
+    super(description || 'The server refused the signature');
+    this.name = 'SignatureRefusedError';
+  }
+}
+
+export function throwIfSignatureRefused(
+  error: { type?: string; properties?: unknown; description?: string } | undefined,
+): void {
+  if (error?.type !== 'invalidProperties' || !Array.isArray(error.properties)) return;
+  if (error.properties.some((p) => p === 'htmlSignature' || p === 'textSignature')) {
+    throw new SignatureRefusedError(error.description);
+  }
+}
+
 // A display name that carries an address or a line break produces a malformed
 // `From:` on every message sent with the identity (#672); reduce it to the
 // bare name before it reaches the server.
@@ -31,6 +52,7 @@ export async function createIdentity(
     USING,
   );
   const body = requireMethodResult(res, '0', 'Identity/set');
+  throwIfSignatureRefused(body.notCreated?.[cid]);
   assertSetResult(body, [cid], 'identity');
   const created = body.created?.[cid] as Partial<Identity> | undefined;
   if (!created?.id) throw new Error('Identity/set returned no id');
@@ -49,7 +71,9 @@ export async function updateIdentity(
     [['Identity/set', { accountId, update: { [id]: sanitizeIdentityPatch(changes) } }, '0']],
     USING,
   );
-  assertSetResult(requireMethodResult(res, '0', 'Identity/set'), [id], 'identity');
+  const body = requireMethodResult(res, '0', 'Identity/set');
+  throwIfSignatureRefused(body.notUpdated?.[id]);
+  assertSetResult(body, [id], 'identity');
 }
 
 export async function deleteIdentity(id: string): Promise<void> {
@@ -58,7 +82,9 @@ export async function deleteIdentity(id: string): Promise<void> {
     [['Identity/set', { accountId, destroy: [id] }, '0']],
     USING,
   );
-  assertSetResult(requireMethodResult(res, '0', 'Identity/set'), [id], 'identity');
+  const body = requireMethodResult(res, '0', 'Identity/set');
+  throwIfSignatureRefused(body.notUpdated?.[id]);
+  assertSetResult(body, [id], 'identity');
 }
 
 /** An address the identity matches exactly. */

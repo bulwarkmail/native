@@ -8,7 +8,13 @@ vi.mock('../jmap-client', () => ({
 }));
 
 import { jmapClient } from '../jmap-client';
-import { getIdentities, createIdentity, updateIdentity, deleteIdentity } from '../identity';
+import {
+  getIdentities,
+  createIdentity,
+  updateIdentity,
+  deleteIdentity,
+  SignatureRefusedError,
+} from '../identity';
 
 const mockRequest = jmapClient.request as ReturnType<typeof vi.fn>;
 
@@ -49,6 +55,26 @@ describe('identity operations', () => {
       const result = await createIdentity({ name: 'Work', email: 'work@example.com' });
       expect(result).toEqual(created);
     });
+
+    it('throws SignatureRefusedError when server rejects signature properties', async () => {
+      mockRequest.mockResolvedValueOnce({
+        methodResponses: [[
+          'Identity/set',
+          {
+            notCreated: {
+              'new-identity': {
+                type: 'invalidProperties',
+                properties: ['htmlSignature'],
+                description: 'Signature exceeds server limit',
+              },
+            },
+          },
+          '0',
+        ]],
+      });
+      await expect(createIdentity({ name: 'Work', email: 'work@example.com', htmlSignature: 'x'.repeat(3000) }))
+        .rejects.toBeInstanceOf(SignatureRefusedError);
+    });
   });
 
   describe('updateIdentity', () => {
@@ -61,6 +87,26 @@ describe('identity operations', () => {
 
       const call = mockRequest.mock.calls[0][0][0];
       expect(call[1].update).toEqual({ 'id-1': { name: 'Updated Name' } });
+    });
+
+    it('throws SignatureRefusedError when update rejects textSignature', async () => {
+      mockRequest.mockResolvedValueOnce({
+        methodResponses: [[
+          'Identity/set',
+          {
+            notUpdated: {
+              'id-1': {
+                type: 'invalidProperties',
+                properties: ['textSignature'],
+                description: 'Too long',
+              },
+            },
+          },
+          '0',
+        ]],
+      });
+      await expect(updateIdentity('id-1', { textSignature: 'x'.repeat(3000) }))
+        .rejects.toBeInstanceOf(SignatureRefusedError);
     });
   });
 

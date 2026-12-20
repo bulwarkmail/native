@@ -570,7 +570,7 @@ export async function pushBackgroundTask(data: unknown): Promise<void> {
         // Something arrived; say so even though the lookup couldn't say what.
         // Under the organisation's rule (without the session, any scope that
         // turns it on counts) the group summary takes no lines either.
-        if (!match.ambiguous) {
+        if (!match.ambiguous && !(payload.kind === 'jmap-state-change' && payload.emailIds.length === 0 && payload.changed && !Object.values(payload.changed).some((entry) => !!entry && typeof entry === 'object' && 'EmailDelivery' in entry))) {
           const withoutContent = await pushWithoutContentFor(accountId, null).catch(() => true);
           await showAccountNotification(accountId, payload, registry, withoutContent).catch(() => undefined);
         }
@@ -584,13 +584,13 @@ export async function pushBackgroundTask(data: unknown): Promise<void> {
   }
 }
 
-/** Messages worth a notification: unread, not junk, not shown before. */
+/** Messages worth a notification: unread, not junk, not draft, not shown before. */
 export function selectNotifiableEmails(emails: Email[], alreadyNotified: readonly string[]): Email[] {
   const seen = new Set(alreadyNotified);
   return emails.filter((email) => {
     if (!email?.id || seen.has(email.id)) return false;
     const keywords = email.keywords ?? {};
-    if (keywords.$seen || keywords.$junk) return false;
+    if (keywords.$seen || keywords.$junk || keywords.$draft) return false;
     return true;
   });
 }

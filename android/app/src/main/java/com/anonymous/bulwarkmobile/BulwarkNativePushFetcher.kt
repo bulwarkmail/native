@@ -825,7 +825,8 @@ object BulwarkNativePushFetcher {
 
                 val keywords = email.optJSONObject("keywords")
                 if (keywords?.optBoolean("\$seen", false) == true ||
-                    keywords?.optBoolean("\$junk", false) == true
+                    keywords?.optBoolean("\$junk", false) == true ||
+                    keywords?.optBoolean("\$draft", false) == true
                 ) {
                     continue
                 }
