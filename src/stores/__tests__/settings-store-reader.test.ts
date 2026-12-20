@@ -28,6 +28,7 @@ describe('settings defaults (reader pass)', () => {
     const fs = await import('node:fs');
     const path = await import('node:path');
     const screen = fs.readFileSync(path.resolve(__dirname, '../../screens/EmailThreadScreen.tsx'), 'utf8');
-    expect(screen).toMatch(/\{quickReplyEnabled && newest && newestLoaded && \(/);
+    expect(screen).toMatch(/const canQuickReply = quickReplyEnabled && !!newest && newestLoaded/);
+    expect(screen).toMatch(/\{canQuickReply && /);
   });
 });

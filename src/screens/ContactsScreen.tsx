@@ -29,7 +29,7 @@ import {
   countActiveFilters, EMPTY_CONTACT_FILTERS, matchesContactFilters, type ContactListFilters,
 } from '../lib/contact-list-filters';
 import type { RootStackParamList } from '../navigation/types';
-import type { ContactCard } from '../api/types';
+import type { AddressBook, ContactCard } from '../api/types';
 import {
   useContactsStore,
   sortContactsByName,
@@ -94,16 +94,18 @@ function groupContacts(sorted: ContactCard[], byLastName: boolean): Section[] {
 
 function categoryTitle(
   category: ContactCategory,
-  books: Array<{ id: string; name: string }>,
+  books: AddressBook[],
   groups: ContactCard[],
   t: TranslateFn,
+  formatBookName: (book: AddressBook) => string,
 ): string {
   switch (category.type) {
     case 'all':
       return t('contacts.all_contacts', 'All Contacts');
-    case 'addressBook':
-      return books.find((b) => b.id === category.addressBookId)?.name
-        || t('contacts.address_books.address_book', 'Address Book');
+    case 'addressBook': {
+      const book = books.find((b) => b.id === category.addressBookId);
+      return book ? formatBookName(book) : t('contacts.address_books.address_book', 'Address Book');
+    }
     case 'group': {
       const g = groups.find((c) => c.id === category.groupId);
       return (g && getContactDisplayName(g)) || t('contacts.group', 'Group');
@@ -411,14 +413,14 @@ export default function ContactsScreen({ onOpenContact, activeContactId = null }
     setImportOpen(true);
   };
 
-  const importTargetName = React.useMemo(
-    () => addressBooks.find((b) => b.id === importTargetBookId)?.name,
-    [addressBooks, importTargetBookId],
-  );
+  const importTargetName = React.useMemo(() => {
+    const book = addressBooks.find((b) => b.id === importTargetBookId);
+    return book ? collectionNames.addressBook(book) : undefined;
+  }, [addressBooks, importTargetBookId, collectionNames]);
 
   const title = showDirectory
     ? t('contacts.directory.title', 'Directory')
-    : categoryTitle(selectedCategory, addressBooks, groups, t);
+    : categoryTitle(selectedCategory, addressBooks, groups, t, (book) => collectionNames.addressBook(book));
 
   const allSelected = visible.length > 0 && visible.every((c) => selection.has(c.id));
   const showSubheader = showDirectory || selectedCategory.type !== 'all';

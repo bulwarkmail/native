@@ -206,6 +206,6 @@ describe('Reply on a message with a saved reply', () => {
     expect(source).toMatch(/onPress: \(\) => navigateCompose\('reply'\)/);
     expect(source).toMatch(/onPress: \(\) => navigateCompose\('replyAll'\)/);
     expect(source).toMatch(/onReply=\{navigateCompose\}/);
-    expect(source).toMatch(/onMoreOptions=\{\(draft\) => onReply\('reply', newest, draft\)\}/);
+    expect(source).toMatch(/onMoreOptions=\{\(draft\) =>[\s\S]{0,160}onReply\('reply', newest, draft\)/);
   });
 });

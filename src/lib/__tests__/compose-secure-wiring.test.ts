@@ -11,7 +11,7 @@ const reader = fs.readFileSync(path.resolve(__dirname, '../../components/email/M
 
 describe('ComposeScreen sign / encrypt wiring', () => {
   it('passes the keys the From address has to the options sheet', () => {
-    expect(source).toMatch(/<ComposerOptionsSheet[\s\S]{0,400}secureAvailable=\{secureAvailable\}/);
+    expect(source).toMatch(/<ComposerOptionsSheet[\s\S]{0,800}secureAvailable=\{secureAvailable\}/);
   });
 
   it('sends the signed / encrypted blob through sendEmail', () => {

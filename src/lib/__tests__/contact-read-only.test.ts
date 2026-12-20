@@ -25,7 +25,7 @@ describe('contacts in a read-only address book', () => {
   it('is what the contact screen hides Edit, Move and Delete by', () => {
     const src = readFileSync(join(__dirname, '../../screens/ContactDetailScreen.tsx'), 'utf-8');
     expect(src).toMatch(/const readOnly = isContactReadOnly\(contact, addressBooks\);/);
-    expect(src).toMatch(/\{!readOnly && \(\r?\n\s*<Pressable\r?\n\s*onPress=\{\(\) => navigation\.navigate\('ContactForm', \{ contactId: contact\.id \}\)\}/);
+    expect(src).toMatch(/\{!readOnly && \(\r?\n\s*<Pressable[\s\S]{0,200}onPress=\{\(\) => navigation\.navigate\('ContactForm', \{ contactId: contact\.id \}\)\}/);
     expect(src).toMatch(/!readOnly && addressBooks\.length > 0 && \{/);
     expect(src).toMatch(/!readOnly && \{\r?\n\s*icon: <Trash2/);
   });

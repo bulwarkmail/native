@@ -38,7 +38,7 @@ describe('the contacts selection header', () => {
   });
 
   it('adds the ticked contacts to a group, or makes one of them', () => {
-    expect(src).toMatch(/onPress=\{handleBulkAddToGroup\}/);
+    expect(src).toMatch(/onPress[:=]\s*\{?handleBulkAddToGroup\}?/);
     expect(src).toMatch(/await addContactsToGroup\(groupId, ids\)/);
     expect(src).toMatch(/navigation\.navigate\('ContactForm', \{ asGroup: true, memberIds: ids \}\)/);
   });

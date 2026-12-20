@@ -48,7 +48,7 @@ describe('composer tags', () => {
     const src = read('screens/ComposeScreen.tsx');
     expect(src).toMatch(/initialTagTokens\(draft \? draft\.keywords : replyTo\?\.keywords\)/);
     expect(src).toMatch(/useAccountKeywordDefs\(replyTo\?\.jmapAccountId\)/);
-    expect(src).toMatch(/<ToolbarButton active=\{tagTokens\.length > 0\} onPress=\{\(\) => setTagSheetOpen\(true\)\}/);
+    expect(src).toMatch(/<ToolbarButton\s+active=\{tagTokens\.length > 0\}\s+onPress=\{\(\) => setTagSheetOpen\(true\)\}/);
     expect(src).toMatch(/<TagSheet\s+visible=\{tagSheetOpen\}/);
     expect(src).toMatch(/keywords: tagTokens\.length \? tagTokens : undefined,/);
     // A tag change is an edit: the draft is saved again.
