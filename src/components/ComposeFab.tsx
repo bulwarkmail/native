@@ -1,12 +1,12 @@
 import React from 'react';
-import { Pressable, StyleSheet } from 'react-native';
+import { Pressable, StyleSheet, Text } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { SquarePen } from './icons';
 import { useEmailStore } from '../stores/email-store';
 import { useSendUndoStore } from '../stores/send-undo-store';
 import { useLocaleStore } from '../stores/locale-store';
 import { perfStart } from '../lib/perf-marks';
-import { spacing, radius, componentSizes, type ThemePalette } from '../theme/tokens';
+import { spacing, radius, type ThemePalette } from '../theme/tokens';
 import { useColors } from '../theme/colors';
 
 /** Height of the undo bar plus a gap, for lifting the compose button. */
@@ -47,7 +47,8 @@ export function ComposeFab({ onPress, split }: {
       accessibilityRole="button"
       accessibilityLabel={t('sidebar.mobile.compose', 'Compose')}
     >
-      <SquarePen size={24} color={c.background} />
+      <SquarePen size={20} color={c.primaryForeground} />
+      <Text style={styles.fabLabel}>{t('sidebar.mobile.compose', 'Compose')}</Text>
     </Pressable>
   );
 }
@@ -57,23 +58,30 @@ export const LIST_BOTTOM_CLEARANCE = 100;
 
 function makeStyles(c: ThemePalette) {
   return StyleSheet.create({
-    // Matches webmail mobile: PenSquare, absolute bottom-4 right-4, h-14 w-14, rounded-full, shadow-lg.
+    // Matches webmail mobile compose button: rounded-2xl labelled primary pill.
     fab: {
       position: 'absolute',
       right: spacing.lg,
       bottom: spacing.lg,
-      width: componentSizes.fab,
-      height: componentSizes.fab,
-      borderRadius: radius.full,
-      backgroundColor: c.text,
+      flexDirection: 'row',
       alignItems: 'center',
       justifyContent: 'center',
+      gap: spacing.sm,
+      height: 48,
+      paddingHorizontal: spacing.lg,
+      borderRadius: radius.xxl,
+      backgroundColor: c.primary,
       elevation: 6,
       shadowColor: '#000',
       shadowOffset: { width: 0, height: 4 },
-      shadowOpacity: 0.3,
-      shadowRadius: 4.65,
+      shadowOpacity: 0.25,
+      shadowRadius: 8,
       zIndex: 40,
+    },
+    fabLabel: {
+      fontSize: 15,
+      fontWeight: '600',
+      color: c.primaryForeground,
     },
     fabPressed: {
       opacity: 0.9,

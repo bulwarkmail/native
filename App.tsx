@@ -303,8 +303,8 @@ function MainTabsNavigator({ navigation }: NativeStackScreenProps<RootStackParam
         // A narrow rail (icon over label), not a wide sidebar with labels
         // beside the icons.
         ...(isSplit ? { tabBarLabelPosition: 'below-icon' as const } : null),
-        tabBarActiveTintColor: c.text,
-        tabBarInactiveTintColor: c.textSecondary,
+        tabBarActiveTintColor: c.navActive,
+        tabBarInactiveTintColor: c.navInactive,
         tabBarStyle: isSplit ? {
           backgroundColor: c.secondary,
           borderRightColor: c.border,
@@ -333,11 +333,13 @@ function MainTabsNavigator({ navigation }: NativeStackScreenProps<RootStackParam
           tabBarButtonTestID: 'tab-mail',
           // TalkBack read the unread count with the name; keep it.
           ...iconOnlyTabName(inboxUnreadCount > 0 ? `${inboxUnreadCount > 99 ? '99+' : inboxUnreadCount}, ${tabLabels.mail}` : tabLabels.mail),
-          tabBarIcon: ({ color, size }) => <Mail size={size} color={color} />,
+          tabBarIcon: ({ color, focused }) => (
+            <TabIcon Icon={Mail} color={color} focused={focused} showIndicator={!isSplit} indicatorColor={c.navActive} />
+          ),
           tabBarBadge: inboxUnreadCount > 0 ? (inboxUnreadCount > 99 ? '99+' : inboxUnreadCount) : undefined,
           tabBarBadgeStyle: {
-            backgroundColor: c.error,
-            color: c.primaryForeground,
+            backgroundColor: c.navBadge,
+            color: c.errorForeground,
             fontSize: 10,
             fontWeight: '700',
             minWidth: 16,
@@ -357,7 +359,9 @@ function MainTabsNavigator({ navigation }: NativeStackScreenProps<RootStackParam
         options={{
           title: tabLabels.calendar,
           tabBarButtonTestID: 'tab-calendar',
-          tabBarIcon: ({ color, size }) => <Calendar size={size} color={color} />,
+          tabBarIcon: ({ color, focused }) => (
+            <TabIcon Icon={Calendar} color={color} focused={focused} showIndicator={!isSplit} indicatorColor={c.navActive} />
+          ),
           tabBarItemStyle: hasCalendar ? tabItemStyle : [tabItemStyle, disabledTabStyle],
           tabBarAccessibilityLabel: hasCalendar ? tabLabels.calendar : unavailable(tabLabels.calendar),
           ...(calendarAllowed ? null : hiddenTab),
@@ -374,7 +378,9 @@ function MainTabsNavigator({ navigation }: NativeStackScreenProps<RootStackParam
         options={{
           title: tabLabels.contacts,
           tabBarButtonTestID: 'tab-contacts',
-          tabBarIcon: ({ color, size }) => <Users size={size} color={color} />,
+          tabBarIcon: ({ color, focused }) => (
+            <TabIcon Icon={Users} color={color} focused={focused} showIndicator={!isSplit} indicatorColor={c.navActive} />
+          ),
           tabBarItemStyle: hasContacts ? tabItemStyle : [tabItemStyle, disabledTabStyle],
           tabBarAccessibilityLabel: hasContacts ? tabLabels.contacts : unavailable(tabLabels.contacts),
           ...(contactsAllowed ? null : hiddenTab),
@@ -391,7 +397,9 @@ function MainTabsNavigator({ navigation }: NativeStackScreenProps<RootStackParam
         options={{
           title: tabLabels.files,
           tabBarButtonTestID: 'tab-files',
-          tabBarIcon: ({ color, size }) => <Folder size={size} color={color} />,
+          tabBarIcon: ({ color, focused }) => (
+            <TabIcon Icon={Folder} color={color} focused={focused} showIndicator={!isSplit} indicatorColor={c.navActive} />
+          ),
           tabBarItemStyle: hasFiles ? tabItemStyle : [tabItemStyle, disabledTabStyle],
           tabBarAccessibilityLabel: hasFiles ? tabLabels.files : unavailable(tabLabels.files),
           ...(filesAllowed ? null : hiddenTab),
@@ -408,12 +416,42 @@ function MainTabsNavigator({ navigation }: NativeStackScreenProps<RootStackParam
           title: tabLabels.settings,
           tabBarButtonTestID: 'tab-settings',
           ...iconOnlyTabName(tabLabels.settings),
-          tabBarIcon: ({ color, size }) => <Settings size={size} color={color} />,
+          tabBarIcon: ({ color, focused }) => (
+            <TabIcon Icon={Settings} color={color} focused={focused} showIndicator={!isSplit} indicatorColor={c.navActive} />
+          ),
         }}
       >
         {() => <SettingsScreen onLogout={logout} />}
       </Tab.Screen>
     </Tab.Navigator>
+    </View>
+  );
+}
+
+function TabIcon({
+  Icon, color, focused, showIndicator, indicatorColor,
+}: {
+  Icon: React.ComponentType<{ size?: number; color?: string }>;
+  color: string;
+  focused: boolean;
+  showIndicator: boolean;
+  indicatorColor: string;
+}) {
+  return (
+    <View style={{ width: 24, height: 22, alignItems: 'center', justifyContent: 'center' }}>
+      <Icon size={20} color={color} />
+      {focused && showIndicator && (
+        <View
+          style={{
+            position: 'absolute',
+            bottom: -4,
+            width: 16,
+            height: 2,
+            borderRadius: 1,
+            backgroundColor: indicatorColor,
+          }}
+        />
+      )}
     </View>
   );
 }
