@@ -249,6 +249,30 @@ function AddButton({ onPress, label }: { onPress: () => void; label: string }) {
   );
 }
 
+function hasSecondaryFields(f: FormState): boolean {
+  return (
+    f.isOrg ||
+    !!f.prefix.trim() ||
+    !!f.suffix.trim() ||
+    !!f.middle.trim() ||
+    !!f.full.trim() ||
+    f.nicknames.some((n) => n.name.trim()) ||
+    f.orgs.length > 1 ||
+    f.orgs.some((o) => !!o.department.trim() || !!o.role.trim()) ||
+    f.addresses.length > 0 ||
+    f.online.length > 0 ||
+    f.anniversaries.length > 0 ||
+    f.personalInfo.length > 0 ||
+    !!f.grammaticalGender ||
+    !!f.pronouns.trim() ||
+    !!f.calendarUri.trim() ||
+    !!f.schedulingUri.trim() ||
+    !!f.freeBusyUri.trim() ||
+    f.keywords.length > 0 ||
+    f.notes.length > 0
+  );
+}
+
 export default function ContactFormScreen() {
   const c = useColors();
   const styles = React.useMemo(() => makeStyles(c), [c]);
@@ -307,8 +331,15 @@ export default function ContactFormScreen() {
         init.surname = parts.slice(1).join(' ');
       }
     }
+    if (!asGroup) {
+      if (init.emails.length === 0) init.emails = [{ address: '', context: '' }];
+      if (init.phones.length === 0) init.phones = [{ number: '', context: '', feature: '' }];
+    }
     return init;
   });
+  const [moreFieldsOpen, setMoreFieldsOpen] = React.useState(
+    () => !!existing && hasSecondaryFields(form),
+  );
   const [keywordInput, setKeywordInput] = React.useState('');
   const [saving, setSaving] = React.useState(false);
   const [dirty, setDirty] = React.useState(!!prefill || !!initialMemberIds?.length);
@@ -343,6 +374,7 @@ export default function ContactFormScreen() {
     const filled = contactToForm(existing, members);
     filledForm.current = filled;
     setForm(filled);
+    if (hasSecondaryFields(filled)) setMoreFieldsOpen(true);
   }, [existing, dirty, asGroup, allContacts]);
 
   React.useEffect(() => {
@@ -517,9 +549,18 @@ export default function ContactFormScreen() {
         : null;
   const photoPlaceholder = (
     <View style={[styles.photoThumb, styles.photoPlaceholder]}>
-      <Camera size={32} color={c.textMuted} />
+      <Camera size={24} color={c.textMuted} />
     </View>
   );
+
+  const updatePrimaryOrg = (field: 'name' | 'jobTitle', value: string) => {
+    setDirty(true);
+    setForm((f) => {
+      const next = f.orgs.length > 0 ? [...f.orgs] : [{ name: '', department: '', jobTitle: '', role: '' }];
+      next[0] = { ...next[0], [field]: value };
+      return { ...f, orgs: next };
+    });
+  };
 
   const memberContacts = React.useMemo(
     () => form.members
@@ -785,7 +826,7 @@ export default function ContactFormScreen() {
         style={{ flex: 1 }}
       >
         <ScrollView contentContainerStyle={styles.scrollContent} keyboardShouldPersistTaps="handled">
-          {/* Photo + Name preview */}
+          {/* Compact photo upload row */}
           <View style={styles.photoPanel}>
             <Pressable
               onPress={() => { void pickPhoto(); }}
@@ -797,17 +838,17 @@ export default function ContactFormScreen() {
                 <ContactPhoto photo={previewPhoto} style={styles.photoThumb} fallback={photoPlaceholder} />
               ) : photoPlaceholder}
             </Pressable>
-            <View style={{ flex: 1 }}>
-              <Text style={styles.previewName} numberOfLines={1}>
-                {previewName || (form.isOrg
-                  ? t('contacts.form.new_organization', 'New organization')
-                  : t('contacts.create_new', 'New Contact'))}
-              </Text>
-              <Text style={styles.previewHint}>{t('contacts.form.photo_hint_mobile', 'Tap photo to choose an image')}</Text>
+            <View style={styles.photoActions}>
+              <Pressable
+                onPress={() => { void pickPhoto(); }}
+                hitSlop={8}
+                accessibilityRole="button"
+              >
+                <Text style={styles.uploadPhotoLabel}>{t('contacts.form.upload_photo', 'Upload photo')}</Text>
+              </Pressable>
               {previewPhoto ? (
                 <Pressable
                   onPress={() => updateForm('photo', { kind: 'removed' })}
-                  style={styles.removePhotoBtn}
                   hitSlop={8}
                   accessibilityRole="button"
                 >
@@ -817,173 +858,41 @@ export default function ContactFormScreen() {
             </View>
           </View>
 
-          {addressBookSection}
-
-          {/* Identity */}
-          <Section icon={<User size={16} color={c.textMuted} />} label={t('contacts.form.section_identity', 'Name & Identity')}>
-            <Pills
-              value={form.isOrg ? 'org' : 'person'}
-              options={opts.kind}
-              onChange={(v) => {
-                const isOrg = v === 'org';
-                setDirty(true);
-                setForm((f) => ({
-                  ...f,
-                  isOrg,
-                  // An organization card needs a place to type its name.
-                  orgs: isOrg && f.orgs.length === 0
-                    ? [{ name: '', department: '', jobTitle: '', role: '' }]
-                    : f.orgs,
-                }));
-              }}
+          {/* Primary fields */}
+          <Field label={t('contacts.form.given_name', 'First name')}>
+            <TextInput
+              accessibilityLabel={t('contacts.form.given_name', 'First name')}
+              style={styles.input}
+              placeholder={t('contacts.form.given_name', 'First name')}
+              ref={givenRef}
+              testID="contact-first-name"
+              returnKeyType="next"
+              blurOnSubmit={false}
+              onSubmitEditing={() => surnameRef.current?.focus()}
+              placeholderTextColor={c.textMuted}
+              value={form.given}
+              onChangeText={(v) => updateForm('given', v)}
             />
-            {form.isOrg ? (
-              <Field label={t('contacts.form.organization', 'Organization')}>
-                <TextInput
-                  accessibilityLabel={t('contacts.form.organization', 'Organization')}
-                  style={styles.input}
-                  placeholder={t('contacts.form.organization_placeholder', 'Company name')}
-                  ref={orgRef}
-                  returnKeyType="next"
-                  blurOnSubmit={false}
-                  onSubmitEditing={() => fullRef.current?.focus()}
-                  placeholderTextColor={c.textMuted}
-                  value={form.orgs[0]?.name || ''}
-                  onChangeText={(v) => {
-                    const next = form.orgs.length > 0 ? [...form.orgs] : [{ name: '', department: '', jobTitle: '', role: '' }];
-                    next[0] = { ...next[0], name: v };
-                    updateForm('orgs', next);
-                  }}
-                />
-              </Field>
-            ) : (
-              <>
-                <View style={styles.row2}>
-                  <Field label={t('contacts.form.prefix', 'Prefix')}>
-                    <TextInput
-                      accessibilityLabel={t('contacts.form.prefix', 'Prefix')}
-                      style={styles.input}
-                      placeholder={t('contacts.form.prefix_placeholder', 'Dr., Mr., Mrs.')}
-                      ref={prefixRef}
-                      returnKeyType="next"
-                      blurOnSubmit={false}
-                      onSubmitEditing={() => suffixRef.current?.focus()}
-                      placeholderTextColor={c.textMuted}
-                      value={form.prefix}
-                      onChangeText={(v) => updateForm('prefix', v)}
-                    />
-                  </Field>
-                  <Field label={t('contacts.form.suffix', 'Suffix')}>
-                    <TextInput
-                      accessibilityLabel={t('contacts.form.suffix', 'Suffix')}
-                      style={styles.input}
-                      placeholder={t('contacts.form.suffix_placeholder', 'Jr., Sr., III')}
-                      ref={suffixRef}
-                      returnKeyType="next"
-                      blurOnSubmit={false}
-                      onSubmitEditing={() => givenRef.current?.focus()}
-                      placeholderTextColor={c.textMuted}
-                      value={form.suffix}
-                      onChangeText={(v) => updateForm('suffix', v)}
-                    />
-                  </Field>
-                </View>
-                <Field label={t('contacts.form.given_name', 'First name')}>
-                  <TextInput
-                    accessibilityLabel={t('contacts.form.given_name', 'First name')}
-                    style={styles.input}
-                    placeholder={t('contacts.form.given_name', 'First name')}
-                    ref={givenRef}
-                    testID="contact-first-name"
-                    returnKeyType="next"
-                    blurOnSubmit={false}
-                    onSubmitEditing={() => middleRef.current?.focus()}
-                    placeholderTextColor={c.textMuted}
-                    value={form.given}
-                    onChangeText={(v) => updateForm('given', v)}
-                  />
-                </Field>
-                <Field label={t('contacts.form.middle_name', 'Middle name')}>
-                  <TextInput
-                    accessibilityLabel={t('contacts.form.middle_name', 'Middle name')}
-                    style={styles.input}
-                    placeholder={t('contacts.form.middle_name', 'Middle name')}
-                    ref={middleRef}
-                    returnKeyType="next"
-                    blurOnSubmit={false}
-                    onSubmitEditing={() => surnameRef.current?.focus()}
-                    placeholderTextColor={c.textMuted}
-                    value={form.middle}
-                    onChangeText={(v) => updateForm('middle', v)}
-                  />
-                </Field>
-                <Field label={t('contacts.form.surname', 'Last name')}>
-                  <TextInput
-                    accessibilityLabel={t('contacts.form.surname', 'Last name')}
-                    style={styles.input}
-                    placeholder={t('contacts.form.surname', 'Last name')}
-                    ref={surnameRef}
-                    testID="contact-last-name"
-                    returnKeyType="next"
-                    blurOnSubmit={false}
-                    onSubmitEditing={() => fullRef.current?.focus()}
-                    placeholderTextColor={c.textMuted}
-                    value={form.surname}
-                    onChangeText={(v) => updateForm('surname', v)}
-                  />
-                </Field>
-                {form.nicknames.map((nick, i) => (
-                  <Field key={i} label={i === 0 ? t('contacts.form.nickname', 'Nickname') : undefined}>
-                    <View style={styles.dateInputRow}>
-                      <TextInput
-                        accessibilityLabel={t('contacts.form.nickname', 'Nickname')}
-                        style={[styles.input, { flex: 1 }]}
-                        placeholder={t('contacts.form.nickname_placeholder', 'Nickname')}
-                        placeholderTextColor={c.textMuted}
-                        value={nick.name}
-                        onChangeText={(v) => {
-                          const next = [...form.nicknames];
-                          next[i] = { ...nick, name: v };
-                          updateForm('nicknames', next);
-                        }}
-                      />
-                      {form.nicknames.length > 1 && (
-                        <Pressable
-                          onPress={() => updateForm('nicknames', form.nicknames.filter((_, idx) => idx !== i))}
-                          hitSlop={8}
-                          style={styles.removeBtn}
-                          accessibilityRole="button"
-                          accessibilityLabel={t('common.remove', 'Remove')}
-                        >
-                          <XIcon size={14} color={c.textMuted} />
-                        </Pressable>
-                      )}
-                    </View>
-                  </Field>
-                ))}
-                {form.nicknames.every((n) => n.name.trim()) && (
-                  <AddButton label={t('contacts.form.add_nickname', 'Add nickname')} onPress={() => updateForm('nicknames', [...form.nicknames, { name: '' }])} />
-                )}
-              </>
-            )}
-            <Field label={t('contacts.form.display_name_optional', 'Display name (optional)')}>
-              <TextInput
-                accessibilityLabel={t('contacts.form.display_name_optional', 'Display name (optional)')}
-                style={styles.input}
-                placeholder={t('contacts.form.display_name_placeholder', 'Custom display name')}
-                ref={fullRef}
-                returnKeyType="next"
-                blurOnSubmit={false}
-                onSubmitEditing={() => firstEmailRef.current?.focus()}
-                placeholderTextColor={c.textMuted}
-                value={form.full}
-                onChangeText={(v) => updateForm('full', v)}
-              />
-            </Field>
-          </Section>
+          </Field>
 
-          {/* Email */}
-          <Section icon={<Mail size={16} color={c.textMuted} />} label={t('contacts.form.email', 'Email')}>
+          <Field label={t('contacts.form.surname', 'Last name')}>
+            <TextInput
+              accessibilityLabel={t('contacts.form.surname', 'Last name')}
+              style={styles.input}
+              placeholder={t('contacts.form.surname', 'Last name')}
+              ref={surnameRef}
+              testID="contact-last-name"
+              returnKeyType="next"
+              blurOnSubmit={false}
+              onSubmitEditing={() => firstEmailRef.current?.focus()}
+              placeholderTextColor={c.textMuted}
+              value={form.surname}
+              onChangeText={(v) => updateForm('surname', v)}
+            />
+          </Field>
+
+          <View style={styles.primaryGroup}>
+            <Text style={styles.fieldLabel}>{t('contacts.form.email', 'Email')}</Text>
             {form.emails.map((e, i) => (
               <RemovableRow
                 key={i}
@@ -1005,25 +914,29 @@ export default function ContactFormScreen() {
                     updateForm('emails', next);
                   }}
                 />
-                <Pills
-                  value={e.context}
-                  options={withStored(opts.contexts, storedRow('emails', e.key)?.context)}
-                  onChange={(v) => {
-                    const next = [...form.emails];
-                    next[i] = { ...e, context: v };
-                    updateForm('emails', next);
-                  }}
-                />
+                {moreFieldsOpen && (
+                  <Pills
+                    value={e.context}
+                    options={withStored(opts.contexts, storedRow('emails', e.key)?.context)}
+                    onChange={(v) => {
+                      const next = [...form.emails];
+                      next[i] = { ...e, context: v };
+                      updateForm('emails', next);
+                    }}
+                  />
+                )}
               </RemovableRow>
             ))}
-            <AddButton
-              label={t('contacts.form.add_email', 'Add email')}
-              onPress={() => updateForm('emails', [...form.emails, { address: '', context: '' }])}
-            />
-          </Section>
+            {moreFieldsOpen && (
+              <AddButton
+                label={t('contacts.form.add_email', 'Add email')}
+                onPress={() => updateForm('emails', [...form.emails, { address: '', context: '' }])}
+              />
+            )}
+          </View>
 
-          {/* Phone */}
-          <Section icon={<Phone size={16} color={c.textMuted} />} label={t('contacts.form.phone', 'Phone')}>
+          <View style={styles.primaryGroup}>
+            <Text style={styles.fieldLabel}>{t('contacts.form.phone', 'Phone')}</Text>
             {form.phones.map((p, i) => (
               <RemovableRow
                 key={i}
@@ -1042,114 +955,272 @@ export default function ContactFormScreen() {
                     updateForm('phones', next);
                   }}
                 />
-                <Pills
-                  value={p.feature}
-                  options={withStored(
-                    opts.phoneFeatures,
-                    storedRow('phones', p.key)?.feature,
-                    storedRow('phones', p.key)?.feature === PHONE_LABEL && p.key
-                      ? existing?.phones?.[p.key]?.label : undefined,
-                  )}
-                  onChange={(v) => {
-                    const next = [...form.phones];
-                    next[i] = { ...p, feature: v };
-                    updateForm('phones', next);
-                  }}
-                />
-                <Pills
-                  value={p.context}
-                  options={withStored(opts.contexts, storedRow('phones', p.key)?.context)}
-                  onChange={(v) => {
-                    const next = [...form.phones];
-                    next[i] = { ...p, context: v };
-                    updateForm('phones', next);
-                  }}
-                />
-              </RemovableRow>
-            ))}
-            <AddButton
-              label={t('contacts.form.add_phone', 'Add phone')}
-              onPress={() => updateForm('phones', [...form.phones, { number: '', context: '', feature: '' }])}
-            />
-          </Section>
-
-          {/* Work */}
-          <Section
-            icon={<Building size={16} color={c.textMuted} />}
-            label={t('contacts.form.section_work', 'Work & Organization')}
-            collapsible
-            defaultOpen={form.orgs.length > 0}
-          >
-            {form.orgs.map((o, i) => (
-              <RemovableRow
-                key={i}
-                onRemove={() => updateForm('orgs', form.orgs.filter((_, idx) => idx !== i))}
-              >
-                {!(form.isOrg && i === 0) && (
-                  <Field label={t('contacts.form.organization', 'Organization')}>
-                    <TextInput
-                      accessibilityLabel={t('contacts.form.organization', 'Organization')}
-                      style={styles.input}
-                      placeholder={t('contacts.form.organization_placeholder', 'Company name')}
-                      placeholderTextColor={c.textMuted}
-                      value={o.name}
-                      onChangeText={(v) => {
-                        const next = [...form.orgs];
-                        next[i] = { ...o, name: v };
-                        updateForm('orgs', next);
+                {moreFieldsOpen && (
+                  <>
+                    <Pills
+                      value={p.feature}
+                      options={withStored(
+                        opts.phoneFeatures,
+                        storedRow('phones', p.key)?.feature,
+                        storedRow('phones', p.key)?.feature === PHONE_LABEL && p.key
+                          ? existing?.phones?.[p.key]?.label : undefined,
+                      )}
+                      onChange={(v) => {
+                        const next = [...form.phones];
+                        next[i] = { ...p, feature: v };
+                        updateForm('phones', next);
                       }}
                     />
-                  </Field>
+                    <Pills
+                      value={p.context}
+                      options={withStored(opts.contexts, storedRow('phones', p.key)?.context)}
+                      onChange={(v) => {
+                        const next = [...form.phones];
+                        next[i] = { ...p, context: v };
+                        updateForm('phones', next);
+                      }}
+                    />
+                  </>
                 )}
-                <Field label={t('contacts.form.department', 'Department')}>
-                  <TextInput
-                    accessibilityLabel={t('contacts.form.department', 'Department')}
-                    style={styles.input}
-                    placeholder={t('contacts.form.department_placeholder', 'Department')}
-                    placeholderTextColor={c.textMuted}
-                    value={o.department}
-                    onChangeText={(v) => {
-                      const next = [...form.orgs];
-                      next[i] = { ...o, department: v };
-                      updateForm('orgs', next);
-                    }}
-                  />
-                </Field>
-                <Field label={t('contacts.form.job_title', 'Job title')}>
-                  <TextInput
-                    accessibilityLabel={t('contacts.form.job_title', 'Job title')}
-                    style={styles.input}
-                    placeholder={t('contacts.form.job_title_placeholder', 'e.g., Software Engineer')}
-                    placeholderTextColor={c.textMuted}
-                    value={o.jobTitle}
-                    onChangeText={(v) => {
-                      const next = [...form.orgs];
-                      next[i] = { ...o, jobTitle: v };
-                      updateForm('orgs', next);
-                    }}
-                  />
-                </Field>
-                <Field label={t('contacts.form.role', 'Role')}>
-                  <TextInput
-                    accessibilityLabel={t('contacts.form.role', 'Role')}
-                    style={styles.input}
-                    placeholder={t('contacts.form.role_placeholder', 'e.g., Team Lead')}
-                    placeholderTextColor={c.textMuted}
-                    value={o.role}
-                    onChangeText={(v) => {
-                      const next = [...form.orgs];
-                      next[i] = { ...o, role: v };
-                      updateForm('orgs', next);
-                    }}
-                  />
-                </Field>
               </RemovableRow>
             ))}
-            <AddButton
-              label={t('contacts.form.add_organization', 'Add organization')}
-              onPress={() => updateForm('orgs', [...form.orgs, { name: '', department: '', jobTitle: '', role: '' }])}
+            {moreFieldsOpen && (
+              <AddButton
+                label={t('contacts.form.add_phone', 'Add phone')}
+                onPress={() => updateForm('phones', [...form.phones, { number: '', context: '', feature: '' }])}
+              />
+            )}
+          </View>
+
+          <Field label={t('contacts.form.organization', 'Organization')}>
+            <TextInput
+              accessibilityLabel={t('contacts.form.organization', 'Organization')}
+              style={styles.input}
+              placeholder={t('contacts.form.organization_placeholder', 'Company name')}
+              ref={orgRef}
+              placeholderTextColor={c.textMuted}
+              value={form.orgs[0]?.name || ''}
+              onChangeText={(v) => updatePrimaryOrg('name', v)}
             />
-          </Section>
+          </Field>
+
+          <Field label={t('contacts.form.job_title', 'Job title')}>
+            <TextInput
+              accessibilityLabel={t('contacts.form.job_title', 'Job title')}
+              style={styles.input}
+              placeholder={t('contacts.form.job_title_placeholder', 'e.g., Software Engineer')}
+              placeholderTextColor={c.textMuted}
+              value={form.orgs[0]?.jobTitle || ''}
+              onChangeText={(v) => updatePrimaryOrg('jobTitle', v)}
+            />
+          </Field>
+
+          {addressBookSection}
+
+          <Pressable
+            onPress={() => setMoreFieldsOpen((v) => !v)}
+            style={styles.moreFieldsToggle}
+            accessibilityRole="button"
+            accessibilityState={{ expanded: moreFieldsOpen }}
+          >
+            <Text style={styles.moreFieldsText}>
+              {t('ux_pim_contact.more_fields', 'More fields')}
+            </Text>
+            {moreFieldsOpen
+              ? <ChevronDown size={16} color={c.primary} />
+              : <ChevronRight size={16} color={c.primary} />}
+          </Pressable>
+
+          {moreFieldsOpen && (
+            <>
+              <Section icon={<User size={16} color={c.textMuted} />} label={t('contacts.form.section_identity', 'Name & Identity')}>
+                <Pills
+                  value={form.isOrg ? 'org' : 'person'}
+                  options={opts.kind}
+                  onChange={(v) => {
+                    const isOrg = v === 'org';
+                    setDirty(true);
+                    setForm((f) => ({
+                      ...f,
+                      isOrg,
+                      orgs: isOrg && f.orgs.length === 0
+                        ? [{ name: '', department: '', jobTitle: '', role: '' }]
+                        : f.orgs,
+                    }));
+                  }}
+                />
+                {!form.isOrg && (
+                  <>
+                    <View style={styles.row2}>
+                      <Field label={t('contacts.form.prefix', 'Prefix')}>
+                        <TextInput
+                          accessibilityLabel={t('contacts.form.prefix', 'Prefix')}
+                          style={styles.input}
+                          placeholder={t('contacts.form.prefix_placeholder', 'Dr., Mr., Mrs.')}
+                          ref={prefixRef}
+                          returnKeyType="next"
+                          blurOnSubmit={false}
+                          onSubmitEditing={() => suffixRef.current?.focus()}
+                          placeholderTextColor={c.textMuted}
+                          value={form.prefix}
+                          onChangeText={(v) => updateForm('prefix', v)}
+                        />
+                      </Field>
+                      <Field label={t('contacts.form.suffix', 'Suffix')}>
+                        <TextInput
+                          accessibilityLabel={t('contacts.form.suffix', 'Suffix')}
+                          style={styles.input}
+                          placeholder={t('contacts.form.suffix_placeholder', 'Jr., Sr., III')}
+                          ref={suffixRef}
+                          returnKeyType="next"
+                          blurOnSubmit={false}
+                          onSubmitEditing={() => middleRef.current?.focus()}
+                          placeholderTextColor={c.textMuted}
+                          value={form.suffix}
+                          onChangeText={(v) => updateForm('suffix', v)}
+                        />
+                      </Field>
+                    </View>
+                    <Field label={t('contacts.form.middle_name', 'Middle name')}>
+                      <TextInput
+                        accessibilityLabel={t('contacts.form.middle_name', 'Middle name')}
+                        style={styles.input}
+                        placeholder={t('contacts.form.middle_name', 'Middle name')}
+                        ref={middleRef}
+                        returnKeyType="next"
+                        blurOnSubmit={false}
+                        onSubmitEditing={() => fullRef.current?.focus()}
+                        placeholderTextColor={c.textMuted}
+                        value={form.middle}
+                        onChangeText={(v) => updateForm('middle', v)}
+                      />
+                    </Field>
+                    {form.nicknames.map((nick, i) => (
+                      <Field key={i} label={i === 0 ? t('contacts.form.nickname', 'Nickname') : undefined}>
+                        <View style={styles.dateInputRow}>
+                          <TextInput
+                            accessibilityLabel={t('contacts.form.nickname', 'Nickname')}
+                            style={[styles.input, { flex: 1 }]}
+                            placeholder={t('contacts.form.nickname_placeholder', 'Nickname')}
+                            placeholderTextColor={c.textMuted}
+                            value={nick.name}
+                            onChangeText={(v) => {
+                              const next = [...form.nicknames];
+                              next[i] = { ...nick, name: v };
+                              updateForm('nicknames', next);
+                            }}
+                          />
+                          {form.nicknames.length > 1 && (
+                            <Pressable
+                              onPress={() => updateForm('nicknames', form.nicknames.filter((_, idx) => idx !== i))}
+                              hitSlop={8}
+                              style={styles.removeBtn}
+                              accessibilityRole="button"
+                              accessibilityLabel={t('common.remove', 'Remove')}
+                            >
+                              <XIcon size={14} color={c.textMuted} />
+                            </Pressable>
+                          )}
+                        </View>
+                      </Field>
+                    ))}
+                    {form.nicknames.every((n) => n.name.trim()) && (
+                      <AddButton label={t('contacts.form.add_nickname', 'Add nickname')} onPress={() => updateForm('nicknames', [...form.nicknames, { name: '' }])} />
+                    )}
+                  </>
+                )}
+                <Field label={t('contacts.form.display_name_optional', 'Display name (optional)')}>
+                  <TextInput
+                    accessibilityLabel={t('contacts.form.display_name_optional', 'Display name (optional)')}
+                    style={styles.input}
+                    placeholder={t('contacts.form.display_name_placeholder', 'Custom display name')}
+                    ref={fullRef}
+                    placeholderTextColor={c.textMuted}
+                    value={form.full}
+                    onChangeText={(v) => updateForm('full', v)}
+                  />
+                </Field>
+              </Section>
+
+              {/* Work */}
+              <Section
+                icon={<Building size={16} color={c.textMuted} />}
+                label={t('contacts.form.section_work', 'Work & Organization')}
+                collapsible
+                defaultOpen={form.orgs.length > 1 || form.orgs.some((o) => !!o.department.trim() || !!o.role.trim())}
+              >
+                {form.orgs.map((o, i) => (
+                  <RemovableRow
+                    key={i}
+                    onRemove={() => updateForm('orgs', form.orgs.filter((_, idx) => idx !== i))}
+                  >
+                    {i > 0 && (
+                      <>
+                        <Field label={t('contacts.form.organization', 'Organization')}>
+                          <TextInput
+                            accessibilityLabel={t('contacts.form.organization', 'Organization')}
+                            style={styles.input}
+                            placeholder={t('contacts.form.organization_placeholder', 'Company name')}
+                            placeholderTextColor={c.textMuted}
+                            value={o.name}
+                            onChangeText={(v) => {
+                              const next = [...form.orgs];
+                              next[i] = { ...o, name: v };
+                              updateForm('orgs', next);
+                            }}
+                          />
+                        </Field>
+                        <Field label={t('contacts.form.job_title', 'Job title')}>
+                          <TextInput
+                            accessibilityLabel={t('contacts.form.job_title', 'Job title')}
+                            style={styles.input}
+                            placeholder={t('contacts.form.job_title_placeholder', 'e.g., Software Engineer')}
+                            placeholderTextColor={c.textMuted}
+                            value={o.jobTitle}
+                            onChangeText={(v) => {
+                              const next = [...form.orgs];
+                              next[i] = { ...o, jobTitle: v };
+                              updateForm('orgs', next);
+                            }}
+                          />
+                        </Field>
+                      </>
+                    )}
+                    <Field label={t('contacts.form.department', 'Department')}>
+                      <TextInput
+                        accessibilityLabel={t('contacts.form.department', 'Department')}
+                        style={styles.input}
+                        placeholder={t('contacts.form.department_placeholder', 'Department')}
+                        placeholderTextColor={c.textMuted}
+                        value={o.department}
+                        onChangeText={(v) => {
+                          const next = [...form.orgs];
+                          next[i] = { ...o, department: v };
+                          updateForm('orgs', next);
+                        }}
+                      />
+                    </Field>
+                    <Field label={t('contacts.form.role', 'Role')}>
+                      <TextInput
+                        accessibilityLabel={t('contacts.form.role', 'Role')}
+                        style={styles.input}
+                        placeholder={t('contacts.form.role_placeholder', 'e.g., Team Lead')}
+                        placeholderTextColor={c.textMuted}
+                        value={o.role}
+                        onChangeText={(v) => {
+                          const next = [...form.orgs];
+                          next[i] = { ...o, role: v };
+                          updateForm('orgs', next);
+                        }}
+                      />
+                    </Field>
+                  </RemovableRow>
+                ))}
+                <AddButton
+                  label={t('contacts.form.add_organization', 'Add organization')}
+                  onPress={() => updateForm('orgs', [...form.orgs, { name: '', department: '', jobTitle: '', role: '' }])}
+                />
+              </Section>
 
           {/* Address */}
           <Section
@@ -1506,6 +1577,8 @@ export default function ContactFormScreen() {
 
           {categoriesSection}
           {notesSection}
+            </>
+          )}
         </ScrollView>
       </KeyboardAvoidingView>
 
@@ -1615,22 +1688,30 @@ function makeStyles(c: ThemePalette) {
       flexDirection: 'row',
       alignItems: 'center',
       gap: spacing.md,
-      paddingVertical: spacing.sm,
+      paddingVertical: spacing.xs,
     },
     photoBtn: { borderRadius: 999 },
     photoThumb: {
-      width: 80, height: 80,
-      borderRadius: 40,
+      width: 56, height: 56,
+      borderRadius: 28,
       backgroundColor: c.surface,
     },
     photoPlaceholder: {
       alignItems: 'center', justifyContent: 'center',
       borderWidth: 1, borderColor: c.border, borderStyle: 'dashed',
     },
-    previewName: { ...typography.h3, color: c.text },
-    previewHint: { ...typography.caption, color: c.textMuted, marginTop: 2 },
-    removePhotoBtn: { marginTop: spacing.xs },
+    photoActions: { gap: spacing.xs },
+    uploadPhotoLabel: { ...typography.bodyMedium, color: c.primary },
     removePhotoLabel: { ...typography.caption, color: c.error },
+    primaryGroup: { gap: spacing.xs },
+    moreFieldsToggle: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: spacing.xs,
+      paddingVertical: spacing.xs,
+      alignSelf: 'flex-start',
+    },
+    moreFieldsText: { ...typography.bodyMedium, color: c.primary },
 
     section: { gap: spacing.sm },
     sectionHeader: {
