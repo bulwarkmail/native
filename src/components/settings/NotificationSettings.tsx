@@ -257,6 +257,18 @@ export function NotificationSettings() {
     setPushStatus(outcome.error
       ? { kind: 'error', message: describeError(outcome.error) }
       : { kind: 'enabled' });
+    // A Google-free device falls back to UnifiedPush during setup (#186);
+    // re-read transport and distributors so the picker appears immediately.
+    const nextTransport = await getStoredPushTransport();
+    setTransport(nextTransport ?? 'fcm');
+    if (upSupported) {
+      const [upDistributors, upSaved] = await Promise.all([
+        getUnifiedPushDistributors(),
+        getSavedUnifiedPushDistributor(),
+      ]);
+      setDistributors(upDistributors);
+      setSavedDistributor(upSaved);
+    }
     void refreshDevices(outcome.relayBaseUrl);
   };
 

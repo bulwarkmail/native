@@ -544,6 +544,28 @@ describe('setupPushNotifications subscription shape', () => {
       modules.BulwarkUnifiedPush.getDistributors.mockImplementation(async () => ['io.heckel.ntfy']);
     }
   });
+
+  it('persists UnifiedPush and returns distributor error when two distributors are installed (#186)', async () => {
+    const modules = NativeModules as {
+      BulwarkFcm: { getToken: ReturnType<typeof vi.fn> };
+      BulwarkUnifiedPush: {
+        getDistributors: ReturnType<typeof vi.fn>;
+        getSavedDistributor: ReturnType<typeof vi.fn>;
+      };
+    };
+    modules.BulwarkFcm.getToken.mockRejectedValueOnce(new Error('SERVICE_NOT_AVAILABLE'));
+    modules.BulwarkUnifiedPush.getDistributors.mockResolvedValue(['io.heckel.ntfy', 'org.unifiedpush.distributor.sunup']);
+    modules.BulwarkUnifiedPush.getSavedDistributor.mockResolvedValue(null);
+    try {
+      const outcome = await enablePushFromSettings({ relayBaseUrl: RELAY });
+      expect(outcome.enabled).toBe(false);
+      expect((outcome.error as { phase?: string })?.phase).toBe('distributor');
+      expect(await getStoredPushTransport()).toBe('unifiedpush');
+    } finally {
+      modules.BulwarkUnifiedPush.getDistributors.mockImplementation(async () => ['io.heckel.ntfy']);
+      modules.BulwarkUnifiedPush.getSavedDistributor.mockResolvedValue(null);
+    }
+  });
 });
 
 describe('push types for device sync (#34)', () => {
