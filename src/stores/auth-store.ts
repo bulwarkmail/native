@@ -205,6 +205,8 @@ async function forgetRemovedAccount(accountId: string): Promise<void> {
   void forgetCachedIdentities(accountId);
   // Drafts its composers kept on the device while signed out of the server.
   void clearRescuedDrafts(accountId);
+  // Queued offline mutations and sends belonging only to this login.
+  await useOutboxStore.getState().clearAccount(accountId).catch(() => undefined);
   try {
     const feeds = useCalendarSubscriptionsStore;
     // On a cold start the stored list may not have been read yet; written
@@ -1270,6 +1272,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     await jmapClient.clearAccountCredentials(accountId).catch(() => undefined);
     useEmailStore.getState().removeAccount(accountId);
     clearViewerCaches();
+    clearVerifiedBrandSenders(accountId);
     accountStore.removeAccount(accountId);
     await forgetRemovedAccount(accountId);
   },

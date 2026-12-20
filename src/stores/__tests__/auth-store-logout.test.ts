@@ -384,6 +384,16 @@ describe('what a sign-out leaves behind', () => {
     expect(leftovers()).toEqual({ searches: [], feeds: [] });
     expect(clearAppCookies).toHaveBeenCalled();
   });
+
+  it('clears the removed account outbox queue without touching other accounts', async () => {
+    await signedIn(A, B);
+    const clearAccountSpy = vi.spyOn(useOutboxStore.getState(), 'clearAccount');
+
+    await useAuthStore.getState().removeAccount(B);
+    expect(clearAccountSpy).toHaveBeenCalledWith(B);
+    expect(useAccountStore.getState().accounts.map((a) => a.id)).toEqual([A]);
+    clearAccountSpy.mockRestore();
+  });
 });
 
 describe("a sign-out the organisation's session limits ask for (Stalwart 1.0)", () => {

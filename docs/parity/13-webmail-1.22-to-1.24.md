@@ -55,7 +55,7 @@ The six December phone choices are covered under Compose, Calendar, Contacts and
     - The sender logo and a trusted invitation show only for messages whose authentication results were written when they arrived. The message list shows an outside sender's logo once you have opened one of the sender's messages in the same account and it passed the sender check. Mail imported from a file is marked `$imported` and never shows a brand logo, a booking card or a verified invitation (GHSA-prh8-7whf-3x6r) (CHANGELOG.md:914, 1.21.2)
   - What RN does (src/lib/email-headers.ts, src/lib/structured-mail/trust.ts, src/lib/avatar-bimi.ts, src/lib/calendar-invitation.ts) Mail lists fetch `Received` alongside `Authentication-Results`, receipt-hop and `$imported` checks apply across sender warnings, BIMI logos, invitations, and structured cards, forged headers never fall back to internal trust, and verified sender logos are scoped to the active login and cleared on logout.
 
-- [ ] **Booking card origin and external links** (to build, P2)
+- [x] **Booking card origin and external links** (to build, P2)
   - What WEB does (lib/structured-mail/trust.ts:46)
     - A card names the domain that passed the mail server's sender check ("from shop.example") and marks buttons that lead to another site "Other site". It leaves out text that names another site or holds characters a card doesn't use, and shows only in the opened message and the conversation view. Checking a large mail for a forwarded booking no longer freezes the tab (GHSA-2c3h-qq57-gjfh) (CHANGELOG.md:915, 1.21.2)
   - What RN does (src/lib/structured-mail/trust.ts:128) There is aligned sender checking. The new origin labelling, other-site marker and forwarded-content bounds need a complete equivalent.
@@ -66,7 +66,7 @@ The six December phone choices are covered under Compose, Calendar, Contacts and
     - The offer to remove a cancelled meeting appears only when the organizer sent the cancellation (CHANGELOG.md:916, 1.21.2)
   - What RN does (src/lib/calendar-invitation.ts, src/lib/calendar-cancellation.ts, src/components/email/CalendarInvitationBanner.tsx) Cancellation removal checks both `trustLevel === 'trusted'` and that the sender matches the stored meeting organizer, re-checked before removing, and displays a notice when unverified or not from the organizer.
 
-- [ ] **App lock and suspended sessions** (to build, P2)
+- [x] **App lock and suspended sessions** (to build, P2)
   - What WEB does (lib/app-lock/controller.ts:104)
     - What app lock keeps while the app is locked is sealed with a post-quantum hybrid key (ML-KEM-768 with X25519), also when the app locks offline. When part of the app can't load, items are locked with the older encryption and the app says so once they open again (CHANGELOG.md:232, 1.23.0)
     - While the app lock is on, a push notification says only "New mail (account)", with no sender, subject or buttons, unless an unlocked Bulwark tab is open in this browser; where the service worker has no Web Locks it always does. Mail notifications and calendar reminders already on screen close when the app locks and when everyone signs out (GHSA-77fg-h3vg-rfr8) (CHANGELOG.md:923, 1.21.2)
@@ -84,13 +84,13 @@ The six December phone choices are covered under Compose, Calendar, Contacts and
     - A second mail server on the same host is a new owner on this device: what the device kept for the first one (offline mail, outbox, local drafts) is removed at the first sign-in to the second. The same happens when a server moves from http to https, to another port or to another path (CHANGELOG.md:913, 1.21.2)
   - What RN does (src/stores/auth-store.ts:243) The app reconciles session fingerprints. src/lib/server-change.ts:60–88 clears old bodies and queued operations. Test a new backend at the same host. Spot-check on device.
 
-- [ ] **Wipe a single login** (to build, P2)
+- [x] **Wipe a single login** (to build, P2)
   - What WEB does (lib/sign-out-cleanup.ts:82)
     - Wiping one login from the device takes all of its notification state and keeps the app lock and do not disturb of the logins that stay. When everyone signs out, rescued drafts, the notification list and old file lists go too, and a calendar reminder's notification opens only a page of this site (GHSA-77fg-h3vg-rfr8) (CHANGELOG.md:924, 1.21.2)
   - What RN does (src/stores/auth-store.ts:166) Full logout clears feature data. Single-login cleanup must also cover queued actions, shared push state and badges.
   - Fix hint. Audit removal by registry ID and cancel only that login's notifications, tracking and offline operations.
 
-- [ ] **OAuth issuer binding** (to build, P2)
+- [x] **OAuth issuer binding** (to build, P2)
   - What WEB does (lib/oauth/discovery.ts:23)
     - A refresh token is renewed and revoked only at the server that issued it, and a sign-in to a server the user typed is renewed there and nowhere else. Turning off custom servers (`allowCustomJmapEndpoint`), or removing a server from the server list, signs its users out at their next renewal (GHSA-xfhq-ghjr-5mvf) (CHANGELOG.md:907, 1.21.2)
     - Single sign-on completes only with the provider it was sent to: the issuer a provider names in its answer is checked against the issuer its metadata names, and a callback that repeats its code, state or issuer is refused. The desktop app shows the password page in the system browser for a typed server whose metadata names another issuer (GHSA-xfhq-ghjr-5mvf) (CHANGELOG.md:908, 1.21.2)
@@ -165,7 +165,7 @@ The six December phone choices are covered under Compose, Calendar, Contacts and
   - What RN does (src/api/masked-email.ts:38) Masked addresses exist without a selectable creation domain.
   - Fix hint. Offer permitted domains and preserve the default when only one is usable.
 
-- [ ] **App passwords on a restricted grant** (to build, P2)
+- [x] **App passwords on a restricted grant** (to build, P2)
   - What WEB does (stores/account-security-store.ts:218)
     - App passwords can be created on Stalwart 1.2 when the sign-in token holds less than the account (#1853) (CHANGELOG.md:686, 1.22.0)
   - What RN does (src/api/account-security.ts:651) Creation issues one request with buildCreateBody (:246) and throws on the first refusal.
@@ -570,7 +570,7 @@ The six December phone choices are covered under Compose, Calendar, Contacts and
   - What RN does (src/components/EmailBodyView.tsx:607) Native blocks or allows remote images and doesn't use the webmail authenticated image route.
   - Fix hint. Respect the operator's proxy mode for reader, replies and drafts without falling back to a direct sender request. Upstream proxy credentials stay on the server.
 
-- [ ] **Links to message parts** (to build, P2)
+- [x] **Links to message parts** (to build, P2)
   - What WEB does (lib/cid-part-link.ts:30)
     - A link to a part of a message in conversation view goes through the attachment check, as it does in the reader (GHSA-xvjh-v9c6-qcvc) (CHANGELOG.md:241, 1.23.0)
   - What RN does (src/components/email/AttachmentChips.tsx:162) Attachment actions have a preview source. Inline part navigation must use the same validation.
@@ -652,7 +652,7 @@ The six December phone choices are covered under Compose, Calendar, Contacts and
     - A message's style block no longer shows as text when its remote pictures are blocked (CHANGELOG.md:692, 1.22.0)
   - What RN does (src/lib/preview-text.ts:1) Native cleans preview text separately from the rendered body. Check HTML, style blocks and collapsed messages. Spot-check on device.
 
-- [ ] **Inline image request limits** (to build, P2)
+- [x] **Inline image request limits** (to build, P2)
   - What WEB does (components/email/email-body-frame.tsx:74)
     - Every inline image shows in a message with more of them than the server takes requests at once (#2071) (CHANGELOG.md:345, 1.23.0)
   - What RN does (src/components/EmailBodyView.tsx:689) Inline parts are prepared before rendering.
@@ -1810,7 +1810,7 @@ Mobile service changes already counted above include cb8bf6b02 (extra-only pairi
   - WEB 3c5286b6f,7b24d3bf4, lib/export-filename.ts:10. RN src/lib/calendar-ics-export.ts:206. Web applies a 100-unit limit to common stems, including events (lib/calendar-ics-export.ts:210). Native slices event names at 60 and email stems at 200 (src/lib/download-filename.ts:179). Contact sharing builds its own path (src/screens/ContactDetailScreen.tsx:287).
   - Fix hint. Use one safe stem helper for contacts and events. Preserve the extension and test combining marks and reserved names.
 
-- [ ] **Signature ownership on reopened drafts** (to build, P2)
+- [x] **Signature ownership on reopened drafts** (to build, P2)
   - WEB 0a86f20b4,e6cf78abb,7048c80dd,df0da2802, lib/draft-composer-data.ts:76. RN src/lib/signature-utils.ts:273. Web stores X-Bulwark-Signature end or none (lib/compose/draft-signature.ts:11–20, lib/jmap/submission.ts:183). Native replaces embedded markers or inserts above the quote at :282–303. I found no reader for that draft header.
   - Fix hint. Round-trip presence, removal and placement when a draft moves between clients. Check an existing draft before inserting the signature and test #191 separately.
 
