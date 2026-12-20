@@ -119,6 +119,7 @@ describe('the config plugin wires the renewal into the app', () => {
         'NotificationCategories.swift',
         'BulwarkIosClipboard.swift',
         'BulwarkIosClipboard.m',
+        'VerificationCode.swift',
       ]),
     );
     expect(internals.APP_SOURCE_FILES).not.toContain('NotificationService.swift');

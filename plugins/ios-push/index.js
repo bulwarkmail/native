@@ -40,7 +40,7 @@ const DEPLOYMENT_TARGET = '15.1';
 const SOURCE_FILES = ['NotificationService.swift', 'SharedKeychain.swift', 'Jmap.swift', 'PushRenewal.swift', 'NewMail.swift', 'VerificationCode.swift'];
 // Compiled into the app as well: the renewal on foreground and in the
 // background refresh task, notification categories, and sensitive pasteboard.
-const APP_SOURCE_FILES = ['SharedKeychain.swift', 'Jmap.swift', 'PushRenewal.swift', 'PushRenewalTask.swift', 'NotificationCategories.swift', 'BulwarkIosClipboard.swift', 'BulwarkIosClipboard.m'];
+const APP_SOURCE_FILES = ['SharedKeychain.swift', 'Jmap.swift', 'PushRenewal.swift', 'PushRenewalTask.swift', 'NotificationCategories.swift', 'BulwarkIosClipboard.swift', 'BulwarkIosClipboard.m', 'VerificationCode.swift'];
 // PushRenewalTask.identifier
 const RENEWAL_TASK_ID = 'org.bulwarkmail.mobile.push-renewal';
 const RENEWAL_REGISTER_CALL = 'PushRenewalTask.register()';

@@ -122,6 +122,7 @@ describe('the Xcode project after the iOS config plugins', () => {
         'NotificationCategories.swift',
         'BulwarkIosClipboard.swift',
         'BulwarkIosClipboard.m',
+        'VerificationCode.swift',
       ].map((f) => `${PROJECT}/${f}`)),
     );
     expect([...sources.NotificationService].sort()).toEqual(
