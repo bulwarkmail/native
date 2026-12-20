@@ -35,6 +35,10 @@ tags:
 - tapOn: "Close"
 - tapOn: "Back"
 
+- tapOn: "Actions"
+- extendedWaitUntil:
+    visible: "New Folder"
+    timeout: 10000
 - tapOn: "New Folder"
 - tapOn: "Folder name"
 - inputText: ${output.folder}

@@ -1,0 +1,134 @@
+# Reworked mobile views: docked reply pane, calendar week strip + event
+# visibility fields, contacts selection, files Actions menu, and reply read
+# state setting.
+appId: org.bulwarkmail.mobile
+name: Reworked views
+tags:
+  - features
+---
+- runFlow: ../subflows/signed-in.yaml
+
+# 1. Docked reply prompt bar in the reader.
+- evalScript: ${output.subject = 'E2E rework ' + DEVICE + '-' + Date.now()}
+- runScript:
+    file: ../scripts/helper.js
+    env:
+      CALL: /send?to=${ACCOUNT}&subject=${encodeURIComponent(output.subject)}
+- extendedWaitUntil:
+    visible: ".*${output.subject}.*"
+    timeout: 90000
+- runFlow:
+    file: ../subflows/open-message.yaml
+    env:
+      SUBJECT: ${output.subject}
+- extendedWaitUntil:
+    visible: "Reply to .*"
+    timeout: 15000
+- takeScreenshot: rework-01-reply-prompt
+- tapOn: "Reply to .*"
+- extendedWaitUntil:
+    visible: "Send"
+    timeout: 10000
+- takeScreenshot: rework-02-reply-docked
+- tapOn: "Close"
+- runFlow: ../subflows/close-message.yaml
+
+# 2. Phone calendar default week-strip view and event Show as / Visibility fields.
+- tapOn:
+    id: tab-calendar
+- extendedWaitUntil:
+    visible: ".*Would Like to Send You Notifications.*|Go to today"
+    timeout: 30000
+- runFlow: ../subflows/allow-notifications.yaml
+- extendedWaitUntil:
+    visible: "Go to today"
+    timeout: 30000
+- takeScreenshot: rework-03-calendar-weekstrip
+- tapOn: "New event"
+- extendedWaitUntil:
+    visible: "New task|Save"
+    timeout: 10000
+- runFlow:
+    when:
+      visible: "New task"
+    commands:
+      - tapOn: "New event"
+- extendedWaitUntil:
+    visible: "Save"
+    timeout: 10000
+- scrollUntilVisible:
+    element: "Show as"
+    direction: DOWN
+    timeout: 10000
+- assertVisible: "Visibility"
+- takeScreenshot: rework-04-event-visibility
+- tapOn: "Close"
+- extendedWaitUntil:
+    notVisible: "Save"
+    timeout: 10000
+
+# 3. Contacts selection checkbox.
+- tapOn:
+    id: tab-contacts
+- extendedWaitUntil:
+    visible: "All Contacts"
+    timeout: 30000
+- tapOn: "Select .*Alice.*"
+- extendedWaitUntil:
+    visible: "1 selected"
+    timeout: 10000
+- takeScreenshot: rework-05-contacts-selection
+- tapOn:
+    text: "Clear selection|Close|Cancel"
+    optional: true
+- runFlow:
+    when:
+      visible: "1 selected"
+    commands:
+      - tapOn: "Select .*Alice.*"
+
+# 4. Files Actions menu holds New Folder, Upload, and view toggle.
+- tapOn:
+    id: tab-files
+- extendedWaitUntil:
+    visible: ".*Documents.*"
+    timeout: 30000
+- tapOn: "Actions"
+- extendedWaitUntil:
+    visible: "New Folder"
+    timeout: 10000
+- assertVisible: "Upload"
+- assertVisible: "Grid view|List view"
+- takeScreenshot: rework-06-files-actions
+- tapOn:
+    text: "Cancel|Close"
+    optional: true
+- runFlow:
+    when:
+      visible: "New Folder"
+    commands:
+      - tapOn:
+          point: "50%,15%"
+
+# 5. Reading settings includes Mark as read after replying or forwarding.
+- tapOn:
+    id: tab-settings
+- extendedWaitUntil:
+    visible: "Search settings"
+    timeout: 20000
+- tapOn: "Search settings"
+- inputText: "Message spacing"
+- extendedWaitUntil:
+    visible: "Reading, .*"
+    timeout: 10000
+- tapOn: "Reading, .*"
+- extendedWaitUntil:
+    visible: "Mark as Read"
+    timeout: 10000
+- scrollUntilVisible:
+    element: "Mark as read after replying or forwarding"
+    direction: DOWN
+    timeout: 10000
+- takeScreenshot: rework-07-reading-reply-read
+- tapOn:
+    id: tab-mail
