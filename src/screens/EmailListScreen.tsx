@@ -47,7 +47,7 @@ import { useInternalMailDomains } from '../lib/avatar-internal-domains';
 import type { LoadListAttachments } from '../lib/list-attachments';
 import { useNetworkStore } from '../stores/network-store';
 import {
-  useEmailStore, effectiveFolderScope, spansAccounts, accountIdOfRow, deleteDestroysAcrossAccounts,
+  useEmailStore, effectiveFolderScope, spansAccounts, accountIdOfRow, permanentDeleteCount,
   searchSkipsTrashAndJunk, isTrashOrJunkRole, SCOPE_EXCEPT_TRASH_JUNK, spannedAccounts,
   type EmailFilters,
 } from '../stores/email-store';
@@ -86,7 +86,7 @@ import { localizeMailboxName } from '../lib/mailbox-label';
 import {
   collapseThreads, groupByThread, expandThreadSelection, getThreadTagIds, threadKeyOf, accountScopedId, rowKeyOf,
 } from '../lib/thread-utils';
-import { isPermanentDelete, confirmPermanentDelete } from '../lib/delete-confirm';
+import { confirmPermanentDelete } from '../lib/delete-confirm';
 import { confirmMailRemoval } from '../lib/mail-removal-confirm';
 import { moveSheetCurrentId } from '../lib/move-targets';
 import { listViewKey } from '../lib/list-view-key';
@@ -956,21 +956,17 @@ export default function EmailListScreen({
       );
       return;
     }
-    // Rows of a list spanning accounts are judged by their own folders.
-    const permanent = deleteDestroysAcrossAccounts(ids) ?? isPermanentDelete({
-      inTrash: currentMailboxId === trashMailboxId,
-      inJunk,
-      deleteAction,
-      permanentlyDeleteJunk,
-    });
-    if (permanent) {
-      if (!(await confirmPermanentDelete(ids.length, t))) return;
+    // Partition by each message's own folders (#2175) so mixed search hits
+    // only count irreversible destroys in the confirmation prompt.
+    const foreverCount = permanentDeleteCount(ids, rowScope === 'current' ? currentMailboxId : null);
+    if (foreverCount > 0) {
+      if (!(await confirmPermanentDelete(foreverCount, t))) return;
     } else if (!(await confirmMailRemoval('delete', ids.length, t))) {
       return;
     }
     if (ids.length === 1) await deleteEmailAction(ids[0], trashMailboxId, currentMailboxId);
     else await deleteEmailsBatch(ids, trashMailboxId, currentMailboxId);
-  }, [currentMailboxId, trashMailboxId, inJunk, deleteAction, permanentlyDeleteJunk, deleteEmailAction, deleteEmailsBatch, t]);
+  }, [currentMailboxId, trashMailboxId, rowScope, deleteEmailAction, deleteEmailsBatch, t]);
 
   const handleSwipeAction = React.useCallback((id: string, action: SwipeAction) => {
     if (action === 'none') return;
@@ -1170,14 +1166,9 @@ export default function EmailListScreen({
       return;
     }
     const ids = selectedMessageIds;
-    const permanent = deleteDestroysAcrossAccounts(ids) ?? isPermanentDelete({
-      inTrash: currentMailboxId === trash.id,
-      inJunk,
-      deleteAction,
-      permanentlyDeleteJunk,
-    });
-    if (permanent) {
-      if (!(await confirmPermanentDelete(ids.length, t))) return;
+    const foreverCount = permanentDeleteCount(ids, rowScope === 'current' ? currentMailboxId : null);
+    if (foreverCount > 0) {
+      if (!(await confirmPermanentDelete(foreverCount, t))) return;
     } else if (!(await confirmMailRemoval('delete', ids.length, t))) {
       return;
     }

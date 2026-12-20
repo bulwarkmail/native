@@ -53,6 +53,13 @@ import { buildListSort, markKeywordSortUnsupported } from '../lib/keyword-sort-p
 import { generateAccountId } from '../lib/account-utils';
 import { applyKeywordPatch, revertKeywordPatch, type KeywordPatch } from '../lib/keyword-patch';
 import { rememberTrashOrigins } from '../lib/trash-origin';
+import {
+  deletePolicyFor,
+  destroysOnDelete as messageDestroysOnDelete,
+  folderIdsOf,
+  mailboxesWithout,
+  partitionDelete,
+} from '../lib/delete-messages';
 import { t } from './locale-store';
 import { useSettingsStore } from './settings-store';
 import { useOfflineCacheStore } from './offline-cache-store';
@@ -939,17 +946,16 @@ async function fetchSpanningPage(
 }
 
 // Whether deleting a row of a list that spans accounts destroys it instead of
-// moving it to its account's Trash: the rule `deleteEmail` applies to the
-// folder on screen, per row — in that Trash already, the "permanent" delete
-// action, or in Junk with "permanently delete junk".
+// moving it to its account's Trash: the rule `deleteEmail` applies per row from
+// its own mailbox membership (never the folder on screen).
 function destroysOnDelete(state: EmailState, email: Email): boolean {
   const settings = useSettingsStore.getState();
-  if (settings.deleteAction === 'permanent') return true;
   const mailboxes = accountMailboxes(state.mailboxes, rowAccountId(state, email));
-  const trash = findTrashMailbox(mailboxes);
-  if (trash && email.mailboxIds?.[trash.originalId ?? trash.id]) return true;
-  const junk = findJunkMailbox(mailboxes);
-  return !!(settings.permanentlyDeleteJunk && junk && email.mailboxIds?.[junk.originalId ?? junk.id]);
+  return messageDestroysOnDelete(email, deletePolicyFor(mailboxes, {
+    viewedMailboxId: null,
+    deleteAction: settings.deleteAction,
+    permanentlyDeleteJunk: settings.permanentlyDeleteJunk,
+  }));
 }
 
 /**
@@ -962,6 +968,44 @@ export function deleteDestroysAcrossAccounts(emailIds: string[]): boolean | null
   const rows = spanningRows(state, emailIds);
   if (rows.length === 0) return null;
   return rows.some((e) => destroysOnDelete(state, e));
+}
+
+/**
+ * Exact number of messages among `emailIds` that deleting would permanently
+ * destroy (as opposed to moving to Trash or removing only from the viewed
+ * Trash/Junk folder while keeping another folder copy).
+ */
+export function permanentDeleteCount(emailIds: string[], viewedMailboxId?: string | null): number {
+  const state = useEmailStore.getState();
+  const spanning = spanningRows(state, emailIds);
+  if (spanning.length > 0) {
+    return spanning.filter((e) => destroysOnDelete(state, e)).length;
+  }
+  const settings = useSettingsStore.getState();
+  const scoped = mailboxesForSiblingOf(state.mailboxes, state.currentMailboxId);
+  const trash = findTrashMailbox(scoped);
+  const trashRawId = trash ? rawMailboxId(state.mailboxes, trash.id) : null;
+  const viewedRawId = viewedMailboxId ? rawMailboxId(state.mailboxes, viewedMailboxId) : null;
+  const policy = deletePolicyFor(scoped, {
+    viewedMailboxId: viewedRawId,
+    deleteAction: settings.deleteAction,
+    permanentlyDeleteJunk: settings.permanentlyDeleteJunk,
+  });
+  const rows = rowsByKey(state, emailIds);
+  if (rows.length === 0) {
+    return settings.deleteAction === 'permanent' || (!!viewedRawId && viewedRawId === trashRawId)
+      ? emailIds.length
+      : 0;
+  }
+  let count = 0;
+  for (const row of rows) {
+    if (folderIdsOf(row).length === 0) {
+      if (settings.deleteAction === 'permanent' || (!!viewedRawId && viewedRawId === trashRawId)) count += 1;
+    } else if (messageDestroysOnDelete(row, policy)) {
+      count += 1;
+    }
+  }
+  return count;
 }
 
 /** The JMAP account a row of the list on screen lives under; undefined = the user's own. */
@@ -1943,21 +1987,19 @@ export const useEmailStore = create<EmailState>()(
     const trash = refFor(state.mailboxes, trashMailboxId);
     const source = refFor(state.mailboxes, currentMailboxId);
     assertViewedAccount(viewed, trash, source);
-    const junkMailbox = mailboxesForSiblingOf(state.mailboxes, currentMailboxId)
-      .find((m) => m.role === 'junk' || m.role === 'spam');
-    const junkId = junkMailbox ? rawMailboxId(state.mailboxes, junkMailbox.id) : null;
-    const inJunk = !!(junkId && email?.mailboxIds?.[junkId]);
-    const inTrash = currentMailboxId === trashMailboxId;
-
-    // Resolve effective destination:
-    // - already in trash → must destroy (no further folder to move to)
-    // - in junk and the user opted to skip the trash for junk → destroy
-    // - the user set 'permanent' as the global default → destroy
-    // - otherwise → move to trash and offer undo
-    const destroy =
-      inTrash ||
-      settings.deleteAction === 'permanent' ||
-      (settings.permanentlyDeleteJunk && inJunk);
+    const scoped = mailboxesForSiblingOf(state.mailboxes, currentMailboxId);
+    const viewingFolder = !!viewed || effectiveFolderScope(state.searchQuery, state.filters, openRoleOf(state)) === 'current';
+    const policy = deletePolicyFor(scoped, {
+      viewedMailboxId: viewingFolder ? source.id : null,
+      deleteAction: settings.deleteAction,
+      permanentlyDeleteJunk: settings.permanentlyDeleteJunk,
+    });
+    const hasFolders = !!email && folderIdsOf(email).length > 0;
+    const plan = hasFolders ? partitionDelete([email!], policy) : null;
+    const destroy = plan
+      ? plan.forever.length > 0
+      : currentMailboxId === trashMailboxId || settings.deleteAction === 'permanent';
+    const leaveMailboxId = plan?.leave[0]?.leaveMailboxId ?? null;
 
     if (destroy) {
       // Use the trash mailbox as the "current" so apiDeleteEmail takes the
@@ -1967,11 +2009,23 @@ export const useEmailStore = create<EmailState>()(
         () => apiDeleteEmail(emailId, trash.id, trash.id, trash.accountId),
       );
       dropFromCache([emailId], trash.accountId);
-    } else {
-      const target = mailboxesAfterMove(email?.mailboxIds, source.id, trash.id);
+    } else if (leaveMailboxId && email) {
+      const target = mailboxesWithout(email.mailboxIds, leaveMailboxId);
       await applyOrQueue(
         { kind: 'mailboxes', emailId, accountId: source.accountId, mailboxIds: target },
-        () => apiDeleteEmail(emailId, trash.id, source.id, source.accountId),
+        () => restoreEmailMailboxes([{ id: emailId, mailboxIds: target }], source.accountId),
+      );
+      patchCache(emailId, { mailboxIds: target }, source.accountId);
+    } else {
+      const moveFromSource = source.id !== trash.id && (!hasFolders || !!email?.mailboxIds?.[source.id]);
+      const target = moveFromSource
+        ? mailboxesAfterMove(email?.mailboxIds, source.id, trash.id)
+        : { [trash.id]: true };
+      await applyOrQueue(
+        { kind: 'mailboxes', emailId, accountId: source.accountId, mailboxIds: target },
+        () => moveFromSource
+          ? apiDeleteEmail(emailId, trash.id, source.id, source.accountId)
+          : restoreEmailMailboxes([{ id: emailId, mailboxIds: target }], source.accountId),
       );
       // So Restore can put it back where it was (lib/trash-origin.ts).
       rememberTrashOrigins([emailId], currentMailboxId, trashMailboxId);
@@ -2006,7 +2060,9 @@ export const useEmailStore = create<EmailState>()(
       set({
         pendingUndo: {
           kind: 'delete',
-          label: t('email_list.moved_to_trash', 'Email moved to Trash'),
+          label: leaveMailboxId
+            ? t('email_list.removed_from_folder', 'Removed from folder')
+            : t('email_list.moved_to_trash', 'Email moved to Trash'),
           createdAt: Date.now(),
           accountId: source.accountId,
           items: [{ email, originalMailboxIds: original }],
@@ -2134,33 +2190,61 @@ export const useEmailStore = create<EmailState>()(
 
   deleteEmailsBatch: async (emailIds, trashMailboxId, currentMailboxId) => {
     await undoReachedServer;
-    const { mailboxes } = get();
+    const state = get();
+    const { mailboxes } = state;
     // A list spanning accounts files each row in its own account (#1082).
-    const spanning = spanningRows(get(), emailIds);
+    const spanning = spanningRows(state, emailIds);
     if (spanning.length > 0) return fileAcrossAccounts('delete', spanning);
     const settings = useSettingsStore.getState();
     const trash = refFor(mailboxes, trashMailboxId);
     const source = refFor(mailboxes, currentMailboxId);
-    const junkMailbox = mailboxesForSiblingOf(mailboxes, currentMailboxId)
-      .find((m) => m.role === 'junk' || m.role === 'spam');
-    const junkId = junkMailbox ? rawMailboxId(mailboxes, junkMailbox.id) : null;
-    const inTrash = currentMailboxId === trashMailboxId;
-    const targets = rowsByKey(get(), emailIds);
+    const scoped = mailboxesForSiblingOf(mailboxes, currentMailboxId);
+    const viewingFolder = effectiveFolderScope(state.searchQuery, state.filters, openRoleOf(state)) === 'current';
+    const policy = deletePolicyFor(scoped, {
+      viewedMailboxId: viewingFolder ? source.id : null,
+      deleteAction: settings.deleteAction,
+      permanentlyDeleteJunk: settings.permanentlyDeleteJunk,
+    });
+    const targets = rowsByKey(state, emailIds);
     if (targets.length === 0) return;
 
-    // Split into permanent-destroy vs move-to-trash following the same policy
-    // as the single delete: trash folder, global "permanent" default, or the
-    // skip-trash-for-junk option each force a destroy.
+    // Partition by each message's own mailbox membership (#2175) so mixed
+    // search results never depend solely on the previously browsed folder.
     const toDestroy: Email[] = [];
+    const toLeave: Array<{ email: Email; leaveMailboxId: string; target: Record<string, boolean> }> = [];
     const toTrash: Email[] = [];
+    const toMoveFromSource: Email[] = [];
+    const toSetTrash: Email[] = [];
     for (const e of targets) {
-      const inJunk = !!(junkId && e.mailboxIds?.[junkId]);
-      const destroy =
-        inTrash ||
-        settings.deleteAction === 'permanent' ||
-        (settings.permanentlyDeleteJunk && inJunk);
-      (destroy ? toDestroy : toTrash).push(e);
+      const hasFolders = folderIdsOf(e).length > 0;
+      if (!hasFolders) {
+        if (currentMailboxId === trashMailboxId || settings.deleteAction === 'permanent') {
+          toDestroy.push(e);
+        } else {
+          toTrash.push(e);
+          if (source.id !== trash.id) toMoveFromSource.push(e);
+          else toSetTrash.push(e);
+        }
+        continue;
+      }
+      const plan = partitionDelete([e], policy);
+      if (plan.forever.length > 0) {
+        toDestroy.push(e);
+      } else if (plan.leave.length > 0) {
+        const { leaveMailboxId } = plan.leave[0];
+        toLeave.push({ email: e, leaveMailboxId, target: mailboxesWithout(e.mailboxIds, leaveMailboxId) });
+      } else {
+        toTrash.push(e);
+        if (source.id !== trash.id && e.mailboxIds?.[source.id]) toMoveFromSource.push(e);
+        else toSetTrash.push(e);
+      }
     }
+
+    const trashTargetFor = (e: Email): Record<string, boolean> => (
+      source.id !== trash.id && (folderIdsOf(e).length === 0 || !!e.mailboxIds?.[source.id])
+        ? mailboxesAfterMove(e.mailboxIds, source.id, trash.id)
+        : { [trash.id]: true }
+    );
 
     // "Move to Trash and mark as read" (#323): also clear unread state for the
     // moved-to-trash messages when that delete action is selected.
@@ -2177,11 +2261,17 @@ export const useEmailStore = create<EmailState>()(
         emailId: e.id,
         accountId: trash.accountId,
       })),
+      ...toLeave.map(({ email: e, target }): OutboxOp => ({
+        kind: 'mailboxes',
+        emailId: e.id,
+        accountId: source.accountId,
+        mailboxIds: target,
+      })),
       ...toTrash.map((e): OutboxOp => ({
         kind: 'mailboxes',
         emailId: e.id,
         accountId: source.accountId,
-        mailboxIds: mailboxesAfterMove(e.mailboxIds, source.id, trash.id),
+        mailboxIds: trashTargetFor(e),
       })),
       ...toMarkRead.map((e): OutboxOp => ({
         kind: 'keywords',
@@ -2213,8 +2303,14 @@ export const useEmailStore = create<EmailState>()(
       if (toDestroy.length > 0) {
         await step(() => apiDeleteEmails(toDestroy.map((e) => e.id), trash.id, trash.id, trash.accountId));
       }
-      if (toTrash.length > 0) {
-        await step(() => apiMoveEmails(toTrash.map((e) => e.id), source.id, trash.id, source.accountId));
+      if (toLeave.length > 0) {
+        await step(() => restoreEmailMailboxes(toLeave.map(({ email: e, target }) => ({ id: e.id, mailboxIds: target })), source.accountId));
+      }
+      if (toMoveFromSource.length > 0) {
+        await step(() => apiMoveEmails(toMoveFromSource.map((e) => e.id), source.id, trash.id, source.accountId));
+      }
+      if (toSetTrash.length > 0) {
+        await step(() => restoreEmailMailboxes(toSetTrash.map((e) => ({ id: e.id, mailboxIds: { [trash.id]: true } })), source.accountId));
       }
       const markRead = [...markReadIds].filter((id) => !kept.has(id));
       if (markRead.length > 0) {
@@ -2229,32 +2325,42 @@ export const useEmailStore = create<EmailState>()(
       }
     });
     const destroyed = toDestroy.filter((e) => !kept.has(e.id));
+    const left = toLeave.filter(({ email: e }) => !kept.has(e.id));
     const trashed = toTrash.filter((e) => !kept.has(e.id));
     // So Restore can put them back where they were (lib/trash-origin.ts).
     rememberTrashOrigins(trashed.map((e) => e.id), currentMailboxId, trashMailboxId);
 
     if (destroyed.length > 0) dropFromCache(destroyed.map((e) => e.id), trash.accountId);
+    for (const { email: e, target } of left) {
+      patchCache(e.id, { mailboxIds: target }, source.accountId);
+    }
     for (const e of trashed) {
       patchCache(e.id, {
-        mailboxIds: mailboxesAfterMove(e.mailboxIds, source.id, trash.id),
+        mailboxIds: trashTargetFor(e),
         ...(markReadIds.has(e.id) && !leftUnread.has(e.id) ? { keywords: markReadPatch } : {}),
       }, source.accountId);
     }
 
-    const removed = new Set([...destroyed, ...trashed].map(rowKeyOf));
+    const removed = new Set([...destroyed, ...left.map((item) => item.email), ...trashed].map(rowKeyOf));
     set({ emails: get().emails.filter((e) => !removed.has(rowKeyOf(e))) });
 
-    // Only the moved-to-trash items are recoverable; destroyed ones are gone.
-    if (trashed.length > 0) {
+    // Only the moved-to-trash and removed-from-folder items are recoverable;
+    // destroyed ones are gone.
+    const recoverable = [...trashed, ...left.map((item) => item.email)];
+    if (recoverable.length > 0) {
       set({
         pendingUndo: {
           kind: 'delete',
-          label: trashed.length === 1
-            ? t('email_list.moved_to_trash', 'Email moved to Trash')
-            : t('email_list.moved_to_trash_count', `${trashed.length} emails moved to Trash`, { count: trashed.length }),
+          label: trashed.length === 0
+            ? (left.length === 1
+              ? t('email_list.removed_from_folder', 'Removed from folder')
+              : t('email_list.removed_from_folder_count', `${left.length} emails removed from folder`, { count: left.length }))
+            : (recoverable.length === 1
+              ? t('email_list.moved_to_trash', 'Email moved to Trash')
+              : t('email_list.moved_to_trash_count', `${recoverable.length} emails moved to Trash`, { count: recoverable.length })),
           createdAt: Date.now(),
           accountId: source.accountId,
-          items: trashed.map((e) => ({ email: e, originalMailboxIds: { ...e.mailboxIds } })),
+          items: recoverable.map((e) => ({ email: e, originalMailboxIds: { ...e.mailboxIds } })),
         },
       });
     }
@@ -2759,8 +2865,13 @@ async function fileAcrossAccounts(action: SpanningAction, targets: Email[], toMa
       }
     } else if (action === 'delete') {
       const trash = findTrashMailbox(mailboxes);
-      const destroy = emails.filter((e) => destroysOnDelete(state, e));
-      const toTrash = emails.filter((e) => !destroy.includes(e));
+      const plan = partitionDelete(emails, deletePolicyFor(mailboxes, {
+        viewedMailboxId: null,
+        deleteAction: settings.deleteAction,
+        permanentlyDeleteJunk: settings.permanentlyDeleteJunk,
+      }));
+      const destroy = plan.forever;
+      const toTrash = plan.trash;
       if (destroy.length > 0) {
         for (const e of destroy) {
           ops.push({ kind: 'destroy', emailId: e.id, accountId });

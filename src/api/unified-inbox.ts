@@ -14,6 +14,7 @@ import {
   filterHasSnippetTerms, snippetFilterFor, type SearchSnippetResult, type SnippetBatch,
 } from '../lib/search-snippet';
 import { LIST_AUTH_RESULTS_PROPERTY, LIST_RECEIVED_PROPERTY } from '../lib/email-headers';
+import { deletePolicyFor, destroysOnDelete, mailboxesWithout, partitionDelete } from '../lib/delete-messages';
 import { generateAccountId } from '../lib/account-utils';
 
 // Aggregated views across accounts ("All inboxes", "All Sent", All mail /
@@ -661,34 +662,59 @@ export async function moveUnifiedEmails(
 }
 
 /**
- * Delete like the folder list does: move to the owner's Trash, or destroy
- * outright when the message already sits in Trash or `permanent` is set.
+ * Delete like the folder list does: partition each message by its own mailbox
+ * membership (destroy if only in Trash/destroying Junk, leave viewed
+ * Trash/Junk if also filed elsewhere, otherwise move to the owner's Trash).
  */
 export async function deleteUnifiedEmails(
   emails: UnifiedEmail[],
-  opts: { permanent?: boolean; markRead?: boolean } = {},
-): Promise<{ destroyed: number; trashed: number }> {
+  opts: {
+    permanent?: boolean;
+    markRead?: boolean;
+    permanentlyDeleteJunk?: boolean;
+    viewedRole?: string | null;
+  } = {},
+): Promise<{ destroyed: number; trashed: number; left: number }> {
   let destroyed = 0;
   let trashed = 0;
+  let left = 0;
   for (const g of groupByOwner(emails).values()) {
     const entry = await entryFor(g.accountId);
     const mailboxes = await mailboxesFor(entry, g.jmapAccountId);
     const trash = findByRole(mailboxes, 'trash');
-    const toDestroy = g.emails.filter((e) => opts.permanent || !trash || !!(trash && e.mailboxIds?.[trash.id]));
-    const toTrash = g.emails.filter((e) => !toDestroy.includes(e));
-    if (toDestroy.length > 0 && !trash && !opts.permanent) {
+    const policy = deletePolicyFor(mailboxes, {
+      viewedRole: opts.viewedRole ?? null,
+      deleteAction: opts.permanent ? 'permanent' : 'trash',
+      permanentlyDeleteJunk: !!opts.permanentlyDeleteJunk,
+    });
+    const plan = partitionDelete(g.emails, policy);
+    const toDestroy = [...plan.forever];
+    const toTrash = [...plan.trash];
+    if (!trash && !opts.permanent && toTrash.length > 0) {
       throw new Error('No Trash folder in this account');
     }
     if (toDestroy.length > 0) {
       await emailSet(g.accountId, g.jmapAccountId, {}, toDestroy.map((e) => e.id));
       destroyed += toDestroy.length;
     }
+    if (plan.leave.length > 0) {
+      const update: Record<string, Record<string, unknown>> = {};
+      for (const { email, leaveMailboxId } of plan.leave) {
+        const next: Record<string, true> = {};
+        for (const [id, present] of Object.entries(mailboxesWithout(email.mailboxIds, leaveMailboxId))) {
+          if (present) next[id] = true;
+        }
+        update[email.id] = { mailboxIds: next };
+      }
+      await emailSet(g.accountId, g.jmapAccountId, update);
+      left += plan.leave.length;
+    }
     if (toTrash.length > 0 && trash) {
       await moveUnifiedEmails(toTrash, 'trash', { markRead: opts.markRead });
       trashed += toTrash.length;
     }
   }
-  return { destroyed, trashed };
+  return { destroyed, trashed, left };
 }
 
 /**
@@ -762,4 +788,24 @@ export function isInUnifiedTrash(email: UnifiedEmail): boolean {
   const list = entry?.mailboxes.get(email.jmapAccountId)?.list ?? [];
   const trash = findByRole(list, 'trash');
   return !!trash && !!email.mailboxIds?.[trash.id];
+}
+
+/** Exact number of unified rows that deleting would permanently destroy. */
+export function unifiedPermanentDeleteCount(
+  emails: readonly UnifiedEmail[],
+  opts: { permanent?: boolean; permanentlyDeleteJunk?: boolean; viewedRole?: string | null },
+): number {
+  if (opts.permanent) return emails.length;
+  let count = 0;
+  for (const email of emails) {
+    const entry = entries.get(email.sourceAccountId);
+    const list = entry?.mailboxes.get(email.jmapAccountId)?.list ?? [];
+    const policy = deletePolicyFor(list, {
+      viewedRole: opts.viewedRole ?? null,
+      deleteAction: 'trash',
+      permanentlyDeleteJunk: !!opts.permanentlyDeleteJunk,
+    });
+    if (destroysOnDelete(email, policy)) count += 1;
+  }
+  return count;
 }

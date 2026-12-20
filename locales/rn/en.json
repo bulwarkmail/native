@@ -536,6 +536,8 @@
     "outbox_failed": "{count, plural, one {# change could not be saved to the server.} other {# changes could not be saved to the server.}}",
     "recent_searches": "Recent searches",
     "remove_filter": "Remove filter {label}",
+    "removed_from_folder": "Removed from folder",
+    "removed_from_folder_count": "{count, plural, one {# email} other {# emails}} removed from folder",
     "scope_all_folders": "All folders",
     "scope_this_folder": "This folder",
     "search_placeholder": "Search mail...",

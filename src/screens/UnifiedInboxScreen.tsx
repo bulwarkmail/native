@@ -24,7 +24,7 @@ import { ROW_PRESS_DELAY_MS } from '../components/swipe-gesture';
 import { RowHoverActions, useRowHoverList } from '../components/RowHoverActions';
 import { rowHoverActions, type RowHoverAction } from '../lib/row-hover-actions';
 import {
-  fetchUnifiedInbox, patchUnifiedKeywords, moveUnifiedEmails, deleteUnifiedEmails, isInUnifiedTrash, emptyUnifiedRole,
+  fetchUnifiedInbox, patchUnifiedKeywords, moveUnifiedEmails, deleteUnifiedEmails, unifiedPermanentDeleteCount, emptyUnifiedRole,
   unifiedCanArchive,
   unifiedSnippetStamp, type UnifiedEmail, type UnifiedRole, type CrossView, type UnifiedInboxResult,
 } from '../api/unified-inbox';
@@ -43,7 +43,7 @@ import { listAddressLabel } from '../lib/list-sender';
 import { useOwnDomainAddress } from '../lib/use-own-domain-address';
 import { cleanPreview } from '../lib/preview-text';
 import { prefetchMessage, rememberRows } from '../lib/email-detail-cache';
-import { isPermanentDelete, confirmPermanentDelete } from '../lib/delete-confirm';
+import { confirmPermanentDelete } from '../lib/delete-confirm';
 import { confirmMailRemoval } from '../lib/mail-removal-confirm';
 import { onStateChangeType } from '../lib/state-change-bus';
 import { describeSenderVerification, senderWarningOf } from '../lib/email-headers';
@@ -448,20 +448,21 @@ export default function UnifiedInboxScreen({ navigation, role = 'inbox', view, w
     }).catch(fail);
   };
   const remove = async (targets: UnifiedEmail[]): Promise<boolean> => {
-    const permanent = targets.some((e) => isPermanentDelete({
-      inTrash: role === 'trash' || isInUnifiedTrash(e),
-      inJunk: role === 'junk',
-      deleteAction,
+    const foreverCount = unifiedPermanentDeleteCount(targets, {
+      permanent: deleteAction === 'permanent',
       permanentlyDeleteJunk,
-    }));
-    if (permanent) {
-      if (!(await confirmPermanentDelete(targets.length, t))) return false;
+      viewedRole: role,
+    });
+    if (foreverCount > 0) {
+      if (!(await confirmPermanentDelete(foreverCount, t))) return false;
     } else if (!(await confirmMailRemoval('delete', targets.length, t))) {
       return false;
     }
     removeRows(targets);
     deleteUnifiedEmails(targets, {
-      permanent: deleteAction === 'permanent' || (permanentlyDeleteJunk && role === 'junk'),
+      permanent: deleteAction === 'permanent',
+      permanentlyDeleteJunk,
+      viewedRole: role,
       markRead: deleteAction === 'trash-and-read',
     }).catch(fail);
     return true;

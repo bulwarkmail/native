@@ -64,6 +64,7 @@ import { useLocaleStore } from '../stores/locale-store';
 import {
   findArchiveMailbox, findTrashMailbox, mailboxAccountId, mailboxesOfAccount, mailboxOfEmail,
 } from '../lib/mailbox-tree';
+import { deletePolicyFor, destroysOnDelete } from '../lib/delete-messages';
 import { replyComposeParams } from '../lib/reply-compose';
 import { heldReplyDraftContext, prepareReplyDrafts, resumableReplyDraftIds } from '../lib/reply-draft-resume';
 import { singleLine } from '../lib/single-line';
@@ -652,7 +653,11 @@ function EmailViewer({ route, navigation, embedded = false, onActiveChange }: Pr
     // The store destroys (instead of moving) in trash, for junk when the user
     // opted to skip the trash, and when the delete action is "permanent" -
     // none of those can be undone, so confirm first.
-    const permanent = isInTrash || deleteAction === 'permanent' || (permanentlyDeleteJunk && isInJunk);
+    const permanent = destroysOnDelete(email, deletePolicyFor(scopedMailboxes, {
+      viewedMailboxId: sourceMailbox.originalId ?? sourceMailbox.id,
+      deleteAction,
+      permanentlyDeleteJunk,
+    }));
     if (permanent) {
       Alert.alert(
         t('email_viewer.delete_permanently_title', 'Delete permanently?'),
