@@ -26,6 +26,7 @@ import { flushPersistedWrites } from './persist-storage';
 import { clearEmailDetailCache } from '../lib/email-detail-cache';
 import { clearBodyDocuments } from '../lib/email-body-document';
 import { clearBodyHeights } from '../lib/body-heights';
+import { clearVerifiedBrandSenders } from '../lib/avatar-bimi';
 import { AccountLimitError, generateAccountId, MAX_ACCOUNTS } from '../lib/account-utils';
 import {
   runWebmailHandoff,
@@ -172,6 +173,7 @@ function clearAllFeatureStores(): void {
   useContactsStore.getState().reset();
   useCalendarStore.getState().reset();
   useFilterStore.getState().clearState();
+  clearVerifiedBrandSenders();
   clearDeviceWideAccountData();
   // Cache writes are held back briefly; get the signed-out data off disk now.
   void flushPersistedWrites();
@@ -1002,6 +1004,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       await revokeStoredRefreshToken(currentId);
       await jmapClient.clearAccountCredentials(currentId);
       accountStore.removeAccount(currentId);
+      clearVerifiedBrandSenders(currentId);
       await forgetRemovedAccount(currentId);
     } else {
       await jmapClient.logout();

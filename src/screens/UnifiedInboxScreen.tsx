@@ -644,7 +644,7 @@ export default function UnifiedInboxScreen({ navigation, role = 'inbox', view, w
                     size={componentSizes.avatarMd}
                     disableImages={role === 'junk' && !showAvatarsInJunk}
                     senderWarning={verification ? describeSenderVerification(verification, t).label : undefined}
-                    brandDomain={showRecipient ? undefined : brandIndicatorDomain(item, internalDomains)}
+                    brandDomain={showRecipient ? undefined : brandIndicatorDomain(item, internalDomains, item.sourceAccountId ?? activeAccountId)}
                   />
                 )}
                 {acc && accountIds.length > 1 && (

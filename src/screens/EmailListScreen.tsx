@@ -258,9 +258,10 @@ const EmailRow = React.memo(function EmailRow({
   // The sender's BIMI logo, for a message that passed DMARC for its From
   // domain or was handed in on the same server from one of the organisation's.
   const internalDomains = useInternalMailDomains();
+  const activeAccountId = useAuthStore((s) => s.activeAccountId);
   const brandDomain = React.useMemo(
-    () => (showRecipient ? undefined : brandIndicatorDomain(item, internalDomains)),
-    [showRecipient, item, internalDomains],
+    () => (showRecipient ? undefined : brandIndicatorDomain(item, internalDomains, activeAccountId)),
+    [showRecipient, item, internalDomains, activeAccountId],
   );
 
   return (

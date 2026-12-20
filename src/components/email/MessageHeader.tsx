@@ -13,6 +13,7 @@ import { useColors } from '../../theme/colors';
 import SenderAvatar from '../SenderAvatar';
 import { useSettingsStore } from '../../stores/settings-store';
 import { useLocaleStore } from '../../stores/locale-store';
+import { useAuthStore } from '../../stores/auth-store';
 import { useAccountKeywordDefs, useKeywordsStore } from '../../stores/keywords-store';
 import { formatKeyword } from '../../lib/keyword-nesting';
 import { emailDisplayDate, formatHeaderDate, formatHeaderTime, formatFullDateTime } from '../../lib/email-date';
@@ -133,6 +134,7 @@ export function MessageHeader({ email, identities, headerInfo, onToggleStar, onA
   );
   const verificationText = verification ? describeSenderVerification(verification, t) : null;
   const internalDomains = useInternalMailDomains();
+  const activeAccountId = useAuthStore((s) => s.activeAccountId);
   // The sign-in code of the message, offered for copying. Looked up again
   // only when the message or its loaded body changes, not on a keyword change.
   const verificationCode = React.useMemo(
@@ -196,7 +198,7 @@ export function MessageHeader({ email, identities, headerInfo, onToggleStar, onA
             email={from?.email}
             size={compact ? componentSizes.avatarSm : componentSizes.avatarMd}
             senderWarning={verificationText?.label}
-            brandDomain={brandIndicatorDomain(email, internalDomains)}
+            brandDomain={brandIndicatorDomain(email, internalDomains, activeAccountId)}
           />
         </Pressable>
         <View style={styles.info}>

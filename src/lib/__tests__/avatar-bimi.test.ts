@@ -58,10 +58,10 @@ describe("brandIndicatorDomain for mail between the organisation's domains", () 
 
   it('is handed the internal domains wherever a sender avatar shows the logo', () => {
     const src = (p: string) => fs.readFileSync(path.resolve(__dirname, '../..', p), 'utf8');
-    expect(src('screens/EmailListScreen.tsx')).toMatch(/brandIndicatorDomain\(item, internalDomains\)/);
-    expect(src('screens/UnifiedInboxScreen.tsx')).toMatch(/brandIndicatorDomain\(item, internalDomains\)/);
-    expect(src('components/email/MessageHeader.tsx')).toMatch(/brandIndicatorDomain\(email, internalDomains\)/);
-    expect(src('components/email/ThreadMessageCard.tsx')).toMatch(/brandIndicatorDomain\(email, internalDomains\)/);
+    expect(src('screens/EmailListScreen.tsx')).toMatch(/brandIndicatorDomain\(item, internalDomains, activeAccountId\)/);
+    expect(src('screens/UnifiedInboxScreen.tsx')).toMatch(/brandIndicatorDomain\(item, internalDomains, item\.sourceAccountId \?\? activeAccountId\)/);
+    expect(src('components/email/MessageHeader.tsx')).toMatch(/brandIndicatorDomain\(email, internalDomains, activeAccountId\)/);
+    expect(src('components/email/ThreadMessageCard.tsx')).toMatch(/brandIndicatorDomain\(email, internalDomains, activeAccountId\)/);
   });
 });
 
