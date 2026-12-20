@@ -12,12 +12,12 @@ import {
   ArrowUp, ArrowDown, ChevronUp,
   TrashX, Mail, CalendarClock,
   Stack2,
-  CursorText, Share,
+  CursorText, Share, MoreVertical,
   type AppIcon,
 } from './icons';
 import { moveSharedMailAccountBy, sharedMailOrderIds, sortSharedMailAccounts } from '../lib/shared-mail-order';
 import { spacing, radius, typography, type ThemePalette } from '../theme/tokens';
-import { useColors } from '../theme/colors';
+import { useColors, tintWithAlpha } from '../theme/colors';
 import { useAnimDuration } from '../theme/dynamic';
 import { useEmailStore, spannedAccounts, trashAndJunkIds } from '../stores/email-store';
 import { useAuthStore } from '../stores/auth-store';
@@ -26,6 +26,7 @@ import { useSettingsStore } from '../stores/settings-store';
 import { useKeywordsStore, keywordToken } from '../stores/keywords-store';
 import { useLocaleStore } from '../stores/locale-store';
 import { MAX_ACCOUNTS, accountRowText, serverHostLabel } from '../lib/account-utils';
+import { accountServerLine } from '../lib/account-labels';
 import { accountInboxUnread } from '../lib/account-inbox-unread';
 import { toUnicodeEmail } from '../lib/idn';
 import {
@@ -33,7 +34,8 @@ import {
 } from '../lib/mailbox-tree';
 import { localizeMailboxName } from '../lib/mailbox-label';
 import { showUnifiedSection, unifiedViewOffered, visibleCrossViews } from '../lib/unified-section';
-import { generateAvatarColor, getAccountInitials } from '../lib/avatar-utils';
+import { getAccountInitials } from '../lib/avatar-utils';
+import SenderAvatar from './SenderAvatar';
 import { jmapClient } from '../api/jmap-client';
 import {
   markMailboxesAsRead, emptyMailbox, createMailbox, updateMailbox, deleteMailbox,
@@ -224,6 +226,17 @@ function SidebarRow({
         </View>
       )}
       <RowCounts unread={unread} total={total} showTotal={showTotal} onPressUnread={onPressUnread} />
+      {onLongPress && !isAccountHeader && (
+        <Pressable
+          onPress={onLongPress}
+          hitSlop={8}
+          style={styles.rowMore}
+          accessibilityRole="button"
+          accessibilityLabel={t('sidebar.folder_options', 'Options for {name}', { name: label })}
+        >
+          <MoreVertical size={16} color={c.textMuted} />
+        </Pressable>
+      )}
     </Pressable>
   );
 }
@@ -328,9 +341,11 @@ interface SidebarDrawerProps {
   onClose: () => void;
   /** Render as a permanent sidebar (wide screens) instead of a modal drawer. */
   docked?: boolean;
+  /** Open with the account switcher expanded (e.g. from the header avatar). */
+  openAccountMenu?: boolean;
 }
 
-export default function SidebarDrawer({ visible, onClose, docked = false }: SidebarDrawerProps) {
+export default function SidebarDrawer({ visible, onClose, docked = false, openAccountMenu = false }: SidebarDrawerProps) {
   const c = useColors();
   const styles = React.useMemo(() => makeStyles(c), [c]);
   const t = useLocaleStore((s) => s.t);
@@ -914,36 +929,44 @@ export default function SidebarDrawer({ visible, onClose, docked = false }: Side
 
   React.useEffect(() => {
     if (visible) {
+      if (openAccountMenu) setAccountMenuOpen(true);
       runOpen();
     } else {
+      setAccountMenuOpen(false);
       Animated.parallel([
         Animated.timing(slideX, { toValue: -Dimensions.get('window').width, duration: closeDuration, easing: Easing.in(Easing.cubic), useNativeDriver: true }),
         Animated.timing(overlayOpacity, { toValue: 0, duration: closeDuration, useNativeDriver: true }),
       ]).start();
     }
-  }, [visible, runOpen, slideX, overlayOpacity, closeDuration]);
+  }, [visible, openAccountMenu, runOpen, slideX, overlayOpacity, closeDuration]);
 
-  const accountEmail = username || '';
-  const initials = React.useMemo(
-    () => getAccountInitials('', accountEmail),
-    [accountEmail],
-  );
-  const avatarBg = React.useMemo(
-    () => (accountEmail ? generateAvatarColor(accountEmail) : c.primary),
-    [accountEmail],
-  );
   const hostname = React.useMemo(() => {
     if (!serverUrl) return '';
     try { return new URL(serverUrl).hostname; } catch { return serverUrl; }
   }, [serverUrl]);
-  // The header names the server with its port when that isn't the default:
-  // two servers on one host are two accounts with the same address.
-  const hostLabel = React.useMemo(() => (serverUrl ? serverHostLabel(serverUrl) : ''), [serverUrl]);
+  const activeAccount = React.useMemo(
+    () => accounts.find((a) => a.id === activeAccountId),
+    [accounts, activeAccountId],
+  );
   const accountEmailFull = React.useMemo(() => {
-    if (!username) return hostname;
-    if (username.includes('@')) return username;
-    return hostname ? `${username}@${hostname}` : username;
-  }, [username, hostname]);
+    const email = activeAccount?.email || username;
+    if (!email) return hostname;
+    if (email.includes('@')) return email;
+    return hostname ? `${email}@${hostname}` : email;
+  }, [activeAccount, username, hostname]);
+  const accountDisplayName = activeAccount?.displayName || accountEmailFull || t('settings.account.title', 'Account');
+  const needsServerLine = React.useMemo(() => {
+    if (!activeAccount) return false;
+    const key = (activeAccount.email || activeAccount.username).trim().toLowerCase();
+    return accounts.some((a) => a.id !== activeAccount.id && (a.email || a.username).trim().toLowerCase() === key);
+  }, [activeAccount, accounts]);
+  const headerSubtitle = React.useMemo(() => {
+    const email = accountEmailFull ? toUnicodeEmail(accountEmailFull) : '';
+    const server = needsServerLine && activeAccount ? accountServerLine(activeAccount, accounts) : null;
+    if (server && email && accountDisplayName !== email) return `${email} (${server})`;
+    if (server) return server;
+    return email && accountDisplayName !== email ? email : '';
+  }, [accountDisplayName, accountEmailFull, activeAccount, accounts, needsServerLine]);
 
   const confirmRemoveAccount = (acc: { id: string; email: string; username: string }) => {
     const label = acc.email || acc.username;
@@ -982,13 +1005,11 @@ export default function SidebarDrawer({ visible, onClose, docked = false }: Side
             onPress={() => setAccountMenuOpen((v) => !v)}
             style={({ pressed }) => [styles.account, pressed && styles.accountPressed]}
           >
-            <View style={[styles.accountAvatar, { backgroundColor: avatarBg }]}>
-              <Text style={styles.accountAvatarText}>{initials}</Text>
-            </View>
+            <SenderAvatar name={accountDisplayName} email={accountEmailFull} size={36} disableImages />
             <View style={styles.accountInfo}>
-              <Text style={styles.accountName} numberOfLines={1}>{username || t('settings.account.title', 'Account')}</Text>
-              {hostLabel ? (
-                <Text style={styles.accountEmail} numberOfLines={1}>{hostLabel}</Text>
+              <Text style={styles.accountName} numberOfLines={1}>{accountDisplayName}</Text>
+              {headerSubtitle ? (
+                <Text style={styles.accountEmail} numberOfLines={1}>{headerSubtitle}</Text>
               ) : null}
             </View>
             {busy ? (
@@ -1485,18 +1506,16 @@ function makeStyles(c: ThemePalette) {
     top: 0, bottom: 0, left: 0,
     width: '85%',
     maxWidth: 340,
-    // Mirror webmail's bg-secondary in both palettes - was hardcoded to the
-    // dark-mode value, which left light mode unreadable (dark bg + dark text).
-    backgroundColor: c.secondary,
+    backgroundColor: c.sidebar,
     borderRightWidth: 1,
-    borderRightColor: c.border,
+    borderRightColor: c.sidebarBorder,
   },
   drawerSafe: { flex: 1 },
   docked: {
     width: DOCKED_WIDTH,
-    backgroundColor: c.secondary,
+    backgroundColor: c.sidebar,
     borderRightWidth: 1,
-    borderRightColor: c.border,
+    borderRightColor: c.sidebarBorder,
   },
 
   // Header
@@ -1566,7 +1585,7 @@ function makeStyles(c: ThemePalette) {
     paddingVertical: 10,
   },
   accountMenuRowActive: {
-    backgroundColor: 'rgba(59,130,246,0.08)',
+    backgroundColor: tintWithAlpha(c.primary, 0.1, c.sidebarAccent),
   },
   accountMenuAvatarWrap: {
     position: 'relative',
@@ -1590,7 +1609,7 @@ function makeStyles(c: ThemePalette) {
     backgroundColor: c.primary,
     alignItems: 'center', justifyContent: 'center',
     borderWidth: 2,
-    borderColor: '#1f1f1f',
+    borderColor: c.popover,
   },
   accountMenuInfo: { flex: 1, minWidth: 0, paddingTop: 1 },
   accountMenuNameRow: {
@@ -1618,7 +1637,7 @@ function makeStyles(c: ThemePalette) {
   accountMenuStatusDot: {
     width: 6, height: 6,
     borderRadius: 3,
-    backgroundColor: '#22c55e',
+    backgroundColor: c.success,
   },
   accountMenuStatusDotOffline: {
     backgroundColor: c.textMuted,
@@ -1678,9 +1697,10 @@ function makeStyles(c: ThemePalette) {
     alignItems: 'center',
     gap: spacing.sm,
     minHeight: 44,
+    marginHorizontal: spacing.sm,
+    marginVertical: 1,
     paddingHorizontal: spacing.md,
-    borderLeftWidth: 2,
-    borderLeftColor: 'transparent',
+    borderRadius: radius.lg,
   },
   quickRowLabel: { ...typography.body, color: c.text },
 
@@ -1696,14 +1716,22 @@ function makeStyles(c: ThemePalette) {
     flexDirection: 'row',
     alignItems: 'center',
     minHeight: 44,
-    paddingRight: spacing.sm,
-    borderLeftWidth: 2,
-    borderLeftColor: 'transparent',
+    marginHorizontal: spacing.sm,
+    marginVertical: 1,
+    paddingRight: spacing.xs,
+    borderRadius: radius.lg,
   },
   rowPressed: { backgroundColor: c.surfaceHover },
   rowSelected: {
-    backgroundColor: c.accent,
-    borderLeftColor: c.primary,
+    backgroundColor: tintWithAlpha(c.primary, 0.12, c.sidebarAccent),
+  },
+  rowMore: {
+    width: 32,
+    height: 36,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: radius.sm,
+    marginLeft: 2,
   },
   rowIndent: {
     flexDirection: 'row',

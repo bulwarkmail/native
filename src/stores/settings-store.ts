@@ -509,7 +509,7 @@ export const DEFAULT_PERSISTED: PersistedSettings = {
   messageListOrder: [],
   messageListOrderScope: 'inbox',
   showAvatarsInJunk: false,
-  showFolderTotalCount: true,
+  showFolderTotalCount: false,
   compactSharedMailboxes: false,
   clearSearchOnFolderChange: false,
   searchDefaultScope: 'all',

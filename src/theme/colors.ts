@@ -73,3 +73,18 @@ export function useResolvedTheme(): 'light' | 'dark' {
   if (themePref === 'system') return systemScheme === 'light' ? 'light' : 'dark';
   return themePref;
 }
+
+/**
+ * Returns `color` with the given opacity (0..1) when `color` is a 6-digit hex
+ * string, or `fallback` otherwise. Used for translucent theme tints such as
+ * the webmail's `bg-primary/12` selected sidebar row.
+ */
+export function tintWithAlpha(color: string, alpha: number, fallback: string): string {
+  const match = /^#([0-9a-f]{6})$/i.exec(color.trim());
+  if (!match) return fallback;
+  const hex = match[1];
+  const r = Number.parseInt(hex.slice(0, 2), 16);
+  const g = Number.parseInt(hex.slice(2, 4), 16);
+  const b = Number.parseInt(hex.slice(4, 6), 16);
+  return `rgba(${r}, ${g}, ${b}, ${alpha})`;
+}
