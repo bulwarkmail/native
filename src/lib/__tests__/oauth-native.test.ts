@@ -238,12 +238,15 @@ describe('loginWithPkce on Stalwart', () => {
       const state = new URL(authUrl).searchParams.get('state')!;
       return { type: 'success', url: `bulwarkmobile://auth/callback?code=abc&state=${state}` };
     });
-    fetchMock.mockResolvedValueOnce(
-      new Response(JSON.stringify({ error: 'invalid_grant', error_description: 'leaky-secret-token' }), {
-        status: 400,
-        headers: { 'Content-Type': 'application/json' },
-      }),
-    );
+    fetchMock.mockImplementation(async (url: string) => {
+      if (url.endsWith('/auth/token')) {
+        return new Response(JSON.stringify({ error: 'invalid_grant', error_description: 'leaky-secret-token' }), {
+          status: 400,
+          headers: { 'Content-Type': 'application/json' },
+        });
+      }
+      return answer({}, 404);
+    });
     await expect(loginWithPkce('https://mail.example.com', metadata)).rejects.toThrow(
       'Token exchange failed: 400 (invalid_grant)',
     );
