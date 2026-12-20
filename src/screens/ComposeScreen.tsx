@@ -3263,55 +3263,69 @@ export default function ComposeScreen({ route, navigation }: Props) {
               onLongPress={() => setChipMenu({ field, index: i })}
             />
           ))}
-          <TextInput
-            // No full-screen keyboard in landscape: it would hide the suggestions
-            // and the text around the field.
-            disableFullscreenUI
-            accessibilityLabel={label}
-            style={[styles.recipientInput, invalidInput && styles.recipientInputInvalid]}
-            placeholder={placeholder}
-            placeholderTextColor={c.textMuted}
-            value={input}
-            onChangeText={(text) => {
-              changeFieldInput(field, text);
-              measureFieldRow(field);
-            }}
-            onFocus={() => {
-              setActiveField(field);
-              // A phone in landscape: no room for suggestions above the
-              // keyboard, so the full-screen picker takes the typing (U-069).
-              if (needsRecipientPicker({ shortHeight, windowHeight, keyboardObstruction: kbObstruction, fieldBottom: null })) {
-                openRecipientPicker(field);
-              } else {
+          <View style={styles.recipientInputWrap}>
+            {!input && (
+              <Text
+                style={styles.recipientPlaceholder}
+                numberOfLines={1}
+                ellipsizeMode="tail"
+                pointerEvents="none"
+                importantForAccessibility="no"
+              >
+                {placeholder}
+              </Text>
+            )}
+            <TextInput
+              // No full-screen keyboard in landscape: it would hide the suggestions
+              // and the text around the field.
+              disableFullscreenUI
+              multiline={false}
+              numberOfLines={1}
+              accessibilityLabel={label}
+              accessibilityHint={placeholder}
+              style={[styles.recipientInput, invalidInput && styles.recipientInputInvalid]}
+              value={input}
+              onChangeText={(text) => {
+                changeFieldInput(field, text);
                 measureFieldRow(field);
-              }
-            }}
-            onBlur={() => {
-              setTimeout(() => {
-                if (!isPickingSuggestion.current) {
-                  addTyped(field);
+              }}
+              onFocus={() => {
+                setActiveField(field);
+                // A phone in landscape: no room for suggestions above the
+                // keyboard, so the full-screen picker takes the typing (U-069).
+                if (needsRecipientPicker({ shortHeight, windowHeight, keyboardObstruction: kbObstruction, fieldBottom: null })) {
+                  openRecipientPicker(field);
+                } else {
+                  measureFieldRow(field);
                 }
-                setActiveField((f) => (f === field ? null : f));
-                isPickingSuggestion.current = false;
-              }, 200);
-            }}
-            // Return turns typed text into a chip; on an empty field it
-            // moves on to the subject.
-            returnKeyType="next"
-            onSubmitEditing={() => {
-              if (inputFor(field).trim()) addTyped(field);
-              else subjectRef.current?.focus();
-            }}
-            blurOnSubmit={false}
-            keyboardType="email-address"
-            autoCapitalize="none"
-            autoCorrect={false}
-            // The contact suggestions below are the autocomplete here, not
-            // the system's autofill (webmail: autoComplete off).
-            autoComplete="off"
-            importantForAutofill="no"
-            textContentType="none"
-          />
+              }}
+              onBlur={() => {
+                setTimeout(() => {
+                  if (!isPickingSuggestion.current) {
+                    addTyped(field);
+                  }
+                  setActiveField((f) => (f === field ? null : f));
+                  isPickingSuggestion.current = false;
+                }, 200);
+              }}
+              // Return turns typed text into a chip; on an empty field it
+              // moves on to the subject.
+              returnKeyType="next"
+              onSubmitEditing={() => {
+                if (inputFor(field).trim()) addTyped(field);
+                else subjectRef.current?.focus();
+              }}
+              blurOnSubmit={false}
+              keyboardType="email-address"
+              autoCapitalize="none"
+              autoCorrect={false}
+              // The contact suggestions below are the autocomplete here, not
+              // the system's autofill (webmail: autoComplete off).
+              autoComplete="off"
+              importantForAutofill="no"
+              textContentType="none"
+            />
+          </View>
         </View>
         {activeField === field && !pickerField && (suggestions.length > 0 || (canSearchServer && !!input.trim())) && (
           <RecipientSuggestionList
@@ -4362,12 +4376,25 @@ function makeStyles(c: ThemePalette) {
     gap: spacing.xs,
     paddingVertical: 4,
   },
-  recipientInput: {
+  recipientInputWrap: {
     flexGrow: 1,
+    flexShrink: 1,
     minWidth: 100,
+    justifyContent: 'center',
+  },
+  recipientPlaceholder: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    ...typography.body,
+    color: c.textMuted,
+  },
+  recipientInput: {
+    width: '100%',
     ...typography.body,
     color: c.text,
     paddingVertical: 6,
+    paddingHorizontal: 0,
   },
   recipientInputInvalid: { color: c.error },
   ccToggle: {
