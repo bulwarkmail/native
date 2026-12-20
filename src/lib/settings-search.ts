@@ -185,6 +185,7 @@ export const SETTINGS_SEARCH_PATHS: Record<SettingsTabId, string[]> = {
     'encryption.check_title',
   ],
   security: [
+    'settings.security.app_lock',
     'settings.security.screen_privacy',
     'settings.security.client_cert',
     'settings.security.password',

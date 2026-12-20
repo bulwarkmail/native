@@ -287,6 +287,12 @@
       "url": "https://github.com/google/conscrypt"
     },
     {
+      "name": "AndroidX Biometric",
+      "version": "1.1.0",
+      "license": "Apache-2.0",
+      "url": "https://developer.android.com/jetpack/androidx/releases/biometric"
+    },
+    {
       "name": "Tabler Icons",
       "version": "",
       "license": "MIT",

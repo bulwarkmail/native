@@ -269,6 +269,17 @@ class BulwarkFcmModule(reactContext: ReactApplicationContext)
             builder.setGroup(groupKey)
             builder.setGroupAlertBehavior(NotificationCompat.GROUP_ALERT_CHILDREN)
         }
+        if (BulwarkAppLockModule.isAppLockEnabled(ctx)) {
+            builder
+                .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+                .setPublicVersion(
+                    NotificationCompat.Builder(ctx, BulwarkMessagingService.channelId(ctx))
+                        .setSmallIcon(R.drawable.ic_notification)
+                        .setContentTitle(ctx.getString(R.string.app_name))
+                        .setContentText(ctx.getString(R.string.notification_new_email))
+                        .build()
+                )
+        }
 
         if (emailId != null && accountId != null) {
             fun actionFor(name: String): NotificationCompat.Action = when (name) {
@@ -483,7 +494,7 @@ class BulwarkFcmModule(reactContext: ReactApplicationContext)
             intent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
-        val summary = NotificationCompat.Builder(ctx, BulwarkMessagingService.channelId(ctx))
+        val summaryBuilder = NotificationCompat.Builder(ctx, BulwarkMessagingService.channelId(ctx))
             .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle(groupTitle)
             .setContentText(countText)
@@ -494,7 +505,18 @@ class BulwarkFcmModule(reactContext: ReactApplicationContext)
             .setGroupAlertBehavior(NotificationCompat.GROUP_ALERT_CHILDREN)
             .setAutoCancel(true)
             .setContentIntent(pending)
-            .build()
+        if (BulwarkAppLockModule.isAppLockEnabled(ctx)) {
+            summaryBuilder
+                .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+                .setPublicVersion(
+                    NotificationCompat.Builder(ctx, BulwarkMessagingService.channelId(ctx))
+                        .setSmallIcon(R.drawable.ic_notification)
+                        .setContentTitle(ctx.getString(R.string.app_name))
+                        .setContentText(ctx.getString(R.string.notification_new_email))
+                        .build()
+                )
+        }
+        val summary = summaryBuilder.build()
         manager.notify(groupKey, groupKey.hashCode(), summary)
     }
 

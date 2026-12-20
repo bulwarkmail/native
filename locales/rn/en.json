@@ -1687,6 +1687,26 @@
       "updates_android": "The app asks GitHub for the latest release to tell you about updates. Turn that off under Updates."
     },
     "security": {
+      "app_lock": {
+        "description": "Ask for your fingerprint, face, or device PIN when opening Bulwark. Notifications stay hidden on the lock screen while enabled.",
+        "disable_title": "Turn off screen unlock",
+        "enable_title": "Turn on screen unlock",
+        "failed": "Could not verify your device credentials.",
+        "grace_15m": "15 minutes",
+        "grace_1m": "1 minute",
+        "grace_30s": "30 seconds",
+        "grace_5m": "5 minutes",
+        "grace_description": "How long Bulwark can stay in the background before locking again.",
+        "grace_immediate": "Immediately",
+        "grace_label": "Lock after",
+        "label": "Require screen unlock",
+        "locked_title": "Bulwark is locked",
+        "prompt_subtitle": "Confirm your device credentials to continue.",
+        "prompt_title": "Unlock Bulwark",
+        "title": "Screen unlock",
+        "unavailable": "Set up a PIN, pattern, fingerprint, or face unlock in your device settings first.",
+        "unlock": "Unlock"
+      },
       "client_cert": {
         "active": "Active: {alias}",
         "choose_another": "Choose another",

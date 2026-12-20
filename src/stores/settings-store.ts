@@ -10,6 +10,7 @@ import type { SortLevel, MessageListOrderScope } from '../lib/message-list-order
 import { MESSAGE_ZOOM_LEVELS, type MessageZoom } from '../lib/mail-reading';
 import { START_TABS, type StartTab } from '../lib/start-tab';
 import { WIDGET_OPACITIES, type WidgetOpacity } from '../widgets/theme';
+import { APP_LOCK_GRACE_OPTIONS, type AppLockGraceSeconds } from '../lib/app-lock';
 import { EMPTY_NOTIFICATION_MUTES, normalizeNotificationMutes, type NotificationMutes } from '../lib/notification-mutes';
 import {
   EMPTY_SETTINGS_RULES,
@@ -175,6 +176,8 @@ export interface PersistedSettings {
   // Mobile-only, device-local: block screenshots and screen recordings and
   // hide the app's content in the recent-apps switcher (lib/screen-privacy).
   blockScreenshots: boolean;
+  appLockEnabled: boolean;
+  appLockGraceSeconds: AppLockGraceSeconds;
 
   // Language, region & time
   dateFormat: DateFormat;
@@ -448,6 +451,8 @@ export const DEFAULT_PERSISTED: PersistedSettings = {
   senderFavicons: false,
   hideInlineImageAttachments: true,
   blockScreenshots: false,
+  appLockEnabled: false,
+  appLockGraceSeconds: 0,
 
   groupContactsByLetter: true,
   sortContactsByLastName: false,
@@ -798,6 +803,8 @@ const VALIDATORS: Partial<Record<keyof PersistedSettings, (v: unknown) => boolea
   swipeRightAction: oneOf(SWIPE_ACTIONS),
   swipeMode: oneOf(['instant', 'reveal']),
   readingPane: oneOf(['auto', 'off']),
+  appLockEnabled: (v) => typeof v === 'boolean',
+  appLockGraceSeconds: oneOf(APP_LOCK_GRACE_OPTIONS),
   showCalendarTab: (v) => typeof v === 'boolean',
   showContactsTab: (v) => typeof v === 'boolean',
   showFilesTab: (v) => typeof v === 'boolean',
@@ -910,6 +917,8 @@ export const DEVICE_LOCAL_KEYS: ReadonlySet<keyof PersistedSettings> = new Set<k
   'filesShowHiddenFiles',
   'calendarDefaultView',
   'blockScreenshots',
+  'appLockEnabled',
+  'appLockGraceSeconds',
   'settingsSyncEnabled',
   'settingsSyncAccountId',
 ]);

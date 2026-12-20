@@ -26,6 +26,7 @@ function gradleVersion(coordinate) {
 const VENDORED = [
   // TLS on Android (android/.../PostQuantumTls.kt), with BoringSSL inside.
   { name: 'Conscrypt', version: gradleVersion('org.conscrypt:conscrypt-android'), license: 'Apache-2.0', url: 'https://github.com/google/conscrypt' },
+  { name: 'AndroidX Biometric', version: gradleVersion('androidx.biometric:biometric'), license: 'Apache-2.0', url: 'https://developer.android.com/jetpack/androidx/releases/biometric' },
   { name: 'Tabler Icons', version: '', license: 'MIT', url: 'https://tabler.io/icons' },
   // Reading fonts (scripts/build-reading-fonts.py).
   { name: 'Atkinson Hyperlegible Next', version: '', license: 'OFL-1.1', url: 'https://github.com/googlefonts/atkinson-hyperlegible-next' },

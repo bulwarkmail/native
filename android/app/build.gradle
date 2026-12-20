@@ -320,6 +320,7 @@ dependencies {
     // Android's monthly updates. Dependabot proposes new versions; a Conscrypt
     // security release is a reason for an app release (docs/android-release.md).
     implementation("org.conscrypt:conscrypt-android:2.10.0")
+    implementation("androidx.biometric:biometric:1.1.0")
 
     // JVM unit tests for the logic in the Kotlin shell of device sync (src/test).
     // android.jar only stubs org.json, so the tests use the real one.
