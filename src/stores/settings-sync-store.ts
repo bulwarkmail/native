@@ -223,7 +223,7 @@ function localSettings(): LocalSetting[] {
       at: marks.stamps[name] ?? 0,
       reset: marks.resets[name] === true,
       // Plain settings carry a mark for "chosen"; a list or a map is chosen once it differs from the default.
-      chosen: isPolicySettingKey(key) ? explicit.has(key) : !sameJson(value, defaultValue),
+      chosen: isPolicySettingKey(key) && !Array.isArray(defaultValue) ? explicit.has(key) : !sameJson(value, defaultValue),
       locked: isSettingLockedByPolicy(key),
       accept: (incoming: unknown) => acceptSyncedValue(key, incoming),
     };
