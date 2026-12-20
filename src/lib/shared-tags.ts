@@ -10,7 +10,7 @@
 // `{ "list": [...] }` and bare-array shapes are read too. The app only
 // reads them: editing them is the webmail's (Settings > Tags).
 
-import { colors } from '../theme/tokens';
+import { isTagColorName } from '../theme/data-palettes';
 import type { KeywordColor, KeywordDef } from '../stores/keywords-store';
 
 // keywords-store's FALLBACK_KEYWORD_COLOR; not imported, that store imports this module.
@@ -51,7 +51,7 @@ const isObject = (value: unknown): value is Record<string, unknown> =>
 export function keywordColorFromPalette(color: unknown): KeywordColor {
   if (typeof color !== 'string') return FALLBACK_KEYWORD_COLOR;
   const base = color.replace(/-(?:light|dark)$/, '');
-  return Object.prototype.hasOwnProperty.call(colors.tags, base) ? base as KeywordColor : FALLBACK_KEYWORD_COLOR;
+  return isTagColorName(base) ? base : FALLBACK_KEYWORD_COLOR;
 }
 
 /** The raw entry of each tag by id, from any of the stored shapes. */

@@ -11,14 +11,16 @@ const SOLID_FILLS = [
 ] as const;
 
 describe('built-in themes', () => {
-  it('ships every webmail built-in theme except Flat fields, in webmail order', () => {
+  it('ships every webmail built-in theme in webmail order', () => {
     expect(BUILTIN_THEMES.map((t) => t.id)).toEqual([
+      'builtin-flat-fields',
       'builtin-qui',
       'builtin-nord',
       'builtin-catppuccin',
       'builtin-solarized',
       'builtin-roundcube-elastic',
       'builtin-aurora-glass',
+      'builtin-onyx',
     ]);
   });
 
@@ -40,10 +42,13 @@ describe('built-in themes', () => {
 
   it('applies the Roundcube Elastic tokens in light and dark', () => {
     const light = resolvePalette('light', 'builtin-roundcube-elastic');
-    expect(light.primary).toBe('#37beff');
+    expect(light.primary).toBe('#006ca0');
+    expect(light.error).toBe('#e0201c');
     expect(light.text).toBe('#27353a');
     expect(light.background).toBe('#ffffff');
     const dark = resolvePalette('dark', 'builtin-roundcube-elastic');
+    expect(dark.primary).toBe('#37beff');
+    expect(dark.primaryForeground).toBe('#10181b');
     expect(dark.background).toBe('#21292c');
     expect(dark.surface).toBe('#2c373a');
     expect(dark.unread).toBe('#b88a00');
@@ -68,8 +73,8 @@ describe('built-in themes', () => {
   });
 
   it('falls back to the base palette for an unknown or cleared theme id', () => {
-    expect(getBuiltinTheme('builtin-flat-fields')).toBeNull();
-    expect(resolvePalette('dark', 'builtin-flat-fields')).toBe(DARK_COLORS);
+    expect(getBuiltinTheme('builtin-does-not-exist')).toBeNull();
+    expect(resolvePalette('dark', 'builtin-does-not-exist')).toBe(DARK_COLORS);
     expect(resolvePalette('light', null)).toBe(LIGHT_COLORS);
   });
 });

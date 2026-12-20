@@ -1,9 +1,6 @@
 // Mirrors the webmail design tokens defined in app/globals.css.
 // Two palettes (light + dark) live here; consumers should call `useColors()`
-// from theme/colors.tsx to pick the active one based on the user's setting.
-// The `colors` export below is kept as a "dark-default" fallback for
-// not-yet-migrated StyleSheets so they keep rendering while migration is
-// underway.
+// from theme/colors.ts to pick the active one based on the user's setting.
 
 interface CalendarColors {
   blue: string; purple: string; green: string; orange: string;
@@ -35,6 +32,19 @@ export interface ThemePalette {
   surfaceActive: string;
   card: string;
   cardForeground: string;
+
+  // Sidebar & input
+  sidebar: string;
+  sidebarForeground: string;
+  sidebarBorder: string;
+  sidebarAccent: string;
+  sidebarAccentForeground: string;
+  input: string;
+
+  // Team note
+  note: string;
+  noteBorder: string;
+  noteForeground: string;
 
   // Text
   text: string;
@@ -123,14 +133,13 @@ const TAGS: TagColors = {
 };
 
 export const DARK_COLORS: ThemePalette = {
-  // The webmail's standard dark theme (app/globals.css .dark): a white
-  // primary with near-black text on neutral greys. The app used to keep a
-  // blue primary and zinc greys here.
+  // Webmail standard dark theme (app/globals.css .dark): white primary with
+  // near-black text on neutral greys.
   primary: '#fafafa',
-  primaryDark: '#e5e5e5',
+  primaryDark: '#fafafa',
   primaryLight: '#d4d4d4',
   primaryBg: '#1e3a8a',
-  primaryBgHover: '#1e40af',
+  primaryBgHover: '#1e3a8a',
   primaryForeground: '#171717',
   primaryBorder: 'rgba(250, 250, 250, 0.19)',
 
@@ -141,9 +150,18 @@ export const DARK_COLORS: ThemePalette = {
   card: '#141414',
   cardForeground: '#fafafa',
 
+  sidebar: '#0a0a0a',
+  sidebarForeground: '#fafafa',
+  sidebarBorder: '#262626',
+  sidebarAccent: '#1a1a1a',
+  sidebarAccentForeground: '#fafafa',
+  input: '#262626',
+
+  note: '#2b250f',
+  noteBorder: '#574818',
+  noteForeground: '#fafafa',
+
   text: '#fafafa',
-  // The webmail's dark muted-foreground (9f6c7b99c): 4.5:1 or more on the
-  // background and on the #262626 surfaces. #737373 was 3.2:1 on those.
   textSecondary: '#adadad',
   textMuted: '#adadad',
   textInverse: '#0a0a0a',
@@ -152,7 +170,7 @@ export const DARK_COLORS: ThemePalette = {
   textLink: '#60a5fa',
 
   border: 'rgba(128, 128, 128, 0.3)',
-  borderLight: '#262626',
+  borderLight: 'rgba(128, 128, 128, 0.3)',
   borderFocus: '#d4d4d4',
 
   success: '#16a34a',
@@ -163,7 +181,7 @@ export const DARK_COLORS: ThemePalette = {
   warningForeground: '#ffffff',
   error: '#ef4444',
   errorBg: '#450a0a',
-  errorForeground: '#fafafa',
+  errorForeground: '#0a0a0a',
   errorBorder: 'rgba(239, 68, 68, 0.25)',
   info: '#60a5fa',
   infoForeground: '#ffffff',
@@ -207,7 +225,6 @@ export const DARK_COLORS: ThemePalette = {
 };
 
 const LIGHT_TAGS: TagColors = {
-  // For light mode, dot stays as the saturated swatch but bg gets lighter and text gets darker.
   red:    { dot: '#ef4444', bg: 'rgba(254,226,226,0.6)',  text: '#b91c1c' },
   orange: { dot: '#f97316', bg: 'rgba(254,237,213,0.6)',  text: '#c2410c' },
   yellow: { dot: '#eab308', bg: 'rgba(254,249,195,0.6)',  text: '#a16207' },
@@ -224,32 +241,41 @@ const LIGHT_TAGS: TagColors = {
 };
 
 export const LIGHT_COLORS: ThemePalette = {
-  primary: '#3b82f6',
-  primaryDark: '#2563eb',
-  primaryLight: '#60a5fa',
+  primary: '#185aea',
+  primaryDark: '#185aea',
+  primaryLight: '#2563eb',
   primaryBg: '#dbeafe',
-  primaryBgHover: '#bfdbfe',
+  primaryBgHover: '#dbeafe',
   primaryForeground: '#ffffff',
   primaryBorder: 'rgba(59, 130, 246, 0.25)',
 
   background: '#ffffff',
   surface: '#f8fafc',
   surfaceHover: '#f1f5f9',
-  surfaceActive: '#e2e8f0',
+  surfaceActive: '#f1f5f9',
   card: '#ffffff',
   cardForeground: '#0f172a',
 
+  sidebar: '#f8fafc',
+  sidebarForeground: '#0f172a',
+  sidebarBorder: '#e2e8f0',
+  sidebarAccent: '#f1f5f9',
+  sidebarAccentForeground: '#0f172a',
+  input: '#e2e8f0',
+
+  note: '#fefce8',
+  noteBorder: '#fde68a',
+  noteForeground: '#0a0a0a',
+
   text: '#0f172a',
-  // The webmail's light muted-foreground (9f6c7b99c): 4.5:1 or more on white
-  // and on the slate fills. #94a3b8 was 2.6:1 on white.
   textSecondary: '#59687c',
   textMuted: '#59687c',
   textInverse: '#ffffff',
-  textLink: '#1d4ed8',
+  textLink: '#185aea',
 
   border: '#e2e8f0',
-  borderLight: '#f1f5f9',
-  borderFocus: '#94a3b8',
+  borderLight: '#e2e8f0',
+  borderFocus: '#2563eb',
 
   success: '#22c55e',
   successBg: '#dcfce7',
@@ -257,7 +283,7 @@ export const LIGHT_COLORS: ThemePalette = {
   warning: '#eab308',
   warningBg: '#fef9c3',
   warningForeground: '#ffffff',
-  error: '#ef4444',
+  error: '#dc2626',
   errorBg: '#fee2e2',
   errorForeground: '#ffffff',
   errorBorder: 'rgba(239, 68, 68, 0.30)',
@@ -282,9 +308,9 @@ export const LIGHT_COLORS: ThemePalette = {
 
   tags: LIGHT_TAGS,
 
-  navActive: '#3b82f6',
+  navActive: '#185aea',
   navInactive: '#59687c',
-  navBadge: '#ef4444',
+  navBadge: '#dc2626',
 
   secondary: '#f8fafc',
   secondaryForeground: '#0f172a',
@@ -293,7 +319,7 @@ export const LIGHT_COLORS: ThemePalette = {
   accent: '#dbeafe',
   accentForeground: '#1e40af',
 
-  selection: 'rgba(59, 130, 246, 0.18)',
+  selection: '#dbeafe',
   selectionForeground: '#1e40af',
 
   popover: '#ffffff',
@@ -302,16 +328,12 @@ export const LIGHT_COLORS: ThemePalette = {
   chart1: '#3b82f6', chart2: '#22c55e', chart3: '#f59e0b', chart4: '#ef4444', chart5: '#8b5cf6',
 };
 
-// Backwards-compat: not-yet-migrated StyleSheets keep importing `colors` and
-// see the dark palette. Migrate component-by-component to `useColors()`.
-export const colors = DARK_COLORS;
-
 export const spacing = {
   xs: 4, sm: 8, md: 12, lg: 16, xl: 20, xxl: 24, xxxl: 32,
 } as const;
 
 export const radius = {
-  xs: 4, sm: 6, md: 8, lg: 12, xl: 16, full: 9999,
+  xs: 2, sm: 4, md: 6, lg: 8, xl: 12, xxl: 16, full: 9999,
 } as const;
 
 export const typography = {
@@ -356,5 +378,6 @@ export function mix(top: string, bottom: string, amount: number): string {
   const a = parse(top);
   const b = parse(bottom);
   if (!a || !b) return bottom;
-  return `#${a.map((v, i) => Math.round(v * amount + b[i] * (1 - amount)).toString(16).padStart(2, '0')).join('')}`;
+  const ch = (i: number) => Math.round(a[i] * amount + b[i] * (1 - amount)).toString(16).padStart(2, '0');
+  return `#${ch(0)}${ch(1)}${ch(2)}`;
 }

@@ -1,14 +1,14 @@
 import React from 'react';
 import { create } from 'zustand';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { colors } from '../theme/tokens';
+import type { TagColorName } from '../theme/data-palettes';
 import { jmapClient } from '../api/jmap-client';
 import { getBulwarkMetadata } from '../api/bulwark-metadata';
 import { SHARED_TAGS_KEY, mergeSharedTags, parseSharedTags } from '../lib/shared-tags';
 
 const STORAGE_KEY = 'webmail:keywords:v1';
 
-export type KeywordColor = keyof typeof colors.tags;
+export type KeywordColor = TagColorName;
 
 /**
  * Whether a tag shows in the sidebar always, only while it has unread mail,

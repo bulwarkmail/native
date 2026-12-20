@@ -18,7 +18,7 @@ import { collectionKey, parseCollectionKey } from '../common/ids';
 import { deepEqual, parseJsonColumn } from '../common/json';
 import { BIRTHDAY_CALENDAR_ID } from '../../lib/birthday-calendar';
 import { nameWithAccount } from '../../lib/address-book-label';
-import { colors } from '../../theme/tokens';
+import { calendarFallbackColor } from '../../theme/data-palettes';
 import { isSelfAddress } from './attendees';
 import { CAN_PARTIALLY_UPDATE } from './columns';
 import { cssColorToArgb } from './values';
@@ -35,21 +35,8 @@ export interface SelectedCalendar {
 type CalendarsContext = Omit<CalendarContext, 'jmapAccountId'>;
 
 /** The app's palette colour for a calendar without one (`getCalendarColor` in lib/calendar-utils.ts). */
-const PALETTE = [
-  colors.calendar.blue,
-  colors.calendar.green,
-  colors.calendar.purple,
-  colors.calendar.orange,
-  colors.calendar.red,
-  colors.calendar.pink,
-  colors.calendar.teal,
-  colors.calendar.indigo,
-];
-
 function paletteColor(id: string): string {
-  let hash = 0;
-  for (let i = 0; i < id.length; i++) hash = (hash * 31 + id.charCodeAt(i)) | 0;
-  return PALETTE[Math.abs(hash) % PALETTE.length];
+  return calendarFallbackColor(id);
 }
 
 /**

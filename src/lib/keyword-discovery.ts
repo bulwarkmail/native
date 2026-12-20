@@ -1,4 +1,4 @@
-import { colors } from '../theme/tokens';
+import { TAG_COLOR_NAMES } from '../theme/data-palettes';
 import type { KeywordDef, KeywordColor } from '../stores/keywords-store';
 import { KEYWORD_PREFIX, tagIdFromKeyword } from './thread-utils';
 
@@ -25,7 +25,7 @@ export interface UnrecognizedKeyword {
 }
 
 const KEYWORD_SEPARATOR = '/';
-const PALETTE_KEYS = Object.keys(colors.tags) as KeywordColor[];
+const PALETTE_KEYS = TAG_COLOR_NAMES;
 
 function keywordLevels(id: string): string[] {
   return id.split(KEYWORD_SEPARATOR).filter(Boolean);
@@ -68,7 +68,7 @@ function hashIndex(id: string, range: number): number {
 export function suggestKeywordColor(id: string, taken: Iterable<string> = []): KeywordColor {
   const levels = keywordLevels(id);
   const own = levels.length > 0 ? levels[levels.length - 1] : id;
-  if ((PALETTE_KEYS as string[]).includes(own)) return own as KeywordColor;
+  if ((PALETTE_KEYS as readonly string[]).includes(own)) return own as KeywordColor;
 
   const used = new Set(taken);
   const start = hashIndex(id, PALETTE_KEYS.length);
