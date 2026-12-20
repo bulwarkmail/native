@@ -99,13 +99,14 @@ describe('eventToICS', () => {
         '2026-03-16T09:00:00': { excluded: true } as Partial<CalendarEvent>,
       },
     });
-    expect(ics).toContain('CLASS:PRIVATE');
-    expect(ics).toContain('ATTENDEE;CN=Bob;ROLE=OPT-PARTICIPANT;PARTSTAT=NEEDS-ACTION:mailto:bob@example.com');
-    expect(ics).toContain('ATTENDEE;CN=Carol;ROLE=CHAIR;PARTSTAT=NEEDS-ACTION:mailto:carol@example.com');
-    expect(ics).toContain('ATTENDEE;CN=Dave;ROLE=NON-PARTICIPANT;PARTSTAT=NEEDS-ACTION:mailto:dave@example.com');
-    expect(ics).toContain('URL:https://meet.example.com/room\r\n');
-    expect(ics).not.toContain('second.example.com');
-    expect(ics).toContain('EXDATE;TZID=Europe/Berlin:20260316T090000');
+    const unfolded = ics.replace(/\r\n /g, '');
+    expect(unfolded).toContain('CLASS:PRIVATE');
+    expect(unfolded).toContain('ATTENDEE;CN=Bob;ROLE=OPT-PARTICIPANT;PARTSTAT=NEEDS-ACTION:mailto:bob@example.com');
+    expect(unfolded).toContain('ATTENDEE;CN=Carol;ROLE=CHAIR;PARTSTAT=NEEDS-ACTION:mailto:carol@example.com');
+    expect(unfolded).toContain('ATTENDEE;CN=Dave;ROLE=NON-PARTICIPANT;PARTSTAT=NEEDS-ACTION:mailto:dave@example.com');
+    expect(unfolded).toContain('URL:https://meet.example.com/room\r\n');
+    expect(unfolded).not.toContain('second.example.com');
+    expect(unfolded).toContain('EXDATE;TZID=Europe/Berlin:20260316T090000');
   });
 });
 

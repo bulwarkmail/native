@@ -2191,7 +2191,7 @@ describe('teardownPushNotificationsForAccount', () => {
     expect(JSON.parse((await AsyncStorage.getItem(`push:pendingDestroy:v1:${ACCOUNT_ID}`)) ?? '[]')).toEqual(['recorded']);
 
     // Next teardown retries the pending id and clears the retry record on success.
-    listMock.mockResolvedValueOnce([]);
+    // storedDcid was cleared by the best-effort teardown above, so no list call runs.
     destroyMock.mockResolvedValueOnce(undefined);
     await teardownPushNotificationsForAccount(ACCOUNT_ID);
     expect(destroyMock).toHaveBeenLastCalledWith('recorded', expect.anything());
