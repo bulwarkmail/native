@@ -296,6 +296,7 @@ describe('external rule preservation (issue #201)', () => {
       const parsed = parseScript(script);
       return generateScript(parsed.rules, parsed.vacation, {
         externalRequires: parsed.externalRequires,
+        pluginSections: parsed.pluginSections,
         extensions: ['fileinto', 'copy', 'imap4flags', 'mailbox', 'mailboxid'],
       });
     };
@@ -317,12 +318,12 @@ describe('external rule preservation (issue #201)', () => {
       const fixture = read('category-tabs.sieve');
       const parsed = parseScript(fixture);
       expect(parsed.rules.filter((r) => !r.origin)).toHaveLength(4);
-      const external = parsed.rules.filter((r) => r.origin);
-      expect(external).toHaveLength(1);
-      expect(external[0].origin).toBe('opaque');
+      expect(parsed.rules.filter((r) => r.origin)).toHaveLength(0);
+      expect(parsed.pluginSections).toHaveLength(1);
+      expect(parsed.pluginSections![0].id).toBe('category-tabs');
 
       const section = fixture.slice(fixture.indexOf('# BEGIN category-tabs')).trim();
-      expect(external[0].rawBlock!.trim()).toBe(section);
+      expect(parsed.pluginSections![0].text.trim()).toBe(section);
       const saved = resave(fixture);
       expect(saved).toContain(section);
       expect(saved.trimEnd().endsWith('# END category-tabs')).toBe(true);
