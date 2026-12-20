@@ -4,6 +4,7 @@ import {
   shardKey, shardOf, SHARD_COUNT, syncSectionView, UNKNOWN_AGE, valueKey,
   type LocalSetting, type RemoteSettings, type SettingPush,
 } from '../settings-sync';
+import { acceptSyncedValue, DEFAULT_PERSISTED, SYNCED_SETTING_KEYS } from '../../stores/settings-store';
 
 // Settings in an account's Inbox metadata (#117, docs/settings-sync.md):
 // where a setting is filed, how the entries are read, and how one device's
@@ -557,5 +558,37 @@ describe('the Settings sync section', () => {
 
   it('shows only the switch while sync is off', () => {
     expect(view({ enabled: false, accountIds: ['a', 'b'] })).toMatchObject({ visible: true, showPicker: false, canSyncNow: false });
+  });
+});
+
+describe('cross-client synced keys', () => {
+  it('syncs doNotDisturb, dateLocale, and requestDsnDefault in the shared shard format', () => {
+    const cases: Array<{ name: 'doNotDisturb' | 'dateLocale' | 'requestDsnDefault'; value: unknown }> = [
+      { name: 'doNotDisturb', value: true },
+      { name: 'dateLocale', value: 'iso' },
+      { name: 'requestDsnDefault', value: true },
+    ];
+    for (const { name, value } of cases) {
+      expect(SYNCED_SETTING_KEYS).toContain(name);
+      const shard = shardKey(shardOf(name));
+      const remote = readRemoteSettings({ [shard]: { [name]: { v: value, at: 500 } } });
+      const plan = planSettingsSync(
+        [local({
+          name,
+          value: DEFAULT_PERSISTED[name],
+          defaultValue: DEFAULT_PERSISTED[name],
+          accept: (v) => acceptSyncedValue(name, v),
+        })],
+        remote,
+      );
+      expect(plan.take).toEqual({ [name]: value });
+      expect(plan.push).toEqual([]);
+      const outgoing = settingsWrites(
+        [{ name, at: 600, value, reset: false, ownEntry: false }],
+        remote.shards,
+      );
+      expect(outgoing.shards).toEqual([{ key: shard, member: name, value: { v: value, at: 600 } }]);
+      expect(outgoing.values).toEqual([]);
+    }
   });
 });
