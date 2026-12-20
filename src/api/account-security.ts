@@ -648,18 +648,50 @@ export async function disableTotp(currentPassword: string, otpCode?: string): Pr
 
 type SetMethod = 'x:AppPassword/set' | 'x:ApiKey/set';
 
+/**
+ * The permissions Stalwart names when it refuses a credential, from its
+ * "You are not authorized to grant permissions: a, b, c and 3 more". Null for
+ * any other refusal.
+ */
+export function refusedGrantPermissions(description: string | undefined): string[] | null {
+  const match = /^You are not authorized to grant permissions: (.+)$/.exec(description ?? '');
+  if (!match) return null;
+  return match[1].replace(/ and \d+ more$/, '').split(', ').map((name) => name.trim()).filter(Boolean);
+}
+
+/**
+ * Rounds of leaving out what the server refused. Stalwart names up to five
+ * per answer; a session that lacks more than this many is not one to make
+ * credentials from.
+ */
+const MAX_GRANT_ROUNDS = 10;
+
 async function createCredential(method: SetMethod, input: AppCredentialInput): Promise<{ id: string; secret: string }> {
   const accountId = jmapClient.accountId;
   const tmpId = 'new';
-  const responses = await send([[method, { accountId, create: { [tmpId]: buildCreateBody(input) } }, '0']]);
-  const result = resultFor<{
-    created?: Record<string, { id: string; secret: string }>;
-    notCreated?: Record<string, { type?: string; description?: string }>;
-  }>(responses, '0');
+  const leftOut: Record<string, true> = {};
+  let created: { id: string; secret: string } | undefined;
+  for (let round = 0; !created; round++) {
+    const body = buildCreateBody(input);
+    if (round > 0) body.permissions = { '@type': 'Disable', permissions: { ...leftOut } };
+    const responses = await send([[method, { accountId, create: { [tmpId]: body } }, '0']]);
+    const result = resultFor<{
+      created?: Record<string, { id: string; secret: string }>;
+      notCreated?: Record<string, { type?: string; description?: string }>;
+    }>(responses, '0');
 
-  const notCreated = result.notCreated?.[tmpId];
-  if (notCreated) throw new Error(notCreated.description || notCreated.type || 'Failed to create credential');
-  const created = result.created?.[tmpId];
+    const notCreated = result.notCreated?.[tmpId];
+    if (notCreated) {
+      const refused = notCreated.type === 'forbidden' && round < MAX_GRANT_ROUNDS
+        ? refusedGrantPermissions(notCreated.description)?.filter((name) => !leftOut[name])
+        : null;
+      if (!refused?.length) throw new Error(notCreated.description || notCreated.type || 'Failed to create credential');
+      for (const name of refused) leftOut[name] = true;
+      continue;
+    }
+    created = result.created?.[tmpId];
+    if (!created) break;
+  }
   if (!created?.id || !created.secret) throw new Error('Server did not return the created credential');
   return { id: created.id, secret: created.secret };
 }
