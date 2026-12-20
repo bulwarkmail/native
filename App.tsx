@@ -456,8 +456,9 @@ function MainTabsNavigator({ navigation }: NativeStackScreenProps<RootStackParam
             height: 16,
             lineHeight: 16,
             borderRadius: 8,
-            top: -2,
-            right: -6,
+            paddingHorizontal: 4,
+            top: 1,
+            right: -8,
           },
         }}
       >
