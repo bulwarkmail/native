@@ -1462,6 +1462,7 @@ export default function ComposeScreen({ route, navigation }: Props) {
   const prevSignatureKeyRef = React.useRef('');
   const signatureEmbeddedRef = React.useRef(false);
   const prevSignatureIdentityRef = React.useRef<Identity | null>(null);
+  const plainSignatureAtEndRef = React.useRef<boolean | undefined>(draft?.signatureAtEnd);
   React.useEffect(() => {
     if (!primaryIdentity || !autoSignatureEnabled) return;
     if (!selectedIdentityId) return;
@@ -1469,9 +1470,19 @@ export default function ComposeScreen({ route, navigation }: Props) {
       signatureEmbeddedRef.current = true;
       prevSignatureIdentityRef.current = signatureIdentity;
       prevSignatureKeyRef.current = signatureKey;
-      if (draft || !signatureIdentity) return;
+      if (draft) {
+        // A plain-text draft saved with X-Bulwark-Signature: none keeps its
+        // ending untouched so a matching forwarded/quoted closing is not
+        // mistaken for a signature; if absent, leave reopened draft as saved.
+        return;
+      }
+      if (!signatureIdentity) {
+        if (plainTextMode) plainSignatureAtEndRef.current = false;
+        return;
+      }
       if (plainTextMode) {
         const next = placeSignaturePlain(latestRef.current.plainBody, signatureIdentity);
+        plainSignatureAtEndRef.current = !isReplyLike || signaturePosition !== 'above_quote';
         setPlainBody(next);
         baselineRef.current = snapshotOf({
           to: initialTo, cc: initialCc, bcc: initialBcc, subject: initialSubject, body: next, attachments: initialAttachments,
@@ -1522,11 +1533,17 @@ export default function ComposeScreen({ route, navigation }: Props) {
     prevSignatureIdentityRef.current = signatureIdentity;
     prevSignatureKeyRef.current = signatureKey;
     if (plainTextMode) {
+      const priorAtEnd = plainSignatureAtEndRef.current;
+      plainSignatureAtEndRef.current = signatureIdentity
+        ? (!isReplyLike || signaturePosition !== 'above_quote')
+        : false;
       setPlainBody((body) => {
         let stripped = body;
-        if (prev && plainTextBodyHasSignature(body, prev)) {
+        // Only strip a trailing match when the draft didn't explicitly mark
+        // its end as non-signature (`X-Bulwark-Signature: none`).
+        if (priorAtEnd !== false && prev && plainTextBodyHasSignature(body, prev)) {
           stripped = plainTextBodyWithoutSignature(body, prev);
-        } else if (prev) {
+        } else if (priorAtEnd !== false && prev) {
           const old = getPlainTextSignature(prev);
           const marker = `${wantsSignatureSeparator(signatureSeparatorEnabled, prev) ? '\n\n-- \n' : '\n\n'}${old}`;
           if (old && body.includes(marker)) stripped = body.replace(marker, '');
@@ -1667,8 +1684,16 @@ export default function ComposeScreen({ route, navigation }: Props) {
       envelopeMailFrom,
       labelHeaders,
       labelHeaderLines: labelled.headerLines,
+      ...(opts.forDraft && plainTextMode
+        ? {
+            signatureAtEnd:
+              plainSignatureAtEndRef.current !== undefined
+                ? plainSignatureAtEndRef.current
+                : (signatureIdentity ? plainTextBodyHasSignature(plainBody, signatureIdentity) : false),
+          }
+        : {}),
     };
-  }, [senderAddress, plainTextMode, plainBody, attachments, replyTo, draft, mode, finalTo, finalCc, finalBcc, subject, requestReadReceipt, priority, tagTokens, signatureSeparatorEnabled, t, labelsPolicy, sendLabel, draftLabelChoice]);
+  }, [senderAddress, plainTextMode, plainBody, attachments, replyTo, draft, mode, finalTo, finalCc, finalBcc, subject, requestReadReceipt, priority, tagTokens, signatureSeparatorEnabled, t, labelsPolicy, sendLabel, draftLabelChoice, signatureIdentity]);
 
   // Which of OpenPGP / S/MIME the From address has a key for, and who of the
   // recipients has none (read while the options sheet is open).

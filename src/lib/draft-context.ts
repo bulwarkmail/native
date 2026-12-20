@@ -5,6 +5,7 @@ import type { Email } from '../api/types';
 import type { ComposeDraftContext } from '../navigation/types';
 import { messagePriorityFromHeaders } from './message-priority';
 import { labelSourceHeaders } from './classification-labels';
+import { draftSignatureAtEnd } from './draft-signature';
 
 /**
  * Pick the draft's bodies by MIME type. A plain-text-only message lists its
@@ -44,6 +45,7 @@ export function draftContextFromEmail(email: Email, jmapAccountId?: string): Com
     keywords: email.keywords ?? undefined,
     // And its classification label.
     labelHeaders: labelSourceHeaders(email.headers),
+    signatureAtEnd: draftSignatureAtEnd(email.headers),
   };
 }
 

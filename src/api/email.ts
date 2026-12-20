@@ -24,6 +24,7 @@ import { LIST_AUTH_RESULTS_PROPERTY, LIST_RECEIVED_PROPERTY } from '../lib/email
 import { messagePriorityHeaders, type MessagePriority } from '../lib/message-priority';
 import { submissionEnvelopeParameters } from '../lib/submission-options';
 import { outgoingTagKeywordMap } from '../lib/compose-tags';
+import { draftSignatureProperty } from '../lib/draft-signature';
 
 const EMAIL_SUMMARY_PROPERTIES = [
   'id', 'threadId', 'mailboxIds', 'keywords', 'size',
@@ -1748,6 +1749,8 @@ export interface OutgoingEmail {
    * the visible From keeps the alias (webmail #246).
    */
   envelopeMailFrom?: string;
+  /** Plain-text draft marker (`X-Bulwark-Signature`: `end` or `none`). Written on drafts only. */
+  signatureAtEnd?: boolean;
 }
 
 export interface SendEmailResult {
@@ -2203,6 +2206,7 @@ export async function saveDraftVersion(
 ): Promise<SavedDraftVersion> {
   const accountId = accountIdOverride ?? jmapClient.accountId;
   const emailCreate = buildEmailCreate(email);
+  Object.assign(emailCreate, draftSignatureProperty(email.signatureAtEnd));
   emailCreate.mailboxIds = { [draftsMailboxId]: true };
   emailCreate.keywords = { ...outgoingTagKeywordMap(email.keywords), $seen: true, $draft: true };
   const res = await jmapClient.request([
