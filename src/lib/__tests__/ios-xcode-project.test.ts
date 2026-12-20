@@ -114,10 +114,25 @@ describe('the Xcode project after the iOS config plugins', () => {
   it('compiles each target\'s own copy of the shared sources', () => {
     const { sources } = first;
     expect(sources[PROJECT]).toEqual(
-      expect.arrayContaining(['SharedKeychain.swift', 'Jmap.swift', 'PushRenewal.swift', 'PushRenewalTask.swift'].map((f) => `${PROJECT}/${f}`)),
+      expect.arrayContaining([
+        'SharedKeychain.swift',
+        'Jmap.swift',
+        'PushRenewal.swift',
+        'PushRenewalTask.swift',
+        'NotificationCategories.swift',
+        'BulwarkIosClipboard.swift',
+        'BulwarkIosClipboard.m',
+      ].map((f) => `${PROJECT}/${f}`)),
     );
     expect([...sources.NotificationService].sort()).toEqual(
-      ['Jmap.swift', 'NewMail.swift', 'NotificationService.swift', 'PushRenewal.swift', 'SharedKeychain.swift'].map((f) => `NotificationService/${f}`),
+      [
+        'Jmap.swift',
+        'NewMail.swift',
+        'NotificationService.swift',
+        'PushRenewal.swift',
+        'SharedKeychain.swift',
+        'VerificationCode.swift',
+      ].map((f) => `NotificationService/${f}`),
     );
     expect([...sources.BulwarkWidget].sort()).toEqual(['BulwarkWidget/BulwarkWidget.swift', 'BulwarkWidget/SharedKeychain.swift']);
     // Every copy sits where the plugins put the file.
