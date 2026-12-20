@@ -109,8 +109,17 @@ describe('the config plugin wires the renewal into the app', () => {
 
   it('compiles the renewal into the extension and the app', () => {
     expect(internals.SOURCE_FILES).toContain('PushRenewal.swift');
+    expect(internals.SOURCE_FILES).toContain('VerificationCode.swift');
     expect(internals.APP_SOURCE_FILES).toEqual(
-      expect.arrayContaining(['SharedKeychain.swift', 'Jmap.swift', 'PushRenewal.swift', 'PushRenewalTask.swift']),
+      expect.arrayContaining([
+        'SharedKeychain.swift',
+        'Jmap.swift',
+        'PushRenewal.swift',
+        'PushRenewalTask.swift',
+        'NotificationCategories.swift',
+        'BulwarkIosClipboard.swift',
+        'BulwarkIosClipboard.m',
+      ]),
     );
     expect(internals.APP_SOURCE_FILES).not.toContain('NotificationService.swift');
     for (const file of [...internals.SOURCE_FILES, ...internals.APP_SOURCE_FILES]) {

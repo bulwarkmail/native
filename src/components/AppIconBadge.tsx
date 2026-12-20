@@ -20,6 +20,12 @@ import { shareAccountWithExtension } from '../lib/push-notifications';
  */
 export function AppIconBadge() {
   const enabled = useSettingsStore((s) => s.appIconUnreadBadge);
+  const showVerificationCodes = useSettingsStore((s) => s.showVerificationCodes);
+  const doNotDisturb = useSettingsStore((s) => s.doNotDisturb);
+  const quietHoursEnabled = useSettingsStore((s) => s.quietHoursEnabled);
+  const quietHoursStart = useSettingsStore((s) => s.quietHoursStart);
+  const quietHoursEnd = useSettingsStore((s) => s.quietHoursEnd);
+  const appLockEnabled = useSettingsStore((s) => s.appLockEnabled);
   const count = useEmailStore((s) => appBadgeCount(s.mailboxes, enabled));
   const activeAccountId = useAuthStore((s) => s.activeAccountId);
   // The JMAP session comes up after the account is known (offline start).
@@ -46,13 +52,24 @@ export function AppIconBadge() {
       void writeIosPushSettings({
         badge: enabled,
         activeAccountId: jmapAccountId,
+        showVerificationCodes,
+        doNotDisturb,
+        quietHoursEnabled,
+        quietHoursStart,
+        quietHoursEnd,
+        appLockEnabled,
         strings: {
           noSubject: t('push.ios.no_subject', '(no subject)'),
           more: t('push.ios.more_messages', 'and {count} more'),
+          copyCode: t('email_viewer.verification_code.copy_short', 'Copy code'),
+          archive: t('email_viewer.archive', 'Archive'),
+          markRead: t('email_viewer.mark_read', 'Mark as read'),
+          delete: t('email_viewer.delete', 'Delete'),
+          reply: t('email_viewer.reply', 'Reply'),
         },
       }).catch(() => undefined);
     }
-  }, [enabled, activeAccountId, haveSession, t]);
+  }, [enabled, activeAccountId, haveSession, t, showVerificationCodes, doNotDisturb, quietHoursEnabled, quietHoursStart, quietHoursEnd, appLockEnabled]);
 
   useEffect(() => () => { void setAppBadge(0); }, []);
 

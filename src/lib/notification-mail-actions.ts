@@ -10,15 +10,66 @@ const SETTINGS_STORAGE_KEY = 'webmail:settings:v1';
 
 export type ArchiveMode = 'single' | 'year' | 'month';
 
-/** The settings the notification actions follow: the Archive layout and "Show verification codes". */
-export async function notificationActionSettings(): Promise<{ archiveMode: ArchiveMode; showVerificationCodes: boolean }> {
+export interface NotificationActionSettings {
+  archiveMode: ArchiveMode;
+  showVerificationCodes: boolean;
+  doNotDisturb: boolean;
+  quietHoursEnabled: boolean;
+  quietHoursStart: string;
+  quietHoursEnd: string;
+}
+
+const HH_MM = /^([01]\d|2[0-3]):([0-5]\d)$/;
+
+function parseMinutes(hhmm: string): number | null {
+  const m = HH_MM.exec(hhmm.trim());
+  if (!m) return null;
+  return Number(m[1]) * 60 + Number(m[2]);
+}
+
+/** Whether mail notifications should stay silent right now (DND or quiet hours). */
+export function isNotificationQuietNow(
+  settings: Pick<NotificationActionSettings, 'doNotDisturb' | 'quietHoursEnabled' | 'quietHoursStart' | 'quietHoursEnd'>,
+  now: Date = new Date(),
+): boolean {
+  if (settings.doNotDisturb) return true;
+  if (!settings.quietHoursEnabled) return false;
+  const start = parseMinutes(settings.quietHoursStart);
+  const end = parseMinutes(settings.quietHoursEnd);
+  if (start === null || end === null || start === end) return false;
+  const current = now.getHours() * 60 + now.getMinutes();
+  return start < end
+    ? current >= start && current < end
+    : current >= start || current < end;
+}
+
+/** The settings the notification actions follow: Archive layout, verification codes, DND and quiet hours. */
+export async function notificationActionSettings(): Promise<NotificationActionSettings> {
   try {
     const raw = await AsyncStorage.getItem(SETTINGS_STORAGE_KEY);
-    const parsed = raw ? (JSON.parse(raw) as { archiveMode?: unknown; showVerificationCodes?: unknown }) : {};
+    const parsed = raw ? (JSON.parse(raw) as Record<string, unknown>) : {};
     const mode = parsed.archiveMode === 'year' || parsed.archiveMode === 'month' ? parsed.archiveMode : 'single';
-    return { archiveMode: mode, showVerificationCodes: parsed.showVerificationCodes !== false };
+    return {
+      archiveMode: mode,
+      showVerificationCodes: parsed.showVerificationCodes !== false,
+      doNotDisturb: parsed.doNotDisturb === true,
+      quietHoursEnabled: parsed.quietHoursEnabled === true,
+      quietHoursStart: typeof parsed.quietHoursStart === 'string' && HH_MM.test(parsed.quietHoursStart)
+        ? parsed.quietHoursStart
+        : '22:00',
+      quietHoursEnd: typeof parsed.quietHoursEnd === 'string' && HH_MM.test(parsed.quietHoursEnd)
+        ? parsed.quietHoursEnd
+        : '07:00',
+    };
   } catch {
-    return { archiveMode: 'single', showVerificationCodes: true };
+    return {
+      archiveMode: 'single',
+      showVerificationCodes: true,
+      doNotDisturb: false,
+      quietHoursEnabled: false,
+      quietHoursStart: '22:00',
+      quietHoursEnd: '07:00',
+    };
   }
 }
 

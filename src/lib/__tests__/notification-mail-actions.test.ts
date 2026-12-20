@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { archiveFromNotification, notificationCode, planNotificationArchive } from '../notification-mail-actions';
+import { archiveFromNotification, isNotificationQuietNow, notificationCode, planNotificationArchive } from '../notification-mail-actions';
 
 // Archive and Copy code on a new-mail notification (webmail public/sw.js and
 // app/api/push/action, desktop 677903094).
@@ -123,5 +123,35 @@ describe('notificationCode', () => {
     expect(notificationCode(email, true, now)).toBe('482913');
     expect(notificationCode(email, false, now)).toBeNull();
     expect(notificationCode({ ...email, receivedAt: '2026-11-10T11:59:00Z' }, true, now)).toBeNull();
+  });
+});
+
+describe('isNotificationQuietNow', () => {
+  const at = (h: number, m: number) => new Date(2026, 11, 20, h, m, 0);
+
+  it('honors DND, same-day windows, overnight windows and ignores equal bounds', () => {
+    expect(isNotificationQuietNow({
+      doNotDisturb: true,
+      quietHoursEnabled: false,
+      quietHoursStart: '22:00',
+      quietHoursEnd: '07:00',
+    }, at(12, 0))).toBe(true);
+
+    const overnight = {
+      doNotDisturb: false,
+      quietHoursEnabled: true,
+      quietHoursStart: '22:00',
+      quietHoursEnd: '07:00',
+    };
+    expect(isNotificationQuietNow(overnight, at(23, 30))).toBe(true);
+    expect(isNotificationQuietNow(overnight, at(6, 59))).toBe(true);
+    expect(isNotificationQuietNow(overnight, at(7, 0))).toBe(false);
+    expect(isNotificationQuietNow(overnight, at(12, 0))).toBe(false);
+
+    const daytime = { ...overnight, quietHoursStart: '09:00', quietHoursEnd: '17:00' };
+    expect(isNotificationQuietNow(daytime, at(10, 0))).toBe(true);
+    expect(isNotificationQuietNow(daytime, at(17, 0))).toBe(false);
+
+    expect(isNotificationQuietNow({ ...overnight, quietHoursStart: '08:00', quietHoursEnd: '08:00' }, at(8, 0))).toBe(false);
   });
 });

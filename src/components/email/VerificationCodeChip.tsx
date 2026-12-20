@@ -1,5 +1,5 @@
 import React from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { NativeModules, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import * as Clipboard from 'expo-clipboard';
 import { Check, Key } from '../icons';
 import type { Email } from '../../api/types';
@@ -42,7 +42,18 @@ export function VerificationCodeChip({ code, disabled, inList }: Props) {
   }, [copied]);
 
   const copy = () => {
-    Clipboard.setStringAsync(code).then(
+    const fcm = Platform.OS === 'android'
+      ? (NativeModules as Record<string, { copySensitive?: (value: string) => Promise<void> }>).BulwarkFcm
+      : undefined;
+    const iosClip = Platform.OS === 'ios'
+      ? (NativeModules as Record<string, { copySensitive?: (value: string) => Promise<void> }>).BulwarkIosClipboard
+      : undefined;
+    const op = fcm?.copySensitive
+      ? fcm.copySensitive(code)
+      : iosClip?.copySensitive
+        ? iosClip.copySensitive(code)
+        : Clipboard.setStringAsync(code);
+    op.then(
       () => {
         setCopied(true);
         toast.success(t('email_viewer.verification_code.copied', 'Code copied'));

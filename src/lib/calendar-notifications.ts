@@ -265,7 +265,7 @@ export async function rescheduleCalendarNotifications(): Promise<void> {
       // Until the settings load, the switch holds its default, not the
       // user's choice.
       if (!settings.hydrated) return;
-      if (!settings.calendarNotificationsEnabled || isSignedOut()) {
+      if (!settings.calendarNotificationsEnabled || settings.doNotDisturb || isSignedOut()) {
         await cancelAllCalendarNotifications();
         return;
       }
@@ -431,6 +431,7 @@ export function startCalendarNotificationSync(options?: { askPermission?: boolea
   useSettingsStore.subscribe((state, prev) => {
     if (
       state.calendarNotificationsEnabled !== prev.calendarNotificationsEnabled ||
+      state.doNotDisturb !== prev.doNotDisturb ||
       state.hydrated !== prev.hydrated
     ) {
       scheduleSoon();

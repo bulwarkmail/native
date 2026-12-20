@@ -27,6 +27,7 @@ enum PushRenewalTask {
     // class (SharedKeychain.keepOnThisDevice): all accounts, whether or not
     // they are loaded later. Off the main thread; it touches no UI.
     DispatchQueue.global(qos: .utility).async { SharedKeychain.keepOnThisDevice() }
+    NotificationCategories.register()
     let registered = BGTaskScheduler.shared.register(forTaskWithIdentifier: identifier, using: nil) { task in
       guard let refresh = task as? BGAppRefreshTask else {
         task.setTaskCompleted(success: false)

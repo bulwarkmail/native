@@ -511,7 +511,9 @@ describe('setupPushNotifications subscription shape', () => {
     native.getToken.mockRejectedValueOnce(new Error('SERVICE_NOT_AVAILABLE'));
     const err = await setupPushNotifications({ relayBaseUrl: RELAY }).catch((e) => e);
     expect(err.phase).toBe('token');
-    expect(err.message).toContain('SERVICE_NOT_AVAILABLE');
+    expect(err.message).not.toContain('SERVICE_NOT_AVAILABLE');
+    expect(err.message).toMatch(/Google Play services/i);
+    expect(err.message).toMatch(/UnifiedPush/i);
     expect(await getStoredPushTransport()).toBe('fcm');
   });
 
@@ -538,7 +540,9 @@ describe('setupPushNotifications subscription shape', () => {
     try {
       const err = await setupPushNotifications({ relayBaseUrl: RELAY }).catch((e) => e);
       expect(err.phase).toBe('token');
-      expect(err.message).toContain('SERVICE_NOT_AVAILABLE');
+      expect(err.message).not.toContain('SERVICE_NOT_AVAILABLE');
+      expect(err.message).toMatch(/Google Play services/i);
+      expect(err.message).toMatch(/UnifiedPush/i);
       expect(await getStoredPushTransport()).toBeNull();
     } finally {
       modules.BulwarkUnifiedPush.getDistributors.mockImplementation(async () => ['io.heckel.ntfy']);

@@ -365,6 +365,10 @@ export interface PersistedSettings {
   // Notifications. Sound/vibration live in the Android notification channel
   // (the OS owns them after channel creation), so there are no sound keys.
   emailNotificationsEnabled: boolean;
+  doNotDisturb: boolean;
+  quietHoursEnabled: boolean;
+  quietHoursStart: string;
+  quietHoursEnd: string;
   // Accounts and folders whose new mail does not notify (#78), keyed by the
   // server's JMAP ids; see lib/notification-mutes.
   notificationMutes: NotificationMutes;
@@ -592,6 +596,10 @@ export const DEFAULT_PERSISTED: PersistedSettings = {
   filesShowHiddenFiles: false,
 
   emailNotificationsEnabled: true,
+  doNotDisturb: false,
+  quietHoursEnabled: false,
+  quietHoursStart: '22:00',
+  quietHoursEnd: '07:00',
   notificationMutes: EMPTY_NOTIFICATION_MUTES,
   calendarNotificationsEnabled: true,
   calendarInvitationParsingEnabled: true,
@@ -827,6 +835,10 @@ const VALIDATORS: Partial<Record<keyof PersistedSettings, (v: unknown) => boolea
   offlineCacheMaxMB: intBetween(1, 100000),
   // platform:
   toastDuration: oneOf([-1, 0, 5, 10, 20, 60]),
+  doNotDisturb: (v) => typeof v === 'boolean',
+  quietHoursEnabled: (v) => typeof v === 'boolean',
+  quietHoursStart: (v) => typeof v === 'string' && /^([01]\d|2[0-3]):([0-5]\d)$/.test(v),
+  quietHoursEnd: (v) => typeof v === 'string' && /^([01]\d|2[0-3]):([0-5]\d)$/.test(v),
   // mentions:
   mentionAddsRecipientTo: oneOf(['to', 'cc', 'off']),
   explicitSettings: stringArray,
@@ -919,6 +931,9 @@ export const DEVICE_LOCAL_KEYS: ReadonlySet<keyof PersistedSettings> = new Set<k
   'blockScreenshots',
   'appLockEnabled',
   'appLockGraceSeconds',
+  'quietHoursEnabled',
+  'quietHoursStart',
+  'quietHoursEnd',
   'settingsSyncEnabled',
   'settingsSyncAccountId',
 ]);

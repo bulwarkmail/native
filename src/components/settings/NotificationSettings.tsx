@@ -11,7 +11,7 @@ import {
 import { CheckCircle2, RefreshCw, AlertCircle } from '../icons';
 import Button from '../Button';
 import Dialog from '../Dialog';
-import { SettingsSection, SettingItem, ToggleSwitch } from './settings-section';
+import { SettingsSection, SettingItem, Select, ToggleSwitch } from './settings-section';
 import { radius, spacing, typography, type ThemePalette } from '../../theme/tokens';
 import { useColors } from '../../theme/colors';
 import { useAccountStore } from '../../stores/account-store';
@@ -78,6 +78,18 @@ const PHASE_KEYS: Record<PushSetupPhase, { key: string; fallback: string }> = {
   verify: { key: 'settings.notifications.push.phase_verify', fallback: 'Verification' },
 };
 
+function hourOptions(timeFormat: '12h' | '24h'): { value: string; label: string }[] {
+  return Array.from({ length: 24 }, (_, h) => {
+    const value = `${String(h).padStart(2, '0')}:00`;
+    if (timeFormat === '12h') {
+      const hour12 = h % 12 === 0 ? 12 : h % 12;
+      const suffix = h < 12 ? 'AM' : 'PM';
+      return { value, label: `${hour12}:00 ${suffix}` };
+    }
+    return { value, label: value };
+  });
+}
+
 export function NotificationSettings() {
   const c = useColors();
   const styles = React.useMemo(() => makeStyles(c), [c]);
@@ -90,6 +102,11 @@ export function NotificationSettings() {
   const hydrate = useSettingsStore((s) => s.hydrate);
   const update = useSettingsStore((s) => s.updateSetting);
   const emailEnabled = useSettingsStore((s) => s.emailNotificationsEnabled);
+  const doNotDisturb = useSettingsStore((s) => s.doNotDisturb);
+  const quietHoursEnabled = useSettingsStore((s) => s.quietHoursEnabled);
+  const quietHoursStart = useSettingsStore((s) => s.quietHoursStart);
+  const quietHoursEnd = useSettingsStore((s) => s.quietHoursEnd);
+  const timeFormat = useSettingsStore((s) => s.timeFormat);
   const notificationMutes = useSettingsStore((s) => s.notificationMutes);
   // Muting works through the server's emailPush filter (#78): offered only
   // where it exists, for the account this screen shows. Single folders are
@@ -104,6 +121,8 @@ export function NotificationSettings() {
   // Settings the organisation pins or hides (webmail notification-settings.tsx).
   const emailEnabledLocked = useSettingLocked('emailNotificationsEnabled');
   const emailEnabledHidden = useSettingHidden('emailNotificationsEnabled');
+  const doNotDisturbLocked = useSettingLocked('doNotDisturb');
+  const doNotDisturbHidden = useSettingHidden('doNotDisturb');
   const inboxOnlyLocked = useSettingLocked('pushNotifyInboxOnly');
   const inboxOnlyHidden = useSettingHidden('pushNotifyInboxOnly');
   const calEnabledLocked = useSettingLocked('calendarNotificationsEnabled');
@@ -394,26 +413,28 @@ export function NotificationSettings() {
                 'settings.notifications.push.transport_desc',
                 'How notifications reach this device: Google’s Firebase Cloud Messaging, or a UnifiedPush distributor app (such as ntfy) for Google-free delivery.',
               )}
+              noBorder
             >
-              <View style={styles.row}>
-                <Button
-                  variant={transport === 'fcm' ? 'default' : 'outline'}
-                  size="sm"
-                  onPress={() => void handleSelectTransport('fcm')}
-                  disabled={busy}
-                >
-                  {t('settings.notifications.push.transport_fcm', 'Google (FCM)')}
-                </Button>
-                <Button
-                  variant={transport === 'unifiedpush' ? 'default' : 'outline'}
-                  size="sm"
-                  onPress={() => void handleSelectTransport('unifiedpush')}
-                  disabled={busy}
-                >
-                  {t('settings.notifications.push.transport_unifiedpush', 'UnifiedPush')}
-                </Button>
-              </View>
+              <View />
             </SettingItem>
+            <View style={styles.transportActions}>
+              <Button
+                variant={transport === 'fcm' ? 'default' : 'outline'}
+                size="sm"
+                onPress={() => void handleSelectTransport('fcm')}
+                disabled={busy}
+              >
+                {t('settings.notifications.push.transport_fcm', 'Google (FCM)')}
+              </Button>
+              <Button
+                variant={transport === 'unifiedpush' ? 'default' : 'outline'}
+                size="sm"
+                onPress={() => void handleSelectTransport('unifiedpush')}
+                disabled={busy}
+              >
+                {t('settings.notifications.push.transport_unifiedpush', 'UnifiedPush')}
+              </Button>
+            </View>
             {transport === 'unifiedpush' && distributors.length === 0 && (
               <Text style={styles.errorText}>
                 {t(
@@ -591,6 +612,56 @@ export function NotificationSettings() {
         title={t('settings.notifications.email.title', 'Email Notifications')}
         description={t('settings.notifications.email.description', 'Configure notifications for incoming emails')}
       >
+        {!doNotDisturbHidden && (
+          <SettingItem
+            label={t('settings.notifications.email.do_not_disturb', 'Pause notifications')}
+            description={t(
+              'settings.notifications.email.do_not_disturb_desc',
+              'Silence mail notifications and calendar reminders until you turn this off',
+            )}
+            locked={doNotDisturbLocked}
+          >
+            <ToggleSwitch
+              checked={doNotDisturb}
+              onChange={(v) => update('doNotDisturb', v)}
+              accessibilityLabel={t('settings.notifications.email.do_not_disturb', 'Pause notifications')}
+            />
+          </SettingItem>
+        )}
+        <SettingItem
+          label={t('settings.notifications.email.quiet_hours', 'Quiet hours')}
+          description={t(
+            'settings.notifications.email.quiet_hours_desc',
+            'Silence mail notifications on this device during a daily window',
+          )}
+          noBorder={quietHoursEnabled}
+        >
+          <ToggleSwitch
+            checked={quietHoursEnabled}
+            onChange={(v) => update('quietHoursEnabled', v)}
+            accessibilityLabel={t('settings.notifications.email.quiet_hours', 'Quiet hours')}
+          />
+        </SettingItem>
+        {quietHoursEnabled && (
+          <View style={styles.quietHoursRow}>
+            <View style={styles.quietHoursField}>
+              <Text style={styles.fieldDescription}>{t('settings.notifications.email.quiet_hours_start', 'Start')}</Text>
+              <Select
+                value={quietHoursStart}
+                onChange={(v) => update('quietHoursStart', v)}
+                options={hourOptions(timeFormat)}
+              />
+            </View>
+            <View style={styles.quietHoursField}>
+              <Text style={styles.fieldDescription}>{t('settings.notifications.email.quiet_hours_end', 'End')}</Text>
+              <Select
+                value={quietHoursEnd}
+                onChange={(v) => update('quietHoursEnd', v)}
+                options={hourOptions(timeFormat)}
+              />
+            </View>
+          </View>
+        )}
         {!emailEnabledHidden && (
           <SettingItem
             label={t('settings.notifications.email.enabled', 'Email notifications')}
@@ -737,6 +808,25 @@ function makeStyles(c: ThemePalette) {
     errorRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 6, marginTop: spacing.sm },
     errorText: { ...typography.caption, color: c.error },
     actions: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm, marginTop: spacing.sm },
+    transportActions: {
+      flexDirection: 'row',
+      flexWrap: 'wrap',
+      gap: spacing.sm,
+      paddingBottom: spacing.md,
+      borderBottomWidth: 1,
+      borderBottomColor: c.border,
+    },
+    quietHoursRow: {
+      flexDirection: 'row',
+      gap: spacing.md,
+      paddingBottom: spacing.md,
+      borderBottomWidth: 1,
+      borderBottomColor: c.border,
+    },
+    quietHoursField: {
+      flex: 1,
+      gap: spacing.xs,
+    },
     devicesHeader: {
       flexDirection: 'row',
       alignItems: 'center',

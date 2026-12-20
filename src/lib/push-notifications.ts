@@ -30,6 +30,7 @@ import {
   persistedAccounts,
 } from '../device-sync/app/prefs';
 import { CALENDAR_AUTHORITY, CONTACTS_AUTHORITY, type Authority } from '../device-sync/types';
+import * as Clipboard from 'expo-clipboard';
 import * as Notifications from 'expo-notifications';
 import { credentialsKey } from '../api/jmap-client';
 import { apnsEnvironment, removeIosPushAccount, writeIosPushAccount } from './ios-push-shared';
@@ -987,6 +988,21 @@ async function getFcmTokenOrThrow(native: BulwarkFcmNative): Promise<string> {
   } catch (err) {
     const detail = err instanceof Error ? err.message : String(err);
     const distributors = await getUnifiedPushDistributors().catch(() => []);
+    const playServicesUnavailable = /MISSING_INSTANCEID_SERVICE|SERVICE_NOT_AVAILABLE|PLAY_SERVICES|Google Play services/i.test(detail);
+    if (playServicesUnavailable) {
+      throw new PushSetupError(
+        'token',
+        distributors.length > 0
+          ? t(
+            'settings.notifications.push.err_fcm_play_services_up',
+            'Google Play services is unavailable on this device. Switch Delivery method to UnifiedPush instead.',
+          )
+          : t(
+            'settings.notifications.push.err_fcm_play_services',
+            'Google Play services is unavailable on this device, so Firebase push cannot be enabled. Install a UnifiedPush distributor such as ntfy and switch Delivery method to UnifiedPush.',
+          ),
+      );
+    }
     throw new PushSetupError(
       'token',
       distributors.length > 0
@@ -2555,6 +2571,21 @@ export function addNotificationTapListener(
 ): () => void {
   if (Platform.OS === 'ios') {
     const sub = Notifications.addNotificationResponseReceivedListener((response) => {
+      if (response.actionIdentifier === 'COPY_CODE') {
+        const raw = response.notification.request.content.data as Record<string, unknown> | undefined;
+        const nested = raw?.body && typeof raw.body === 'object' ? raw.body as Record<string, unknown> : undefined;
+        const code = typeof raw?.verificationCode === 'string' && raw.verificationCode
+          ? raw.verificationCode
+          : typeof nested?.verificationCode === 'string' && nested.verificationCode
+            ? nested.verificationCode
+            : null;
+        if (code) {
+          const iosClip = (NativeModules as Record<string, { copySensitive?: (v: string) => Promise<void> }>).BulwarkIosClipboard;
+          const op = iosClip?.copySensitive ? iosClip.copySensitive(code) : Clipboard.setStringAsync(code);
+          void op.catch(() => undefined);
+        }
+        return;
+      }
       if (response.actionIdentifier !== Notifications.DEFAULT_ACTION_IDENTIFIER) return;
       const id = response.notification.request.identifier;
       void iosTapPayload(response.notification.request.content.data).then((payload) => {

@@ -1,5 +1,6 @@
 package com.anonymous.bulwarkmobile
 
+import org.json.JSONObject
 import kotlin.math.max
 import kotlin.math.min
 
@@ -19,8 +20,33 @@ object VerificationCode {
     private const val MAX_BEFORE = 60
     private const val MAX_SUBJECT = 1_000
     private const val MAX_BODY_TEXT = 50_000
+    private const val MAX_BODY_HTML = 200_000
     private const val GLUED_CONTEXT = 40
     const val MAX_AGE_MS = 24L * 60 * 60 * 1000
+
+    private val HTML_LOOKS_LIKE_MARKUP = Regex("^[$WS]*<(?:!doctype|html|style|table|div|head|body)\\b", RegexOption.IGNORE_CASE)
+    private val HTML_STRIP_ELEMENTS = Regex("<(style|script|title|head)\\b[^<>]*>[\\s\\S]*?(?:</\\1\\s*>|\\z)", RegexOption.IGNORE_CASE)
+    private val HTML_COMMENT = Regex("<!--[\\s\\S]*?(?:-->|\\z)")
+    private val HTML_BR = Regex("<br\\b[^<>]*>", RegexOption.IGNORE_CASE)
+    private val HTML_BLOCK = Regex("</?(?:p|div|tr|li|ul|ol|h[1-6]|table|tbody|thead|blockquote|pre|section|article|header|footer|center|hr)\\b[^<>]*>", RegexOption.IGNORE_CASE)
+    private val HTML_CELL = Regex("</?t[dh]\\b[^<>]*>", RegexOption.IGNORE_CASE)
+    private val HTML_TAG = Regex("<[^<>]*>")
+    private val HTML_ENTITY = Regex("&(#x[0-9a-f]+|#\\d+|[a-z][a-z0-9]*);", RegexOption.IGNORE_CASE)
+    private val NAMED_ENTITIES = mapOf(
+        "nbsp" to " ", "ensp" to " ", "emsp" to " ", "thinsp" to " ",
+        "shy" to "", "zwnj" to "", "zwj" to "", "lrm" to "", "rlm" to "",
+        "mdash" to "", "ndash" to "", "hellip" to "",
+        "amp" to "&", "lt" to "<", "gt" to ">", "quot" to "\"", "apos" to "'",
+        "aacute" to "á", "acirc" to "â", "aelig" to "æ", "agrave" to "à", "aring" to "å", "atilde" to "ã", "auml" to "ä",
+        "ccedil" to "ç", "eacute" to "é", "ecirc" to "ê", "egrave" to "è", "euml" to "ë",
+        "iacute" to "í", "icirc" to "î", "igrave" to "ì", "iuml" to "ï", "ntilde" to "ñ",
+        "oacute" to "ó", "ocirc" to "ô", "oelig" to "œ", "ograve" to "ò", "oslash" to "ø", "otilde" to "õ", "ouml" to "ö",
+        "scaron" to "š", "szlig" to "ß", "uacute" to "ú", "ucirc" to "û", "ugrave" to "ù", "uuml" to "ü", "yacute" to "ý", "yuml" to "ÿ",
+        "alpha" to "α", "beta" to "β", "gamma" to "γ", "delta" to "δ", "epsilon" to "ε", "zeta" to "ζ",
+        "eta" to "η", "theta" to "θ", "iota" to "ι", "kappa" to "κ", "lambda" to "λ", "mu" to "μ",
+        "nu" to "ν", "xi" to "ξ", "omicron" to "ο", "pi" to "π", "rho" to "ρ", "sigma" to "σ", "sigmaf" to "ς",
+        "tau" to "τ", "upsilon" to "υ", "phi" to "φ", "chi" to "χ", "psi" to "ψ", "omega" to "ω",
+    )
 
     // What JavaScript's \s matches, for use inside a character class.
     private const val WS = "\\s\\x{a0}\\x{1680}\\x{2000}-\\x{200a}\\x{2028}\\x{2029}\\x{202f}\\x{205f}\\x{3000}\\x{feff}"
@@ -257,7 +283,104 @@ object VerificationCode {
         return age >= -5L * 60 * 1000 && age <= MAX_AGE_MS
     }
 
+    /** Decode common named and numeric HTML entities. */
+    fun decodeEntities(text: String): String = HTML_ENTITY.replace(text) { m ->
+        val ref = m.groupValues[1]
+        if (ref.startsWith("#")) {
+            val cp = if (ref.length > 1 && (ref[1] == 'x' || ref[1] == 'X')) {
+                ref.substring(2).toIntOrNull(16)
+            } else {
+                ref.substring(1).toIntOrNull(10)
+            }
+            if (cp != null && cp in 1..0x10ffff) String(Character.toChars(cp)) else ""
+        } else {
+            NAMED_ENTITIES[ref.lowercase()] ?: m.value
+        }
+    }
+
+    /** Convert HTML markup to plain text safely in linear passes, matching src/lib/verification-code.ts. */
+    fun stripHtml(html: String): String {
+        var markup = html.take(MAX_BODY_HTML)
+        markup = HTML_COMMENT.replace(markup, " ")
+        markup = HTML_STRIP_ELEMENTS.replace(markup, " ")
+        markup = HTML_BR.replace(markup, "\n")
+        markup = HTML_BLOCK.replace(markup, "\n")
+        markup = HTML_CELL.replace(markup, " ")
+        markup = HTML_TAG.replace(markup, "")
+        var text = decodeEntities(markup)
+        text = SPACE_RUNS.replace(text, " ")
+        text = LINE_BREAKS.replace(text, "\n")
+        text = jsTrim(text)
+        return text.take(MAX_BODY_TEXT)
+    }
+
+    /** Extract readable body text from a JMAP Email object carrying textBody/htmlBody/bodyValues. */
+    fun extractBodyText(emailJson: JSONObject): String {
+        val bodyValues = emailJson.optJSONObject("bodyValues") ?: return ""
+        val textBody = emailJson.optJSONArray("textBody")
+        val htmlBody = emailJson.optJSONArray("htmlBody")
+
+        var htmlValue: String? = null
+        val htmlPartIds = mutableSetOf<String>()
+        if (htmlBody != null) {
+            for (i in 0 until htmlBody.length()) {
+                val part = htmlBody.optJSONObject(i) ?: continue
+                val partId = part.optString("partId")
+                if (partId.isEmpty()) continue
+                val value = bodyValues.optJSONObject(partId)?.optString("value").orEmpty()
+                if (value.isBlank()) continue
+                htmlPartIds.add(partId)
+                if (htmlValue == null) {
+                    val type = part.optString("type").substringBefore(';').trim().lowercase()
+                    if (type.isEmpty() || type == "text/html") htmlValue = value
+                }
+            }
+        }
+
+        var plainValue: String? = null
+        if (textBody != null) {
+            for (i in 0 until textBody.length()) {
+                val part = textBody.optJSONObject(i) ?: continue
+                val partId = part.optString("partId")
+                if (partId.isEmpty() || htmlPartIds.contains(partId)) continue
+                val value = bodyValues.optJSONObject(partId)?.optString("value").orEmpty()
+                if (value.isBlank()) continue
+                val type = part.optString("type").substringBefore(';').trim().lowercase()
+                if (type == "text/plain" && !HTML_LOOKS_LIKE_MARKUP.containsMatchIn(value)) {
+                    plainValue = value
+                    break
+                }
+                if (plainValue == null && !HTML_LOOKS_LIKE_MARKUP.containsMatchIn(value)) {
+                    plainValue = value
+                } else if (htmlValue == null && HTML_LOOKS_LIKE_MARKUP.containsMatchIn(value)) {
+                    htmlValue = value
+                }
+            }
+        }
+
+        if (htmlValue != null) {
+            val htmlText = stripHtml(htmlValue)
+            if (plainValue.isNullOrBlank() || find(null, htmlText) != null) {
+                return htmlText
+            }
+        }
+        if (plainValue != null) return plainValue.take(MAX_BODY_TEXT)
+        return ""
+    }
+
     /** listVerificationCode: from the subject and preview, fresh mail only. */
     fun forNotification(subject: String?, preview: String?, receivedAtEpochMs: Long, nowMs: Long): String? =
         if (isFresh(receivedAtEpochMs, nowMs)) find(subject, preview) else null
+
+    /** Subject/preview first, falling back to extracted message body text for fresh mail. */
+    fun forNotificationWithBody(
+        subject: String?,
+        preview: String?,
+        bodyText: String?,
+        receivedAtEpochMs: Long,
+        nowMs: Long,
+    ): String? {
+        if (!isFresh(receivedAtEpochMs, nowMs)) return null
+        return find(subject, preview) ?: bodyText?.takeIf { it.isNotBlank() }?.let { find(subject, it) }
+    }
 }

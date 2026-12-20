@@ -100,6 +100,19 @@ final class NotificationService: UNNotificationServiceExtension {
     let emailIds = push["emailIds"] as? [String] ?? []
     let settings = SharedKeychain.readJSON("bulwark_push_settings") ?? [:]
     let strings = settings["strings"] as? [String: String] ?? [:]
+    let appLocked = UserDefaults.standard.bool(forKey: "bulwark_app_lock_enabled") || (settings["appLockEnabled"] as? Bool == true)
+    if appLocked {
+      pushLog.info("app lock active; keeping placeholder for \(accountId, privacy: .public)")
+      content.threadIdentifier = accountId
+      return content
+    }
+    if isQuietNow(settings) {
+      content.sound = nil
+      if #available(iOS 15.0, *) {
+        content.interruptionLevel = .passive
+      }
+    }
+    let showCodes = settings["showVerificationCodes"] as? Bool ?? true
 
     content.threadIdentifier = accountId
     // The app reads userInfo.body when the notification is tapped.
@@ -118,9 +131,31 @@ final class NotificationService: UNNotificationServiceExtension {
         content.title = first.sender
         content.subtitle = first.subject.isEmpty ? (strings["noSubject"] ?? "(no subject)") : first.subject
         content.body = first.preview
+        var foundCode: String?
+        var codeFromBody = false
+        if showCodes && VerificationCode.isFresh(receivedAt: first.receivedAt) {
+          foundCode = VerificationCode.forNotification(subject: first.subject, preview: first.preview, receivedAt: first.receivedAt)
+          if foundCode == nil {
+            let bodyText = (try? await Jmap.fetchBodyText(apiUrl: apiUrl, accountId: accountId, emailId: first.id, authorization: authorization)) ?? ""
+            if !bodyText.isEmpty {
+              foundCode = VerificationCode.forNotificationWithBody(subject: first.subject, preview: first.preview, bodyText: bodyText, receivedAt: first.receivedAt)
+              codeFromBody = foundCode != nil
+            }
+          }
+        }
+        if let code = foundCode {
+          body["verificationCode"] = code
+          content.categoryIdentifier = "BULWARK_MAIL_CODE"
+          if codeFromBody && !first.subject.contains(code) && !first.preview.contains(code) {
+            let line = "Code: \(code)"
+            content.body = content.body.isEmpty ? line : "\(content.body)\n\(line)"
+          }
+        } else {
+          content.categoryIdentifier = "BULWARK_MAIL"
+        }
         if shown.count > 1 {
           let more = (strings["more"] ?? "and {count} more").replacingOccurrences(of: "{count}", with: String(shown.count - 1))
-          content.body = first.preview.isEmpty ? more : "\(first.preview)\n\(more)"
+          content.body = content.body.isEmpty ? more : "\(content.body)\n\(more)"
         }
         body["emailId"] = first.id
         body["threadId"] = first.threadId
@@ -141,6 +176,26 @@ final class NotificationService: UNNotificationServiceExtension {
     userInfo["body"] = body
     content.userInfo = userInfo
     return content
+  }
+
+  /// Silences notifications while Do Not Disturb or local quiet hours are active.
+  static func isQuietNow(_ settings: [String: Any], now: Date = Date()) -> Bool {
+    if settings["doNotDisturb"] as? Bool == true { return true }
+    guard settings["quietHoursEnabled"] as? Bool == true,
+          let start = parseMinutes(settings["quietHoursStart"] as? String ?? "22:00"),
+          let end = parseMinutes(settings["quietHoursEnd"] as? String ?? "07:00"),
+          start != end else { return false }
+    let comps = Calendar.current.dateComponents([.hour, .minute], from: now)
+    let current = (comps.hour ?? 0) * 60 + (comps.minute ?? 0)
+    return start < end ? (current >= start && current < end) : (current >= start || current < end)
+  }
+
+  private static func parseMinutes(_ hhmm: String) -> Int? {
+    let parts = hhmm.trimmingCharacters(in: .whitespaces).split(separator: ":")
+    guard parts.count == 2,
+          let h = Int(parts[0]), let m = Int(parts[1]),
+          (0...23).contains(h), (0...59).contains(m) else { return nil }
+    return h * 60 + m
   }
 
   /// Removes the delivered notifications of one thread (an account's mail).

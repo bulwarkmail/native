@@ -1,6 +1,7 @@
 package com.anonymous.bulwarkmobile
 
 import android.app.Application
+import android.app.Notification
 import android.app.NotificationManager
 import android.content.BroadcastReceiver
 import android.content.ClipData
@@ -32,7 +33,14 @@ class BulwarkNotificationActionReceiver : BroadcastReceiver() {
         // Copy code: the notification stays, for Archive or Delete after it.
         if (action == "copyCode") {
             val code = intent.getStringExtra(BulwarkFcmModule.EXTRA_CODE)
-            if (!code.isNullOrBlank()) copyCode(context, code, intent.getStringExtra(BulwarkFcmModule.EXTRA_CODE_COPIED_LABEL))
+            val copiedLabel = intent.getStringExtra(BulwarkFcmModule.EXTRA_CODE_COPIED_LABEL)
+                ?: context.getString(R.string.notification_code_copied)
+            if (!code.isNullOrBlank()) {
+                copyCode(context, code, copiedLabel)
+                if (notificationId != null) {
+                    confirmCopyCodeOnNotification(context, notificationId, copiedLabel)
+                }
+            }
             return
         }
 
@@ -186,6 +194,39 @@ class BulwarkNotificationActionReceiver : BroadcastReceiver() {
                 }
             } catch (e: Exception) {
                 Log.w(TAG, "Copying the code failed: ${e.message}")
+            }
+        }
+
+        /**
+         * Updates the active notification's Copy code button title to [copiedLabel]
+         * in place without alerting again, while keeping Archive/Delete available.
+         */
+        fun confirmCopyCodeOnNotification(context: Context, notificationId: String, copiedLabel: String) {
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.N) return
+            try {
+                val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+                val sbn = manager.activeNotifications.firstOrNull {
+                    it.tag == notificationId && it.id == notificationId.hashCode()
+                } ?: return
+                val existing = sbn.notification
+                val actions = existing.actions ?: return
+                val copyLabel = existing.extras?.getString(BulwarkFcmModule.EXTRA_COPY_CODE_LABEL)
+                val hasCode = existing.extras?.getBoolean(BulwarkFcmModule.EXTRA_HAS_CODE, false) == true
+                if (!hasCode && copyLabel.isNullOrBlank()) return
+                val updated = actions.mapIndexed { idx, act ->
+                    val isCopy = (!copyLabel.isNullOrBlank() && act.title?.toString() == copyLabel) || (idx == 0 && hasCode)
+                    if (isCopy) {
+                        Notification.Action.Builder(act.getIcon(), copiedLabel, act.actionIntent).build()
+                    } else {
+                        act
+                    }
+                }
+                val builder = Notification.Builder.recoverBuilder(context, existing)
+                    .setOnlyAlertOnce(true)
+                    .setActions(*updated.toTypedArray())
+                manager.notify(notificationId, notificationId.hashCode(), builder.build())
+            } catch (e: Exception) {
+                Log.w(TAG, "Could not update copy code button label: ${e.message}")
             }
         }
     }

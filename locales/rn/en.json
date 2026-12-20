@@ -726,6 +726,9 @@
     "unsubscribe_banner": {
       "no_identity": "No sending identity available"
     },
+    "verification_code": {
+      "copy_short": "Copy code"
+    },
     "view_dark_mode": "View in dark mode",
     "view_light_mode": "View in light mode"
   },
@@ -1576,8 +1579,14 @@
       "email": {
         "app_icon_badge": "Unread count on app icon",
         "app_icon_badge_desc": "Show the inbox unread count as a badge on the app icon.",
+        "do_not_disturb": "Pause notifications",
+        "do_not_disturb_desc": "Silence mail notifications and calendar reminders until you turn this off",
         "mute_account": "Mute this account",
         "mute_account_desc": "No alerts for new mail in this account. Long-press a folder in the sidebar to mute or unmute it on its own.",
+        "quiet_hours": "Quiet hours",
+        "quiet_hours_desc": "Silence mail notifications on this device during a daily window",
+        "quiet_hours_end": "End",
+        "quiet_hours_start": "Start",
         "sound_channel_hint": "Sound and vibration for mail alerts are controlled by the Android notification channel: long-press a notification or open the system app settings."
       },
       "push": {
@@ -1588,6 +1597,8 @@
         "err_apns_empty": "iOS returned an empty push token.",
         "err_apns_token": "iOS could not issue a push token ({detail}).",
         "err_fcm_empty": "Firebase returned an empty device token.",
+        "err_fcm_play_services": "Google Play services is unavailable on this device, so Firebase push cannot be enabled. Install a UnifiedPush distributor such as ntfy and switch Delivery method to UnifiedPush.",
+        "err_fcm_play_services_up": "Google Play services is unavailable on this device. Switch Delivery method to UnifiedPush instead.",
         "err_fcm_token": "Firebase could not issue a device token ({detail}). Push over FCM needs Google Play services on this device.",
         "err_fcm_token_up": "Firebase could not issue a device token ({detail}). Push over FCM needs Google Play services on this device. This device has a UnifiedPush distributor installed: switch the delivery method to UnifiedPush instead.",
         "err_fcm_unavailable": "Push through Firebase isn't available in this build of the app.",

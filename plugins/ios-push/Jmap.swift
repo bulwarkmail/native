@@ -253,6 +253,27 @@ enum Jmap {
     return JmapFetchResult(emails: emails(in: responses, order: queryIds(in: responses)), inboxUnread: inbox.unread)
   }
 
+  /// Bounded Email/get body fetch used when subject and preview have no code.
+  static func fetchBodyText(apiUrl: URL, accountId: String, emailId: String, authorization: String) async throws -> String {
+    let responses = try await call(apiUrl: apiUrl, authorization: authorization, using: mailUsing, methodCalls: [
+      ["Email/get", [
+        "accountId": accountId,
+        "ids": [emailId],
+        "properties": ["id", "textBody", "htmlBody", "bodyValues"],
+        "fetchTextBodyValues": true,
+        "fetchHTMLBodyValues": true,
+        "maxBodyValueBytes": 65_536,
+      ], "b0"],
+    ])
+    for response in responses where response.count >= 3 && response[0] as? String == "Email/get" && response[2] as? String == "b0" {
+      let list = (response[1] as? [String: Any])?["list"] as? [[String: Any]]
+      if let first = list?.first {
+        return VerificationCode.extractBodyText(from: first)
+      }
+    }
+    return ""
+  }
+
   static func inbox(in responses: [[Any]]) -> (id: String, unread: Int?)? {
     for response in responses where response.count >= 2 && response[0] as? String == "Mailbox/get" {
       let list = (response[1] as? [String: Any])?["list"] as? [[String: Any]] ?? []

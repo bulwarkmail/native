@@ -112,8 +112,25 @@ export interface IosPushSettings {
   badge: boolean;
   /** JMAP id of the active account: the badge is its inbox unread count. */
   activeAccountId: string | null;
+  /** Whether Copy code is enabled for incoming sign-in mail. */
+  showVerificationCodes?: boolean;
+  /** Silence notifications when Do Not Disturb or local quiet hours are active. */
+  doNotDisturb?: boolean;
+  quietHoursEnabled?: boolean;
+  quietHoursStart?: string;
+  quietHoursEnd?: string;
+  /** Redact notification content while Screen unlock is enabled. */
+  appLockEnabled?: boolean;
   /** The few texts the extension writes itself, in the app's language. */
-  strings: { noSubject: string; more: string };
+  strings: {
+    noSubject: string;
+    more: string;
+    copyCode?: string;
+    archive?: string;
+    markRead?: string;
+    delete?: string;
+    reply?: string;
+  };
 }
 
 export async function writeIosPushSettings(settings: IosPushSettings): Promise<void> {

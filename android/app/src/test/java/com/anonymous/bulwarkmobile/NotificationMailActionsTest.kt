@@ -229,4 +229,113 @@ class NotificationMailActionsTest {
         assertNotSame(plain, withCert)
         assertTrue(plain is OkHttpClient)
     }
+
+    // ─── Body extraction, DND/quiet hours, mutes, body fetch ──────────────
+
+    @Test
+    fun `forNotificationWithBody finds codes for all notInPreview fixture mails`() {
+        val now = Instant.parse("2026-11-12T12:00:00Z").toEpochMilli()
+        val mails = fixtureMails()
+        var checked = 0
+        for (i in 0 until mails.length()) {
+            val mail = mails.getJSONObject(i)
+            val sender = mail.getString("sender")
+            if (!notInPreview.contains(sender)) continue
+            checked++
+            assertNull("preview should lack code for $sender", VerificationCode.find(mail.getString("subject"), mail.getString("preview")))
+            assertEquals(
+                "body fallback for $sender",
+                mail.getString("code"),
+                VerificationCode.forNotificationWithBody(mail.getString("subject"), mail.getString("preview"), mail.getString("body"), now - 60_000L, now),
+            )
+        }
+        assertEquals(notInPreview.size, checked)
+    }
+
+    @Test
+    fun `extractBodyText handles shared partId, multipart stub plain text, style stripping, entities and truncation`() {
+        // HTML-only mail with Stalwart's shared partId across textBody and htmlBody
+        val htmlOnly = JSONObject()
+            .put("textBody", JSONArray().put(JSONObject().put("partId", "1").put("type", "text/html")))
+            .put("htmlBody", JSONArray().put(JSONObject().put("partId", "1").put("type", "text/html")))
+            .put("bodyValues", JSONObject().put("1", JSONObject().put("value",
+                "<html><head><style>.c{color:#123456}</style><script>var x=999999;</script></head>" +
+                    "<body><p>Su c&oacute;digo&nbsp;de acceso es 739154</p></body></html>")))
+        val extracted = VerificationCode.extractBodyText(htmlOnly)
+        assertFalse(extracted.contains("123456"))
+        assertFalse(extracted.contains("999999"))
+        assertEquals("739154", VerificationCode.find("Sign in", extracted))
+
+        // Multipart mail with stub plain-text part and real code in HTML
+        val multipart = JSONObject()
+            .put("textBody", JSONArray().put(JSONObject().put("partId", "p1").put("type", "text/plain")))
+            .put("htmlBody", JSONArray().put(JSONObject().put("partId", "h1").put("type", "text/html")))
+            .put("bodyValues", JSONObject()
+                .put("p1", JSONObject().put("value", "Please view this email in an HTML client."))
+                .put("h1", JSONObject().put("value", "<div>Your c&shy;ode is 482913</div>")))
+        assertEquals("482913", VerificationCode.find("Login", VerificationCode.extractBodyText(multipart)))
+
+        // Oversized HTML truncation
+        val bigHtml = "<div>" + "x".repeat(210_000) + " Your code is 111222</div>"
+        assertTrue(VerificationCode.stripHtml(bigHtml).length <= 50_000)
+        assertNull(VerificationCode.find("Test", VerificationCode.stripHtml(bigHtml)))
+    }
+
+    @Test
+    fun `isQuietNow handles DND, same-day, overnight and equal start or end`() {
+        val at = { h: Int, m: Int -> java.time.ZonedDateTime.of(2026, 12, 20, h, m, 0, 0, utc) }
+        assertTrue(BulwarkNativePushFetcher.isQuietNow("""{"doNotDisturb":true}""", at(12, 0)))
+        assertFalse(BulwarkNativePushFetcher.isQuietNow("""{"doNotDisturb":false,"quietHoursEnabled":false}""", at(23, 0)))
+
+        val overnight = """{"quietHoursEnabled":true,"quietHoursStart":"22:00","quietHoursEnd":"07:00"}"""
+        assertTrue(BulwarkNativePushFetcher.isQuietNow(overnight, at(23, 30)))
+        assertTrue(BulwarkNativePushFetcher.isQuietNow(overnight, at(6, 59)))
+        assertFalse(BulwarkNativePushFetcher.isQuietNow(overnight, at(7, 0)))
+        assertFalse(BulwarkNativePushFetcher.isQuietNow(overnight, at(12, 0)))
+
+        val daytime = """{"quietHoursEnabled":true,"quietHoursStart":"09:00","quietHoursEnd":"17:00"}"""
+        assertTrue(BulwarkNativePushFetcher.isQuietNow(daytime, at(10, 0)))
+        assertFalse(BulwarkNativePushFetcher.isQuietNow(daytime, at(17, 0)))
+
+        val equal = """{"quietHoursEnabled":true,"quietHoursStart":"08:00","quietHoursEnd":"08:00"}"""
+        assertFalse(BulwarkNativePushFetcher.isQuietNow(equal, at(8, 0)))
+    }
+
+    @Test
+    fun `isEmailMutedInSettings matches account, folder, unmute override and multi-folder rules`() {
+        val folderMuted = """{"notificationMutes":{"accounts":[],"mailboxes":{"a1/news":true}}}"""
+        assertTrue(BulwarkNativePushFetcher.isEmailMutedInSettings(folderMuted, "a1", listOf("news")))
+        assertFalse(BulwarkNativePushFetcher.isEmailMutedInSettings(folderMuted, "a1", listOf("news", "inbox")))
+
+        val accountMutedWithOverride = """{"notificationMutes":{"accounts":["a1"],"mailboxes":{"a1/vip":false}}}"""
+        assertTrue(BulwarkNativePushFetcher.isEmailMutedInSettings(accountMutedWithOverride, "a1", listOf("inbox")))
+        assertFalse(BulwarkNativePushFetcher.isEmailMutedInSettings(accountMutedWithOverride, "a1", listOf("vip")))
+        assertFalse(BulwarkNativePushFetcher.isEmailMutedInSettings(accountMutedWithOverride, "a1", listOf("inbox", "vip")))
+        assertTrue(BulwarkNativePushFetcher.isEmailMutedInSettings(accountMutedWithOverride, "a1", emptyList()))
+    }
+
+    @Test
+    fun `buildJmapBodyFetchRequest and parseJmapBodyTexts handle bounded HTML body fetch`() {
+        val req = BulwarkNativePushFetcher.buildJmapBodyFetchRequest("acc", listOf("e1", "e2", "e3", "e4", "e5", "e6"))
+        val call = req.getJSONArray("methodCalls").getJSONArray(0)
+        assertEquals("Email/get", call.getString(0))
+        val args = call.getJSONObject(1)
+        assertEquals(5, args.getJSONArray("ids").length())
+        assertTrue(args.getBoolean("fetchTextBodyValues"))
+        assertTrue(args.getBoolean("fetchHTMLBodyValues"))
+        assertEquals(65_536, args.getInt("maxBodyValueBytes"))
+        assertEquals("b0", call.getString(2))
+
+        val resp = JSONObject().put("methodResponses", JSONArray().put(JSONArray().apply {
+            put("Email/get")
+            put(JSONObject().put("list", JSONArray().put(
+                JSONObject().put("id", "e1")
+                    .put("htmlBody", JSONArray().put(JSONObject().put("partId", "h").put("type", "text/html")))
+                    .put("bodyValues", JSONObject().put("h", JSONObject().put("value", "<p>Your code: 739154</p>"))),
+            )))
+            put("b0")
+        })).toString()
+        val texts = BulwarkNativePushFetcher.parseJmapBodyTexts(resp)
+        assertEquals("Your code: 739154", texts["e1"])
+    }
 }

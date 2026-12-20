@@ -26,6 +26,7 @@ import java.nio.charset.StandardCharsets
 import java.security.KeyStore
 import java.time.Instant
 import java.time.ZoneId
+import java.time.ZonedDateTime
 import java.util.Base64
 import java.util.concurrent.TimeUnit
 import javax.crypto.Cipher
@@ -359,6 +360,118 @@ object BulwarkNativePushFetcher {
         } catch (_: Exception) {
             true
         }
+    }
+
+    private val HH_MM = Regex("^([01]\\d|2[0-3]):([0-5]\\d)\\z")
+
+    private fun parseMinutes(hhmm: String): Int? {
+        val m = HH_MM.matchEntire(hhmm.trim()) ?: return null
+        return m.groupValues[1].toInt() * 60 + m.groupValues[2].toInt()
+    }
+
+    /** True when Do Not Disturb is on or [now] falls inside the device's quiet hours window. */
+    fun isQuietNow(settingsJson: String?, now: ZonedDateTime = ZonedDateTime.now()): Boolean {
+        if (settingsJson.isNullOrBlank()) return false
+        return try {
+            val obj = JSONObject(settingsJson)
+            if (obj.optBoolean("doNotDisturb", false)) return true
+            if (!obj.optBoolean("quietHoursEnabled", false)) return false
+            val start = parseMinutes(obj.optString("quietHoursStart", "22:00")) ?: return false
+            val end = parseMinutes(obj.optString("quietHoursEnd", "07:00")) ?: return false
+            if (start == end) return false
+            val current = now.hour * 60 + now.minute
+            if (start < end) current in start until end else current >= start || current < end
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    /**
+     * Matches src/lib/notification-mutes.ts: an email is muted when every one of its
+     * mailboxes is muted (per-folder override wins over the account flag), or when
+     * it has no mailboxes and its account is muted.
+     */
+    fun isEmailMutedInSettings(settingsJson: String?, jmapAccountId: String, mailboxIds: List<String>): Boolean {
+        if (settingsJson.isNullOrBlank()) return false
+        return try {
+            val mutes = JSONObject(settingsJson).optJSONObject("notificationMutes") ?: return false
+            val accounts = mutes.optJSONArray("accounts")
+            var accountMuted = false
+            if (accounts != null) {
+                for (i in 0 until accounts.length()) {
+                    if (accounts.optString(i) == jmapAccountId) {
+                        accountMuted = true
+                        break
+                    }
+                }
+            }
+            val mailboxes = mutes.optJSONObject("mailboxes")
+            if (mailboxIds.isEmpty()) return accountMuted
+            mailboxIds.all { mbId ->
+                val key = "$jmapAccountId/$mbId"
+                if (mailboxes != null && mailboxes.has(key) && !mailboxes.isNull(key)) {
+                    mailboxes.optBoolean(key, accountMuted)
+                } else {
+                    accountMuted
+                }
+            }
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    /** Bounded Email/get body fetch for fresh messages whose subject and preview had no code. */
+    fun buildJmapBodyFetchRequest(jmapAccountId: String, emailIds: List<String>): JSONObject {
+        val idsJson = JSONArray().apply { emailIds.take(5).forEach { put(it) } }
+        val props = JSONArray().apply {
+            put("id")
+            put("textBody")
+            put("htmlBody")
+            put("bodyValues")
+        }
+        val args = JSONObject().apply {
+            put("accountId", jmapAccountId)
+            put("ids", idsJson)
+            put("properties", props)
+            put("fetchTextBodyValues", true)
+            put("fetchHTMLBodyValues", true)
+            put("maxBodyValueBytes", 65_536)
+        }
+        return JSONObject().apply {
+            put("using", JSONArray().apply {
+                put("urn:ietf:params:jmap:core")
+                put("urn:ietf:params:jmap:mail")
+            })
+            put("methodCalls", JSONArray().apply {
+                put(JSONArray().apply {
+                    put("Email/get")
+                    put(args)
+                    put("b0")
+                })
+            })
+        }
+    }
+
+    /** Extracts plain text per email ID from a [buildJmapBodyFetchRequest] response. */
+    fun parseJmapBodyTexts(responseBody: String): Map<String, String> = try {
+        val root = JSONObject(responseBody)
+        val responses = root.optJSONArray("methodResponses") ?: return emptyMap()
+        val out = mutableMapOf<String, String>()
+        for (i in 0 until responses.length()) {
+            val resp = responses.optJSONArray(i) ?: continue
+            if (resp.optString(0) != "Email/get" || resp.optString(2) != "b0") continue
+            val list = resp.optJSONObject(1)?.optJSONArray("list") ?: continue
+            for (j in 0 until list.length()) {
+                val item = list.optJSONObject(j) ?: continue
+                val id = item.optString("id")
+                if (id.isBlank()) continue
+                val text = VerificationCode.extractBodyText(item)
+                if (text.isNotBlank()) out[id] = text
+            }
+        }
+        out
+    } catch (_: Exception) {
+        emptyMap()
     }
 
     /**
@@ -1317,6 +1430,10 @@ object BulwarkNativePushFetcher {
                 Log.i(TAG, "Push received while email notifications are disabled; skipping")
                 return true
             }
+            if (isQuietNow(settingsJson)) {
+                Log.i(TAG, "Push received during Do Not Disturb / quiet hours; skipping")
+                return true
+            }
 
             // Extract email IDs; legacy state-change payloads without IDs fall back to JS
             val rawEmailIds = extractEmailIds(data)
@@ -1369,8 +1486,50 @@ object BulwarkNativePushFetcher {
                     val groupKey = "bulwark-mail:$localAccountId"
                     val groupTitle = label ?: localAccountId.substringBefore('@').ifBlank { localAccountId }
 
+                    val unmutedEmails = emails.filter { !isEmailMutedInSettings(settingsJson, jmapAccountId, it.mailboxIds) }
+                    if (unmutedEmails.isEmpty()) {
+                        Log.i(TAG, "Native push: all fetched messages are in muted folders; nothing to show")
+                        return true
+                    }
+
+                    // Body fallback for fresh messages whose subject/preview had no code (non-fatal).
+                    val nowMs = System.currentTimeMillis()
+                    val needBodyIds = if (codesShown && deadlineMs - nowMs >= 2_000L) {
+                        unmutedEmails
+                            .filter { it.verificationCode == null && VerificationCode.isFresh(it.receivedAtEpochMs, nowMs) }
+                            .take(5)
+                            .map { it.id }
+                    } else {
+                        emptyList()
+                    }
+                    val bodyCodes: Map<String, String> = if (needBodyIds.isNotEmpty()) {
+                        try {
+                            val bodyResp = executeAuthenticatedJmapPost(
+                                context = context,
+                                apiUrl = apiUrl,
+                                credentialsKey = credentialsKey,
+                                creds = creds,
+                                bodyJson = buildJmapBodyFetchRequest(jmapAccountId, needBodyIds),
+                                deadlineMs = deadlineMs,
+                            )
+                            val texts = if (bodyResp != null) parseJmapBodyTexts(bodyResp) else emptyMap()
+                            unmutedEmails.mapNotNull { em ->
+                                val txt = texts[em.id] ?: return@mapNotNull null
+                                val found = VerificationCode.forNotificationWithBody(
+                                    em.subject, em.preview, txt, em.receivedAtEpochMs, nowMs,
+                                ) ?: return@mapNotNull null
+                                em.id to found
+                            }.toMap()
+                        } catch (e: Exception) {
+                            Log.w(TAG, "Body code lookup failed (non-fatal): ${e.message}")
+                            emptyMap()
+                        }
+                    } else {
+                        emptyMap()
+                    }
+
                     var posted = 0
-                    for (email in emails) {
+                    for (email in unmutedEmails) {
                         val title = email.senderName.ifBlank {
                             email.senderEmail.ifBlank { strings.newEmail }
                         }
@@ -1406,7 +1565,7 @@ object BulwarkNativePushFetcher {
                             replyLabel = strings.reply,
                             deleteNeedsUnlock = !result.hasTrash,
                             archiveLabel = archiveLabel,
-                            copyCode = email.verificationCode?.takeIf { codesShown }?.let {
+                            copyCode = (email.verificationCode ?: bodyCodes[email.id])?.takeIf { codesShown }?.let {
                                 NotificationCopyCode(it, strings.copyCode.replace("{code}", it), strings.codeCopied)
                             },
                         )
