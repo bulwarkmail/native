@@ -1646,17 +1646,15 @@ export default function EmailListScreen({
       )}
       {compact && (searchFocused || activeFilterCount > 0) && (
         <Pressable
-          style={[styles.inlineFilterButton, activeFilterCount > 0 && styles.filterButtonActive]}
+          style={[styles.inlineFilterButton, activeFilterCount > 0 && styles.inlineFilterButtonActive]}
           onPress={() => setFilterMenuOpen(true)}
           hitSlop={6}
           accessibilityRole="button"
           accessibilityLabel={filterButtonLabel(activeFilterCount, t)}
         >
-          <Filter size={16} color={activeFilterCount > 0 ? c.primary : c.textMuted} />
+          <Filter size={activeFilterCount > 0 ? 14 : 16} color={activeFilterCount > 0 ? c.primaryForeground : c.textMuted} />
           {activeFilterCount > 0 && (
-            <View style={styles.filterBadge}>
-              <Text style={styles.filterBadgeText}>{activeFilterCount}</Text>
-            </View>
+            <Text style={styles.inlineFilterCount}>{activeFilterCount}</Text>
           )}
         </Pressable>
       )}
@@ -2788,12 +2786,23 @@ function makeStyles(c: ThemePalette) {
     paddingRight: spacing.sm,
   },
   inlineFilterButton: {
-    width: 28,
+    minWidth: 28,
     height: 28,
+    flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     borderRadius: radius.full,
-    position: 'relative',
+  },
+  inlineFilterButtonActive: {
+    gap: 3,
+    paddingHorizontal: 8,
+    backgroundColor: c.primary,
+  },
+  inlineFilterCount: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: c.primaryForeground,
+    lineHeight: 14,
   },
   selectionHeader: { gap: 0, paddingLeft: spacing.lg, paddingRight: spacing.sm },
   selectionCount: { flex: 1, minWidth: 24, marginRight: spacing.xs },
@@ -2856,7 +2865,7 @@ function makeStyles(c: ThemePalette) {
     position: 'relative',
   },
   filterButtonActive: {
-    backgroundColor: c.accent,
+    backgroundColor: c.muted,
   },
   filterBadge: {
     position: 'absolute',
