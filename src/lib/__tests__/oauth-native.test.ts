@@ -9,7 +9,7 @@ vi.mock('../client-cert', () => {
 });
 
 import { secureFetch } from '../client-cert';
-import { loggableError, loginWithPkce, oauthErrorCode, pkceScopes, type OAuthMetadata } from '../oauth-native';
+import { callbackIssuerAccepted, loggableError, loginWithPkce, oauthErrorCode, pkceScopes, revokeRefreshToken, type OAuthMetadata } from '../oauth-native';
 import { HandoffCancelledError } from '../oauth';
 import { REGISTERED_REDIRECT_URI, resetLoginClients } from '../totp-login';
 
@@ -250,5 +250,44 @@ describe('loginWithPkce on Stalwart', () => {
     await expect(loginWithPkce('https://mail.example.com', metadata)).rejects.toThrow(
       'Token exchange failed: 400 (invalid_grant)',
     );
+  });
+
+  it('validates callback iss and rejects duplicate code/state/iss parameters (GHSA-xfhq-ghjr-5mvf)', async () => {
+    expect(callbackIssuerAccepted('https://mail.example.com/', 'https://mail.example.com', true)).toBe(true);
+    expect(callbackIssuerAccepted(undefined, 'https://mail.example.com', true)).toBe(false);
+    expect(callbackIssuerAccepted(undefined, 'https://mail.example.com', false)).toBe(true);
+    expect(callbackIssuerAccepted('https://evil.example', 'https://mail.example.com', false)).toBe(false);
+
+    mockOpenAuthSession.mockImplementationOnce(async (authUrl: string) => {
+      const state = new URL(authUrl).searchParams.get('state')!;
+      return { type: 'success', url: `bulwarkmobile://auth/callback?code=a&code=b&state=${state}` };
+    });
+    await expect(loginWithPkce('https://mail.example.com', { ...metadata, issuer: 'https://mail.example.com' }))
+      .rejects.toThrow('Duplicate code parameter');
+
+    mockOpenAuthSession.mockImplementationOnce(async (authUrl: string) => {
+      const state = new URL(authUrl).searchParams.get('state')!;
+      return { type: 'success', url: `bulwarkmobile://auth/callback?code=a&state=${state}&iss=https://evil.example` };
+    });
+    await expect(loginWithPkce('https://mail.example.com', { ...metadata, issuer: 'https://mail.example.com', authorization_response_iss_parameter_supported: true }))
+      .rejects.toThrow('issuer mismatch');
+  });
+
+  it('refuses revocation when rediscovered metadata changes issuer', async () => {
+    fetchMock.mockResolvedValueOnce(answer({
+      issuer: 'https://other.example',
+      authorization_endpoint: 'https://other.example/auth',
+      token_endpoint: 'https://other.example/token',
+      revocation_endpoint: 'https://other.example/revoke',
+    }));
+    await revokeRefreshToken('https://mail.example.com', {
+      accessToken: 'at',
+      refreshToken: 'rt',
+      tokenEndpoint: 'https://mail.example.com/auth/token',
+      clientId: 'bulwark-mobile',
+      issuer: 'https://mail.example.com',
+    });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(fetchMock.mock.calls[0][0]).toContain('.well-known/oauth-authorization-server');
   });
 });

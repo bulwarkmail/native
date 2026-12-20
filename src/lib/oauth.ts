@@ -33,6 +33,9 @@ export interface OAuthTokens {
   // The OIDC id token of the sign-in, kept for ending the provider's
   // session at sign-out (id_token_hint). A refresh may hand out a new one.
   idToken?: string;
+  // Authorization-server issuer recorded at sign-in so rediscovered logout or
+  // revocation endpoints are only used when they still belong to the same issuer.
+  issuer?: string;
 }
 
 export type HandoffResult =

@@ -37,6 +37,27 @@ export interface OAuthMetadata {
   registration_endpoint?: string;
   scopes_supported?: string[];
   prompt_values_supported?: string[];
+  authorization_response_iss_parameter_supported?: boolean;
+}
+
+function withoutTrailingSlashes(url: string): string {
+  return url.replace(/\/+$/, '');
+}
+
+/**
+ * RFC 9207: whether a callback's `iss` matches the issuer the sign-in was sent
+ * to. Another issuer is refused, and a missing one is refused when `required`
+ * (the provider advertised `authorization_response_iss_parameter_supported`).
+ */
+export function callbackIssuerAccepted(iss: unknown, expected: unknown, required: boolean): boolean {
+  if (iss === undefined || iss === null || iss === '') return !required;
+  if (typeof iss !== 'string') return false;
+  if (typeof expected !== 'string' || !expected) return false;
+  return withoutTrailingSlashes(iss) === withoutTrailingSlashes(expected);
+}
+
+function sameIssuer(a: string | undefined, b: string | undefined): boolean {
+  return !!a && !!b && withoutTrailingSlashes(a) === withoutTrailingSlashes(b);
 }
 
 const DISCOVERY_TIMEOUT_MS = 8_000;
@@ -263,8 +284,20 @@ export async function loginWithPkce(
   if (result.type !== 'success' || !result.url) throw new HandoffError(`Sign-in failed: ${result.type}`);
 
   const cb = parseCallbackParams(result.url);
+  for (const param of ['code', 'state', 'iss'] as const) {
+    if (cb.getAll(param).length > 1) throw new HandoffError(`Duplicate ${param} parameter in sign-in response`);
+  }
   // Only a callback with this sign-in's state counts, an error too.
   if (cb.get('state') !== state) throw new HandoffError('State mismatch');
+  if (
+    !callbackIssuerAccepted(
+      cb.get('iss'),
+      metadata.issuer,
+      metadata.authorization_response_iss_parameter_supported === true,
+    )
+  ) {
+    throw new HandoffError('Sign-in response issuer mismatch');
+  }
   const err = cb.get('error');
   if (err) {
     // A remembered client the server no longer takes: the next try asks again.
@@ -321,6 +354,7 @@ export async function loginWithPkce(
     tokenEndpoint: metadata.token_endpoint,
     clientId,
     source: 'native',
+    ...(typeof metadata.issuer === 'string' && metadata.issuer ? { issuer: metadata.issuer } : {}),
     // Kept for ending the provider's session at sign-out (endProviderSession).
     ...(typeof data.id_token === 'string' && data.id_token ? { idToken: data.id_token } : {}),
   };
@@ -374,6 +408,7 @@ export function endProviderSession(serverUrl: string, tokens: OAuthTokens): Prom
   const run = async () => {
     try {
       const metadata = await discoverOAuthMetadata(serverUrl);
+      if (metadata && tokens.issuer && !sameIssuer(metadata.issuer, tokens.issuer)) return;
       const target = metadata ? buildEndSessionUrl(serverUrl, metadata, tokens) : null;
       if (!target) return;
       await WebBrowser.openAuthSessionAsync(target.url, target.returnUrl);
@@ -393,6 +428,7 @@ export async function revokeRefreshToken(serverUrl: string, tokens: OAuthTokens)
   if (!tokens.refreshToken) return;
   try {
     const metadata = await discoverOAuthMetadata(serverUrl);
+    if (metadata && tokens.issuer && !sameIssuer(metadata.issuer, tokens.issuer)) return;
     const endpoint = metadata?.revocation_endpoint;
     if (!endpoint || !/^https?:\/\//i.test(endpoint)) return;
     const body = new URLSearchParams({
