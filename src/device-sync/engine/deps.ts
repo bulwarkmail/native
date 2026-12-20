@@ -51,6 +51,8 @@ export interface EngineDeps {
   random: RandomSource;
   /** Feed-subscription calendars (read-only on the device). */
   subscriptionCalendars(): Promise<SubscriptionCalendar[]>;
+  /** Feed mirror calendar ids published by any client (e.g. webmail) in private metadata (#211). */
+  remoteFeedMirrors?(registryId: string, jmapAccountIds: string[]): Promise<SubscriptionCalendar[]>;
   /** Android's `getSyncAutomatically` for the account and authority. */
   isSyncEnabled(accountName: string, authority: Authority): Promise<boolean>;
   /** The device's IANA time zone (floating events are written in it). */

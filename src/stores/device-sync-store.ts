@@ -43,6 +43,8 @@ export interface AccountDeviceSync {
   /** Explicit choices only; unlisted collections follow the default (personal on, shared off). */
   contactsSelection: Record<CollectionKey, boolean>;
   calendarSelection: Record<CollectionKey, boolean>;
+  /** Calendars explicitly forced read-only on this device (#211). */
+  readOnlyCalendars?: Record<CollectionKey, boolean>;
   /** Where contacts created on the device go; unset = the server's default address book. */
   newContactsAddressBook?: CollectionKey;
   /** Who reminds the user of synced events; null until asked. */
@@ -103,6 +105,8 @@ interface DeviceSyncState {
   setEnabled: (registryId: string, authority: Authority, on: boolean) => void;
   /** An explicit choice for one address book or calendar. */
   setCollectionSelected: (registryId: string, authority: Authority, key: CollectionKey, on: boolean) => void;
+  /** Forces a synced calendar read-only on this device (#211). */
+  setCalendarReadOnly: (registryId: string, key: CollectionKey, readOnly: boolean) => void;
   /** Where contacts created on the device go; null = the server's default book. */
   setNewContactsAddressBook: (registryId: string, key: CollectionKey | null) => void;
   /** Remembers the Android account of an address book; null forgets it. */
@@ -133,6 +137,7 @@ function sanitizeEntry(value: unknown): AccountDeviceSync | null {
     ...(v as Partial<AccountDeviceSync>),
     contactsSelection: record(v.contactsSelection) as Record<CollectionKey, boolean>,
     calendarSelection: record(v.calendarSelection) as Record<CollectionKey, boolean>,
+    readOnlyCalendars: optionalRecord(v.readOnlyCalendars) as AccountDeviceSync['readOnlyCalendars'],
     reminderOwner: v.reminderOwner === 'device' || v.reminderOwner === 'bulwark' ? v.reminderOwner : null,
     intervalSeconds: record(v.intervalSeconds) as Partial<Record<Authority, number>>,
     lastRun: record(v.lastRun) as Partial<Record<Authority, RunStatus>>,
@@ -185,6 +190,13 @@ export const useDeviceSyncStore = create<DeviceSyncState>()(
           edit(registryId, (current) => {
             const field = selectionField(authority);
             return { [field]: { ...current[field], [key]: on } };
+          }),
+        setCalendarReadOnly: (registryId, key, readOnly) =>
+          edit(registryId, (current) => {
+            const next = { ...(current.readOnlyCalendars ?? {}) };
+            if (readOnly) next[key] = true;
+            else delete next[key];
+            return { readOnlyCalendars: Object.keys(next).length > 0 ? next : undefined };
           }),
         setNewContactsAddressBook: (registryId, key) =>
           edit(registryId, () => ({ newContactsAddressBook: key ?? undefined })),
@@ -250,6 +262,7 @@ export function accountSyncPrefs(registryId: string): AccountSyncPrefs {
   return {
     contactsSelection: a.contactsSelection,
     calendarSelection: a.calendarSelection,
+    readOnlyCalendars: a.readOnlyCalendars,
     newContactsAddressBook: a.newContactsAddressBook,
     reminderOwner: a.reminderOwner ?? 'device',
     separateAddressBooks: a.separateAddressBooks,

@@ -10,6 +10,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AlertTriangle, Check, X } from '../../icons';
 import Button from '../../Button';
+import { ToggleSwitch } from '../settings-section';
 import { spacing, radius, typography, type ThemePalette } from '../../../theme/tokens';
 import { useColors } from '../../../theme/colors';
 import { useSheetDrag } from '../../../lib/use-sheet-drag';
@@ -22,7 +23,7 @@ import {
   emptyAccountDeviceSync,
 } from '../../../stores/device-sync-store';
 import { otherAccountsSyncing, type SyncCollection } from '../../../device-sync/app/collections';
-import { CONTACTS_AUTHORITY, type Authority } from '../../../device-sync/types';
+import { CALENDAR_AUTHORITY, CONTACTS_AUTHORITY, type Authority } from '../../../device-sync/types';
 import { useSyncCollections } from './use-sync-collections';
 import { MODAL_ORIENTATIONS } from '../../../lib/modal-orientations';
 import { useSheetInsets } from '../../../lib/use-layout';
@@ -46,6 +47,7 @@ export function DeviceSyncCollectionsSheet({ visible, onClose, registryId, autho
   const entry = useDeviceSyncStore((s) => s.accounts[registryId]);
   const allEntries = useDeviceSyncStore((s) => s.accounts);
   const setCollectionSelected = useDeviceSyncStore((s) => s.setCollectionSelected);
+  const setCalendarReadOnly = useDeviceSyncStore((s) => s.setCalendarReadOnly);
   const registry = useAccountStore((s) => s.accounts);
   const changed = React.useRef(false);
 
@@ -183,43 +185,61 @@ export function DeviceSyncCollectionsSheet({ visible, onClose, registryId, autho
                 const others = on ? otherAccountsSyncing(registryId, authority, collection, registry, allEntries) : [];
                 const tint = collection.color ?? c.primary;
                 return (
-                  <Pressable
-                    key={collection.key}
-                    onPress={() => toggle(collection)}
-                    style={({ pressed }) => [styles.row, pressed && styles.rowPressed]}
-                    accessibilityRole="checkbox"
-                    accessibilityState={{ checked: on }}
-                    accessibilityLabel={collection.name}
-                  >
-                    <View style={[styles.box, { borderColor: tint, backgroundColor: on ? tint : 'transparent' }]}>
-                      {on && <Check size={12} color={c.textInverse} />}
-                    </View>
-                    <View style={{ flex: 1, minWidth: 0 }}>
-                      <Text style={[styles.rowName, !on && styles.rowNameOff]} numberOfLines={1}>
-                        {collection.name}
-                      </Text>
-                      {(collection.readOnly || collection.isDefault) && (
-                        <Text style={styles.muted}>
-                          {[
-                            collection.isDefault ? t('contacts.address_books.default', 'Default') : null,
-                            collection.readOnly ? t('settings.device_sync.read_only', 'Read-only') : null,
-                          ].filter(Boolean).join(' · ')}
+                  <View key={collection.key}>
+                    <Pressable
+                      onPress={() => toggle(collection)}
+                      style={({ pressed }) => [styles.row, pressed && styles.rowPressed]}
+                      accessibilityRole="checkbox"
+                      accessibilityState={{ checked: on }}
+                      accessibilityLabel={collection.name}
+                    >
+                      <View style={[styles.box, { borderColor: tint, backgroundColor: on ? tint : 'transparent' }]}>
+                        {on && <Check size={12} color={c.textInverse} />}
+                      </View>
+                      <View style={{ flex: 1, minWidth: 0 }}>
+                        <Text style={[styles.rowName, !on && styles.rowNameOff]} numberOfLines={1}>
+                          {collection.name}
                         </Text>
-                      )}
-                      {others.length > 0 && (
-                        <View style={styles.warningRow}>
-                          <AlertTriangle size={12} color={c.warning} />
-                          <Text style={styles.warningText}>
-                            {t(
-                              'settings.device_sync.also_synced_by',
-                              'Also synced for {accounts}, so it shows twice on this device.',
-                              { accounts: others.join(', ') },
-                            )}
+                        {(collection.readOnly || collection.isDefault || !!entry?.readOnlyCalendars?.[collection.key]) && (
+                          <Text style={styles.muted}>
+                            {[
+                              collection.isDefault ? t('contacts.address_books.default', 'Default') : null,
+                              collection.readOnly || entry?.readOnlyCalendars?.[collection.key]
+                                ? t('settings.device_sync.read_only', 'Read-only')
+                                : null,
+                            ].filter(Boolean).join(' · ')}
                           </Text>
-                        </View>
-                      )}
-                    </View>
-                  </Pressable>
+                        )}
+                        {others.length > 0 && (
+                          <View style={styles.warningRow}>
+                            <AlertTriangle size={12} color={c.warning} />
+                            <Text style={styles.warningText}>
+                              {t(
+                                'settings.device_sync.also_synced_by',
+                                'Also synced for {accounts}, so it shows twice on this device.',
+                                { accounts: others.join(', ') },
+                              )}
+                            </Text>
+                          </View>
+                        )}
+                      </View>
+                    </Pressable>
+                    {authority === CALENDAR_AUTHORITY && on && !collection.readOnly && (
+                      <View style={styles.readOnlyRow}>
+                        <Text style={styles.readOnlyLabel}>
+                          {t('settings.device_sync.read_only_on_device', 'Read-only on this device')}
+                        </Text>
+                        <ToggleSwitch
+                          checked={!!entry?.readOnlyCalendars?.[collection.key]}
+                          onChange={(v) => {
+                            setCalendarReadOnly(registryId, collection.key, v);
+                            changed.current = true;
+                          }}
+                          accessibilityLabel={t('settings.device_sync.read_only_on_device', 'Read-only on this device')}
+                        />
+                      </View>
+                    )}
+                  </View>
                 );
               })}
             </View>
@@ -292,6 +312,16 @@ function makeStyles(c: ThemePalette) {
       minHeight: 44,
     },
     rowPressed: { backgroundColor: c.surfaceHover },
+    readOnlyRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      paddingLeft: spacing.lg + 18 + spacing.md,
+      paddingRight: spacing.lg,
+      paddingBottom: spacing.sm,
+      gap: spacing.md,
+    },
+    readOnlyLabel: { ...typography.caption, color: c.textSecondary, flex: 1 },
     box: {
       width: 18,
       height: 18,

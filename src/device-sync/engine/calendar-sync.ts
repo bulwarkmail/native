@@ -217,7 +217,9 @@ export class CalendarSync extends ItemSync {
     this.zone = this.env.deps.deviceZone();
     this.reminderOwner = this.env.store.committed.reminderOwner ?? this.env.prefs.reminderOwner;
     this.addresses = await calendarAddresses(this.env.jmap, this.env.accountName);
-    this.subscriptions = await this.env.deps.subscriptionCalendars();
+    const localFeeds = await this.env.deps.subscriptionCalendars();
+    const remoteFeeds = (await this.env.deps.remoteFeedMirrors?.(this.env.registryId, this.env.accounts.map((a) => a.id))) ?? [];
+    this.subscriptions = [...localFeeds, ...remoteFeeds];
     this.syncedKeys.clear();
     this.readOnlyKeys.clear();
     const selected: Array<{ jmapAccountId: string; calendar: CalendarLike; readOnly: boolean; accountName: string }> = [];
@@ -242,7 +244,9 @@ export class CalendarSync extends ItemSync {
         }
         if (this.isTaskOnly(account.id, calendar.id)) continue;
         const rights = calendar.myRights;
-        const readOnly = this.isFeed(account, calendar.id) || (!!rights && !rights.mayWriteAll && !rights.mayWriteOwn);
+        const readOnly = this.isFeed(account, calendar.id)
+          || this.env.prefs.readOnlyCalendars?.[key] === true
+          || (!!rights && !rights.mayWriteAll && !rights.mayWriteOwn);
         this.syncedKeys.add(key);
         if (readOnly) this.readOnlyKeys.add(key);
         selected.push({ jmapAccountId: account.id, calendar, readOnly, accountName: account.personal ? '' : account.name });

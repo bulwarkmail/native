@@ -1306,6 +1306,7 @@
       "rationale_title_calendar": "Allow access to calendars",
       "rationale_title_contacts": "Allow access to contacts",
       "read_only": "Read-only",
+      "read_only_on_device": "Read-only on this device",
       "reminder_owner_bulwark": "Bulwark",
       "reminder_owner_device": "Calendar app",
       "reminder_question_message": "Synced events can remind you from the calendar app on this device or from Bulwark. Pick one so you are not reminded twice. You can change it later.",

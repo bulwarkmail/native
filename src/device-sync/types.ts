@@ -461,6 +461,8 @@ export type ReminderOwner = 'device' | 'bulwark';
 export interface AccountSyncPrefs {
   contactsSelection: Record<CollectionKey, boolean>;
   calendarSelection: Record<CollectionKey, boolean>;
+  /** Calendars explicitly forced read-only on this device (#211). */
+  readOnlyCalendars?: Record<CollectionKey, boolean>;
   /** Where contacts created on the device go; unset means the server's default book. */
   newContactsAddressBook?: CollectionKey;
   reminderOwner: ReminderOwner;

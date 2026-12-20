@@ -12,6 +12,7 @@
  * them); the birthday calendar is the app's own and never on the server.
  */
 import { AuthenticationError, JMAPClient, NetworkError } from '../../api/jmap-client';
+import { readRemoteFeedMirrorIds } from '../../lib/calendar-feed-mirrors';
 import type { JMAPMethodCall } from '../../api/types';
 import {
   findTasksOnlyCalendarIds,
@@ -249,6 +250,12 @@ async function load(registryId: string, authority: Authority, options: ListOptio
   }
 
   const feeds = new Set((options.feeds ?? []).map((f) => collectionKey(f.accountId ?? primary, f.calendarId)));
+  if (authority === CALENDAR_AUTHORITY && client instanceof JMAPClient) {
+    const remoteLists = await Promise.all(accountIds.map(async (id) => ({ id, ids: await readRemoteFeedMirrorIds(id, client) })));
+    for (const { id, ids } of remoteLists) {
+      for (const calendarId of ids) feeds.add(collectionKey(id, calendarId));
+    }
+  }
   const collections = offered.map(({ jmapAccountId, raw }): SyncCollection => {
     const key = collectionKey(jmapAccountId, raw.id);
     const rights = raw.myRights;

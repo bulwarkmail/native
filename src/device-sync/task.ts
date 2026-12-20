@@ -28,6 +28,8 @@ import {
 import { calendarPlanner } from './calendar/planner';
 import { contactsPlanner } from './contacts/planner';
 import { emptyStats } from './engine/report';
+import { JMAPClient } from '../api/jmap-client';
+import { readRemoteFeedMirrorIds } from '../lib/calendar-feed-mirrors';
 import { openJmapPort } from './jmap/client-port';
 import {
   createProviderPort,
@@ -91,6 +93,24 @@ async function appLocale(): Promise<LocaleCode> {
   return detectDeviceLocale();
 }
 
+/** Feed mirror calendars published by webmail or another device in private Inbox metadata (#211). */
+async function remoteFeedMirrors(registryId: string, jmapAccountIds: string[]): Promise<SubscriptionCalendar[]> {
+  if (jmapAccountIds.length === 0) return [];
+  try {
+    const client = new JMAPClient();
+    if (!(await client.loadAccount(registryId))) return [];
+    const results = await Promise.all(
+      jmapAccountIds.map(async (jmapAccountId) => {
+        const ids = await readRemoteFeedMirrorIds(jmapAccountId, client);
+        return ids.map((calendarId): SubscriptionCalendar => ({ jmapAccountId, calendarId }));
+      }),
+    );
+    return results.flat();
+  } catch {
+    return [];
+  }
+}
+
 function deviceZone(): string {
   try {
     return Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
@@ -131,6 +151,7 @@ export function createTaskDeps(): EngineDeps {
     isCancelled: isRunCancelled,
     random: secureRandom(),
     subscriptionCalendars,
+    remoteFeedMirrors,
     isSyncEnabled: async (accountName, authority) => (await getSyncSettings(accountName)).authorities?.[authority]?.automatic === true,
     deviceZone,
     // zustand 5 persists on every set(), hydrated or not: wait, or the stored preferences are overwritten.
