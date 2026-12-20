@@ -27,6 +27,7 @@ import { clearEmailDetailCache } from '../lib/email-detail-cache';
 import { clearBodyDocuments } from '../lib/email-body-document';
 import { clearBodyHeights } from '../lib/body-heights';
 import { clearVerifiedBrandSenders } from '../lib/avatar-bimi';
+import { bumpStoreEpoch } from '../lib/store-epoch';
 import { AccountLimitError, generateAccountId, MAX_ACCOUNTS } from '../lib/account-utils';
 import {
   runWebmailHandoff,
@@ -168,6 +169,7 @@ function clearViewerCaches(): void {
 // the user is signing out of everything — we don't want stale snapshots
 // lingering on disk for accounts that no longer exist.
 function clearAllFeatureStores(): void {
+  bumpStoreEpoch();
   useEmailStore.getState().clearAllAccounts();
   clearViewerCaches();
   useContactsStore.getState().reset();
@@ -1011,6 +1013,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     }
 
     jmapClient.reset();
+    bumpStoreEpoch();
     clearAccountFeatureStores(currentId);
     // Neither the switch below nor a failed one, which puts back the account
     // it left, may bring the signed-out account back.
@@ -1156,6 +1159,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       // account's last-known mail instead of flashing empty. The network
       // refresh below applies incremental updates on top.
       useEmailStore.getState().setActiveAccount(accountId);
+      bumpStoreEpoch();
 
       // Contacts and calendar stores aren't yet per-account, so they still
       // need a reset to avoid showing the previous account's data.

@@ -15,6 +15,9 @@ import { fetchCalendarBlobText, findEventsByUid, parseCalendarBlob } from '../..
 import { useCalendarStore } from '../../stores/calendar-store';
 import { useSettingsStore } from '../../stores/settings-store';
 import { useLocaleStore } from '../../stores/locale-store';
+import { useAuthStore } from '../../stores/auth-store';
+import { toast } from '../../stores/toast-store';
+import { currentStoreEpoch, isSameLoginEpoch } from '../../lib/store-epoch';
 import {
   calendarInvitationKey,
   findCalendarAttachment,
@@ -121,6 +124,7 @@ export function CalendarInvitationBanner({ email, jmapAccountId }: Props) {
   // events stored with its uid; null until known (webmail #1425).
   const [cancelRemoval, setCancelRemoval] = React.useState<CancellationRemoval | null>(null);
   const [cancelTargets, setCancelTargets] = React.useState<CalendarEvent[]>([]);
+  const originRef = React.useRef({ login: useAuthStore.getState().activeAccountId, epoch: currentStoreEpoch() });
 
   React.useEffect(() => {
     let cancelled = false;
@@ -167,6 +171,7 @@ export function CalendarInvitationBanner({ email, jmapAccountId }: Props) {
   React.useEffect(() => {
     setCancelRemoval(null);
     setCancelTargets([]);
+    originRef.current = { login: useAuthStore.getState().activeAccountId, epoch: currentStoreEpoch() };
     if (!isCancellation || !event?.uid) return;
     let current = true;
     findEventsByUid(event.uid)
@@ -248,6 +253,10 @@ export function CalendarInvitationBanner({ email, jmapAccountId }: Props) {
 
   const ensureImportedAndRsvp = async (status: RsvpStatus) => {
     if (busy || !targetCalendar) return;
+    if (!isSameLoginEpoch(originRef.current.login, originRef.current.epoch, useAuthStore.getState().activeAccountId)) {
+      toast.error(t('account.not_connected', "This account isn't connected"));
+      return;
+    }
     setBusy(true);
     setNotice(null);
     try {
@@ -278,6 +287,10 @@ export function CalendarInvitationBanner({ email, jmapAccountId }: Props) {
 
   const handleImport = async () => {
     if (busy || !targetCalendar) return;
+    if (!isSameLoginEpoch(originRef.current.login, originRef.current.epoch, useAuthStore.getState().activeAccountId)) {
+      toast.error(t('account.not_connected', "This account isn't connected"));
+      return;
+    }
     setBusy(true);
     setNotice(null);
     try {
@@ -319,6 +332,10 @@ export function CalendarInvitationBanner({ email, jmapAccountId }: Props) {
   const handleRemoveCancelled = async () => {
     const cancel = event;
     if (busy || !cancel.uid) return;
+    if (!isSameLoginEpoch(originRef.current.login, originRef.current.epoch, useAuthStore.getState().activeAccountId)) {
+      toast.error(t('account.not_connected', "This account isn't connected"));
+      return;
+    }
     setBusy(true);
     setNotice(null);
     try {

@@ -30,6 +30,9 @@ import ContactPickerSheet from '../components/contacts/ContactPickerSheet';
 import { spacing, radius, typography, componentSizes, type ThemePalette } from '../theme/tokens';
 import { useColors } from '../theme/colors';
 import { useLocaleStore, type TranslateFn } from '../stores/locale-store';
+import { useAuthStore } from '../stores/auth-store';
+import { toast } from '../stores/toast-store';
+import { currentStoreEpoch, isSameLoginEpoch } from '../lib/store-epoch';
 import { MODAL_ORIENTATIONS } from '../lib/modal-orientations';
 import { addressBookLabel } from '../lib/address-book-label';
 
@@ -279,6 +282,9 @@ export default function ContactFormScreen() {
   const navigation = useNavigation<Nav>();
   const route = useRoute<Route>();
   const t = useLocaleStore((s) => s.t);
+  const activeAccountId = useAuthStore((s) => s.activeAccountId);
+  const originRef = React.useRef({ login: activeAccountId, epoch: currentStoreEpoch() });
+  const closingForSwitchRef = React.useRef(false);
   const opts = React.useMemo(() => formOptions(t), [t]);
   const { contactId, addressBookId: initialBook, asGroup: asGroupParam, prefill, memberIds: initialMemberIds } = route.params || {};
   const isEdit = !!contactId;
@@ -293,6 +299,15 @@ export default function ContactFormScreen() {
     () => (contactId ? allContacts.find((c) => c.id === contactId) : undefined),
     [allContacts, contactId],
   );
+
+  // Close the form without saving if the active login changes underneath it (GHSA-4cgp-4pcq-4m7f).
+  React.useEffect(() => {
+    if (closingForSwitchRef.current) return;
+    if (!isSameLoginEpoch(originRef.current.login, originRef.current.epoch, activeAccountId)) {
+      closingForSwitchRef.current = true;
+      navigation.goBack();
+    }
+  }, [activeAccountId, navigation]);
   // An edit link (`/contacts/<id>/edit`) does not know it names a group.
   const asGroup = asGroupParam || existing?.kind === 'group';
   const existingKeywords = React.useMemo(() => {
@@ -478,6 +493,11 @@ export default function ContactFormScreen() {
         return;
       }
     }
+    if (!isSameLoginEpoch(originRef.current.login, originRef.current.epoch, useAuthStore.getState().activeAccountId)) {
+      toast.error(t('account.not_connected', "This account isn't connected"));
+      navigation.goBack();
+      return;
+    }
     setSaving(true);
     try {
       const patch = formToPatch(form, existing, !!asGroup || existing?.kind === 'group', allContacts, filledForm.current);
@@ -488,12 +508,20 @@ export default function ContactFormScreen() {
       let photoKey: string | undefined;
       if (form.photo.kind !== 'unchanged') {
         const current = existing ? await fetchContactMedia(existing.id) : null;
+        if (!isSameLoginEpoch(originRef.current.login, originRef.current.epoch, useAuthStore.getState().activeAccountId)) {
+          toast.error(t('account.not_connected', "This account isn't connected"));
+          return;
+        }
         const edited = mediaForFormSave(existing?.media, current, form.photo, !!existing);
         if (edited) {
           // `null` when no entry is left: it deletes them on the server.
           Object.assign(patch, { media: edited.media });
           photoKey = edited.photoKey;
         }
+      }
+      if (!isSameLoginEpoch(originRef.current.login, originRef.current.epoch, useAuthStore.getState().activeAccountId)) {
+        toast.error(t('account.not_connected', "This account isn't connected"));
+        return;
       }
       const options = photoKey ? { photoKey } : undefined;
       if (isEdit && existing) {

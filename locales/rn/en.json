@@ -1,4 +1,7 @@
 {
+  "account": {
+    "not_connected": "This account isn't connected"
+  },
   "advanced_search": {
     "advanced_filters_count": "{name}, {count} active",
     "after": "After",

@@ -7,7 +7,9 @@ import { useColors } from '../../theme/colors';
 import { useLocaleStore } from '../../stores/locale-store';
 import { useSettingsStore } from '../../stores/settings-store';
 import { useEmailStore } from '../../stores/email-store';
+import { useAuthStore } from '../../stores/auth-store';
 import { toast } from '../../stores/toast-store';
+import { currentStoreEpoch, isSameLoginEpoch } from '../../lib/store-epoch';
 import { sendReadReceipt, patchKeywordsForEmails } from '../../api/email';
 import { jmapClient } from '../../api/jmap-client';
 import { pruneEmailSubmissions } from '../../api/submissions';
@@ -49,8 +51,13 @@ export function ReadReceiptBanner({ email, requestedBy, jmapAccountId, currentMa
   const mailboxes = useEmailStore((s) => s.mailboxes);
   const [busy, setBusy] = React.useState(false);
   const [handledLocally, setHandledLocally] = React.useState(false);
+  const activeAccountId = useAuthStore((s) => s.activeAccountId);
+  const originRef = React.useRef({ login: activeAccountId, epoch: currentStoreEpoch() });
 
-  React.useEffect(() => { setHandledLocally(false); }, [email.id]);
+  React.useEffect(() => {
+    setHandledLocally(false);
+    originRef.current = { login: useAuthStore.getState().activeAccountId, epoch: currentStoreEpoch() };
+  }, [email.id]);
   // Held for the account after the first read, even when it has none.
   React.useEffect(() => { void ensureIdentities(); }, [ensureIdentities]);
 
@@ -74,6 +81,10 @@ export function ReadReceiptBanner({ email, requestedBy, jmapAccountId, currentMa
 
   const send = React.useCallback(async (automatic: boolean) => {
     if (!identity) return;
+    if (!isSameLoginEpoch(originRef.current.login, originRef.current.epoch, useAuthStore.getState().activeAccountId)) {
+      if (!automatic) toast.error(t('account.not_connected', "This account isn't connected"));
+      return;
+    }
     // Sent of the account the receipt is submitted from: the message's.
     const scoped = mailboxesOfAccount(mailboxes, jmapAccountId);
     const sent = scoped.find((m) => m.role === 'sent');
@@ -105,6 +116,7 @@ export function ReadReceiptBanner({ email, requestedBy, jmapAccountId, currentMa
   // loads, or while none has loaded yet).
   React.useEffect(() => {
     if (readReceiptResponse !== 'always' || !shouldOffer || !active) return;
+    if (!isSameLoginEpoch(originRef.current.login, originRef.current.epoch, activeAccountId)) return;
     const account = jmapAccountId ?? jmapClient.connectedAccountId;
     if (!account) return;
     const key = `${account}:${email.id}`;
@@ -119,7 +131,7 @@ export function ReadReceiptBanner({ email, requestedBy, jmapAccountId, currentMa
         sendFailureMessage(err, t),
       );
     });
-  }, [readReceiptResponse, shouldOffer, active, jmapAccountId, email.id, send, t]);
+  }, [readReceiptResponse, shouldOffer, active, activeAccountId, jmapAccountId, email.id, send, t]);
 
   if (!shouldOffer || readReceiptResponse === 'always') return null;
 

@@ -7,6 +7,9 @@ import type { Email } from '../../api/types';
 import { spacing, radius, typography, type ThemePalette } from '../../theme/tokens';
 import { useColors } from '../../theme/colors';
 import { useLocaleStore } from '../../stores/locale-store';
+import { useAuthStore } from '../../stores/auth-store';
+import { toast } from '../../stores/toast-store';
+import { currentStoreEpoch, isSameLoginEpoch } from '../../lib/store-epoch';
 import { useSettingsStore } from '../../stores/settings-store';
 import { useEmailStore } from '../../stores/email-store';
 import { sendEmail } from '../../api/email';
@@ -66,6 +69,7 @@ export function UnsubscribeBanner({ email, list, messageKey }: Props) {
   const mailboxes = useEmailStore((s) => s.mailboxes);
   const [hidden, setHidden] = React.useState(true);
   const [state, setState] = React.useState<'idle' | 'busy' | 'done' | 'error'>('idle');
+  const originRef = React.useRef({ login: useAuthStore.getState().activeAccountId, epoch: currentStoreEpoch() });
 
   const unsub = list.listUnsubscribe;
   const method = unsub?.preferred;
@@ -80,6 +84,7 @@ export function UnsubscribeBanner({ email, list, messageKey }: Props) {
   React.useEffect(() => {
     let cancelled = false;
     setState('idle');
+    originRef.current = { login: useAuthStore.getState().activeAccountId, epoch: currentStoreEpoch() };
     void loadDismissed().then(() => {
       if (!cancelled) setHidden(dismissed.has(messageKey));
     });
@@ -110,6 +115,11 @@ export function UnsubscribeBanner({ email, list, messageKey }: Props) {
           await WebBrowser.openBrowserAsync(url);
         }
       } else {
+        if (!isSameLoginEpoch(originRef.current.login, originRef.current.epoch, useAuthStore.getState().activeAccountId)) {
+          toast.error(t('account.not_connected', "This account isn't connected"));
+          setState('idle');
+          return;
+        }
         const fields = mailtoFields;
         if (!fields) throw new Error('invalid mailto');
         // Sent from the user's own account with one of its identities, also

@@ -38,6 +38,9 @@ import type {
 } from '../../api/types';
 import { radius, spacing, typography, type ThemePalette } from '../../theme/tokens';
 import { useColors, useCvdColor } from '../../theme/colors';
+import { useAuthStore } from '../../stores/auth-store';
+import { toast } from '../../stores/toast-store';
+import { currentStoreEpoch, isSameLoginEpoch } from '../../lib/store-epoch';
 import {
   getCalendarColor,
   getPrimaryCalendarId,
@@ -198,6 +201,18 @@ export function EventModal({
   const paint = useCvdColor();
   const styles = React.useMemo(() => makeStyles(c), [c]);
   const { locale, t } = useCalendarLocale();
+  const activeAccountId = useAuthStore((s) => s.activeAccountId);
+  const originRef = React.useRef({ login: activeAccountId, epoch: currentStoreEpoch() });
+  const wasVisibleRef = React.useRef(false);
+  React.useEffect(() => {
+    if (visible && !wasVisibleRef.current) {
+      originRef.current = { login: useAuthStore.getState().activeAccountId, epoch: currentStoreEpoch() };
+    } else if (visible && !isSameLoginEpoch(originRef.current.login, originRef.current.epoch, activeAccountId)) {
+      onClose();
+    }
+    wasVisibleRef.current = visible;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [visible, activeAccountId]);
   const timeFormat = useSettingsStore((s) => s.calendarTimeFormat);
   const timeLabelPattern = timePattern(timeFormat);
   const isEdit = !!event;
@@ -287,6 +302,9 @@ export function EventModal({
     if (!visible) {
       if (baseline !== null) setBaseline(null);
       return;
+    }
+    if (baseline === null) {
+      originRef.current = { login: useAuthStore.getState().activeAccountId, epoch: currentStoreEpoch() };
     }
     if (baseline === null) setBaseline(formSnapshot);
   }, [visible, baseline, formSnapshot]);
@@ -468,6 +486,11 @@ export function EventModal({
           ? await recipientsToConfirm({ to: invited, cc: [], bcc: [], identityEmail: currentUserEmails[0] }).catch(() => [])
           : [];
         if (!(await confirmExternalRecipientsAlert(external, t))) return;
+      }
+      if (!isSameLoginEpoch(originRef.current.login, originRef.current.epoch, useAuthStore.getState().activeAccountId)) {
+        toast.error(t('account.not_connected', "This account isn't connected"));
+        onClose();
+        return;
       }
       // A server that refuses to send the invitations refuses the whole
       // save: offer to keep the event without them.

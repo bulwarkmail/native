@@ -28,6 +28,9 @@ import { format, isBefore, startOfDay } from 'date-fns';
 import type { Calendar, CalendarEvent } from '../../api/types';
 import { radius, spacing, typography, type ThemePalette } from '../../theme/tokens';
 import { useColors, useCvdColor } from '../../theme/colors';
+import { useAuthStore } from '../../stores/auth-store';
+import { toast } from '../../stores/toast-store';
+import { currentStoreEpoch, isSameLoginEpoch } from '../../lib/store-epoch';
 import { getCalendarColor, getTaskDueDisplayDate, timePattern, type TimeFormat } from '../../lib/calendar-utils';
 import { displayNow, isDisplayToday } from '../../lib/calendar-timezone';
 import {
@@ -145,9 +148,12 @@ export function TasksSheet({
   const [showDatePicker, setShowDatePicker] = React.useState(false);
   const [showTimePicker, setShowTimePicker] = React.useState(false);
   const [saving, setSaving] = React.useState(false);
+  const activeAccountId = useAuthStore((s) => s.activeAccountId);
+  const originRef = React.useRef({ login: activeAccountId, epoch: currentStoreEpoch() });
 
   React.useEffect(() => {
     if (!visible) return;
+    originRef.current = { login: useAuthStore.getState().activeAccountId, epoch: currentStoreEpoch() };
     const initial = initialTaskId ? tasks.find((task) => task.id === initialTaskId) : undefined;
     if (initial) {
       seedEditor(taskEditorFromTask(initial, defaultCalendarId));
@@ -215,8 +221,24 @@ export function TasksSheet({
   const requestClose = () => askBeforeDiscard(dirty, t, onClose, springBack);
   closeRef.current = requestClose;
 
+  // Close the task sheet without saving if the active login changes underneath it (GHSA-4cgp-4pcq-4m7f).
+  React.useEffect(() => {
+    if (!visible) return;
+    if (!isSameLoginEpoch(originRef.current.login, originRef.current.epoch, activeAccountId)) {
+      resetEditor();
+      onClose();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeAccountId, visible]);
+
   const handleSave = async () => {
     if (!editor.title.trim() || !editor.calendarId || saving) return;
+    if (!isSameLoginEpoch(originRef.current.login, originRef.current.epoch, useAuthStore.getState().activeAccountId)) {
+      toast.error(t('account.not_connected', "This account isn't connected"));
+      resetEditor();
+      onClose();
+      return;
+    }
     setSaving(true);
     try {
       const result = await submitTaskEditor(editor, tasks, { onCreate, onUpdate });
