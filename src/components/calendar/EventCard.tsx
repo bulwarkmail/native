@@ -142,14 +142,14 @@ export function EventCard({
             {gridTitle(event, event.title || t('calendar.events.no_title', '(No title)'), currentUserEmails)}
           </Text>
           {allDay && (
-            <View style={styles.allDayBadge}>
-              <Text style={styles.allDayText}>{t('calendar.events.all_day', 'All day')}</Text>
-            </View>
+            <Text style={styles.allDayText} numberOfLines={1}>
+              {t('calendar.events.all_day', 'All day')}
+            </Text>
           )}
           {event.status === 'tentative' && (
-            <View style={styles.allDayBadge}>
-              <Text style={styles.allDayText}>{t('calendar.detail.tentative', 'Tentative')}</Text>
-            </View>
+            <Text style={styles.allDayText} numberOfLines={1}>
+              {t('calendar.detail.tentative', 'Tentative')}
+            </Text>
           )}
         </View>
         {!allDay && (
@@ -210,15 +210,9 @@ function makeStyles(c: ThemePalette) {
     alignItems: 'center',
     gap: spacing.sm,
   },
-  title: { ...typography.bodyMedium, color: c.text, flex: 1 },
+  title: { ...typography.bodyMedium, color: c.text, flex: 1, minWidth: 0 },
   titleInactive: { textDecorationLine: 'line-through', color: c.mutedForeground },
-  allDayBadge: {
-    backgroundColor: c.primaryBg,
-    paddingHorizontal: 8,
-    paddingVertical: 2,
-    borderRadius: radius.full,
-  },
-  allDayText: { ...typography.small, color: c.primary },
+  allDayText: { ...typography.caption, color: c.textMuted, flexShrink: 0 },
   detailRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   detailText: { ...typography.caption, color: c.textMuted, flexShrink: 1 },
   phoneRow: {
