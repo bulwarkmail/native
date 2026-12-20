@@ -1,5 +1,5 @@
 import React from 'react';
-import { View, StyleSheet, Linking, Platform, Text, Pressable, PixelRatio, useWindowDimensions } from 'react-native';
+import { View, StyleSheet, Linking, NativeModules, Platform, Text, Pressable, PixelRatio, useWindowDimensions } from 'react-native';
 import { WebView, type WebViewMessageEvent } from 'react-native-webview';
 import { useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
@@ -33,6 +33,8 @@ import { perfEndAfterPaint, perfLap } from '../lib/perf-marks';
 import type { RootStackParamList } from '../navigation/types';
 
 type Nav = NativeStackNavigationProp<RootStackParamList>;
+
+let androidWebViewWarmed = false;
 
 interface EmailBodyViewProps {
   email: Email;
@@ -743,6 +745,26 @@ export default function EmailBodyView({
     const html = reduceMotion && prepared.isHtml ? withReducedMotion(prepared.html) : prepared.html;
     return { html: phishingMarked ? turnOffLinks(html, linksOff) : html };
   }, [prepared.html, prepared.isHtml, reduceMotion, phishingMarked, linksOff]);
+  const [webviewGen, setWebviewGen] = React.useState(0);
+  const retriedRenderRef = React.useRef<string | null>(null);
+  const renderKey = `${email.id}:${source.html.length}:${source.html.slice(0, 64)}`;
+  const handleRenderProcessGone = React.useCallback(() => {
+    if (retriedRenderRef.current === renderKey) return;
+    retriedRenderRef.current = renderKey;
+    setWebviewGen((g) => g + 1);
+  }, [renderKey]);
+  const ensureAndroidWebViewPainted = React.useCallback(() => {
+    if (Platform.OS !== 'android' || androidWebViewWarmed) return;
+    if (NativeModules.BulwarkWebView?.isWarmedUp?.() === true) {
+      androidWebViewWarmed = true;
+      return;
+    }
+    // Cold-start notification tap or deep link opened before idle warm-up
+    // finished: remount once on the now-warm Chromium process using the
+    // cached document and height so the first frame paints without scrolling.
+    androidWebViewWarmed = true;
+    setWebviewGen((g) => g + 1);
+  }, []);
   const pauseLabels = React.useMemo(() => ({
     play: t('email_viewer.play_animation', 'Play animation'),
     pause: t('email_viewer.pause_animation', 'Pause animation'),
@@ -808,6 +830,7 @@ export default function EmailBodyView({
     if (!zoomedRef.current) rememberBodyHeight(heightKey, windowWidth, parsed);
     if (!settledRef.current) {
       settledRef.current = true;
+      ensureAndroidWebViewPainted();
       onSettled?.();
     }
   };
@@ -902,6 +925,7 @@ export default function EmailBodyView({
 
       <View style={[styles.webContainer, containerSize, darkSurface]}>
         <WebView
+          key={webviewGen}
           ref={webviewRef}
           originWhitelist={WEBVIEW_ORIGIN_WHITELIST}
           source={source}
@@ -921,6 +945,7 @@ export default function EmailBodyView({
             // body has been processed.
             setTimeout(() => {
               webviewRef.current?.injectJavaScript(injectedJs);
+              ensureAndroidWebViewPainted();
             }, 50);
           }}
           scrollEnabled={false}
@@ -943,8 +968,9 @@ export default function EmailBodyView({
           incognito
           cacheEnabled={false}
           mixedContentMode="never"
-          androidLayerType={Platform.OS === 'android' ? 'hardware' : undefined}
-          style={styles.webview}
+          overScrollMode="never"
+          onRenderProcessGone={handleRenderProcessGone}
+          style={[styles.webview, Platform.OS === 'android' && { opacity: 0.99 }]}
           containerStyle={styles.webviewContainer}
           onShouldStartLoadWithRequest={(request) => {
             // Every navigation reaches this handler (WEBVIEW_ORIGIN_WHITELIST):
@@ -1025,7 +1051,7 @@ function makeStyles(c: ThemePalette) {
   webContainer: {
     width: '100%',
     backgroundColor: 'transparent',
-    overflow: 'hidden',
+    ...(Platform.OS === 'ios' ? { overflow: 'hidden' as const } : null),
   },
   webContainerFill: { flexGrow: 1, minHeight: 120 },
   webview: {

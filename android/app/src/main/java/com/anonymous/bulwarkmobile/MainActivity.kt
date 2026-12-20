@@ -24,6 +24,7 @@ class MainActivity : ReactActivity() {
     super.onCreate(null)
     NotificationTapStore.captureFromIntent(intent)
     ShareIntentStore.captureFromIntent(intent, contentResolver)
+    BulwarkWebViewModule.scheduleWarmUp(this)
   }
 
   override fun onResume() {

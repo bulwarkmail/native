@@ -416,8 +416,8 @@ function EmailViewer({ route, navigation, embedded = false, onActiveChange }: Pr
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pageWidth]);
   const onPagerLayout = React.useCallback((e: LayoutChangeEvent) => {
-    const width = Math.round(e.nativeEvent.layout.width);
-    if (width > 0) setMeasuredWidth((prev) => (prev === width ? prev : width));
+    const width = e.nativeEvent.layout.width;
+    if (width > 0) setMeasuredWidth((prev) => (Math.abs(prev - width) < 0.01 ? prev : width));
   }, []);
 
   const pagerExtraData = React.useMemo(
@@ -1603,7 +1603,7 @@ function EmailPane({
               email={full ?? m}
               expanded={open}
               replyActions={cardReplyActions(m, !!full, scheduledIds)}
-              deferBody={!full || !bodyEnabled}
+              deferBody={!full || !bodyEnabled || (Platform.OS === 'android' && !active)}
               onBodySettled={onBodySettled}
               onToggleExpanded={() => toggleCard(m.id)}
               onReply={onReply}
