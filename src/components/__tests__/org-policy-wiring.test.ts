@@ -16,9 +16,10 @@ describe('organisation policy in the UI', () => {
 
   it('hides the Calendar, Contacts and Files tabs a policy turns off', () => {
     const app = read('App.tsx');
+    expect(app).toContain('policy: { calendar: calendarAllowed, contacts: contactsAllowed, files: filesAllowed },');
     for (const [gate, name] of [['calendarEnabled', 'calendar'], ['contactsEnabled', 'contacts'], ['filesEnabled', 'files']]) {
       expect(app).toContain(`const ${name}Allowed = usePolicyFeature('${gate}');`);
-      expect(app).toContain(`...(${name}Allowed ? null : hiddenTab),`);
+      expect(app).toContain(`...(visibleTabs.${name} ? null : hiddenTab),`);
     }
   });
 
