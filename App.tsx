@@ -62,6 +62,7 @@ import { loadDetail, prefetchMessage } from './src/lib/email-detail-cache';
 import { useHasCalendar, useHasContacts, useHasFiles } from './src/lib/capabilities';
 import { useSettingsStore } from './src/stores/settings-store';
 import { startPolicySync, usePolicyFeature } from './src/stores/policy-store';
+import { resolveVisibleTabs } from './src/lib/visible-tabs';
 import { startScreenPrivacySync } from './src/lib/screen-privacy';
 import { useLocaleStore } from './src/stores/locale-store';
 import { useLayout } from './src/lib/use-layout';
@@ -245,10 +246,17 @@ function MainTabsNavigator({ navigation }: NativeStackScreenProps<RootStackParam
   const hasFiles = useHasFiles();
   const disabledTabStyle = { opacity: 0.4 } as const;
   // The organisation policy can turn a whole area off (webmail feature
-  // gates); its tab goes away rather than showing as unavailable.
+  // gates); users can also hide Calendar, Contacts, or Files on this device.
   const calendarAllowed = usePolicyFeature('calendarEnabled');
   const contactsAllowed = usePolicyFeature('contactsEnabled');
   const filesAllowed = usePolicyFeature('filesEnabled');
+  const showCalendarTab = useSettingsStore((state) => state.showCalendarTab);
+  const showContactsTab = useSettingsStore((state) => state.showContactsTab);
+  const showFilesTab = useSettingsStore((state) => state.showFilesTab);
+  const visibleTabs = resolveVisibleTabs({
+    policy: { calendar: calendarAllowed, contacts: contactsAllowed, files: filesAllowed },
+    prefs: { calendar: showCalendarTab, contacts: showContactsTab, files: showFilesTab },
+  });
   const hiddenTab = { tabBarItemStyle: { display: 'none' as const }, tabBarButton: () => null };
   const t = useLocaleStore((state) => state.t);
   // The webmail's navigation names; a tab the server lacks says so.
@@ -364,11 +372,11 @@ function MainTabsNavigator({ navigation }: NativeStackScreenProps<RootStackParam
           ),
           tabBarItemStyle: hasCalendar ? tabItemStyle : [tabItemStyle, disabledTabStyle],
           tabBarAccessibilityLabel: hasCalendar ? tabLabels.calendar : unavailable(tabLabels.calendar),
-          ...(calendarAllowed ? null : hiddenTab),
+          ...(visibleTabs.calendar ? null : hiddenTab),
         }}
         listeners={{
           tabPress: (e) => {
-            if (!hasCalendar || !calendarAllowed) e.preventDefault();
+            if (!hasCalendar || !visibleTabs.calendar) e.preventDefault();
           },
         }}
       />
@@ -383,11 +391,11 @@ function MainTabsNavigator({ navigation }: NativeStackScreenProps<RootStackParam
           ),
           tabBarItemStyle: hasContacts ? tabItemStyle : [tabItemStyle, disabledTabStyle],
           tabBarAccessibilityLabel: hasContacts ? tabLabels.contacts : unavailable(tabLabels.contacts),
-          ...(contactsAllowed ? null : hiddenTab),
+          ...(visibleTabs.contacts ? null : hiddenTab),
         }}
         listeners={{
           tabPress: (e) => {
-            if (!hasContacts || !contactsAllowed) e.preventDefault();
+            if (!hasContacts || !visibleTabs.contacts) e.preventDefault();
           },
         }}
       />
@@ -402,11 +410,11 @@ function MainTabsNavigator({ navigation }: NativeStackScreenProps<RootStackParam
           ),
           tabBarItemStyle: hasFiles ? tabItemStyle : [tabItemStyle, disabledTabStyle],
           tabBarAccessibilityLabel: hasFiles ? tabLabels.files : unavailable(tabLabels.files),
-          ...(filesAllowed ? null : hiddenTab),
+          ...(visibleTabs.files ? null : hiddenTab),
         }}
         listeners={{
           tabPress: (e) => {
-            if (!hasFiles || !filesAllowed) e.preventDefault();
+            if (!hasFiles || !visibleTabs.files) e.preventDefault();
           },
         }}
       />

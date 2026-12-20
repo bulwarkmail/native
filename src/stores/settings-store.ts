@@ -198,6 +198,9 @@ export interface PersistedSettings {
   mobileFontSize: LocalFontSize;
   density: Density;
   showToolbarLabels: boolean;
+  showCalendarTab: boolean;
+  showContactsTab: boolean;
+  showFilesTab: boolean;
   animationsEnabled: boolean;
   emailAlwaysLightMode: boolean;
   activeThemeId: string | null;
@@ -450,6 +453,9 @@ export const DEFAULT_PERSISTED: PersistedSettings = {
   mobileFontSize: 'default',
   density: 'regular',
   showToolbarLabels: true,
+  showCalendarTab: true,
+  showContactsTab: true,
+  showFilesTab: true,
   animationsEnabled: true,
   emailAlwaysLightMode: false,
   activeThemeId: null,
@@ -783,6 +789,9 @@ const VALIDATORS: Partial<Record<keyof PersistedSettings, (v: unknown) => boolea
   swipeRightAction: oneOf(SWIPE_ACTIONS),
   swipeMode: oneOf(['instant', 'reveal']),
   readingPane: oneOf(['auto', 'off']),
+  showCalendarTab: (v) => typeof v === 'boolean',
+  showContactsTab: (v) => typeof v === 'boolean',
+  showFilesTab: (v) => typeof v === 'boolean',
   archiveMode: oneOf(['single', 'year', 'month']),
   calendarDefaultView: oneOf(['month', 'week', 'day', 'agenda']),
   calendarFirstDayOfWeek: oneOf([0, 1, 6]),
@@ -865,6 +874,9 @@ export const SETTINGS_KEY_MAP: Partial<Record<keyof PersistedSettings, string>> 
 export const DEVICE_LOCAL_KEYS: ReadonlySet<keyof PersistedSettings> = new Set<keyof PersistedSettings>([
   'mobileFontSize',
   'messageZoom',
+  'showCalendarTab',
+  'showContactsTab',
+  'showFilesTab',
   'swipeMode',
   'readingPane',
   'bottomQuickActions',

@@ -84,6 +84,7 @@ export const SETTINGS_SEARCH_PATHS: Record<SettingsTabId, string[]> = {
     'settings.advanced.sender_favicons.label',
   ],
   layout: [
+    'settings.layout.visible_tabs',
     'settings.layout.quick_actions',
     'settings.email_behavior.swipe_left_action',
     'settings.email_behavior.swipe_right_action',

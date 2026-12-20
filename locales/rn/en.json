@@ -1528,7 +1528,11 @@
         "reveal": "Reveal (swipe, then tap)"
       },
       "unified_cross_account": "Unified views across accounts",
-      "unified_cross_account_description": "Combine every signed-in account in \"All inboxes\". Off keeps the unified views inside the active account and its shared folders."
+      "unified_cross_account_description": "Combine every signed-in account in \"All inboxes\". Off keeps the unified views inside the active account and its shared folders.",
+      "visible_tabs": {
+        "description": "Choose which tabs appear on this device. Mail and Settings always stay visible.",
+        "title": "Navigation"
+      }
     },
     "licences": {
       "app_desc": "The app is free software under the {licence}. You can use, study, share and change it.",

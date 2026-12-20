@@ -84,6 +84,12 @@ export function LayoutSettings() {
   // action, and a stored one shows as what it does (webmail
   // message-list-settings.tsx).
   const archiveEnabled = usePolicyFeature('archiveActionEnabled');
+  const calendarAllowed = usePolicyFeature('calendarEnabled');
+  const contactsAllowed = usePolicyFeature('contactsEnabled');
+  const filesAllowed = usePolicyFeature('filesEnabled');
+  const showCalendarTab = useSettingsStore((s) => s.showCalendarTab);
+  const showContactsTab = useSettingsStore((s) => s.showContactsTab);
+  const showFilesTab = useSettingsStore((s) => s.showFilesTab);
   const SWIPE_OPTIONS = React.useMemo(() => withoutArchive(swipeOptions(t), archiveEnabled), [t, archiveEnabled]);
   const SWIPE_MODE_OPTIONS = React.useMemo(() => swipeModeOptions(t), [t]);
   const READING_PANE_OPTIONS = React.useMemo(() => readingPaneOptions(t), [t]);
@@ -152,7 +158,53 @@ export function LayoutSettings() {
   };
   const relocated = REPLY_QUICK_ACTIONS.filter((a) => !bottomActions.includes(a));
 
+  const hasTabToggles = calendarAllowed || contactsAllowed || filesAllowed;
+
   return (
+    <View style={{ gap: spacing.xxxl }}>
+    {hasTabToggles && (
+      <SettingsSection
+        title={t('settings.layout.visible_tabs.title', 'Navigation')}
+        description={t('settings.layout.visible_tabs.description', 'Choose which tabs appear on this device. Mail and Settings always stay visible.')}
+      >
+        {calendarAllowed && (
+          <SettingItem
+            label={t('sidebar.calendar', 'Calendar')}
+            noBorder={!contactsAllowed && !filesAllowed}
+          >
+            <ToggleSwitch
+              checked={showCalendarTab}
+              onChange={(v) => update('showCalendarTab', v)}
+              accessibilityLabel={t('sidebar.calendar', 'Calendar')}
+            />
+          </SettingItem>
+        )}
+        {contactsAllowed && (
+          <SettingItem
+            label={t('sidebar.contacts', 'Contacts')}
+            noBorder={!filesAllowed}
+          >
+            <ToggleSwitch
+              checked={showContactsTab}
+              onChange={(v) => update('showContactsTab', v)}
+              accessibilityLabel={t('sidebar.contacts', 'Contacts')}
+            />
+          </SettingItem>
+        )}
+        {filesAllowed && (
+          <SettingItem
+            label={t('sidebar.files', 'Files')}
+            noBorder
+          >
+            <ToggleSwitch
+              checked={showFilesTab}
+              onChange={(v) => update('showFilesTab', v)}
+              accessibilityLabel={t('sidebar.files', 'Files')}
+            />
+          </SettingItem>
+        )}
+      </SettingsSection>
+    )}
     <SettingsSection title={t('settings.tabs.layout', 'Layout')} description={t('settings.layout.description', 'Tune the email list interactions for mobile.')}>
       <View style={{ gap: spacing.sm }}>
         <View style={styles.row}>
@@ -330,6 +382,7 @@ export function LayoutSettings() {
       </View>
 
     </SettingsSection>
+    </View>
   );
 }
 
