@@ -6,7 +6,7 @@ import { SafeAreaView, useHeaderBesideWindowControls } from '../lib/window-contr
 import { useDensity, useTypography } from '../theme/dynamic';
 import { useFocusEffect, useIsFocused } from '@react-navigation/native';
 import {
-  Menu, Star, Paperclip, AlertTriangle, Search, X, Square, SquareCheck,
+  Menu, Star, Paperclip, AlertTriangle, Search, X, Square, SquareCheck, Check,
   Mail as MailIcon, MailOpen, Archive, Trash2, ShieldAlert, ShieldCheck, Folder,
   TrashX,
 } from '../components/icons';
@@ -591,15 +591,22 @@ export default function UnifiedInboxScreen({ navigation, role = 'inbox', view, w
               unstable_pressDelay={ROW_PRESS_DELAY_MS}
               style={({ pressed }) => [
                 styles.row,
-                { paddingVertical: density.rowPaddingVertical },
+                { paddingVertical: density.rowPaddingVertical, gap: density.rowGap },
                 hovered && styles.rowHovered,
                 pressed && styles.rowPressed,
                 isActive && styles.rowActive,
                 isSelected && styles.rowSelected,
               ]}
             >
-              {unread && <View style={styles.unreadDot} />}
-              {selectionMode && (
+              {unread && (
+                <View
+                  style={[
+                    styles.unreadDot,
+                    { top: density.rowPaddingVertical + (density.showAvatar ? componentSizes.avatarMd : 18) / 2 - 4 },
+                  ]}
+                />
+              )}
+              {selectionMode && !density.showAvatar && (
                 <View style={styles.checkbox}>
                   {isSelected ? <SquareCheck size={16} color={c.primary} /> : <Square size={16} color={c.textMuted} />}
                 </View>
@@ -626,14 +633,20 @@ export default function UnifiedInboxScreen({ navigation, role = 'inbox', view, w
                 accessibilityLabel={selectLabel}
                 testID="unified-row-avatar"
               >
-                <SenderAvatar
-                  name={rowName}
-                  email={showRecipient ? item.to?.[0]?.email : item.from?.[0]?.email}
-                  size={componentSizes.avatarMd}
-                  disableImages={role === 'junk' && !showAvatarsInJunk}
-                  senderWarning={verification ? describeSenderVerification(verification, t).label : undefined}
-                  brandDomain={showRecipient ? undefined : brandIndicatorDomain(item, internalDomains)}
-                />
+                {isSelected ? (
+                  <View style={styles.selectedAvatarCircle}>
+                    <Check size={20} color={c.primaryForeground} strokeWidth={2.5} />
+                  </View>
+                ) : (
+                  <SenderAvatar
+                    name={rowName}
+                    email={showRecipient ? item.to?.[0]?.email : item.from?.[0]?.email}
+                    size={componentSizes.avatarMd}
+                    disableImages={role === 'junk' && !showAvatarsInJunk}
+                    senderWarning={verification ? describeSenderVerification(verification, t).label : undefined}
+                    brandDomain={showRecipient ? undefined : brandIndicatorDomain(item, internalDomains)}
+                  />
+                )}
                 {acc && accountIds.length > 1 && (
                   <View style={[styles.accountDot, { backgroundColor: acc.avatarColor }]} />
                 )}
@@ -969,6 +982,14 @@ function makeStyles(c: ThemePalette) {
       backgroundColor: c.unread,
     },
     avatarWrap: { position: 'relative' },
+    selectedAvatarCircle: {
+      width: componentSizes.avatarMd,
+      height: componentSizes.avatarMd,
+      borderRadius: radius.full,
+      backgroundColor: c.primary,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
     // A strip over the row's left padding (extra compact, no avatar).
     selectGutter: { position: 'absolute', left: 0, top: 0, bottom: 0, width: spacing.lg + spacing.sm, zIndex: 1 },
     accountDot: {

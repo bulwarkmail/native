@@ -17,7 +17,7 @@ tags:
 - tapOn: "Continue"
 - runFlow: ../subflows/allow-auth-session.yaml
 - extendedWaitUntil:
-    visible: "user@example.com|Hand over to the app|.*Inbox.*"
+    visible: "user@example.com|Hand over to the app|.*Inbox.*|Search mail.*"
     timeout: 60000
 - runFlow:
     when:

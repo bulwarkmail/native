@@ -3,7 +3,7 @@
 appId: org.bulwarkmail.mobile
 ---
 - extendedWaitUntil:
-    visible: "Authentication code|Inbox"
+    visible: "Authentication code|Inbox|Search mail.*"
     timeout: 90000
 - runFlow:
     when:

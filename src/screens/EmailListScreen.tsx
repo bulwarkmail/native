@@ -52,6 +52,8 @@ import {
   type EmailFilters,
 } from '../stores/email-store';
 import { useSettingsStore, type SwipeAction, type SwipeMode } from '../stores/settings-store';
+import { useAccountStore } from '../stores/account-store';
+import { useAuthStore } from '../stores/auth-store';
 import { usePolicyFeature } from '../stores/policy-store';
 import { swipeActionShown } from '../lib/swipe-actions';
 import { useKeywordsStore, currentTagsLogin, type KeywordDef } from '../stores/keywords-store';
@@ -265,7 +267,7 @@ const EmailRow = React.memo(function EmailRow({
     <Pressable
       style={({ pressed }) => [
         styles.emailRow,
-        { paddingVertical: density.rowPaddingVertical },
+        { paddingVertical: density.rowPaddingVertical, gap: density.rowGap },
         unread && styles.emailRowUnread,
         hovered && styles.emailRowHovered,
         pressed && styles.emailRowPressed,
@@ -286,7 +288,7 @@ const EmailRow = React.memo(function EmailRow({
           ]}
         />
       )}
-      {selectionMode && (
+      {selectionMode && !density.showAvatar && (
         <View style={styles.rowCheckboxWrap}>
           {selected ? (
             <SquareCheck size={16} color={c.primary} />
@@ -309,14 +311,20 @@ const EmailRow = React.memo(function EmailRow({
           })}
           testID="email-row-avatar"
         >
-          <SenderAvatar
-            name={senderName}
-            email={senderEmail}
-            size={componentSizes.avatarMd}
-            disableImages={disableAvatarImages}
-            senderWarning={senderWarning}
-            brandDomain={brandDomain}
-          />
+          {selected ? (
+            <View style={styles.selectedAvatarCircle}>
+              <Check size={20} color={c.primaryForeground} strokeWidth={2.5} />
+            </View>
+          ) : (
+            <SenderAvatar
+              name={senderName}
+              email={senderEmail}
+              size={componentSizes.avatarMd}
+              disableImages={disableAvatarImages}
+              senderWarning={senderWarning}
+              brandDomain={brandDomain}
+            />
+          )}
         </Pressable>
       )}
       {!density.showAvatar && !selectionMode && (
@@ -570,7 +578,18 @@ export default function EmailListScreen({
   }, [reportListColumn]);
   const selectionCountOnly = isSplit || widthClass === 'compact';
   const [drawerOpen, setDrawerOpen] = React.useState(false);
+  const [drawerOpenAccountMenu, setDrawerOpenAccountMenu] = React.useState(false);
+  const [headerMoreOpen, setHeaderMoreOpen] = React.useState(false);
   const [filterMenuOpen, setFilterMenuOpen] = React.useState(false);
+  const activeAccountId = useAuthStore((s) => s.activeAccountId);
+  const authUsername = useAuthStore((s) => s.username);
+  const accounts = useAccountStore((s) => s.accounts);
+  const activeAccount = React.useMemo(
+    () => accounts.find((a) => a.id === activeAccountId),
+    [accounts, activeAccountId],
+  );
+  const activeAccountName = activeAccount?.displayName || activeAccount?.email || authUsername || '';
+  const activeAccountEmail = activeAccount?.email || authUsername || '';
   const emails = useEmailStore((s) => s.emails);
   const mailboxes = useEmailStore((s) => s.mailboxes);
   const loading = useEmailStore((s) => s.loading);
@@ -1534,6 +1553,38 @@ export default function EmailListScreen({
       icon: <Restore size={20} color={c.text} />,
       onPress: () => handleBatchMovePick(restoreTo),
     }] : []),
+    ...(canArchiveSelection ? [{
+      key: 'archive' as const,
+      label: t('context_menu.archive', 'Archive'),
+      icon: <Archive size={20} color={c.text} />,
+      onPress: () => reportFailure(handleBulkArchive()),
+    }] : []),
+    {
+      key: 'delete',
+      label: t('email_list.batch_actions.delete', 'Delete'),
+      icon: <Trash2 size={20} color={c.error} />,
+      onPress: () => reportFailure(handleBulkDelete()),
+    },
+    {
+      key: 'move',
+      label: t('email_viewer.move', 'Move'),
+      icon: <FolderInput size={20} color={c.text} />,
+      onPress: () => setBatchMoveOpen(true),
+    },
+    {
+      key: 'read',
+      label: allSelectedAreRead
+        ? t('email_list.batch_actions.mark_unread', 'Mark as unread')
+        : t('email_list.batch_actions.mark_read', 'Mark as read'),
+      icon: allSelectedAreRead ? <MailIcon size={20} color={c.text} /> : <MailOpen size={20} color={c.text} />,
+      onPress: () => reportFailure(handleBulkMarkReadToggle()),
+    },
+    {
+      key: 'tag',
+      label: t('context_menu.tag', 'Tag'),
+      icon: <Tag size={20} color={c.text} />,
+      onPress: () => setTagSheetOpen(true),
+    },
     {
       key: 'star',
       label: allSelectedAreStarred ? t('context_menu.unstar', 'Unstar') : t('context_menu.star', 'Star'),
@@ -1546,58 +1597,79 @@ export default function EmailListScreen({
       ),
       onPress: () => reportFailure(handleBulkStar()),
     },
-    {
-      key: 'read',
-      label: allSelectedAreRead
-        ? t('email_list.batch_actions.mark_unread', 'Mark as unread')
-        : t('email_list.batch_actions.mark_read', 'Mark as read'),
-      icon: allSelectedAreRead ? <MailIcon size={20} color={c.text} /> : <MailOpen size={20} color={c.text} />,
-      onPress: () => reportFailure(handleBulkMarkReadToggle()),
-    },
     ...(selectionMixedRead ? [{
       key: 'unread' as const,
       label: t('email_list.batch_actions.mark_unread', 'Mark as unread'),
       icon: <MailIcon size={20} color={c.text} />,
       onPress: () => reportFailure(handleBulkSetRead(false)),
     }] : []),
-    {
-      key: 'tag',
-      label: t('context_menu.tag', 'Tag'),
-      icon: <Tag size={20} color={c.text} />,
-      onPress: () => setTagSheetOpen(true),
-    },
-    {
-      key: 'move',
-      label: t('email_viewer.move', 'Move'),
-      icon: <FolderInput size={20} color={c.text} />,
-      onPress: () => setBatchMoveOpen(true),
-    },
     ...(canSpamSelection ? [{
       key: 'spam' as const,
       label: inJunk ? t('context_menu.not_spam', 'Not spam') : t('context_menu.mark_as_spam', 'Report spam'),
       icon: inJunk ? <ShieldCheck size={20} color={c.text} /> : <ShieldAlert size={20} color={c.text} />,
       onPress: () => reportFailure(handleBulkSpam()),
     }] : []),
-    ...(canArchiveSelection ? [{
-      key: 'archive' as const,
-      label: t('context_menu.archive', 'Archive'),
-      icon: <Archive size={20} color={c.text} />,
-      onPress: () => reportFailure(handleBulkArchive()),
-    }] : []),
-    {
-      key: 'delete',
-      label: t('email_list.batch_actions.delete', 'Delete'),
-      icon: <Trash2 size={20} color={c.text} />,
-      onPress: () => reportFailure(handleBulkDelete()),
-    },
   ];
   const toolbarFit = fitToolbarActions(selectionActions.map((a) => a.key), {
     width: selectionBarWidth,
     // Padding (sm each side), the close button and the count (min 24 + xs each side).
     reserved: spacing.sm * 2 + headerLeading + componentSizes.buttonLg + 24 + spacing.xs * 2,
     button: componentSizes.buttonLg,
-    overflowOrder: ['spam', 'tag', 'star', 'unread', 'read', 'move', 'restore', 'archive', 'delete'],
+    overflowOrder: ['spam', 'unread', 'star', 'tag', 'read', 'move', 'restore', 'archive', 'delete'],
   });
+
+  const renderSearchPill = (compact: boolean) => (
+    <View style={[styles.searchInputArea, compact && styles.searchPillPhone]}>
+      <Search size={16} color={c.textMuted} />
+      <TextInput
+        // No full-screen keyboard in landscape: it would hide the suggestions
+        // and the text around the field.
+        disableFullscreenUI
+        ref={searchInputRef}
+        style={styles.searchInput}
+        accessibilityLabel={t('advanced_search.search', 'Search')}
+        placeholder={t('email_list.search_placeholder', 'Search mail...')}
+        placeholderTextColor={c.textMuted}
+        value={searchInput}
+        onChangeText={setSearchInput}
+        onFocus={() => setSearchFocused(true)}
+        // Delay so a tap on a recent-search row lands before the list hides.
+        onBlur={() => { setTimeout(() => setSearchFocused(false), 150); }}
+        onSubmitEditing={() => submitSearch(searchInput)}
+        autoCapitalize="none"
+        autoCorrect={false}
+        returnKeyType="search"
+      />
+      {(searchInput.length > 0 || searchFocused) && (
+        <Pressable
+          onPress={clearOrCloseSearch}
+          hitSlop={8}
+          style={styles.searchClearButton}
+          accessibilityRole="button"
+          // Named for what it does: on an empty field it closes the search.
+          accessibilityLabel={searchInput.length > 0 ? t('contacts.clear_search', 'Clear search') : t('common.close', 'Close')}
+        >
+          <X size={14} color={c.textMuted} />
+        </Pressable>
+      )}
+      {compact && (searchFocused || activeFilterCount > 0) && (
+        <Pressable
+          style={[styles.inlineFilterButton, activeFilterCount > 0 && styles.filterButtonActive]}
+          onPress={() => setFilterMenuOpen(true)}
+          hitSlop={6}
+          accessibilityRole="button"
+          accessibilityLabel={filterButtonLabel(activeFilterCount, t)}
+        >
+          <Filter size={16} color={activeFilterCount > 0 ? c.primary : c.textMuted} />
+          {activeFilterCount > 0 && (
+            <View style={styles.filterBadge}>
+              <Text style={styles.filterBadgeText}>{activeFilterCount}</Text>
+            </View>
+          )}
+        </Pressable>
+      )}
+    </View>
+  );
 
   const renderSearchBar = (inHeader: boolean) => (
     <View style={[styles.searchBar, inHeader && styles.searchBarInHeader]}>
@@ -1619,40 +1691,7 @@ export default function EmailListScreen({
           <Square size={18} color={c.textMuted} />
         )}
       </Pressable>
-      <View style={styles.searchInputArea}>
-        <Search size={16} color={c.textMuted} />
-        <TextInput
-          // No full-screen keyboard in landscape: it would hide the suggestions
-          // and the text around the field.
-          disableFullscreenUI
-          ref={searchInputRef}
-          style={styles.searchInput}
-          accessibilityLabel={t('advanced_search.search', 'Search')}
-          placeholder={t('email_list.search_placeholder', 'Search mail...')}
-          placeholderTextColor={c.textMuted}
-          value={searchInput}
-          onChangeText={setSearchInput}
-          onFocus={() => setSearchFocused(true)}
-          // Delay so a tap on a recent-search row lands before the list hides.
-          onBlur={() => { setTimeout(() => setSearchFocused(false), 150); }}
-          onSubmitEditing={() => submitSearch(searchInput)}
-          autoCapitalize="none"
-          autoCorrect={false}
-          returnKeyType="search"
-        />
-        {(searchInput.length > 0 || searchFocused) && (
-          <Pressable
-            onPress={clearOrCloseSearch}
-            hitSlop={8}
-            style={styles.searchClearButton}
-            accessibilityRole="button"
-            // Named for what it does: on an empty field it closes the search.
-            accessibilityLabel={searchInput.length > 0 ? t('contacts.clear_search', 'Clear search') : t('common.close', 'Close')}
-          >
-            <X size={14} color={c.textMuted} />
-          </Pressable>
-        )}
-      </View>
+      {renderSearchPill(false)}
       <Pressable
         style={styles.filterButton}
         onPress={() => setSortMenuOpen(true)}
@@ -1684,6 +1723,9 @@ export default function EmailListScreen({
     </View>
   );
 
+  const showPhoneFolderSubheader =
+    !isSplit && !selectionMode && (Boolean(filters.keyword) || (!!currentMailbox && currentRole !== 'inbox'));
+
   return (
     <View
       ref={rootRef}
@@ -1699,14 +1741,6 @@ export default function EmailListScreen({
           style={besideControls([styles.header, styles.selectionHeader])}
           onLayout={(e) => setSelectionBarWidth(e.nativeEvent.layout.width)}
         >
-          <Pressable
-            onPress={clearSelection}
-            style={styles.headerButton}
-            accessibilityRole="button"
-            accessibilityLabel={t('email_list.batch_actions.clear_selection', 'Clear selection')}
-          >
-            <X size={20} color={c.text} />
-          </Pressable>
           {/* Beside seven buttons a phone or the list pane has room for the
               number only; the full label wrapped to three lines there. */}
           <Text
@@ -1742,12 +1776,61 @@ export default function EmailListScreen({
               <MoreVertical size={20} color={c.text} />
             </Pressable>
           ) : null}
+          <Pressable
+            onPress={clearSelection}
+            style={styles.headerButton}
+            accessibilityRole="button"
+            accessibilityLabel={t('email_list.batch_actions.clear_selection', 'Clear selection')}
+          >
+            <X size={20} color={c.text} />
+          </Pressable>
+        </View>
+      ) : !isSplit ? (
+        <View key="phone-header" style={besideControls([styles.header, styles.phoneHeader, sidebarDocked && styles.headerWithoutMenu])}>
+          {!sidebarDocked && (
+            <HeaderMenuButton
+              onPress={() => {
+                setDrawerOpenAccountMenu(false);
+                setDrawerOpen(true);
+              }}
+              accessibilityLabel={t('sidebar.mobile.toggle_menu', 'Toggle menu')}
+            />
+          )}
+          {renderSearchPill(true)}
+          <Pressable
+            onPress={() => setHeaderMoreOpen(true)}
+            style={styles.phoneHeaderAction}
+            hitSlop={4}
+            accessibilityRole="button"
+            accessibilityLabel={t('email_list.batch_actions.more', 'More actions')}
+          >
+            {importing ? (
+              <ActivityIndicator size="small" color={c.textMuted} />
+            ) : (
+              <MoreVertical size={20} color={c.text} />
+            )}
+          </Pressable>
+          <Pressable
+            onPress={() => {
+              setDrawerOpenAccountMenu(true);
+              setDrawerOpen(true);
+            }}
+            style={styles.phoneHeaderAvatar}
+            hitSlop={4}
+            accessibilityRole="button"
+            accessibilityLabel={t('settings.account.title', 'Account')}
+          >
+            <SenderAvatar name={activeAccountName} email={activeAccountEmail} size={32} disableImages />
+          </Pressable>
         </View>
       ) : (
         <View key="header" style={besideControls([styles.header, sidebarDocked && styles.headerWithoutMenu])}>
           {!sidebarDocked && (
             <HeaderMenuButton
-              onPress={() => setDrawerOpen(true)}
+              onPress={() => {
+                setDrawerOpenAccountMenu(false);
+                setDrawerOpen(true);
+              }}
               accessibilityLabel={t('sidebar.mobile.toggle_menu', 'Toggle menu')}
             />
           )}
@@ -1779,10 +1862,15 @@ export default function EmailListScreen({
           />
         </View>
       )}
+      {showPhoneFolderSubheader && (
+        <View style={styles.phoneFolderSubheader}>
+          <Text style={styles.phoneFolderSubheaderText} numberOfLines={1}>{headerTitle}</Text>
+        </View>
+      )}
       <OrgAnnouncementBanner />
 
-      {/* Search bar (always visible; inside the header in a short window) */}
-      {!shortHeight && renderSearchBar(false)}
+      {/* Search bar (split view only; phone embeds search in the unified header) */}
+      {isSplit && !selectionMode && !shortHeight && renderSearchBar(false)}
 
       {searchEverythingAt === 'panel' && (
         <View style={styles.recentSearches}>
@@ -2105,7 +2193,16 @@ export default function EmailListScreen({
 
       <ComposeFab onPress={() => onComposePress?.()} split={isSplit} />
 
-      {!sidebarDocked && <SidebarDrawer visible={drawerOpen} onClose={() => setDrawerOpen(false)} />}
+      {!sidebarDocked && (
+        <SidebarDrawer
+          visible={drawerOpen}
+          openAccountMenu={drawerOpenAccountMenu}
+          onClose={() => {
+            setDrawerOpen(false);
+            setDrawerOpenAccountMenu(false);
+          }}
+        />
+      )}
       <GlobalSearchSheet
         visible={globalSearchOpen}
         initialQuery={searchInput}
@@ -2445,21 +2542,75 @@ export default function EmailListScreen({
         visible={selectionMoreOpen && selectionMode && toolbarFit.overflow.length > 0}
         title={selectedLabel}
         onClose={() => setSelectionMoreOpen(false)}
-        items={toolbarFit.overflow.map((key) => {
-          const action = selectionActions.find((a) => a.key === key)!;
-          return {
-            key,
-            label: action.label,
-            icon: action.icon,
-            destructive: key === 'delete',
+        items={[
+          ...toolbarFit.overflow.map((key) => {
+            const action = selectionActions.find((a) => a.key === key)!;
+            return {
+              key,
+              label: action.label,
+              icon: action.icon,
+              destructive: key === 'delete',
+              onPress: () => {
+                setSelectionMoreOpen(false);
+                // A sheet opened from here waits for this one to go (iOS
+                // drops a Modal shown while another is dismissing).
+                setTimeout(action.onPress, Platform.OS === 'ios' ? 350 : 0);
+              },
+            };
+          }),
+          {
+            key: 'select-all',
+            label: selectAll.label,
+            icon: allSelected ? <SquareCheck size={20} color={c.primary} /> : <Square size={20} color={c.text} />,
             onPress: () => {
               setSelectionMoreOpen(false);
-              // A sheet opened from here waits for this one to go (iOS
-              // drops a Modal shown while another is dismissing).
-              setTimeout(action.onPress, Platform.OS === 'ios' ? 350 : 0);
+              toggleSelectAllVisible();
             },
-          };
-        })}
+          },
+        ]}
+      />
+      <ActionSheet
+        visible={headerMoreOpen}
+        title={t('email_list.batch_actions.more', 'More actions')}
+        onClose={() => setHeaderMoreOpen(false)}
+        items={[
+          {
+            key: 'sort',
+            label: t('email_list.sort.title', 'Sort'),
+            icon: <ArrowUpDown size={20} color={c.text} />,
+            onPress: () => {
+              setHeaderMoreOpen(false);
+              setTimeout(() => setSortMenuOpen(true), Platform.OS === 'ios' ? 350 : 0);
+            },
+          },
+          {
+            key: 'filter',
+            label: t('email_list.filter_title', 'Filter emails'),
+            icon: <Filter size={20} color={activeFilterCount > 0 ? c.primary : c.text} />,
+            onPress: () => {
+              setHeaderMoreOpen(false);
+              setTimeout(() => setFilterMenuOpen(true), Platform.OS === 'ios' ? 350 : 0);
+            },
+          },
+          {
+            key: 'select-all',
+            label: selectAll.label,
+            icon: allSelected ? <SquareCheck size={20} color={c.primary} /> : <Square size={20} color={c.text} />,
+            onPress: () => {
+              setHeaderMoreOpen(false);
+              toggleSelectAllVisible();
+            },
+          },
+          {
+            key: 'import',
+            label: t('email_viewer.import_email', 'Import .eml or .zip'),
+            icon: <Upload size={20} color={c.text} />,
+            onPress: () => {
+              setHeaderMoreOpen(false);
+              setTimeout(() => { void handleImport(); }, Platform.OS === 'ios' ? 350 : 0);
+            },
+          },
+        ]}
       />
       <ActionSheet
         visible={sortMenuOpen}
@@ -2619,8 +2770,49 @@ function makeStyles(c: ThemePalette) {
   // Delete was pushed off the screen.
   // With the sidebar docked the title starts the row, off the edge.
   headerWithoutMenu: { paddingLeft: spacing.lg },
-  selectionHeader: { gap: 0, paddingHorizontal: spacing.sm },
-  selectionCount: { flex: 1, minWidth: 24, marginHorizontal: spacing.xs },
+  phoneHeader: { paddingHorizontal: spacing.sm, gap: spacing.xs },
+  phoneHeaderAction: {
+    width: 40, height: 40,
+    alignItems: 'center', justifyContent: 'center',
+    borderRadius: radius.full,
+  },
+  phoneHeaderAvatar: {
+    width: 40, height: 40,
+    alignItems: 'center', justifyContent: 'center',
+    borderRadius: radius.full,
+  },
+  phoneFolderSubheader: {
+    paddingHorizontal: spacing.lg,
+    paddingVertical: spacing.sm,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: c.border,
+    backgroundColor: c.background,
+  },
+  phoneFolderSubheaderText: {
+    ...typography.bodyMedium,
+    color: c.textSecondary,
+  },
+  searchPillPhone: {
+    paddingRight: spacing.sm,
+  },
+  inlineFilterButton: {
+    width: 28,
+    height: 28,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: radius.full,
+    position: 'relative',
+  },
+  selectionHeader: { gap: 0, paddingLeft: spacing.lg, paddingRight: spacing.sm },
+  selectionCount: { flex: 1, minWidth: 24, marginRight: spacing.xs },
+  selectedAvatarCircle: {
+    width: componentSizes.avatarMd,
+    height: componentSizes.avatarMd,
+    borderRadius: radius.full,
+    backgroundColor: c.primary,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   headerButton: {
     width: componentSizes.buttonLg, height: componentSizes.buttonLg, // h-11 w-11 = 44px
     alignItems: 'center', justifyContent: 'center',
