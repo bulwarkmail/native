@@ -67,12 +67,14 @@ import * as recentApi from '../../api/recent-recipients';
 import {
   useContactsStore,
   cleanGroupMembers,
+  isTrustedSenderOnlyContact,
   normalizeSuggestions,
   selectVisibleContacts,
   selectGroupMembers,
   sortContactsByName,
   selectCreateTargetBookId,
   selectImportUidMatches,
+  trustedSenderBookIds,
   CONTACTS_STALE_MS,
 } from '../contacts-store';
 import type { AddressBook, ContactCard } from '../../api/types';
@@ -776,6 +778,31 @@ describe('contacts-store', () => {
       await useContactsStore.getState().removeFromTrustedSendersBook('Someone <x@y.com>');
       expect(mockDeleteContacts).toHaveBeenCalledWith(['t1']);
       expect(useContactsStore.getState().trustedSenderEmails).toEqual(['z@y.com']);
+    });
+
+    it('keeps trusted-sender-only cards out of All, Uncategorized, and Keyword views (#2108)', () => {
+      const books = [
+        { id: 'ab-main', name: 'Contacts' },
+        { id: 'ab-ts', name: 'Trusted Senders' },
+      ] as AddressBook[];
+      const ids = trustedSenderBookIds(books, null);
+      const regular = card('c1', { addressBookIds: { 'ab-main': true }, keywords: { Work: true } });
+      const trustedOnly = card('t1', { addressBookIds: { 'ab-ts': true }, keywords: { Work: true } });
+      const inBoth = card('b1', { addressBookIds: { 'ab-main': true, 'ab-ts': true } });
+      expect(isTrustedSenderOnlyContact(trustedOnly, ids)).toBe(true);
+      expect(isTrustedSenderOnlyContact(regular, ids)).toBe(false);
+      expect(isTrustedSenderOnlyContact(inBoth, ids)).toBe(false);
+
+      const state = {
+        ...useContactsStore.getState(),
+        addressBooks: books,
+        trustedSendersBookId: 'ab-ts',
+        contacts: [regular, trustedOnly, inBoth],
+      };
+      expect(selectVisibleContacts({ ...state, selectedCategory: { type: 'all' } }, '').map((c) => c.id)).toEqual(['c1', 'b1']);
+      expect(selectVisibleContacts({ ...state, selectedCategory: { type: 'uncategorized' } }, '').map((c) => c.id)).toEqual(['b1']);
+      expect(selectVisibleContacts({ ...state, selectedCategory: { type: 'keyword', keyword: 'Work' } }, '').map((c) => c.id)).toEqual(['c1']);
+      expect(selectVisibleContacts({ ...state, selectedCategory: { type: 'addressBook', addressBookId: 'ab-ts' } }, '').map((c) => c.id)).toEqual(['t1', 'b1']);
     });
   });
 });

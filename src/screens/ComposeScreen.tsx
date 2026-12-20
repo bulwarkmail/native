@@ -499,6 +499,16 @@ export default function ComposeScreen({ route, navigation }: Props) {
     return Array.from(out);
   }, [identities]);
 
+  // For a message in a shared/delegated mailbox, scope self-sent checks to
+  // that mailbox's address rather than every identity across accounts (#2194).
+  const selfSentEmails = React.useMemo(() => {
+    const sharedId = replyTo?.jmapAccountId;
+    if (!sharedId || sharedId === jmapClient.accountId) return ownEmails;
+    const sharedName = jmapClient.currentSession?.accounts?.[sharedId]?.name?.trim();
+    if (!sharedName || !sharedName.includes('@')) return ownEmails;
+    return [sharedName];
+  }, [replyTo?.jmapAccountId, ownEmails]);
+
   const replySource = React.useMemo<ReplySource | undefined>(
     () => (replyTo
       ? {
@@ -516,7 +526,7 @@ export default function ComposeScreen({ route, navigation }: Props) {
     if (!replyTo) return toRecipientList(prefillTo);
     if (mode === 'forward') return [];
     return toRecipientList(
-      buildReplyRecipients(replySource, mode === 'replyAll' ? 'replyAll' : 'reply', ownEmails).to,
+      buildReplyRecipients(replySource, mode === 'replyAll' ? 'replyAll' : 'reply', ownEmails, selfSentEmails).to,
     );
     // Seeds state once; identity-based refinement happens in the effect below.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -526,7 +536,7 @@ export default function ComposeScreen({ route, navigation }: Props) {
     if (draft) return toRecipientList(draft.cc);
     if (!replyTo) return toRecipientList(prefillCc);
     if (mode !== 'replyAll') return [];
-    return toRecipientList(buildReplyRecipients(replySource, 'replyAll', ownEmails).cc);
+    return toRecipientList(buildReplyRecipients(replySource, 'replyAll', ownEmails, selfSentEmails).cc);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [replyTo, draft, mode, prefillCc]);
 
@@ -909,6 +919,7 @@ export default function ComposeScreen({ route, navigation }: Props) {
       replySource,
       mode === 'replyAll' ? 'replyAll' : 'reply',
       ownEmails,
+      selfSentEmails,
     );
     const nextTo = toRecipientList(to);
     const nextCc = toRecipientList(cc);

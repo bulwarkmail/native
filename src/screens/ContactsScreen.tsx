@@ -32,10 +32,12 @@ import type { RootStackParamList } from '../navigation/types';
 import type { AddressBook, ContactCard } from '../api/types';
 import {
   useContactsStore,
+  isTrustedSenderOnlyContact,
   sortContactsByName,
   selectCreateTargetBookId,
   selectGroupMembers,
   selectUncategorized,
+  trustedSenderBookIds,
   type ContactCategory,
 } from '../stores/contacts-store';
 import { getContactDisplayName, getContactSortName, isGroup, matchesContactSearch } from '../lib/contact-utils';
@@ -136,6 +138,7 @@ export default function ContactsScreen({ onOpenContact, activeContactId = null }
   const t = useLocaleStore((s) => s.t);
   const contacts = useContactsStore((s) => s.contacts);
   const addressBooks = useContactsStore((s) => s.addressBooks);
+  const trustedSendersBookId = useContactsStore((s) => s.trustedSendersBookId);
   const loading = useContactsStore((s) => s.loading);
   const error = useContactsStore((s) => s.error);
   const selectedCategory = useContactsStore((s) => s.selectedCategory);
@@ -190,12 +193,20 @@ export default function ContactsScreen({ onOpenContact, activeContactId = null }
 
   const groups = React.useMemo(() => contacts.filter(isGroup), [contacts]);
   const individuals = React.useMemo(() => contacts.filter((c) => !isGroup(c)), [contacts]);
+  const trustedBookIds = React.useMemo(
+    () => trustedSenderBookIds(addressBooks, trustedSendersBookId),
+    [addressBooks, trustedSendersBookId],
+  );
+  const regularIndividuals = React.useMemo(
+    () => individuals.filter((c) => !isTrustedSenderOnlyContact(c, trustedBookIds)),
+    [individuals, trustedBookIds],
+  );
 
   const categoryContacts = React.useMemo(() => {
     let filtered: ContactCard[];
     switch (selectedCategory.type) {
       case 'all':
-        filtered = individuals;
+        filtered = regularIndividuals;
         break;
       case 'addressBook':
         filtered = individuals.filter((c) => c.addressBookIds?.[selectedCategory.addressBookId]);
@@ -207,17 +218,17 @@ export default function ContactsScreen({ onOpenContact, activeContactId = null }
         ).filter((c) => !isGroup(c));
         break;
       case 'keyword':
-        filtered = individuals.filter((c) => c.keywords?.[selectedCategory.keyword]);
+        filtered = regularIndividuals.filter((c) => c.keywords?.[selectedCategory.keyword]);
         break;
       case 'uncategorized':
         // "No category" = contacts without a keyword, like the webmail.
-        filtered = selectUncategorized(individuals);
+        filtered = selectUncategorized(regularIndividuals);
         break;
       default:
-        filtered = individuals;
+        filtered = regularIndividuals;
     }
     return filtered;
-  }, [contacts, individuals, selectedCategory]);
+  }, [contacts, individuals, regularIndividuals, selectedCategory]);
 
   // Sort once per list or order change; search only filters the sorted list,
   // so typing never re-sorts the address book (PF10).

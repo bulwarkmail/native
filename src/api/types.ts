@@ -531,6 +531,7 @@ export interface CalendarEvent {
   utcStart?: string;
   utcEnd?: string;
   status?: string;
+  privacy?: string;
   freeBusyStatus?: string;
   participants?: Record<string, Participant> | null;
   // Scheduling (iTIP/iMIP). Stalwart derives the iCalendar ORGANIZER solely

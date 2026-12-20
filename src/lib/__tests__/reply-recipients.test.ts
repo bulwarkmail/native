@@ -134,4 +134,31 @@ describe('buildReplyRecipients', () => {
     expect(isSelfSent({ from: [] }, OWN)).toBe(false);
     expect(isSelfSent(undefined, OWN)).toBe(false);
   });
+
+  it('scopes self-sent detection to selfSentEmails when replying in a shared mailbox (#2194)', () => {
+    const fromOtherOwn = {
+      from: [{ email: 'me@example.com' }],
+      to: [{ email: 'team@example.com' }],
+      cc: [{ email: 'client@external.com' }],
+    };
+    const { to, cc } = buildReplyRecipients(
+      fromOtherOwn,
+      'replyAll',
+      ['me@example.com', 'team@example.com'],
+      ['team@example.com'],
+    );
+    expect(emails(to)).toEqual(['me@example.com']);
+    expect(emails(cc)).toEqual(['client@external.com']);
+
+    const sentByShared = {
+      from: [{ email: 'team@example.com' }],
+      to: [{ email: 'client@external.com' }],
+    };
+    expect(emails(buildReplyRecipients(
+      sentByShared,
+      'reply',
+      ['me@example.com', 'team@example.com'],
+      ['team@example.com'],
+    ).to)).toEqual(['client@external.com']);
+  });
 });

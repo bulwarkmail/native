@@ -1,7 +1,7 @@
 import React from 'react';
 import {
   View, Text, StyleSheet, Pressable, ScrollView, TextInput, Alert,
-  KeyboardAvoidingView, Platform, Modal,
+  Keyboard, KeyboardAvoidingView, Platform, Modal,
 } from 'react-native';
 import { SafeAreaView } from '../lib/window-controls';
 import { usePreventRemove, useNavigation, useRoute, type RouteProp } from '@react-navigation/native';
@@ -404,6 +404,7 @@ export default function ContactFormScreen() {
     (key ? filledForm.current?.[list].find((r) => r.key === key) : undefined) as FormState[K][number] | undefined;
 
   const updateForm = <K extends keyof FormState>(key: K, value: FormState[K]) => {
+    if (saving) return;
     setDirty(true);
     setForm((f) => ({ ...f, [key]: value }));
   };
@@ -498,6 +499,7 @@ export default function ContactFormScreen() {
       navigation.goBack();
       return;
     }
+    Keyboard.dismiss();
     setSaving(true);
     try {
       const patch = formToPatch(form, existing, !!asGroup || existing?.kind === 'group', allContacts, filledForm.current);
@@ -582,6 +584,7 @@ export default function ContactFormScreen() {
   );
 
   const updatePrimaryOrg = (field: 'name' | 'jobTitle', value: string) => {
+    if (saving) return;
     setDirty(true);
     setForm((f) => {
       const next = f.orgs.length > 0 ? [...f.orgs] : [{ name: '', department: '', jobTitle: '', role: '' }];
@@ -791,6 +794,7 @@ export default function ContactFormScreen() {
           style={{ flex: 1 }}
         >
           <ScrollView contentContainerStyle={styles.scrollContent} keyboardShouldPersistTaps="handled">
+            <View pointerEvents={saving ? 'none' : 'auto'} style={saving ? { opacity: 0.6 } : undefined}>
             {addressBookSection}
 
             <Section icon={<UsersGroup size={16} color={c.textMuted} />} label={t('contacts.group', 'Group')}>
@@ -825,6 +829,7 @@ export default function ContactFormScreen() {
 
             {categoriesSection}
             {notesSection}
+            </View>
           </ScrollView>
         </KeyboardAvoidingView>
 
@@ -854,6 +859,7 @@ export default function ContactFormScreen() {
         style={{ flex: 1 }}
       >
         <ScrollView contentContainerStyle={styles.scrollContent} keyboardShouldPersistTaps="handled">
+          <View pointerEvents={saving ? 'none' : 'auto'} style={saving ? { opacity: 0.6 } : undefined}>
           {/* Compact photo upload row */}
           <View style={styles.photoPanel}>
             <Pressable
@@ -1607,6 +1613,7 @@ export default function ContactFormScreen() {
           {notesSection}
             </>
           )}
+          </View>
         </ScrollView>
       </KeyboardAvoidingView>
 

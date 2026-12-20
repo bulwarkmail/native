@@ -70,11 +70,18 @@ export function isSelfSent(source: ReplySource | undefined, ownEmails: string[])
  *
  * A self-sent message with no visible recipients (Bcc-only) has nothing to
  * continue to, so it falls back to the normal behaviour.
+ *
+ * `selfSentEmails` decides what counts as "self-sent" and defaults to
+ * `ownEmails`. In a shared mailbox or with several connected accounts, pass
+ * only that mailbox's addresses here so replies to self-sent shared mail
+ * continue to the original recipients and received mail from another own
+ * address replies to the sender (#2194).
  */
 export function buildReplyRecipients(
   source: ReplySource | undefined,
   mode: 'reply' | 'replyAll',
   ownEmails: string[],
+  selfSentEmails: string[] = ownEmails,
 ): ReplyRecipientsResult {
   if (!source) return { to: [], cc: [] };
 
@@ -83,7 +90,7 @@ export function buildReplyRecipients(
   const replyToList = withEmail(source.replyToAddresses);
   const externalReplyTo = replyToList.filter((r) => !isOwnAddress(r.email, ownEmails));
 
-  if (!externalReplyTo.length && isSelfSent(source, ownEmails)) {
+  if (!externalReplyTo.length && isSelfSent(source, selfSentEmails)) {
     const originalTo = withEmail(source.to);
     if (originalTo.length > 0) {
       return {

@@ -3,6 +3,7 @@ import {
   deriveFullName,
   findContactPhotoEntry,
   getContactDisplayName,
+  getContactKeywords,
   getContactSortName,
   getCustomFullName,
   getContactPhotoRef,
@@ -211,5 +212,16 @@ describe('getContactSortName (#963)', () => {
   it('falls back to the display name for a given-only name (e.g. a group)', () => {
     const c = make({ kind: 'group', name: { components: [{ kind: 'given', value: 'Team' }], isOrdered: true } });
     expect(getContactSortName(c, true)).toBe('Team');
+  });
+});
+
+describe('getContactKeywords', () => {
+  it('ignores false entries and blank category keys written by iOS (#1826)', () => {
+    const c: ContactCard = {
+      id: 'c1',
+      addressBookIds: { ab1: true },
+      keywords: { Work: true, '': true, '   ': true, Hidden: false },
+    };
+    expect(getContactKeywords(c)).toEqual(['Work']);
   });
 });

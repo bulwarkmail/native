@@ -1314,17 +1314,40 @@ export function selectGroupMembers(state: Pick<ContactsState, 'contacts'>, group
   });
 }
 
+export function trustedSenderBookIds(
+  addressBooks: AddressBook[],
+  trustedSendersBookId: string | null,
+): Set<string> {
+  const ids = new Set<string>();
+  if (trustedSendersBookId) ids.add(trustedSendersBookId);
+  for (const book of addressBooks) {
+    if (book.name === TRUSTED_SENDERS_BOOK_NAME) ids.add(book.id);
+  }
+  return ids;
+}
+
+export function isTrustedSenderOnlyContact(
+  contact: ContactCard,
+  trustedBookIds: ReadonlySet<string>,
+): boolean {
+  if (trustedBookIds.size === 0 || !contact.addressBookIds) return false;
+  const bookIds = Object.keys(contact.addressBookIds).filter((id) => contact.addressBookIds[id]);
+  return bookIds.length > 0 && bookIds.every((id) => trustedBookIds.has(id));
+}
+
 export function selectVisibleContacts(
   state: ContactsState,
   query: string,
 ): ContactCard[] {
   const individuals = selectIndividuals(state);
+  const trustedBookIds = trustedSenderBookIds(state.addressBooks, state.trustedSendersBookId);
+  const regularIndividuals = individuals.filter((c) => !isTrustedSenderOnlyContact(c, trustedBookIds));
   const category = state.selectedCategory;
 
   let filtered: ContactCard[];
   switch (category.type) {
     case 'all':
-      filtered = individuals;
+      filtered = regularIndividuals;
       break;
     case 'addressBook':
       filtered = individuals.filter((c) => c.addressBookIds?.[category.addressBookId]);
@@ -1334,13 +1357,13 @@ export function selectVisibleContacts(
       break;
     }
     case 'keyword':
-      filtered = individuals.filter((c) => c.keywords?.[category.keyword]);
+      filtered = regularIndividuals.filter((c) => c.keywords?.[category.keyword]);
       break;
     case 'uncategorized':
-      filtered = selectUncategorized(individuals);
+      filtered = selectUncategorized(regularIndividuals);
       break;
     default:
-      filtered = individuals;
+      filtered = regularIndividuals;
   }
 
   if (!query) return filtered;

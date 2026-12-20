@@ -80,13 +80,37 @@ function trustReasonText(
 }
 
 export function CalendarInvitationBanner({ email, jmapAccountId }: Props) {
+  const enabled = useSettingsStore((s) => s.calendarInvitationParsingEnabled);
+  const attachment = React.useMemo(() => findCalendarAttachment(email), [email]);
+  const invitationKey = calendarInvitationKey(email, attachment, jmapAccountId);
+  if (!attachment || !enabled || !invitationKey) return null;
+  return (
+    <MessageInvitationBanner
+      key={invitationKey}
+      email={email}
+      jmapAccountId={jmapAccountId}
+      attachment={attachment}
+      invitationKey={invitationKey}
+    />
+  );
+}
+
+function MessageInvitationBanner({
+  email,
+  jmapAccountId,
+  attachment,
+  invitationKey,
+}: Props & {
+  attachment: NonNullable<ReturnType<typeof findCalendarAttachment>>;
+  invitationKey: string;
+}) {
   const c = useColors();
   const paint = useCvdColor();
   const styles = React.useMemo(() => makeStyles(c), [c]);
   const t = useLocaleStore((s) => s.t);
   const locale = useLocaleStore((s) => s.locale);
   const dateLocale = getDateFnsLocale(locale);
-  const enabled = useSettingsStore((s) => s.calendarInvitationParsingEnabled);
+  const enabled = true;
   const timeFormat = useSettingsStore((s) => s.calendarTimeFormat);
   const calendars = useCalendarStore((s) => s.calendars);
   const storeEvents = useCalendarStore((s) => s.events);
@@ -95,17 +119,15 @@ export function CalendarInvitationBanner({ email, jmapAccountId }: Props) {
   const rsvpEvent = useCalendarStore((s) => s.rsvpEvent);
   const deleteEvent = useCalendarStore((s) => s.deleteEvent);
   const updateEvent = useCalendarStore((s) => s.updateEvent);
-  const attachment = React.useMemo(() => findCalendarAttachment(email), [email]);
   // Login address + identities + aliases, so invitations addressed to an
   // alias still show the RSVP buttons. Only an invitation looks the aliases up.
-  const currentUserEmails = useUserCalendarAddresses(!!attachment && enabled);
+  const currentUserEmails = useUserCalendarAddresses(true);
   // The organisation's other domains (identities plus the policy's
   // externalMail.domains): an invitation handed in from one of them is
   // internal mail too (webmail #1593).
   const internalMailDomains = useInternalMailDomains();
   // The invitation is loaded once per message, account and calendar part;
   // a mark-read or star hands a new `email` for the same one.
-  const invitationKey = calendarInvitationKey(email, attachment, jmapAccountId);
   const latest = React.useRef({ email, attachment });
   latest.current = { email, attachment };
 
@@ -365,8 +387,10 @@ export function CalendarInvitationBanner({ email, jmapAccountId }: Props) {
 
   const trustColor = trust?.level === 'warning' ? c.error : trust?.level === 'caution' ? c.warning : c.success;
 
+  const isReply = method === 'reply';
+
   return (
-    <View style={[styles.banner, trust?.level === 'warning' && styles.bannerWarning]}>
+    <View style={[styles.banner, !isReply && trust?.level === 'warning' && styles.bannerWarning]}>
       <View style={styles.headerRow}>
         <View style={styles.iconBadge}>
           <CalendarEventIcon size={18} color={c.primary} />
@@ -392,7 +416,7 @@ export function CalendarInvitationBanner({ email, jmapAccountId }: Props) {
         </View>
       </View>
 
-      {trust && (
+      {trust && !isReply && (
         <View style={[styles.trustRow, { borderColor: trustColor }]}>
           {trust.level === 'trusted' ? (
             <RosetteDiscountCheck size={14} color={trustColor} />
@@ -436,7 +460,7 @@ export function CalendarInvitationBanner({ email, jmapAccountId }: Props) {
         />
       )}
 
-      {state !== 'done' && !existing && targetCalendar && candidates.length > 1 && (
+      {state !== 'done' && !isReply && !existing && targetCalendar && candidates.length > 1 && (
         <View>
           <Pressable style={styles.calendarPicker} onPress={() => setPickerOpen((v) => !v)}>
             <View style={[styles.calendarSwatch, { backgroundColor: paint(getCalendarColor(targetCalendar)) }]} />
@@ -462,7 +486,7 @@ export function CalendarInvitationBanner({ email, jmapAccountId }: Props) {
 
       {notice && <Text style={styles.notice}>{notice}</Text>}
 
-      {state !== 'done' && (
+      {state !== 'done' && !isReply && (
         <View style={styles.actions}>
           {canRsvp ? (
             <>
@@ -507,7 +531,7 @@ export function CalendarInvitationBanner({ email, jmapAccountId }: Props) {
         </View>
       )}
 
-      {!targetCalendar && state !== 'done' && (
+      {!targetCalendar && state !== 'done' && !isReply && (
         <View style={styles.warnRow}>
           <AlertTriangle size={14} color={c.warning} />
           <Text style={styles.warnText}>{t('calendar.invitation.no_writable_calendar', 'No writable calendar available')}</Text>

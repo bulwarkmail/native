@@ -166,10 +166,15 @@ export function QuickReplyBox({
       Alert.alert(t('common.error', 'Error'), t('email_viewer.unsubscribe_banner.no_identity', 'No sending identity available'));
       return;
     }
+    const sharedName = jmapAccountId && jmapAccountId !== jmapClient.accountId
+      ? jmapClient.currentSession?.accounts?.[jmapAccountId]?.name?.trim()
+      : undefined;
+    const selfSentEmails = sharedName && sharedName.includes('@') ? [sharedName] : ownEmails;
     const recipients = buildReplyRecipients(
       { from: email.from, replyToAddresses: email.replyTo, to: email.to, cc: email.cc },
       'reply',
       ownEmails,
+      selfSentEmails,
     );
     // The classification label (webmail mail-app.tsx quick reply): the
     // original's, else the default. A required label with neither: the full

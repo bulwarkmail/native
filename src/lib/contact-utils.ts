@@ -411,7 +411,7 @@ export function formatAddress(address: {
 
 export function getContactKeywords(contact: ContactCard): string[] {
   if (!contact.keywords) return [];
-  return Object.keys(contact.keywords).filter((k) => contact.keywords![k]);
+  return Object.keys(contact.keywords).filter((k) => contact.keywords![k] && k.trim().length > 0);
 }
 
 export function isGroup(contact: ContactCard): boolean {

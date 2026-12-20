@@ -57,9 +57,23 @@ function formatNow(): string {
   return stripDateSeparators(new Date().toISOString().replace(/\.\d{3}/, ''));
 }
 
+function uriIn(value: string): string | null {
+  const trimmed = value.trim();
+  if (/^[a-z][a-z0-9+.-]*:[^\s]+$/i.test(trimmed)) return trimmed;
+  const link = /https?:\/\/[^\s<>"']+/i.exec(trimmed)?.[0];
+  return link ? link.replace(/[).,;:!?\]]+$/, '') : null;
+}
+
+function attendeeRole(p: { roles?: Record<string, boolean> }): string {
+  if (p.roles?.chair) return ';ROLE=CHAIR';
+  if (p.roles?.optional) return ';ROLE=OPT-PARTICIPANT';
+  if (p.roles?.informational) return ';ROLE=NON-PARTICIPANT';
+  return '';
+}
+
 function pushDateProp(
   lines: string[],
-  prop: 'DTSTART' | 'DTEND',
+  prop: 'DTSTART' | 'DTEND' | 'EXDATE',
   value: string,
   showWithoutTime: boolean,
   tz?: string | null,
@@ -117,6 +131,14 @@ function pushAlerts(lines: string[], event: CalendarEvent): void {
   }
 }
 
+function pushExcludedDates(lines: string[], event: CalendarEvent): void {
+  if (!event.recurrenceRules?.length || !event.recurrenceOverrides) return;
+  for (const [recurrenceId, override] of Object.entries(event.recurrenceOverrides)) {
+    if (!(override as { excluded?: boolean } | null)?.excluded) continue;
+    pushDateProp(lines, 'EXDATE', recurrenceId, !!event.showWithoutTime, event.timeZone);
+  }
+}
+
 function participantEmail(p: { email?: string; calendarAddress?: string; sendTo?: Record<string, string> }): string | undefined {
   return (
     p.email
@@ -155,6 +177,7 @@ export function eventToICS(event: CalendarEvent): string {
   if (event.title) lines.push(`SUMMARY:${escapeText(event.title)}`);
   if (event.description) lines.push(`DESCRIPTION:${escapeText(event.description)}`);
   if (event.status) lines.push(`STATUS:${event.status.toUpperCase()}`);
+  if (event.privacy) lines.push(`CLASS:${event.privacy.toUpperCase()}`);
   if (event.freeBusyStatus) {
     lines.push(`TRANSP:${event.freeBusyStatus === 'free' ? 'TRANSPARENT' : 'OPAQUE'}`);
   }
@@ -163,11 +186,10 @@ export function eventToICS(event: CalendarEvent): string {
     const first = Object.values(event.locations)[0];
     if (first?.name) lines.push(`LOCATION:${escapeText(first.name)}`);
   }
-  if (event.virtualLocations) {
-    for (const loc of Object.values(event.virtualLocations)) {
-      if (loc.uri) lines.push(`URL:${loc.uri}`);
-    }
-  }
+  const url = Object.values(event.virtualLocations ?? {})
+    .map((loc) => (loc?.uri ? uriIn(loc.uri) : null))
+    .find((uri): uri is string => uri !== null);
+  if (url) lines.push(`URL:${url}`);
 
   if (event.participants) {
     const organizerEmail = event.organizerCalendarAddress?.replace(/^mailto:/i, '').toLowerCase();
@@ -188,11 +210,12 @@ export function eventToICS(event: CalendarEvent): string {
         ? `;PARTSTAT=${p.participationStatus.toUpperCase()}`
         : ';PARTSTAT=NEEDS-ACTION';
       const rsvp = p.expectReply ? ';RSVP=TRUE' : '';
-      lines.push(`ATTENDEE${cn}${partstat}${rsvp}:mailto:${email}`);
+      lines.push(`ATTENDEE${cn}${attendeeRole(p)}${partstat}${rsvp}:mailto:${email}`);
     }
   }
 
   pushFrequencyRule(lines, event);
+  pushExcludedDates(lines, event);
   pushAlerts(lines, event);
 
   lines.push('END:VEVENT');

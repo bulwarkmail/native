@@ -14,7 +14,12 @@ import type { RootStackParamList } from '../../navigation/types';
 import type { AddressBook } from '../../api/types';
 import type { ContactCategory } from '../../stores/contacts-store';
 import {
-  useContactsStore, selectCreateTargetBookId, selectGroupMembers, selectUncategorized,
+  useContactsStore,
+  isTrustedSenderOnlyContact,
+  selectCreateTargetBookId,
+  selectGroupMembers,
+  selectUncategorized,
+  trustedSenderBookIds,
 } from '../../stores/contacts-store';
 import { getContactDisplayName, getContactKeywords, isGroup } from '../../lib/contact-utils';
 import { spacing, radius, typography, componentSizes, type ThemePalette } from '../../theme/tokens';
@@ -50,14 +55,20 @@ export default function ContactsSidebarDrawer({ visible, onClose }: Props) {
   const setSelectedCategory = useContactsStore((s) => s.setSelectedCategory);
   const contacts = useContactsStore((s) => s.contacts);
   const addressBooks = useContactsStore((s) => s.addressBooks);
+  const trustedSendersBookId = useContactsStore((s) => s.trustedSendersBookId);
   const renameKeyword = useContactsStore((s) => s.renameKeyword);
   const removeKeyword = useContactsStore((s) => s.removeKeyword);
   const addKeyword = useContactsStore((s) => s.addKeyword);
 
-  const totalCount = React.useMemo(
-    () => contacts.filter((c) => !isGroup(c)).length,
-    [contacts],
+  const trustedBookIds = React.useMemo(
+    () => trustedSenderBookIds(addressBooks, trustedSendersBookId),
+    [addressBooks, trustedSendersBookId],
   );
+  const regularIndividuals = React.useMemo(
+    () => contacts.filter((c) => !isGroup(c) && !isTrustedSenderOnlyContact(c, trustedBookIds)),
+    [contacts, trustedBookIds],
+  );
+  const totalCount = regularIndividuals.length;
   const books = React.useMemo(
     () =>
       addressBooks.map((book) => ({
@@ -91,7 +102,7 @@ export default function ContactsSidebarDrawer({ visible, onClose }: Props) {
   }, [groups, contacts]);
   const keywords = React.useMemo(() => {
     const counts = new Map<string, number>();
-    for (const contact of contacts) {
+    for (const contact of regularIndividuals) {
       for (const kw of getContactKeywords(contact)) {
         counts.set(kw, (counts.get(kw) || 0) + 1);
       }
@@ -99,8 +110,8 @@ export default function ContactsSidebarDrawer({ visible, onClose }: Props) {
     return Array.from(counts.entries())
       .map(([keyword, count]) => ({ keyword, count }))
       .sort((a, b) => a.keyword.localeCompare(b.keyword));
-  }, [contacts]);
-  const uncategorizedCount = React.useMemo(() => selectUncategorized(contacts).length, [contacts]);
+  }, [regularIndividuals]);
+  const uncategorizedCount = React.useMemo(() => selectUncategorized(regularIndividuals).length, [regularIndividuals]);
 
   const [expanded, setExpanded] = React.useState({
     books: true,
