@@ -30,15 +30,16 @@ import { accountServerLine } from '../lib/account-labels';
 import { accountInboxUnread } from '../lib/account-inbox-unread';
 import { toUnicodeEmail } from '../lib/idn';
 import {
-  buildMailboxTree, flattenVisible, mailboxSubtreeIds, ownMailboxes, type MailboxNode,
+  buildMailboxTree, findTrashMailbox, flattenVisible, mailboxSubtreeIds, ownMailboxes, type MailboxNode,
 } from '../lib/mailbox-tree';
+import { emptyFolderMovesToTrash, emptyFolderPrompt } from '../lib/empty-folder-text';
 import { localizeMailboxName } from '../lib/mailbox-label';
 import { showUnifiedSection, unifiedViewOffered, visibleCrossViews } from '../lib/unified-section';
 import { getAccountInitials } from '../lib/avatar-utils';
 import SenderAvatar from './SenderAvatar';
 import { jmapClient } from '../api/jmap-client';
 import {
-  markMailboxesAsRead, emptyMailbox, createMailbox, updateMailbox, deleteMailbox,
+  markMailboxesAsRead, emptyMailbox, moveMailboxEmailsToTrash, createMailbox, updateMailbox, deleteMailbox,
 } from '../api/email';
 import { useTagCountsStore } from '../stores/tag-counts-store';
 import { sidebarTagRows } from '../lib/keyword-nesting';
@@ -681,18 +682,19 @@ export default function SidebarDrawer({ visible, onClose, docked = false, openAc
       });
     }
     if (mb.role === 'trash' || mb.role === 'junk' || mb.role === 'spam') {
+      const prompt = emptyFolderPrompt(mb, false, name);
       actions.push({
         key: 'empty',
-        label: t('mailbox_context_menu.empty_folder', 'Empty folder'),
+        label: t(prompt.titleKey, prompt.titleDefault),
         icon: TrashX,
         destructive: true,
         onPress: () => Alert.alert(
-          t('email_list.empty_folder.confirm_title', 'Empty folder'),
-          t('email_list.empty_folder.confirm_message', 'All emails in this folder will be permanently deleted. This action cannot be undone.'),
+          t(prompt.titleKey, prompt.titleDefault, prompt.values),
+          t(prompt.messageKey, prompt.messageDefault, prompt.values),
           [
             { text: t('common.cancel', 'Cancel'), style: 'cancel' },
             {
-              text: t('email_list.empty_folder.confirm_button', 'Empty folder'),
+              text: t(prompt.confirmKey, prompt.confirmDefault, prompt.values),
               style: 'destructive',
               onPress: () => void runFolderAction(
                 t('mailbox_context_menu.toast_error_empty', 'Failed to empty folder'),
@@ -703,6 +705,40 @@ export default function SidebarDrawer({ visible, onClose, docked = false, openAc
           ],
         ),
       });
+    } else if (!mb.role && mb.totalEmails > 0 && mb.myRights?.mayRemoveItems !== false) {
+      const { deleteAction, permanentlyDeleteJunk } = useSettingsStore.getState();
+      const movesToTrash = emptyFolderMovesToTrash(mb.role, deleteAction, permanentlyDeleteJunk);
+      const scoped = mb.isShared
+        ? mailboxes.filter((m) => m.isShared && m.accountId === mb.accountId)
+        : ownMailboxes(mailboxes);
+      const trash = findTrashMailbox(scoped);
+      if (!movesToTrash || trash) {
+        const prompt = emptyFolderPrompt(mb, movesToTrash, name);
+        actions.push({
+          key: 'empty',
+          label: t('mailbox_context_menu.empty_folder', 'Empty folder'),
+          icon: TrashX,
+          destructive: true,
+          onPress: () => Alert.alert(
+            t(prompt.titleKey, prompt.titleDefault, prompt.values),
+            t(prompt.messageKey, prompt.messageDefault, prompt.values),
+            [
+              { text: t('common.cancel', 'Cancel'), style: 'cancel' },
+              {
+                text: t(prompt.confirmKey, prompt.confirmDefault, prompt.values),
+                style: 'destructive',
+                onPress: () => void runFolderAction(
+                  t('mailbox_context_menu.toast_error_empty', 'Failed to empty folder'),
+                  () => (movesToTrash && trash
+                    ? moveMailboxEmailsToTrash(ref.id, trash.originalId ?? trash.id, ref.accountId)
+                    : emptyMailbox(ref.id, ref.accountId)),
+                  currentMailboxId === mb.id,
+                ),
+              },
+            ],
+          ),
+        });
+      }
     }
     if (mb.myRights?.mayCreateChild !== false) {
       actions.push({

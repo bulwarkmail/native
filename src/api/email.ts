@@ -520,6 +520,35 @@ export async function emptyMailbox(mailboxId: string, accountIdOverride?: string
 }
 
 /**
+ * Move every message in a user-created folder to Trash in batches of at most
+ * `maxObjectsInSet`. Never gates on `Email/query.total` (#711). Returns the
+ * number moved.
+ */
+export async function moveMailboxEmailsToTrash(
+  mailboxId: string,
+  trashMailboxId: string,
+  accountIdOverride?: string,
+): Promise<number> {
+  const accountId = accountIdOverride ?? jmapClient.accountId;
+  const batchSize = Math.min(500, maxInSet());
+  let totalMoved = 0;
+  for (;;) {
+    const queryRes = await jmapClient.request([
+      ['Email/query', { accountId, filter: { inMailbox: mailboxId }, limit: batchSize }, '0'],
+    ]);
+    const found: string[] = (requireMethodResult(queryRes, '0', 'Email/query').ids as string[]) ?? [];
+    if (found.length === 0) break;
+    const update = Object.fromEntries(found.map((id) => [id, { mailboxIds: { [trashMailboxId]: true } }]));
+    const setRes = await jmapClient.request([['Email/set', { accountId, update }, '0']]);
+    const set = requireMethodResult(setRes, '0', 'Email/set');
+    const moved = Object.keys((set.updated as Record<string, unknown> | undefined) ?? {}).length;
+    totalMoved += moved;
+    if (moved === 0 || found.length < batchSize) break;
+  }
+  return totalMoved;
+}
+
+/**
  * Set `$seen` on every unread message in a folder. Returns the count. Throws
  * the first refusal once the rest are marked: a refused message stays unread
  * (a shared folder without the right to set it, a message at Stalwart 1.0's

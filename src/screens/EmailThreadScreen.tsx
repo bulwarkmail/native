@@ -53,7 +53,13 @@ import { isReportable, phishingReportSetup } from '../lib/phishing-report';
 import { reportEmailAsPhishing } from '../lib/phishing-report-flow';
 import { loadTrashOrigins, restoreTarget } from '../lib/trash-origin';
 import { bottomQuickActionsFor } from '../lib/swipe-actions';
-import { patchKeywordsForEmails } from '../api/email';
+import {
+  destroyEmails as apiDestroyEmails,
+  markAsSpam as apiMarkAsSpam,
+  patchKeywordsForEmails,
+  restoreEmailMailboxes,
+  undoSpam as apiUndoSpam,
+} from '../api/email';
 import {
   loadDetail, loadDetails, loadThread, patchDetail, peekDetail, peekRow, peekThread, subscribeEmailCache,
   EmailNotFoundError, type FlagsHint,
@@ -68,7 +74,8 @@ import { useLocaleStore } from '../stores/locale-store';
 import {
   findArchiveMailbox, findTrashMailbox, mailboxAccountId, mailboxesOfAccount, mailboxOfEmail,
 } from '../lib/mailbox-tree';
-import { deletePolicyFor, destroysOnDelete } from '../lib/delete-messages';
+import { deletePolicyFor, destroysOnDelete, partitionDelete } from '../lib/delete-messages';
+import { rowMessages } from '../lib/conversation-row';
 import { replyComposeParams } from '../lib/reply-compose';
 import { heldReplyDraftContext, prepareReplyDrafts, resumableReplyDraftIds } from '../lib/reply-draft-resume';
 import { singleLine } from '../lib/single-line';
@@ -250,6 +257,7 @@ function EmailViewer({ route, navigation, embedded = false, onActiveChange }: Pr
   const [retryNonce, setRetryNonce] = React.useState(0);
   const [moreMenuOpen, setMoreMenuOpen] = React.useState(false);
   const [moveMenuOpen, setMoveMenuOpen] = React.useState(false);
+  const [moveTargetMode, setMoveTargetMode] = React.useState<'message' | 'conversation'>('message');
   const [tagMenuOpen, setTagMenuOpen] = React.useState(false);
   // Tag changes made in the sheet get one Undo, shown once it closes.
   const tagUndoGroup = useTagUndoGroup(tagMenuOpen);
@@ -679,12 +687,82 @@ function EmailViewer({ route, navigation, embedded = false, onActiveChange }: Pr
     });
   };
 
+  // Report spam in the reader toolbar of an open conversation moves the whole
+  // conversation (#2178); drafts and Sent copies stay out outside Drafts/Sent.
+  const activeThreadIds = React.useMemo(
+    () => (!disableThreading && activeThreadId ? (threadIdsOf(activeThreadId) ?? []) : []),
+    [disableThreading, activeThreadId, threadIdsOf, cacheVersion],
+  );
+  const hasConversation = activeThreadIds.length > 1;
+  const conversationWhere = React.useCallback(() => {
+    const sentIds = new Set(scopedMailboxes.filter((m) => m.role === 'sent').map((m) => m.originalId ?? m.id));
+    const draftIds = new Set(scopedMailboxes.filter((m) => m.role === 'drafts').map((m) => m.originalId ?? m.id));
+    return {
+      folderRole: currentMailboxRole ?? sourceMailbox?.role ?? null,
+      inSent: (e: Email) => Object.keys(e.mailboxIds ?? {}).some((id) => e.mailboxIds[id] && sentIds.has(id)),
+      inDrafts: (e: Email) => Object.keys(e.mailboxIds ?? {}).some((id) => e.mailboxIds[id] && draftIds.has(id)),
+    };
+  }, [scopedMailboxes, currentMailboxRole, sourceMailbox]);
+  const conversationMembers = React.useCallback((): Email[] => {
+    if (!activeThreadId) return email ? [email] : [];
+    const members: Email[] = [];
+    for (const id of activeThreadIds) {
+      const m = memberOf(activeThreadId, id);
+      if (m) members.push(m);
+    }
+    if (members.length === 0 && email) return [email];
+    return members;
+  }, [activeThreadId, activeThreadIds, memberOf, email]);
+  const sayNothingTaken = React.useCallback((action: 'spam' | 'archive' | 'delete' | 'move', members: Email[]) => {
+    const where = conversationWhere();
+    const onlyDrafts = members.length > 0 && members.every((e) => e.keywords?.$draft === true || where.inDrafts(e));
+    if (onlyDrafts) {
+      toast.info(t('notifications.row_only_drafts', '{count, plural, one {Not changed: this is a draft. Open Drafts to change it.} other {Not changed: these are drafts. Open Drafts to change them.}}', { count: members.length }));
+    } else if (action === 'spam') {
+      toast.info(t('notifications.spam_own_copies', '{count, plural, one {Not reported as spam: you sent this message.} other {Not reported as spam: you sent these messages.}}', { count: members.length }));
+    } else if (action === 'archive') {
+      toast.info(t('notifications.archive_own_copies', '{count, plural, one {Not archived: you sent this message, so it stays in Sent.} other {Not archived: you sent these messages, so they stay in Sent.}}', { count: members.length }));
+    }
+  }, [conversationWhere, t]);
+  const refreshAfterConversationAction = () => {
+    const store = useEmailStore.getState();
+    void store.refreshEmails();
+    void store.fetchMailboxes();
+  };
+
   // The same store path as the list and swipe actions: files into the
   // message's own Junk or Inbox, flips `$junk`/`$notjunk` and honours
-  // trash-and-read (#695).
+  // trash-and-read (#695). In an open conversation it acts on every eligible
+  // message (#2178).
   const onToggleSpam = () => {
     if (!email || !canToggleSpam) return;
     setMoreMenuOpen(false);
+    if (hasConversation) {
+      const members = conversationMembers();
+      const action = isInJunk ? 'notSpam' : 'spam';
+      const targets = rowMessages(members, action, conversationWhere());
+      if (targets.length === 0) {
+        sayNothingTaken('spam', members);
+        return;
+      }
+      const ids = targets.map((m) => m.id);
+      const dest = isInJunk ? inboxMailbox : junkMailbox;
+      if (!dest) return;
+      const destId = dest.originalId ?? dest.id;
+      const work = isInJunk
+        ? apiUndoSpam(ids, destId, ownerAccountId)
+        : apiMarkAsSpam(ids, destId, ownerAccountId, { markRead: deleteAction === 'trash-and-read' });
+      work
+        .then(refreshAfterConversationAction)
+        .catch((err) => toastFailure(
+          isInJunk
+            ? t('email_viewer.spam.error_not_spam', 'Failed to restore email')
+            : t('email_viewer.spam.error', 'Failed to report spam'),
+          err,
+        ));
+      navigation.goBack();
+      return;
+    }
     const viewed = { email, accountId: ownerAccountId };
     if (isInJunk) {
       unmarkSpam([email.id], viewed)
@@ -737,11 +815,100 @@ function EmailViewer({ route, navigation, embedded = false, onActiveChange }: Pr
 
   const onMoveToMailbox = (toId: string) => {
     if (!email || !sourceMailbox || toId === sourceMailbox.id) return;
+    const isConversation = moveTargetMode === 'conversation' && hasConversation;
     setMoveMenuOpen(false);
+    setMoveTargetMode('message');
     setMoreMenuOpen(false);
+    if (isConversation) {
+      const members = conversationMembers();
+      const targets = rowMessages(members, 'move', conversationWhere());
+      if (targets.length === 0) {
+        sayNothingTaken('move', members);
+        return;
+      }
+      const dest = scopedMailboxes.find((m) => m.id === toId);
+      const destRawId = dest?.originalId ?? toId;
+      restoreEmailMailboxes(targets.map((m) => ({ id: m.id, mailboxIds: { [destRawId]: true } })), ownerAccountId)
+        .then(refreshAfterConversationAction)
+        .catch((err) => toastFailure(t('notifications.move_failed', 'Move failed'), err));
+      navigation.goBack();
+      return;
+    }
     moveToMailbox(email.id, sourceMailbox.id, toId, { email, accountId: ownerAccountId })
       .catch((err) => toastFailure(t('notifications.move_failed', 'Move failed'), err));
     navigation.goBack();
+  };
+
+  const onDeleteConversation = () => {
+    if (!email || !hasConversation) return;
+    setMoreMenuOpen(false);
+    if (!trashMailbox || !sourceMailbox) {
+      Alert.alert(
+        t('email_list.error', 'Error'),
+        t('email_list.no_trash_folder', 'Could not find a Trash folder on the server. Please check your mailbox configuration.'),
+      );
+      return;
+    }
+    const members = conversationMembers();
+    const targets = rowMessages(members, 'delete', conversationWhere());
+    if (targets.length === 0) {
+      sayNothingTaken('delete', members);
+      return;
+    }
+    const policy = deletePolicyFor(scopedMailboxes, {
+      viewedMailboxId: sourceMailbox.originalId ?? sourceMailbox.id,
+      deleteAction,
+      permanentlyDeleteJunk,
+    });
+    const plan = partitionDelete(targets, policy);
+    const trashRawId = trashMailbox.originalId ?? trashMailbox.id;
+    const run = async () => {
+      if (plan.forever.length > 0) {
+        await apiDestroyEmails(plan.forever.map((m) => m.id), ownerAccountId);
+      }
+      const toMove = [
+        ...plan.trash.map((m) => ({ id: m.id, mailboxIds: { [trashRawId]: true } })),
+        ...plan.leave.map(({ email: m, leaveMailboxId }) => {
+          const next = { ...m.mailboxIds };
+          delete next[leaveMailboxId];
+          return { id: m.id, mailboxIds: next };
+        }),
+      ];
+      if (toMove.length > 0) {
+        await restoreEmailMailboxes(toMove, ownerAccountId);
+        if (deleteAction === 'trash-and-read' && plan.trash.length > 0) {
+          await patchKeywordsForEmails(plan.trash.map((m) => m.id), { $seen: true }, ownerAccountId).catch(() => undefined);
+        }
+      }
+      refreshAfterConversationAction();
+    };
+    const execute = () => {
+      run().catch((err) => toastFailure(t('notifications.error_deleting', 'Failed to delete email'), err));
+      navigation.goBack();
+    };
+    if (plan.forever.length > 0) {
+      Alert.alert(
+        t('remove_questions.delete_conversation_forever_title', 'Delete this conversation forever?'),
+        t(
+          'remove_questions.delete_conversation_forever_message',
+          "{count, plural, one {You can't get its message back.} other {You can't get its # messages back.}}",
+          { count: plan.forever.length },
+        ),
+        [
+          { text: t('common.cancel', 'Cancel'), style: 'cancel' },
+          { text: t('common.delete', 'Delete'), style: 'destructive', onPress: execute },
+        ],
+      );
+      return;
+    }
+    Alert.alert(
+      t('remove_questions.delete_conversation_title', 'Delete this conversation?'),
+      t('remove_questions.delete_conversation_message', 'Its messages move to the trash.'),
+      [
+        { text: t('common.cancel', 'Cancel'), style: 'cancel' },
+        { text: t('common.delete', 'Delete'), style: 'destructive', onPress: execute },
+      ],
+    );
   };
 
   // The conversation's saved replies are read as the message opens (webmail
@@ -1201,7 +1368,9 @@ function EmailViewer({ route, navigation, embedded = false, onActiveChange }: Pr
         hasSender={!!email?.from?.[0]?.email}
         onArchive={() => { setMoreMenuOpen(false); onArchive(); }}
         onToggleUnread={() => { setMoreMenuOpen(false); onToggleUnread(); }}
-        onMove={() => { setMoreMenuOpen(false); setMoveMenuOpen(true); }}
+        onMove={() => { setMoveTargetMode('message'); setMoreMenuOpen(false); setMoveMenuOpen(true); }}
+        onMoveConversation={hasConversation && !!sourceMailbox ? () => { setMoveTargetMode('conversation'); setMoreMenuOpen(false); setMoveMenuOpen(true); } : undefined}
+        onDeleteConversation={hasConversation && !!sourceMailbox ? onDeleteConversation : undefined}
         onTag={() => { setMoreMenuOpen(false); setTagMenuOpen(true); }}
         onToggleSpam={onToggleSpam}
         onToggleTheme={() => {
@@ -1246,9 +1415,9 @@ function EmailViewer({ route, navigation, embedded = false, onActiveChange }: Pr
 
       <MoveSheet
         visible={moveMenuOpen}
-        onClose={() => setMoveMenuOpen(false)}
+        onClose={() => { setMoveMenuOpen(false); setMoveTargetMode('message'); }}
         mailboxes={scopedMailboxes}
-        currentMailboxId={sourceMailbox?.id ?? null}
+        currentMailboxId={moveTargetMode === 'conversation' ? null : (sourceMailbox?.id ?? null)}
         onPick={onMoveToMailbox}
       />
 
@@ -1832,6 +2001,8 @@ interface MoreMenuSheetProps {
   onArchive: () => void;
   onToggleUnread: () => void;
   onMove: () => void;
+  onMoveConversation?: () => void;
+  onDeleteConversation?: () => void;
   onTag: () => void;
   onToggleSpam: () => void;
   /** Report phishing; absent while the organisation set no report address. */
@@ -1850,7 +2021,7 @@ interface MoreMenuSheetProps {
 function MoreMenuSheet({
   visible, onClose, unread, canArchive, canMarkUnread, canMove, canTag,
   showSpam, isInJunk, canViewSource, canExport, renderDark, plainView, onTogglePlainView, hasSender,
-  onArchive, onToggleUnread, onMove, onTag, onToggleSpam, onReportPhishing, onRestore, onToggleTheme, onSenderActions,
+  onArchive, onToggleUnread, onMove, onMoveConversation, onDeleteConversation, onTag, onToggleSpam, onReportPhishing, onRestore, onToggleTheme, onSenderActions,
   onForwardAsAttachment, onRules, onViewSource, onExport,
 }: MoreMenuSheetProps) {
   const c = useColors();
@@ -1933,6 +2104,21 @@ function MoreMenuSheet({
               label={t('email_viewer.move_to', 'Move to...')}
               onPress={onMove}
               trailing={<ChevronRight size={16} color={c.textMuted} />}
+            />
+          )}
+          {onMoveConversation && (
+            <MoreMenuItem
+              icon={<FolderInput size={18} color={c.textSecondary} />}
+              label={t('email_viewer.move_conversation', 'Move conversation to…')}
+              onPress={onMoveConversation}
+              trailing={<ChevronRight size={16} color={c.textMuted} />}
+            />
+          )}
+          {onDeleteConversation && (
+            <MoreMenuItem
+              icon={<Trash2 size={18} color={c.error} />}
+              label={t('email_viewer.delete_conversation', 'Delete conversation')}
+              onPress={onDeleteConversation}
             />
           )}
           {canTag && (

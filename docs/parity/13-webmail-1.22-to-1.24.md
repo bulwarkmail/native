@@ -290,14 +290,14 @@ The six December phone choices are covered under Compose, Calendar, Contacts and
     - Deleting from a search across all folders no longer depends on the folder browsed before the search (#2175) (CHANGELOG.md:146, 1.24.0)
   - What RN does (src/lib/delete-messages.ts, src/stores/email-store.ts, src/api/unified-inbox.ts, src/screens/EmailListScreen.tsx, src/screens/EmailThreadScreen.tsx, src/screens/UnifiedInboxScreen.tsx) Deletes partition by each message's own mailbox membership (`forever`, `leave` only when viewing that Trash/Junk folder and another folder holds a copy, or `trash`), cross-folder search ignores the previously browsed folder, and confirmation prompts show the exact irreversible destroy count.
 
-- [ ] **Accurate destructive action counts** (to build, P2)
+- [x] **Accurate destructive action counts** (to build, P2)
   - What WEB does (lib/empty-folder-text.ts:8)
     - The delete question and its toast count what is deleted, and a delete across two accounts whose second part fails keeps Undo for the first (#2174, #2173) (CHANGELOG.md:147, 1.24.0)
     - The Empty Trash question counts the messages of the account on screen (#2214) (CHANGELOG.md:148, 1.24.0)
   - What RN does (src/components/SidebarDrawer.tsx:676) Empty folder warns generically. List confirmation uses selected IDs and separate cross-account calls.
   - Fix hint. Use current owner totals and actual outcomes. Keep Undo for successful groups if a later group fails.
 
-- [ ] **Conversation actions and scope** (to build, P2)
+- [x] **Conversation actions and scope** (to build, P2)
   - What WEB does (components/mail/use-reader-conversation.ts:18)
     - Report spam in the reader toolbar of an open conversation moves the whole conversation (#2178) (CHANGELOG.md:145, 1.24.0)
     - Archive, spam, pin, tag, move, delete and the cursor keys act on every message a conversation row holds, in folders and in search results. Drafts stay out of these actions, Sent copies stay in Sent on Archive, and the app says why when nothing is left to act on (CHANGELOG.md:251, 1.23.0)
@@ -306,7 +306,7 @@ The six December phone choices are covered under Compose, Calendar, Contacts and
   - What RN does (src/screens/EmailThreadScreen.tsx:639) Reader delete, archive, spam and move target the active item (:667,680,733). Row selection expands loaded members only (src/lib/thread-utils.ts:154).
   - Fix hint. Resolve full thread IDs under the correct account. Keep drafts and sent copies out where required, expose conversation Move and Delete, and explain empty targets.
 
-- [ ] **Complete thread selection** (to build, P2)
+- [x] **Complete thread selection** (to build, P2)
   - What WEB does (components/email/use-selection-batch-actions.ts:55)
     - Unstarring a conversation row takes the star off every message in it (#1985) (CHANGELOG.md:339, 1.23.0)
     - Tagging a conversation from its row tags every message in it (#460) (CHANGELOG.md:775, 1.21.3)
@@ -351,7 +351,7 @@ The six December phone choices are covered under Compose, Calendar, Contacts and
   - What RN does (src/components/SidebarDrawer.tsx:123) Counts are hidden by zero/total preference. Unified role visibility should reflect participating folders.
   - Fix hint. Suppress aggregate counts when none of the underlying roles would show one.
 
-- [ ] **Empty a custom folder** (to build, P2)
+- [x] **Empty a custom folder** (to build, P2)
   - What WEB does (components/mail/use-folder-actions.ts:38)
     - A folder you created has "Empty folder…" in its menu. It moves every message in it to the Trash, or deletes them for good if you chose permanent deletion (#1785) (CHANGELOG.md:783, 1.21.3)
   - What RN does (src/components/SidebarDrawer.tsx:670) Empty uses permanent deletion wording and API.
@@ -391,7 +391,7 @@ The six December phone choices are covered under Compose, Calendar, Contacts and
     - Delete works on the open message after the Unread filter dropped it from the list (#1958) (CHANGELOG.md:487, 1.22.2)
   - What RN does (src/screens/EmailThreadScreen.tsx:588) Keyword and delete actions receive the open email, including when filtered out of the list. Test a newly read item in Unread. Spot-check on device.
 
-- [ ] **Refill short lists** (to build, P2)
+- [x] **Refill short lists** (to build, P2)
   - What WEB does (components/email/email-list.tsx:221)
     - The message list loads the next page when deleting or moving messages one at a time leaves it empty (#2036) (CHANGELOG.md:336, 1.23.0)
     - The open folder loads again after a rate-limit pause, and a list that fails to load offers Retry (#2104) (CHANGELOG.md:337, 1.23.0)

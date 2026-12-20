@@ -1,0 +1,60 @@
+import type { Email } from '../api/types';
+import { rowKeyOf } from './thread-utils';
+
+export type RowAction =
+  | 'delete'
+  | 'move'
+  | 'archive'
+  | 'spam'
+  | 'notSpam'
+  | 'read'
+  | 'star'
+  | 'tag'
+  | 'pin'
+  | 'removeFromFolder'
+  | 'copy';
+
+export interface RowWhere {
+  /** The role of the folder the list shows (null for a view of several). */
+  folderRole: string | null | undefined;
+  inSent: (email: Email) => boolean;
+  inDrafts: (email: Email) => boolean;
+}
+
+/**
+ * Rule for acting on a conversation row or the whole open conversation:
+ * - No action touches a draft outside Drafts.
+ * - Archive and Spam leave the user's Sent copies in Sent (unless Sent itself is open).
+ * - Single-message actions act on the message as it is.
+ */
+export function rowMessages(members: Email[], action: RowAction, where: RowWhere): Email[] {
+  if (members.length < 2) return members;
+  return members.filter((email) => {
+    const draft = email.keywords?.$draft === true || where.inDrafts(email);
+    if (draft && where.folderRole !== 'drafts') return false;
+    if ((action === 'archive' || action === 'spam') && where.folderRole !== 'sent' && where.inSent(email)) {
+      return false;
+    }
+    return true;
+  });
+}
+
+export function sentCopiesOutsideFolder(
+  members: Email[],
+  where: { folderRole: string | null | undefined; inSent: (email: Email) => boolean },
+): number {
+  return where.folderRole === 'sent' ? 0 : members.filter(where.inSent).length;
+}
+
+/**
+ * Whether every member in a set is already starred (`all`) or at least one is (`any`).
+ * Used when unstarring a collapsed conversation row so mixed star state clears every member.
+ */
+export function starToggleTarget(members: readonly Email[]): boolean {
+  if (members.length === 0) return true;
+  return !members.some((e) => e.keywords?.$flagged === true);
+}
+
+export function rowKeysOf(emails: readonly Email[]): string[] {
+  return emails.map(rowKeyOf);
+}
