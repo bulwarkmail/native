@@ -20,17 +20,17 @@ tags:
 # under the keyboard in landscape (a tap there types on the keys): search
 # "Offline", which only that page has. "Sidebar" also finds Folders (its
 # text mentions the sidebar): search the page's full name.
-- runFlow: {file: ../subflows/settings-page.yaml, env: {NAME: folders, ROW: "Folders", Q: "New folder", PROOF: ".*Inbox.*"}}
-- runFlow: {file: ../subflows/settings-page.yaml, env: {NAME: tags, ROW: "Tags", Q: "Tag", PROOF: "Email Tags"}}
-- runFlow: {file: ../subflows/settings-page.yaml, env: {NAME: downloads, ROW: "Downloads", Q: "Downl", PROOF: "Email .*eml.* filename"}}
-- runFlow: {file: ../subflows/settings-page.yaml, env: {NAME: security, ROW: "Security", Q: "Secur", PROOF: "Account Security|Detecting server capabilities.*"}}
-- runFlow: {file: ../subflows/settings-page.yaml, env: {NAME: content, ROW: "Content & senders", Q: "Content &", PROOF: "External Content"}}
-- runFlow: {file: ../subflows/settings-page.yaml, env: {NAME: calendar, ROW: "Calendar", Q: "Week start", PROOF: "Calendar opens in"}}
-- runFlow: {file: ../subflows/settings-page.yaml, env: {NAME: contacts, ROW: "Contacts", Q: "Group by", PROOF: "Sort by last name"}}
-- runFlow: {file: ../subflows/settings-page.yaml, env: {NAME: files, ROW: "Files", Q: "File", PROOF: "Default View"}}
-- runFlow: {file: ../subflows/settings-page.yaml, env: {NAME: sidebar-apps, ROW: "Sidebar apps", Q: "Sidebar", PROOF: "Keep Apps Loaded"}}
-- runFlow: {file: ../subflows/settings-page.yaml, env: {NAME: themes, ROW: "Themes", Q: "Theme", PROOF: "Pick a colou?r theme.*"}}
-- runFlow: {file: ../subflows/settings-page.yaml, env: {NAME: storage, ROW: "Storage & backup", Q: "Offline", PROOF: "Offline mail.*"}}
-- runFlow: {file: ../subflows/settings-page.yaml, env: {NAME: about, ROW: "About", Q: "Abou", PROOF: "This device"}}
+- runFlow: {file: ../subflows/settings-page.yaml, env: {NAME: folders, TAB_ID: folders, ROW: "Folders", Q: "New folder", PROOF: ".*Inbox.*"}}
+- runFlow: {file: ../subflows/settings-page.yaml, env: {NAME: tags, TAB_ID: keywords, ROW: "Tags", Q: "Tag", PROOF: "Email Tags"}}
+- runFlow: {file: ../subflows/settings-page.yaml, env: {NAME: downloads, TAB_ID: downloads, ROW: "Downloads", Q: "Downl", PROOF: "Email .*eml.* filename"}}
+- runFlow: {file: ../subflows/settings-page.yaml, env: {NAME: security, TAB_ID: security, ROW: "Security", Q: "Secur", PROOF: "Account Security|Detecting server capabilities.*"}}
+- runFlow: {file: ../subflows/settings-page.yaml, env: {NAME: content, TAB_ID: content_senders, ROW: "Content & senders", Q: "Content &", PROOF: "External Content"}}
+- runFlow: {file: ../subflows/settings-page.yaml, env: {NAME: calendar, TAB_ID: calendar, ROW: "Calendar", Q: "Week start", PROOF: "Calendar opens in"}}
+- runFlow: {file: ../subflows/settings-page.yaml, env: {NAME: contacts, TAB_ID: contacts, ROW: "Contacts", Q: "Group by", PROOF: "Sort by last name"}}
+- runFlow: {file: ../subflows/settings-page.yaml, env: {NAME: files, TAB_ID: files, ROW: "Files", Q: "Thumbnails", PROOF: "Default view"}}
+- runFlow: {file: ../subflows/settings-page.yaml, env: {NAME: sidebar-apps, TAB_ID: sidebar_apps, ROW: "Sidebar apps", Q: "Sidebar", PROOF: "Keep Apps Loaded"}}
+- runFlow: {file: ../subflows/settings-page.yaml, env: {NAME: themes, TAB_ID: themes, ROW: "Themes", Q: "Skin", PROOF: "Pick a colou?r theme.*"}}
+- runFlow: {file: ../subflows/settings-page.yaml, env: {NAME: storage, TAB_ID: about_data, ROW: "Storage & backup", Q: "Offline", PROOF: "Offline mail.*"}}
+- runFlow: {file: ../subflows/settings-page.yaml, env: {NAME: about, TAB_ID: about, ROW: "About", Q: "Github", PROOF: "This device"}}
 - tapOn:
     id: tab-mail

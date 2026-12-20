@@ -569,6 +569,7 @@ export default function SettingsScreen({ onLogout, onBack, onTabSelect }: Settin
                 const row = (
                   <SettingsRow
                     key={tab.id}
+                    testID={`settings-tab-${tab.id}`}
                     icon={tab.icon}
                     title={tab.label}
                     onPress={() => handleTabPress(tab)}

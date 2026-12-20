@@ -192,14 +192,16 @@ interface SettingsRowProps {
   selected?: boolean;
   /** Sits after the title, e.g. a Badge. */
   badge?: React.ReactNode;
+  testID?: string;
 }
 
 /** A row of the Settings list: muted icon, 15px title, 13px current value. */
-export function SettingsRow({ icon: Icon, title, value, onPress, disabled, selected, badge }: SettingsRowProps) {
+export function SettingsRow({ icon: Icon, title, value, onPress, disabled, selected, badge, testID }: SettingsRowProps) {
   const c = useColors();
   const styles = React.useMemo(() => makeStyles(c), [c]);
   return (
     <Pressable
+      testID={testID}
       onPress={onPress}
       disabled={disabled}
       accessibilityRole="button"

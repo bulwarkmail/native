@@ -9,7 +9,7 @@ tags:
 - tapOn:
     id: tab-contacts
 - extendedWaitUntil:
-    visible: "All Contacts"
+    visible: "All Contacts|Search contacts.*"
     timeout: 30000
 - takeScreenshot: contacts-01-list
 - tapOn: ".*Alice.*"
@@ -32,9 +32,8 @@ tags:
     env:
       FIELD: contact-first-name
       TEXT: E2E
-# Return moves to Middle name, then Last name: tapping the field would hit
-# the keyboard covering it.
-- pressKey: Enter
+# Return moves straight from First name to Last name (Middle name is behind
+# Show more fields), so tapping the field isn't needed while the keyboard is up.
 - pressKey: Enter
 - runFlow:
     file: ../subflows/type.yaml

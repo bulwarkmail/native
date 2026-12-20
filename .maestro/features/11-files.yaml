@@ -48,9 +48,13 @@ tags:
     timeout: 20000
 - takeScreenshot: files-04-folder-created
 - longPressOn: ".*${output.folder}.*"
-# Delete moves it to the trash at once, with Undo and no question (like the
-# webmail). A tap while the actions sheet still slides in can miss: tap
-# again while Delete is still there.
+# Long-pressing enters selection mode; Delete lives under the selection bar's
+# Actions button and moves the folder straight to Trash with Undo.
+- extendedWaitUntil:
+    visible: "1 selected"
+    timeout: 10000
+- tapOn:
+    id: files-selection-actions
 - extendedWaitUntil:
     visible: "Delete"
     timeout: 10000

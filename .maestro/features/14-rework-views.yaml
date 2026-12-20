@@ -71,7 +71,7 @@ tags:
 - tapOn:
     id: tab-contacts
 - extendedWaitUntil:
-    visible: "All Contacts"
+    visible: "All Contacts|Search contacts.*"
     timeout: 30000
 - tapOn: "Select .*Alice.*"
 - extendedWaitUntil:
@@ -119,11 +119,11 @@ tags:
 - tapOn: "Search settings"
 - inputText: "Message spacing"
 - extendedWaitUntil:
-    visible: "Reading"
+    visible:
+      id: settings-tab-reading
     timeout: 10000
 - tapOn:
-    text: "Reading"
-    below: "Clear search"
+    id: settings-tab-reading
 - extendedWaitUntil:
     visible: "Mark as Read"
     timeout: 10000

@@ -1646,6 +1646,7 @@ export default function FilesScreen() {
                 </Pressable>
               )}
               <Pressable
+                testID="files-selection-actions"
                 onPress={() => setSelectionMenuOpen(true)}
                 hitSlop={8}
                 style={styles.headerBtn}
