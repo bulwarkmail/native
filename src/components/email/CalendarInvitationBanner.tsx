@@ -24,6 +24,8 @@ import {
   getInvitationTrustAssessment,
   getOrganizerName,
   invitationZoneLabel,
+  isFromOrganizerOf,
+  storedOrganizerEmail,
   buildReplyTo,
   type InvitationMethod,
   type InvitationTrustAssessment,
@@ -37,6 +39,7 @@ import { getDateFnsLocale } from '../../lib/calendar-locale';
 import { useCalendarSubscriptionsStore } from '../../stores/calendar-subscriptions-store';
 import {
   canRemoveCancelled as canRemoveCancelledMeeting,
+  cancellationTargets,
   planCancellationRemoval,
   removeCancelledMeeting,
   sameRecurrenceId,
@@ -117,6 +120,7 @@ export function CalendarInvitationBanner({ email, jmapAccountId }: Props) {
   // What removing a cancelled meeting from the calendar takes, read from the
   // events stored with its uid; null until known (webmail #1425).
   const [cancelRemoval, setCancelRemoval] = React.useState<CancellationRemoval | null>(null);
+  const [cancelTargets, setCancelTargets] = React.useState<CalendarEvent[]>([]);
 
   React.useEffect(() => {
     let cancelled = false;
@@ -162,13 +166,18 @@ export function CalendarInvitationBanner({ email, jmapAccountId }: Props) {
   const isCancellation = state !== 'loading' && method === 'cancel';
   React.useEffect(() => {
     setCancelRemoval(null);
+    setCancelTargets([]);
     if (!isCancellation || !event?.uid) return;
     let current = true;
     findEventsByUid(event.uid)
-      .then((stored) => { if (current) setCancelRemoval(planCancellationRemoval(stored, event)); })
+      .then((stored) => {
+        if (!current) return;
+        setCancelTargets(cancellationTargets(stored, event));
+        setCancelRemoval(planCancellationRemoval(stored, event, email));
+      })
       .catch(() => { /* no remove action then */ });
     return () => { current = false; };
-  }, [isCancellation, event]);
+  }, [isCancellation, event, email]);
 
   // Import into the account's default calendar; never into a shared calendar,
   // an iCal subscription (the next feed sync would delete the event) or a
@@ -286,13 +295,25 @@ export function CalendarInvitationBanner({ email, jmapAccountId }: Props) {
     }
   };
 
-  // A cancellation that fails authentication, or comes from someone other
-  // than the organizer without passing it, does not get to remove anything.
+  // Only the organizer of the stored meeting may cancel it, and the message
+  // must be verified as theirs.
   const senderAddress = email.from?.[0]?.email?.toLowerCase() ?? '';
   const userIsSender = !!senderAddress && currentUserEmails.some((a) => a.toLowerCase() === senderAddress);
+  const cancelFromOrganizer = cancelRemoval?.kind !== 'not_organizer'
+    && (cancelTargets.length === 0 || isFromOrganizerOf(cancelTargets, email));
+  const cancelRemovable = isCancellation && !userIsSender
+    && (cancelRemoval?.kind === 'delete' || cancelRemoval?.kind === 'exclude');
   const canRemoveCancelled = canRemoveCancelledMeeting({
-    isCancellation, userIsSender, trustLevel: trust?.level, removal: cancelRemoval,
+    isCancellation, userIsSender, trustLevel: trust?.level, fromOrganizer: cancelFromOrganizer, removal: cancelRemoval,
   });
+  const cancelOrganizer = cancelRemoval?.kind === 'not_organizer'
+    ? cancelRemoval.organizer
+    : storedOrganizerEmail(cancelTargets);
+  const cancelNotice = isCancellation && !userIsSender && cancelRemoval?.kind === 'not_organizer' && cancelOrganizer
+    ? t('calendar.invitation.cancel_not_organizer', 'Only {organizer} can cancel this event (sent by {sender}).', { organizer: cancelOrganizer, sender: senderAddress })
+    : cancelRemovable && !canRemoveCancelled
+      ? t('calendar.invitation.cancel_unverified', 'This cancellation could not be verified as coming from the organizer.')
+      : null;
   const cancellationOutdated = isCancellation && cancelRemoval?.kind === 'outdated';
 
   const handleRemoveCancelled = async () => {
@@ -305,7 +326,7 @@ export function CalendarInvitationBanner({ email, jmapAccountId }: Props) {
         findEventsByUid: (uid) => findEventsByUid(uid),
         deleteEvent,
         updateEvent,
-      });
+      }, email);
       if (removal.kind !== 'delete' && removal.kind !== 'exclude') {
         setCancelRemoval(removal);
         return;
@@ -344,6 +365,9 @@ export function CalendarInvitationBanner({ email, jmapAccountId }: Props) {
             <Text style={styles.subtitle}>
               {t('calendar.invitation.cancel_outdated', 'Your calendar has a newer version of this event than this cancellation.')}
             </Text>
+          )}
+          {cancelNotice && (
+            <Text style={styles.subtitle}>{cancelNotice}</Text>
           )}
           {method === 'reply' && (
             <Text style={styles.subtitle}>{t('calendar.invitation.reply', 'A participant replied to this invitation')}</Text>

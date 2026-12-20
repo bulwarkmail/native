@@ -1,4 +1,5 @@
-import type { CalendarEvent } from '../api/types';
+import type { CalendarEvent, Email } from '../api/types';
+import { isFromOrganizerOf, storedOrganizerEmail } from './calendar-invitation';
 import { buildFallbackExcludePatch } from './recurrence-instances';
 import { formatWallClock, isValidTimeZone, localDateTimeToInstant } from './calendar-timezone';
 
@@ -36,6 +37,7 @@ export function sameRecurrenceId(a: Partial<CalendarEvent>, b: Partial<CalendarE
 export type CancellationRemoval =
   | { kind: 'delete'; ids: string[] }
   | { kind: 'exclude'; id: string; patch: Record<string, unknown> }
+  | { kind: 'not_organizer'; organizer: string | null }
   | { kind: 'outdated' }
   | { kind: 'none' };
 
@@ -48,29 +50,54 @@ export type CancellationRemoval =
  * SEQUENCE than the event it names is older than the event and is not
  * applied, as Stalwart does not apply it either.
  */
+export function cancellationTargets(
+  stored: CalendarEvent[],
+  cancel: Partial<CalendarEvent>,
+): CalendarEvent[] {
+  if (!cancel.uid) return [];
+  const sameUid = stored.filter((event) => event.uid === cancel.uid);
+  if (!cancel.recurrenceId) return sameUid;
+  const ownEvent = sameUid.find((event) => sameRecurrenceId(event, cancel));
+  if (ownEvent) return [ownEvent];
+  const series = sameUid.find((event) => !event.recurrenceId && (event.recurrenceRules?.length ?? 0) > 0);
+  return series ? [series] : [];
+}
+
 export function planCancellationRemoval(
   stored: CalendarEvent[],
   cancel: Partial<CalendarEvent>,
+  sender?: Pick<Email, 'from'> | null,
 ): CancellationRemoval {
   if (!cancel.uid) return { kind: 'none' };
   const sameUid = stored.filter((event) => event.uid === cancel.uid);
   const cancelSequence = cancel.sequence ?? 0;
   const isNewer = (sequence: number | null | undefined) => (sequence ?? 0) > cancelSequence;
+  const checkSender = (targets: CalendarEvent[]): CancellationRemoval | null => {
+    if (!sender || targets.length === 0) return null;
+    if (isFromOrganizerOf(targets, sender)) return null;
+    return { kind: 'not_organizer', organizer: storedOrganizerEmail(targets) };
+  };
 
   if (!cancel.recurrenceId) {
     if (sameUid.length === 0) return { kind: 'none' };
+    const blocked = checkSender(sameUid);
+    if (blocked) return blocked;
     if (sameUid.some((event) => isNewer(event.sequence))) return { kind: 'outdated' };
     return { kind: 'delete', ids: sameUid.map((event) => event.id) };
   }
 
   const ownEvent = sameUid.find((event) => sameRecurrenceId(event, cancel));
   if (ownEvent) {
+    const blocked = checkSender([ownEvent]);
+    if (blocked) return blocked;
     return isNewer(ownEvent.sequence) ? { kind: 'outdated' } : { kind: 'delete', ids: [ownEvent.id] };
   }
 
   const series = sameUid.find((event) => !event.recurrenceId && (event.recurrenceRules?.length ?? 0) > 0);
   // Overrides not read: a whole-map write would drop the ones there are.
   if (!series || series.recurrenceOverrides === undefined) return { kind: 'none' };
+  const blocked = checkSender([series]);
+  if (blocked) return blocked;
   const key = recurrenceIdInZoneOf(series, cancel);
   if (!key) return { kind: 'none' };
   const override = series.recurrenceOverrides?.[key] as (Partial<CalendarEvent> & { excluded?: boolean }) | undefined;
@@ -94,11 +121,13 @@ export function canRemoveCancelled(input: {
   isCancellation: boolean;
   userIsSender: boolean;
   trustLevel: string | null | undefined;
+  fromOrganizer?: boolean;
   removal: CancellationRemoval | null;
 }): boolean {
   return input.isCancellation
     && !input.userIsSender
-    && input.trustLevel !== 'warning'
+    && input.trustLevel === 'trusted'
+    && input.fromOrganizer !== false
     && (input.removal?.kind === 'delete' || input.removal?.kind === 'exclude');
 }
 
@@ -117,9 +146,10 @@ export interface CancellationActions {
 export async function removeCancelledMeeting(
   cancel: Partial<CalendarEvent>,
   actions: CancellationActions,
+  sender?: Pick<Email, 'from'> | null,
 ): Promise<CancellationRemoval> {
   if (!cancel.uid) return { kind: 'none' };
-  const removal = planCancellationRemoval(await actions.findEventsByUid(cancel.uid), cancel);
+  const removal = planCancellationRemoval(await actions.findEventsByUid(cancel.uid), cancel, sender);
   if (removal.kind === 'delete') {
     for (const id of removal.ids) await actions.deleteEvent(id, { sendSchedulingMessages: false });
   } else if (removal.kind === 'exclude') {

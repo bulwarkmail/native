@@ -44,6 +44,32 @@ export function getOrganizerEmail(event: Partial<CalendarEvent>): string | null 
   return null;
 }
 
+/** The organizer of a stored event: its ORGANIZER address first, as the server keeps it. */
+function storedEventOrganizer(event: Partial<CalendarEvent>): string | null {
+  return normalizeEmail(event.organizerCalendarAddress) ?? getOrganizerEmail(event);
+}
+
+/**
+ * Whether the message's From address matches the organizer of every stored
+ * event in `events` (RFC 5546 3.2.5; webmail lib/calendar-invitation.ts).
+ */
+export function isFromOrganizerOf(
+  events: readonly Partial<CalendarEvent>[],
+  email: Pick<Email, 'from'> | null | undefined,
+): boolean {
+  const sender = normalizeEmail(email?.from?.[0]?.email);
+  return !!sender && events.length > 0 && events.every((event) => storedEventOrganizer(event) === sender);
+}
+
+/** The organizer email of the first stored event in `events` that names one. */
+export function storedOrganizerEmail(events: readonly Partial<CalendarEvent>[]): string | null {
+  for (const event of events) {
+    const organizer = storedEventOrganizer(event);
+    if (organizer) return organizer;
+  }
+  return null;
+}
+
 export function getOrganizerName(event: Partial<CalendarEvent>): string | null {
   if (event.participants) {
     for (const p of Object.values(event.participants)) {

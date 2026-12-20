@@ -143,10 +143,29 @@ describe('canRemoveCancelled', () => {
   const removal: CancellationRemoval = { kind: 'delete', ids: ['ev-1'] };
   const base = { isCancellation: true, userIsSender: false, trustLevel: 'trusted', removal };
 
-  it('offers removal for a trusted cancellation of a meeting the calendar holds', () => {
+  it('offers removal for a trusted cancellation from the organizer of a meeting the calendar holds', () => {
     expect(canRemoveCancelled(base)).toBe(true);
-    expect(canRemoveCancelled({ ...base, trustLevel: 'caution' })).toBe(true);
+    expect(canRemoveCancelled({ ...base, trustLevel: 'caution' })).toBe(false);
+    expect(canRemoveCancelled({ ...base, fromOrganizer: false })).toBe(false);
     expect(canRemoveCancelled({ ...base, removal: { kind: 'exclude', id: 'ev-1', patch: {} } })).toBe(true);
+  });
+
+  it('refuses removal when the sender is not the stored meeting organizer (#916)', async () => {
+    const meeting = stored({ organizerCalendarAddress: 'mailto:Organizer@Example.org' });
+    expect(planCancellationRemoval([meeting], { uid: 'meeting@example.com', sequence: 1 }, { from: [{ email: 'mallory@evil.example' }] }))
+      .toEqual({ kind: 'not_organizer', organizer: 'organizer@example.org' });
+    expect(planCancellationRemoval([meeting], { uid: 'meeting@example.com', sequence: 1 }, { from: [{ email: 'organizer@example.org' }] }))
+      .toEqual({ kind: 'delete', ids: ['ev-1'] });
+    const deleteEvent = vi.fn();
+    const updateEvent = vi.fn();
+    const findEventsByUid = vi.fn().mockResolvedValue([meeting]);
+    expect(await removeCancelledMeeting(
+      { uid: 'meeting@example.com', sequence: 1 },
+      { findEventsByUid, deleteEvent, updateEvent },
+      { from: [{ email: 'mallory@evil.example' }] },
+    )).toEqual({ kind: 'not_organizer', organizer: 'organizer@example.org' });
+    expect(deleteEvent).not.toHaveBeenCalled();
+    expect(updateEvent).not.toHaveBeenCalled();
   });
 
   it('does not let a cancellation that fails the trust check, or the user\'s own, remove anything', () => {
