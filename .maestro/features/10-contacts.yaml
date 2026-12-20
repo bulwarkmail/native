@@ -12,7 +12,7 @@ tags:
     visible: "All Contacts|Search contacts.*"
     timeout: 30000
 - takeScreenshot: contacts-01-list
-- tapOn: ".*Alice.*"
+- tapOn: "Alice Example.*"
 - extendedWaitUntil:
     visible: "Email"
     timeout: 10000
@@ -52,7 +52,7 @@ tags:
     when:
       notVisible: "More actions"
     commands:
-      - tapOn: ".*E2E ${output.last}.*"
+      - tapOn: "E2E ${output.last}.*"
 - tapOn: "More actions"
 - tapOn: "Delete"
 - extendedWaitUntil:
