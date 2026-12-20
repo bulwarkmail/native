@@ -9,6 +9,7 @@ import { getActiveIdentityLogin, writeCachedIdentities } from '../lib/identity-c
 import type { SortLevel, MessageListOrderScope } from '../lib/message-list-order';
 import { MESSAGE_ZOOM_LEVELS, type MessageZoom } from '../lib/mail-reading';
 import { START_TABS, type StartTab } from '../lib/start-tab';
+import { WIDGET_OPACITIES, type WidgetOpacity } from '../widgets/theme';
 import { EMPTY_NOTIFICATION_MUTES, normalizeNotificationMutes, type NotificationMutes } from '../lib/notification-mutes';
 import {
   EMPTY_SETTINGS_RULES,
@@ -203,6 +204,8 @@ export interface PersistedSettings {
   showContactsTab: boolean;
   showFilesTab: boolean;
   openAtStart: StartTab;
+  widgetOpacity: WidgetOpacity;
+  widgetOpacities: Record<string, WidgetOpacity>;
   animationsEnabled: boolean;
   emailAlwaysLightMode: boolean;
   activeThemeId: string | null;
@@ -459,6 +462,8 @@ export const DEFAULT_PERSISTED: PersistedSettings = {
   showContactsTab: true,
   showFilesTab: true,
   openAtStart: 'mail',
+  widgetOpacity: 100,
+  widgetOpacities: {},
   animationsEnabled: true,
   emailAlwaysLightMode: false,
   activeThemeId: null,
@@ -671,6 +676,7 @@ export interface SettingsState extends PersistedSettings {
   setFontSize: (size: FontSize) => void;
   setMobileFontSize: (mobileFontSize: LocalFontSize) => void;
   setDensity: (density: Density) => void;
+  setWidgetOpacityOverride: (widgetName: string, opacity: WidgetOpacity | null) => void;
   setShowToolbarLabels: (enabled: boolean) => void;
   setAnimationsEnabled: (enabled: boolean) => void;
   setEmailAlwaysLightMode: (enabled: boolean) => void;
@@ -796,6 +802,9 @@ const VALIDATORS: Partial<Record<keyof PersistedSettings, (v: unknown) => boolea
   showContactsTab: (v) => typeof v === 'boolean',
   showFilesTab: (v) => typeof v === 'boolean',
   openAtStart: oneOf(START_TABS),
+  widgetOpacity: oneOf(WIDGET_OPACITIES),
+  widgetOpacities: (v) => !!v && typeof v === 'object' && !Array.isArray(v)
+    && Object.values(v as Record<string, unknown>).every((x) => (WIDGET_OPACITIES as readonly unknown[]).includes(x)),
   archiveMode: oneOf(['single', 'year', 'month']),
   calendarDefaultView: oneOf(['month', 'week', 'day', 'agenda']),
   calendarFirstDayOfWeek: oneOf([0, 1, 6]),
@@ -879,6 +888,8 @@ export const DEVICE_LOCAL_KEYS: ReadonlySet<keyof PersistedSettings> = new Set<k
   'mobileFontSize',
   'messageZoom',
   'openAtStart',
+  'widgetOpacity',
+  'widgetOpacities',
   'showCalendarTab',
   'showContactsTab',
   'showFilesTab',
@@ -1290,6 +1301,17 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
   setFontSize: (fontSize) => get().updateSetting('fontSize', fontSize),
   setMobileFontSize: (mobileFontSize) => get().updateSetting('mobileFontSize', mobileFontSize),
   setDensity: (density) => get().updateSetting('density', density),
+  setWidgetOpacityOverride: (widgetName, opacity) => {
+    const next = { ...get().widgetOpacities };
+    if (opacity === null) {
+      if (!(widgetName in next)) return;
+      delete next[widgetName];
+    } else {
+      if (next[widgetName] === opacity) return;
+      next[widgetName] = opacity;
+    }
+    get().updateSetting('widgetOpacities', next);
+  },
   setShowToolbarLabels: (enabled) => get().updateSetting('showToolbarLabels', enabled),
   setAnimationsEnabled: (enabled) => get().updateSetting('animationsEnabled', enabled),
   setEmailAlwaysLightMode: (enabled) => get().updateSetting('emailAlwaysLightMode', enabled),

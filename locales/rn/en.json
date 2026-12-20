@@ -1205,6 +1205,16 @@
       },
       "toolbar_labels": {
         "description_mobile": "Display text labels next to toolbar and navigation icons."
+      },
+      "widget_opacity": {
+        "default": "Default",
+        "description": "Lower the opacity so your wallpaper shows through home screen widgets.",
+        "label": "Widget background opacity",
+        "opaque": "100% (Opaque)",
+        "per_widget": "Per-widget opacity",
+        "per_widget_description": "Set a different opacity for individual widgets.",
+        "title": "Home screen widgets",
+        "transparent": "0% (Transparent)"
       }
     },
     "backup": {

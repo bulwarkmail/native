@@ -8,6 +8,42 @@ import type { ColorProp } from 'react-native-android-widget';
 
 export type WidgetScheme = 'light' | 'dark';
 
+export const WIDGET_OPACITIES = [100, 85, 65, 40, 0] as const;
+export type WidgetOpacity = (typeof WIDGET_OPACITIES)[number];
+
+/**
+ * Derive a widget palette with translucent surfaces and borders (#204) while
+ * keeping foreground text, icons, and accents opaque for legibility.
+ */
+export function withWidgetOpacity(palette: WidgetPalette, opacityPercent: number): WidgetPalette {
+  const clamped = Math.min(100, Math.max(0, Number.isFinite(opacityPercent) ? opacityPercent : 100));
+  if (clamped >= 100) return palette;
+  const a = Number((Math.round(clamped) / 100).toFixed(2));
+  const bandA = Number(Math.max(0.18, a * 0.85).toFixed(2));
+  const rowA = Number(Math.max(0.22, a * 0.85).toFixed(2));
+  const borderA = Number(Math.max(0.15, a * 0.7).toFixed(2));
+  if (palette.scheme === 'dark') {
+    return {
+      ...palette,
+      bg: `rgba(10, 10, 10, ${a})`,
+      dayHeader: `rgba(32, 32, 32, ${bandA})`,
+      mutedBg: `rgba(38, 38, 38, ${bandA})`,
+      unreadRow: `rgba(15, 24, 48, ${rowA})`,
+      border: `rgba(45, 45, 45, ${borderA})`,
+      input: `rgba(38, 38, 38, ${borderA})`,
+    };
+  }
+  return {
+    ...palette,
+    bg: `rgba(255, 255, 255, ${a})`,
+    dayHeader: `rgba(244, 247, 250, ${bandA})`,
+    mutedBg: `rgba(241, 245, 249, ${bandA})`,
+    unreadRow: `rgba(244, 249, 255, ${rowA})`,
+    border: `rgba(226, 232, 240, ${borderA})`,
+    input: `rgba(226, 232, 240, ${borderA})`,
+  };
+}
+
 export interface WidgetPalette {
   scheme: WidgetScheme;
   /**

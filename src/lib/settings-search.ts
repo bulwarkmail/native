@@ -80,6 +80,7 @@ export const SETTINGS_SEARCH_PATHS: Record<SettingsTabId, string[]> = {
     'settings.appearance.accessibility_link',
     'settings.appearance.list_density',
     'settings.appearance.toolbar_labels',
+    'settings.appearance.widget_opacity',
     // The leaf: the catalog's subtree also has the webmail's refresh button.
     'settings.advanced.sender_favicons.label',
   ],

@@ -192,6 +192,10 @@ export interface WidgetSnapshot {
   signedIn: boolean;
   /** The app's theme preference; 'system' lets each widget follow the launcher. */
   theme: 'light' | 'dark' | 'system';
+  /** Global widget background opacity percentage (0–100, #204). */
+  widgetOpacity?: number;
+  /** Per-widget background opacity overrides keyed by widget name (#204). */
+  widgetOpacities?: Record<string, number>;
   /** Resolved app language (for date names). */
   locale: string;
   hour12: boolean;
