@@ -352,11 +352,20 @@ const SWIPE_DETECTOR = `
   ${PAGE_DOM_SOURCE}
   if (pageGlobal(window, '__rnSwipeInit') === true) return;
   window.__rnSwipeInit = true;
-  var x0 = 0, y0 = 0, t0 = 0, tracking = false;
+  var x0 = 0, y0 = 0, t0 = 0, maxAbsDy = 0, tracking = false;
   pageCall(document, 'addEventListener', ['touchstart', function (e) {
     if (e.touches.length !== 1) { tracking = false; return; }
     var t = e.touches[0];
-    x0 = t.clientX; y0 = t.clientY; t0 = Date.now(); tracking = true;
+    x0 = t.clientX; y0 = t.clientY; t0 = Date.now(); maxAbsDy = 0; tracking = true;
+  }, { passive: true, capture: true }]);
+  pageCall(document, 'addEventListener', ['touchmove', function (e) {
+    if (!tracking || e.touches.length !== 1) { tracking = false; return; }
+    var t = e.touches[0];
+    var d = Math.abs(t.clientY - y0);
+    if (d > maxAbsDy) maxAbsDy = d;
+  }, { passive: true, capture: true }]);
+  pageCall(document, 'addEventListener', ['touchcancel', function () {
+    tracking = false;
   }, { passive: true, capture: true }]);
   pageCall(document, 'addEventListener', ['touchend', function (e) {
     if (!tracking) return;
@@ -368,7 +377,8 @@ const SWIPE_DETECTOR = `
     var t = e.changedTouches[0];
     if (!t) return;
     var dx = t.clientX - x0, dy = t.clientY - y0, dt = Date.now() - t0;
-    if (dt < 700 && Math.abs(dx) > 55 && Math.abs(dx) > Math.abs(dy) * 1.8) {
+    var vertical = Math.max(Math.abs(dy), maxAbsDy);
+    if (dt < 700 && Math.abs(dx) > 55 && Math.abs(dx) > vertical * 1.8) {
       if (window.ReactNativeWebView) {
         window.ReactNativeWebView.postMessage(JSON.stringify({ type: 'swipe', dir: dx < 0 ? 'next' : 'prev', ms: dt }));
       }

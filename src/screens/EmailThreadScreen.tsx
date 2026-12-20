@@ -1435,10 +1435,21 @@ function EmailPane({
   // on iOS the drag moves the body under the finger, so the body can't tell
   // the two apart itself (#185).
   const [swipeGuard] = React.useState(createPaneSwipeGuard);
+  const lastScrollYRef = React.useRef(0);
   const onPaneDragBegin = React.useCallback(() => {
     swipeGuard.noteDrag();
     stopReveal();
   }, [swipeGuard, stopReveal]);
+  const onPaneDragEnd = React.useCallback(() => {
+    swipeGuard.noteDragEnd();
+  }, [swipeGuard]);
+  const onPaneScroll = React.useCallback((e: { nativeEvent: { contentOffset: { y: number } } }) => {
+    const y = e.nativeEvent.contentOffset.y;
+    if (Math.abs(y - lastScrollYRef.current) > 0.5) {
+      lastScrollYRef.current = y;
+      swipeGuard.noteScroll();
+    }
+  }, [swipeGuard]);
   const onBodySwipe = React.useCallback((dir: 'prev' | 'next', durationMs?: number) => {
     if (swipeGuard.accept(durationMs)) onSwipe(dir);
   }, [swipeGuard, onSwipe]);
@@ -1704,6 +1715,9 @@ function EmailPane({
       keyboardShouldPersistTaps="handled"
       keyboardDismissMode="on-drag"
       onScrollBeginDrag={onPaneDragBegin}
+      onScrollEndDrag={onPaneDragEnd}
+      onScroll={onPaneScroll}
+      scrollEventThrottle={16}
       onLayout={(e) => { viewportHeightRef.current = e.nativeEvent.layout.height; }}
       scrollEnabled={!pinching}
     >
