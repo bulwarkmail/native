@@ -6,7 +6,7 @@ import { useKeyboardObstruction } from '../lib/use-keyboard-obstruction';
 import { useLayout } from '../lib/use-layout';
 import { confirmSignOut } from '../lib/sign-out-confirm';
 import {
-  Accessibility, ArrowLeft, LogOut, Search, X, ChevronRight,
+  Accessibility, ArrowLeft, LogOut, Search, X,
   Palette, User, Shield, Palmtree, Calendar,
   Users, Bell,
   BookOpen, Languages, Info, Download,
@@ -26,13 +26,12 @@ import { IdentitySettings } from '../components/settings/IdentitySettings';
 import { VacationSettings } from '../components/settings/VacationSettings';
 import { FolderSettings } from '../components/settings/FolderSettings';
 import { StorageSettings } from '../components/settings/StorageSettings';
-import { AboutSettings, APP_VERSION } from '../components/settings/AboutSettings';
+import { AboutSettings } from '../components/settings/AboutSettings';
 import { TroubleshootingSettings } from '../components/settings/TroubleshootingSettings';
 import { LicencesSettings } from '../components/settings/LicencesSettings';
 import { PrivacySettings } from '../components/settings/PrivacySettings';
 import { SettingsRow, SettingsGroupLabel } from '../components/settings/settings-section';
 import Badge from '../components/Badge';
-import SenderAvatar from '../components/SenderAvatar';
 import { UpdatesSettings } from '../components/settings/UpdatesSettings';
 import { AppearanceSettings } from '../components/settings/AppearanceSettings';
 import { AccessibilitySettings } from '../components/settings/AccessibilitySettings';
@@ -58,13 +57,8 @@ import { useDelegationAvailable } from '../lib/delegation/use-delegation-availab
 import { useLocaleStore } from '../stores/locale-store';
 import { useAuthStore } from '../stores/auth-store';
 import { useManagedAccountStore } from '../stores/managed-account-store';
-import { useAccountStore } from '../stores/account-store';
-import { useSettingsStore } from '../stores/settings-store';
 import { usePolicyStore } from '../stores/policy-store';
 import { policyHiddenPages } from '../components/settings/policy-pages';
-import { useUpdatesStore } from '../stores/updates-store';
-import { SUPPORTED_LOCALES } from '../i18n';
-import { settingsSummary, type SummaryState } from '../lib/settings-summary';
 import {
   sharedAccountSettingsTabs, useHasCalendar, useHasContacts, useHasFiles, useHasSieve, useHasVacation,
 } from '../lib/capabilities';
@@ -206,10 +200,9 @@ const TAB_COMPONENTS: Partial<Record<Tab, React.ComponentType<any>>> = {
 
 // Tabs whose feature does not exist on this platform never appear in the list.
 // The "Updates" pane drives the sideload installer, which is Android-only - the
-// current version and build are still shown under "About". Account opens
-// from the card above the list.
+// current version and build are still shown under "About".
 const AVAILABLE_TABS: TabDef[] = TABS.filter(
-  (t) => !t.hidden && t.id !== 'account' && (t.id !== 'updates' || supportsSideloadUpdates),
+  (t) => !t.hidden && (t.id !== 'updates' || supportsSideloadUpdates),
 );
 
 function groupTabs(only: ReadonlySet<Tab> | null, hidden: ReadonlySet<Tab>) {
@@ -309,39 +302,6 @@ export default function SettingsScreen({ onLogout, onBack, onTabSelect }: Settin
       })),
     }));
   }, [locale, t, scopedTabs, hiddenTabs]);
-
-  // The second line of each row: the pane's current value.
-  const settings = useSettingsStore();
-  const updateAvailable = useUpdatesStore((s) => s.hasUpdate());
-  const updateSeverity = useUpdatesStore((s) => s.cachedLatest?.severity ?? 'normal');
-  const updateChecked = useUpdatesStore((s) => s.lastCheckedAt > 0);
-  const themeName = BUILTIN_THEMES.find((theme) => theme.id === settings.activeThemeId)?.name ?? null;
-  const summaryState: SummaryState = {
-    languageLabel: SUPPORTED_LOCALES.find((l) => l.code === locale)?.label ?? locale,
-    timeFormat: settings.timeFormat,
-    theme: settings.theme,
-    themeName,
-    emailNotificationsEnabled: settings.emailNotificationsEnabled,
-    calendarNotificationsEnabled: settings.calendarNotificationsEnabled,
-    calendarDefaultView: settings.calendarDefaultView,
-    calendarFirstDayOfWeek: settings.calendarFirstDayOfWeek,
-    offlineCacheEnabled: settings.offlineCacheEnabled,
-    offlineCacheDays: settings.offlineCacheDays,
-    offlineCacheMaxMB: settings.offlineCacheMaxMB,
-    appVersion: APP_VERSION,
-    update: updateAvailable
-      ? (updateSeverity === 'normal' ? 'available' : 'security')
-      : updateChecked ? 'current' : 'none',
-  };
-
-  // The signed-in account, shown as the card at the top of the list.
-  const accounts = useAccountStore((s) => s.accounts);
-  const authUsername = useAuthStore((s) => s.username);
-  const authServerUrl = useAuthStore((s) => s.serverUrl);
-  const account = accounts.find((a) => a.id === activeAccountId);
-  const accountName = account?.displayName || authUsername || '';
-  const accountEmail = account?.email || authUsername || '';
-  const accountHost = hostOf(account?.serverUrl || authServerUrl || '');
 
   // Settings search (webmail: lib/settings-search). The index is built on the
   // first keystroke and again when the language changes.
@@ -567,27 +527,6 @@ export default function SettingsScreen({ onLogout, onBack, onTabSelect }: Settin
         keyboardShouldPersistTaps="handled"
       >
         {scopeBanner && <View style={styles.scopeBannerList}>{scopeBanner}</View>}
-        {!scopedTabs && (
-          <Pressable
-            onPress={() => handleTabPress(TABS.find((tab) => tab.id === 'account')!)}
-            accessibilityRole="button"
-            accessibilityLabel={[accountName, accountEmail, accountHost].filter(Boolean).join(', ')}
-            accessibilityState={{ selected: isSplit && listSelected === 'account' }}
-            style={({ pressed }) => [
-              styles.accountCard,
-              (pressed || (isSplit && listSelected === 'account')) && styles.accountCardActive,
-            ]}
-          >
-            <SenderAvatar name={accountName} email={accountEmail} size={40} disableImages />
-            <View style={styles.accountText}>
-              <Text style={styles.accountName} numberOfLines={1}>{accountName}</Text>
-              <Text style={styles.accountMeta} numberOfLines={1}>
-                {[accountEmail !== accountName ? accountEmail : null, accountHost].filter(Boolean).join(' · ')}
-              </Text>
-            </View>
-            <ChevronRight size={16} color={c.mutedForeground} />
-          </Pressable>
-        )}
         <View style={styles.searchBar}>
           <Search size={16} color={c.mutedForeground} />
           <TextInput
@@ -616,9 +555,9 @@ export default function SettingsScreen({ onLogout, onBack, onTabSelect }: Settin
           {visibleGroups.length === 0 && (
             <Text style={styles.searchEmpty}>{t('settings.search_no_results', 'No matching settings')}</Text>
           )}
-          {visibleGroups.map((group) => (
-            <View key={group.group}>
-              <SettingsGroupLabel>{group.label}</SettingsGroupLabel>
+          {visibleGroups.map((group, groupIndex) => (
+            <View key={group.group} style={groupIndex > 0 ? styles.groupDivider : undefined}>
+              {groupIndex > 0 ? <SettingsGroupLabel>{group.label}</SettingsGroupLabel> : null}
               {group.items.map((tab) => {
                 const unavailable = unavailableTabs.has(tab.id);
                 const disabled = !tab.implemented || unavailable;
@@ -632,7 +571,6 @@ export default function SettingsScreen({ onLogout, onBack, onTabSelect }: Settin
                     key={tab.id}
                     icon={tab.icon}
                     title={tab.label}
-                    value={disabled ? null : settingsSummary(tab.id, summaryState, t)}
                     onPress={() => handleTabPress(tab)}
                     disabled={disabled}
                     selected={isSplit && tab.id === listSelected}
@@ -688,15 +626,6 @@ export default function SettingsScreen({ onLogout, onBack, onTabSelect }: Settin
 /** The section list beside an open page on a wide window. */
 const SETTINGS_LIST_WIDTH = 320;
 
-function hostOf(url: string): string {
-  if (!url) return '';
-  try {
-    return new URL(url).host;
-  } catch {
-    return url;
-  }
-}
-
 function makeStyles(c: ThemePalette) {
   return StyleSheet.create({
     container: { flex: 1, backgroundColor: c.background },
@@ -727,24 +656,12 @@ function makeStyles(c: ThemePalette) {
     // 700 dp apart are hard to read across.
     detailContent: { padding: spacing.lg, paddingBottom: DETAIL_PADDING_BOTTOM, width: '100%', maxWidth: 720, alignSelf: 'center' },
 
-    accountCard: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: spacing.md,
-      marginHorizontal: spacing.lg,
-      marginBottom: spacing.md,
-      padding: spacing.md,
-      borderWidth: 1,
-      borderColor: c.border,
-      borderRadius: radius.md,
-      backgroundColor: c.card,
-    },
-    accountCardActive: { backgroundColor: c.muted },
-    accountText: { flex: 1, minWidth: 0, gap: 2 },
-    accountName: { fontSize: 15, fontWeight: '500', lineHeight: 20, color: c.text },
-    accountMeta: { fontSize: 13, lineHeight: 18, color: c.mutedForeground },
-
     tabList: { paddingBottom: spacing.sm },
+    groupDivider: {
+      marginTop: spacing.sm,
+      borderTopWidth: StyleSheet.hairlineWidth,
+      borderTopColor: c.border,
+    },
 
     // Search - matches webmail mobile: full-width input above the list,
     // matching settings as indented rows under their pane.

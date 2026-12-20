@@ -1,7 +1,7 @@
 import React from 'react';
 import { View, Text, Pressable, StyleSheet } from 'react-native';
 import { ChevronRight } from '../../components/icons';
-import { spacing, radius, typography, type ThemePalette } from '../../theme/tokens';
+import { spacing, typography, type ThemePalette } from '../../theme/tokens';
 import { useColors } from '../../theme/colors';
 
 interface OptionTileProps {
@@ -61,12 +61,12 @@ function makeStyles(c: ThemePalette) {
       flexDirection: 'row',
       alignItems: 'center',
       gap: spacing.md,
-      backgroundColor: c.card,
-      borderRadius: radius.lg,
-      borderWidth: 1,
-      borderColor: c.border,
-      paddingHorizontal: spacing.md,
-      paddingVertical: spacing.md,
+      backgroundColor: 'transparent',
+      borderBottomWidth: StyleSheet.hairlineWidth,
+      borderBottomColor: c.border,
+      paddingHorizontal: 0,
+      paddingVertical: 14,
+      minHeight: 52,
     },
     pressed: { backgroundColor: c.surfaceHover },
     disabled: { opacity: 0.5 },

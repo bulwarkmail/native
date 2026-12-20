@@ -220,6 +220,7 @@ export function SettingsRow({ icon: Icon, title, value, onPress, disabled, selec
         </View>
         {value ? <Text style={styles.rowValue} numberOfLines={1}>{value}</Text> : null}
       </View>
+      <ChevronRight size={16} color={c.mutedForeground} />
     </Pressable>
   );
 }
@@ -502,7 +503,7 @@ function makeStyles(c: ThemePalette) {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 14,
-    minHeight: 56,
+    minHeight: 48,
     paddingHorizontal: spacing.lg,
     paddingVertical: spacing.sm,
   },
