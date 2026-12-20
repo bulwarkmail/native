@@ -106,6 +106,6 @@ describe('sweepRefusedAccounts', () => {
 
   it('shows the sign-in prompt instead of the cached list', () => {
     const source = readFileSync(join(__dirname, '../../screens/EmailListScreen.tsx'), 'utf8');
-    expect(source).toMatch(/\{refusedAccountId \? \(\s*<RefusedAccountPrompt accountId=\{refusedAccountId\} \/>\s*\) : loading && emails\.length === 0 \? \(/);
+    expect(source).toMatch(/if \(viewState === 'refused' && refusedAccountId\) \{\s*return <RefusedAccountPrompt accountId=\{refusedAccountId\} \/>;\s*\}\s*if \(viewState === 'loading'\)/);
   });
 });

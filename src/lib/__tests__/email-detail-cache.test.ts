@@ -179,9 +179,11 @@ describe('loading a message', () => {
 
   it('has the viewer say a gone message is no longer available and refresh the list', () => {
     const viewer = fs.readFileSync(path.resolve(__dirname, '..', '..', 'screens/EmailThreadScreen.tsx'), 'utf8');
+    const friendly = fs.readFileSync(path.resolve(__dirname, '..', '..', 'lib/friendly-error.ts'), 'utf8');
     expect(viewer).toMatch(/if \(err instanceof EmailNotFoundError\) onGone\?\.\(\);/);
-    expect(viewer).toMatch(/const fetched = await ensureDetail\(activeEmailId, \(\) => \{ gone = true; \}\);/);
-    expect(viewer).toMatch(/t\('deep_link\.message_not_found', 'This message is no longer available\.'\)/);
+    expect(viewer).toMatch(/const fetched = await ensureDetail\(activeEmailId, \(\) => \{ gone = true; \}, \(err\) => \{ loadError = err; \}\);/);
+    expect(viewer).toMatch(/setError\(viewerLoadFailure\(\{ gone, online: useNetworkStore\.getState\(\)\.online, error: loadError \}, t\)\);/);
+    expect(friendly).toMatch(/t\('deep_link\.message_not_found', 'This message is no longer available\.'\)/);
     expect(viewer).toMatch(/if \(gone\) void useEmailStore\.getState\(\)\.refreshEmails\(\);/);
   });
 
