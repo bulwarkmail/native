@@ -1,5 +1,5 @@
 import React from 'react';
-import { ActivityIndicator, AppState, Linking, Platform, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, AppState, Linking, Platform, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider, initialWindowMetrics, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useColorScheme } from 'react-native';
@@ -273,6 +273,8 @@ function whenInitialLaunchSettled(cb: () => void): () => void {
 
 function MainTabsNavigator({ navigation }: NativeStackScreenProps<RootStackParamList, 'MainTabs'>) {
   const c = useColors();
+  const { fontScale } = useWindowDimensions();
+  const tabLabelKey = Math.round(fontScale * 100);
   // Select the count, not the list: every mailbox fetch sets a new array, and
   // re-rendering here re-renders the mail list with it.
   const inboxUnreadCount = useEmailStore(
@@ -391,11 +393,37 @@ function MainTabsNavigator({ navigation }: NativeStackScreenProps<RootStackParam
           elevation: 0,
           shadowOpacity: 0,
           shadowColor: 'transparent',
+          ...(fontScale > 1.15 ? { height: 54 + bottomInset } : null),
         },
         tabBarLabelStyle: {
           fontSize: 10,
           fontWeight: '500',
         },
+        tabBarLabel: ({ color, children, position }) => (
+          <Text
+            key={tabLabelKey}
+            numberOfLines={1}
+            maxFontSizeMultiplier={1.35}
+            style={
+              position === 'beside-icon'
+                ? {
+                    fontSize: 12,
+                    fontWeight: '500',
+                    color,
+                    marginStart: 6,
+                  }
+                : {
+                    fontSize: 10,
+                    fontWeight: '500',
+                    color,
+                    textAlign: 'center',
+                    width: '100%',
+                  }
+            }
+          >
+            {children}
+          </Text>
+        ),
       }}
     >
       <Tab.Screen
