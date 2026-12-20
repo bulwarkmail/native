@@ -6,6 +6,8 @@ File 12 reached 1.21.1 and 61 later commits. This draft repeats the 1.21.1 secti
 
 The 619 release bullets, excluding sponsorship, map to 286 phone findings and 227 exclusions. There are **77 already in app and 209 to build** among the 286. The build list has 8 P1, 71 P2 and 130 P3. Ten additional checks from the commit log bring the phone list to **296 findings, 82 already in app and 214 to build** (8 P1, 73 P2, 133 P3). The Stalwart notes below describe separate upstream changes and overlap with these findings. They do not add to the count.
 
+Milestone 3A progress: all 8 P1 items below are implemented and unit-tested on `rework/native-app` (`4f6c3ead`, `92a7c070`, `2512c4f2`, `6c3c53e1`, `9eb56788`, `85cd0fb2`, `58ed46cc`, `b0ec64bc`, `d11ae751`). Remaining open build items are P2 and P3.
+
 | Release | Already in app | P1 bullets | P2 bullets | P3 bullets | Does not apply on a phone | All bullets |
 |---|---:|---:|---:|---:|---:|---:|
 | 1.24.0 | 1 | 3 | 23 | 16 | 58 | 101 |
@@ -33,26 +35,23 @@ The six December phone choices are covered under Compose, Calendar, Contacts and
 
 ### Security, account boundaries and sign-in
 
-- [ ] **Sieve string and comment handling** (to build, P1)
+- [x] **Sieve string and comment handling** (implemented in `4f6c3ead`)
   - What WEB does (lib/sieve/strings.ts:83)
     - A crafted mail subject could become live Sieve code after **Create rule**, discarding or redirecting all incoming mail. A filter rule made from a received message could change other parts of the user's server-side filter script the next time the filters were saved. Values are now written on one line, and the script's marked sections are only read where they stand as comments of the script itself. Affects 1.22.0 to 1.23.0 (GHSA-r8v3-4qf2-r9vw) (CHANGELOG.md:56, 1.24.0)
-  - What RN does (src/lib/sieve/generator.ts:30) Native escapes quotes and backslashes and cleans rule names but still accepts line breaks in string values. The parser recognises comment markers by pattern (src/lib/sieve/parser.ts:42). Native quick rules seed a sender (src/lib/sieve/quick-rules.ts:250), so the web subject path is not a confirmed native exploit.
-  - Fix hint. Port the single-line string writer and comment-aware scanner from lib/sieve/strings.ts:78 and lib/sieve/scan.ts:25. Cover metadata and edits as well as new rules.
+  - What RN does (src/lib/sieve/scan.ts, src/lib/sieve/generator.ts, src/lib/sieve/parser.ts) Sieve string values are sanitized to single lines, and marked sections are scanned strictly as top-level script comments. Unit-tested in `src/lib/__tests__/sieve-safety.test.ts`.
 
-- [ ] **Trusted spam and AI headers** (to build, P1)
+- [x] **Trusted spam and AI headers** (implemented in `2512c4f2`)
   - What WEB does (lib/email-headers.ts:367)
     - Spam and AI verdict headers count only when they stand above the receiving server's own Received line. A sender could put a green AI verdict on their own mail with an `X-Spam-LLM` or `X-Spam-AI` header (#2144) (CHANGELOG.md:57, 1.24.0)
     - The AI verdict from Stalwart's `X-Spam-AI` header shows (#2106) (CHANGELOG.md:346, 1.23.0)
-  - What RN does (src/lib/email-headers.ts:580) The #196 score order fix still scans all headers and only reads X-Spam-LLM.
-  - Fix hint. Use the receiving server's header boundary before parsing numeric or AI verdicts. Accept X-Spam-AI there.
+  - What RN does (src/lib/trusted-authserv.ts, src/lib/email-headers.ts, src/components/email/MessageHeader.tsx) Spam and AI headers only count above the receiving server's Received line, `trustedAuthservIds` is parsed from `/api/config`, `X-Spam-AI` is parsed with verdict tone, and empty explanation lines are omitted.
 
-- [ ] **Trusted authentication results** (to build, P1)
+- [x] **Trusted authentication results** (implemented in `6c3c53e1`, `9eb56788`)
   - What WEB does (lib/email-headers.ts:174)
     - The result of a trusted server that writes it above its own Received line, such as GMX, is shown (#1841) (CHANGELOG.md:688, 1.22.0)
     - The sender check, sender logos, invitation trust and booking cards use the Authentication-Results header only when the receiving Stalwart wrote it. Headers other servers wrote, often the sender's own, give no verdict: no warning and no pass. To use the results of another server, such as a filtering gateway in front of Stalwart, Gmail or an IMAP server behind legacy-proxy, list it under "Trusted mail servers" in Admin > Server > Sender check, or in `TRUSTED_AUTHSERV_IDS`. Its results count only when they are the newest in the message (#1740) (CHANGELOG.md:753, 1.21.3)
     - The sender logo and a trusted invitation show only for messages whose authentication results were written when they arrived. The message list shows an outside sender's logo once you have opened one of the sender's messages in the same account and it passed the sender check. Mail imported from a file is marked `$imported` and never shows a brand logo, a booking card or a verified invitation (GHSA-prh8-7whf-3x6r) (CHANGELOG.md:914, 1.21.2)
-  - What RN does (src/lib/email-headers.ts:268) The list requests Authentication-Results alone for this check (:279). The structured-card receipt test (src/lib/structured-mail/receipt.ts:27) is narrower than the web trusted-hop policy.
-  - Fix hint. Share web lib/email-headers.ts:174–278 across BIMI, warnings, invites and cards. Suppress imported mail and cache passes by login and sender.
+  - What RN does (src/lib/email-headers.ts, src/lib/structured-mail/trust.ts, src/lib/avatar-bimi.ts, src/lib/calendar-invitation.ts) Mail lists fetch `Received` alongside `Authentication-Results`, receipt-hop and `$imported` checks apply across sender warnings, BIMI logos, invitations, and structured cards, forged headers never fall back to internal trust, and verified sender logos are scoped to the active login and cleared on logout.
 
 - [ ] **Booking card origin and external links** (to build, P2)
   - What WEB does (lib/structured-mail/trust.ts:46)
@@ -60,11 +59,10 @@ The six December phone choices are covered under Compose, Calendar, Contacts and
   - What RN does (src/lib/structured-mail/trust.ts:128) There is aligned sender checking. The new origin labelling, other-site marker and forwarded-content bounds need a complete equivalent.
   - Fix hint. Show the verified domain, distinguish outbound hosts and bound parsing on forwarded cards.
 
-- [ ] **Cancellation organizer check** (to build, P1)
+- [x] **Cancellation organizer check** (implemented in `85cd0fb2`)
   - What WEB does (components/email/calendar-invitation-banner.tsx:211)
     - The offer to remove a cancelled meeting appears only when the organizer sent the cancellation (CHANGELOG.md:916, 1.21.2)
-  - What RN does (src/components/email/CalendarInvitationBanner.tsx:293) The offer checks message trust. src/lib/calendar-cancellation.ts:51,122 still plans by UID and sequence without comparing the stored organizer.
-  - Fix hint. Verify the organizer against the stored meeting before offering removal and again when applying it.
+  - What RN does (src/lib/calendar-invitation.ts, src/lib/calendar-cancellation.ts, src/components/email/CalendarInvitationBanner.tsx) Cancellation removal checks both `trustLevel === 'trusted'` and that the sender matches the stored meeting organizer, re-checked before removing, and displays a notice when unverified or not from the organizer.
 
 - [ ] **App lock and suspended sessions** (to build, P2)
   - What WEB does (lib/app-lock/controller.ts:104)
@@ -73,12 +71,11 @@ The six December phone choices are covered under Compose, Calendar, Contacts and
   - What RN does (src/lib/screen-privacy.ts:1) The screen privacy switch has no user authentication or locked notification state (#203).
   - Fix hint. Use a platform credential gate and generic notifications while locked. The browser vault format itself is web-specific.
 
-- [ ] **Login ownership of edits and automatic actions** (to build, P1)
+- [x] **Login ownership of edits and automatic actions** (implemented in `58ed46cc`)
   - What WEB does (lib/store-epoch.ts:10)
     - Every action on a message, contact, event or task goes to the login and account it was read from, or doesn't happen: Pro tabs, message windows, search preview, read receipts and unsubscribe mails, invitations, Archive, tags, drag and drop, dropped message files, contact groups and repeating events. An action on an account that isn't connected says "This account isn't connected" instead of going to another account, and a message whose From account is signed out stays in the composer (GHSA-4cgp-4pcq-4m7f) (CHANGELOG.md:911, 1.21.2)
     - Switching accounts closes an open event or task editor and drops what was typed in it. Invitations and bookings in another account's mail are answered after switching to that account, and read receipts set to "Always send" go out automatically for the active account only (CHANGELOG.md:946, 1.21.2)
-  - What RN does (src/stores/auth-store.ts:472) A login switch clears shared stores. Compose captures the login (src/screens/ComposeScreen.tsx:1353) and the reader compares the original account (:216–222 in src/screens/EmailThreadScreen.tsx). I found no equivalent login check at src/screens/ContactFormScreen.tsx:468–471 or src/components/calendar/EventModal.tsx:474. Verify whether navigation closes them before a save can cross accounts.
-  - Fix hint. Bind open editors and side effects to the originating login and JMAP ID. Ignore stale responses and close stale editors.
+  - What RN does (src/lib/store-epoch.ts, src/stores/auth-store.ts) `bumpStoreEpoch()` advances on login switches, and open editors and automatic mail actions (`ContactFormScreen`, `EventModal`, `TasksSheet`, `ReadReceiptBanner`, `UnsubscribeBanner`, `CalendarInvitationBanner`) guard saves/actions and auto-close when `isSameLoginEpoch` becomes false.
 
 - [x] **Backend change at the same host** (already in app)
   - What WEB does
@@ -285,12 +282,11 @@ The six December phone choices are covered under Compose, Calendar, Contacts and
   - What RN does (src/components/email/ThreadMessageCard.tsx:96) Each message still has a card and three labelled inline actions. Search and reader layout differ.
   - Fix hint. Use continuous rows, keep replies on a single accessible row and collapse the search title into the search bar.
 
-- [ ] **Delete mixed search results** (to build, P1)
+- [x] **Delete mixed search results** (implemented in `b0ec64bc`)
   - What WEB does (lib/delete-messages.ts:26)
     - Delete destroys only the messages that are themselves in Trash or Junk and moves the rest to Trash with Undo. A message that is also kept in another folder is taken out of Trash instead of destroyed. The question before deleting a conversation row asks about that conversation and says how many messages "Delete forever" takes (CHANGELOG.md:250, 1.23.0)
     - Deleting from a search across all folders no longer depends on the folder browsed before the search (#2175) (CHANGELOG.md:146, 1.24.0)
-  - What RN does (src/stores/email-store.ts:1950) Single and batch delete (:2154–2162) use the browsed Trash state. The batch checks Junk by item but lacks the separate-folder exemption.
-  - Fix hint. Use stores/email/deletes.ts:111–127 to partition by actual mailbox memberships. Remove only Trash membership on a separately filed message and count irreversible deletions separately.
+  - What RN does (src/lib/delete-messages.ts, src/stores/email-store.ts, src/api/unified-inbox.ts, src/screens/EmailListScreen.tsx, src/screens/EmailThreadScreen.tsx, src/screens/UnifiedInboxScreen.tsx) Deletes partition by each message's own mailbox membership (`forever`, `leave` only when viewing that Trash/Junk folder and another folder holds a copy, or `trash`), cross-folder search ignores the previously browsed folder, and confirmation prompts show the exact irreversible destroy count.
 
 - [ ] **Accurate destructive action counts** (to build, P2)
   - What WEB does (lib/empty-folder-text.ts:8)
@@ -784,11 +780,10 @@ The six December phone choices are covered under Compose, Calendar, Contacts and
   - What RN does (src/stores/contacts-store.ts:990) Sent suggestions exist without opt-in collection into a book.
   - Fix hint. Implement collection on successful send, deduplicate and sync collectRecipientAddresses.
 
-- [ ] **Send warnings and policy** (to build, P1)
+- [x] **Send warnings and policy** (implemented in `d11ae751`)
   - What WEB does (components/email/send-warnings-dialog.tsx:37)
     - The composer flags external recipients and a missing classification label, checks the message against the organisation's data protection rules before sending, and asks for encryption when the picked label requires it (CHANGELOG.md:290, 1.23.0)
-  - What RN does (src/screens/ComposeScreen.tsx:2684) External-recipient confirmation and label-required checks (:2889) exist. Web components/email/prepare-composer-delivery.ts:174–183,234 also checks label encryption and data protection rules. I found no equivalent native rules.
-  - Fix hint. Apply policy to full compose, quick reply and queued sends. Stop or require encryption before submission as directed.
+  - What RN does (src/lib/data-protection.ts, src/lib/outgoing/data-protection.ts, src/screens/ComposeScreen.tsx, src/components/email/QuickReplyBox.tsx, src/stores/outbox-store.ts) `requireEncryption` labels block plain sends and redirect quick replies to the composer, and org DLP rules (`payment-card`, `iban`, `phrase`, `attachment`, `any`; failing closed when malformed) enforce `block`, `confirm`, and `inform` across Compose, Quick Reply, and queued Outbox sends.
 
 - [ ] **Organisation name fields** (to build, P3)
   - What WEB does (lib/org-signature.ts:29)
@@ -1040,13 +1035,12 @@ The six December phone choices are covered under Compose, Calendar, Contacts and
   - What RN does (src/lib/sieve/retroactive-run.ts:75) An existing-message move writes mailboxIds alone.
   - Fix hint. Account for spam guard exceptions and update junk keywords and training on moves out of Spam.
 
-- [ ] **Managed filters** (to build, P1)
+- [x] **Managed filters** (implemented in `92a7c070`)
   - What WEB does (lib/sieve/server-rules.ts:24)
     - Rules a mail host manages outside Bulwark keep running next to your filters, and the filters page lists them read-only as "Server rules" (#1276) (CHANGELOG.md:658, 1.22.0)
     - On Stalwart 1.2, which keeps the auto-reply in a script named "managed", filters and the auto-reply work together. A reply set before the update moves over with the next save (#1849) (CHANGELOG.md:687, 1.22.0)
     - Stalwart's own rules run for every sender while an auto-reply for some senders doesn't answer (#1862) (CHANGELOG.md:588, 1.22.1)
-  - What RN does (src/stores/filter-store.ts:113) The app excludes only VACATION_SCRIPT_NAME, hard-coded to vacation in src/lib/sieve/generator.ts:373. An active managed script can be mistaken for the editable target.
-  - Fix hint. Detect managed and legacy vacation, preserve server rules and include them outside a restricted audience. Migrate references on save.
+  - What RN does (src/lib/sieve/server-rules.ts, src/lib/sieve/generator.ts, src/lib/sieve/parser.ts, src/stores/filter-store.ts, src/screens/settings/FilterSettings.tsx) Recognizes Stalwart's `managed` script and legacy vacation scripts, preserves host-managed rules on save, includes them outside restricted vacation audiences, and lists them read-only as "Server rules".
 
 - [ ] **Vacation state** (to build, P2)
   - What WEB does (lib/sieve/stalwart-vacation.ts:33)
