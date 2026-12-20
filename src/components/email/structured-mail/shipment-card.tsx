@@ -6,7 +6,7 @@ import { Clock, ExternalLink, Package, ShoppingBag, Truck } from '../../icons';
 import { formatMomentDate, formatMoney, isWebLink, shipmentItems, summarizeItems } from '../../../lib/structured-mail/format';
 import type { Item, Link, OrderStatus, Parcel, Shipment } from '../../../lib/structured-mail/types';
 import { useLocaleStore } from '../../../stores/locale-store';
-import { CardLink, CardShell, MetaRow, Pill, useCardFormat, useCardStyles } from './card-parts';
+import { CardLink, CardShell, MetaRow, Pill, brandText, isolate, useCardFormat, useCardStyles } from './card-parts';
 import { CopyValueChip } from './copy-value-chip';
 
 const STATUS_TONE: Record<OrderStatus, 'error' | 'warning' | 'success' | 'info' | 'muted'> = {
@@ -59,20 +59,21 @@ function ItemImages({ items }: { items: Item[] }) {
 }
 
 /** Carrier, tracking number and expected date; no date once the order is delivered, returned or cancelled. */
-function ParcelRows({ parcel, showExpected }: { parcel: Parcel; showExpected: boolean }) {
+function ParcelRows({ parcel, showExpected, senderDomain = '' }: { parcel: Parcel; showExpected: boolean; senderDomain?: string }) {
   const t = useLocaleStore((s) => s.t);
   const { c, styles } = useCardStyles();
   const { opts } = useCardFormat();
   const expectedBy = showExpected ? parcel.expectedBy : undefined;
-  if (!parcel.carrier && !parcel.trackingNumber && !expectedBy) return null;
+  const carrier = brandText(parcel.carrier, senderDomain);
+  if (!carrier && !parcel.trackingNumber && !expectedBy) return null;
   return (
     <>
-      {(parcel.carrier || parcel.trackingNumber) ? (
+      {(carrier || parcel.trackingNumber) ? (
         <View style={[styles.metaRow, { alignItems: 'center' }]} testID="structured-mail-parcel">
           <Truck size={14} color={c.textSecondary} />
           <View style={[styles.pills, { flex: 1 }]}>
-            {parcel.carrier ? <Text style={[styles.metaText, styles.strong, { flex: 0 }]}>{parcel.carrier}</Text> : null}
-            {!parcel.carrier && parcel.trackingNumber ? (
+            {carrier ? <Text style={[styles.metaText, styles.strong, { flex: 0 }]}>{isolate(carrier)}</Text> : null}
+            {!carrier && parcel.trackingNumber ? (
               <Text style={[styles.metaText, { flex: 0 }]}>{t('email_viewer.structured_mail.tracking_number', 'Tracking number')}</Text>
             ) : null}
             {parcel.trackingNumber ? (
@@ -95,19 +96,22 @@ function ParcelRows({ parcel, showExpected }: { parcel: Parcel; showExpected: bo
 interface ShipmentCardProps {
   shipment: Shipment;
   allowRemoteImages: boolean;
+  /** The verified sender domain (cardSenderDomain). */
+  senderDomain?: string;
 }
 
-export function ShipmentCard({ shipment, allowRemoteImages }: ShipmentCardProps) {
+export function ShipmentCard({ shipment, allowRemoteImages, senderDomain = '' }: ShipmentCardProps) {
   const t = useLocaleStore((s) => s.t);
   const { c, styles } = useCardStyles();
   const { opts } = useCardFormat();
-  const carrier = shipment.parcels.find((p) => p.carrier)?.carrier;
+  const carrier = brandText(shipment.parcels.find((p) => p.carrier)?.carrier, senderDomain);
+  const merchant = brandText(shipment.merchant, senderDomain);
   const isParcel = !shipment.orderNumber && !shipment.merchant && shipment.parcels.length > 0;
   const kindLabel = isParcel
     ? t('email_viewer.structured_mail.kind_parcel', 'Parcel')
     : t('email_viewer.structured_mail.kind_order', 'Order');
-  const title = shipment.merchant?.trim() || carrier || kindLabel;
-  const eyebrow = shipment.merchant && carrier ? `${kindLabel} · ${carrier}` : kindLabel;
+  const title = merchant || carrier || kindLabel;
+  const eyebrow = merchant && carrier ? `${kindLabel} · ${isolate(carrier)}` : kindLabel;
   const items = shipmentItems(shipment);
   const { shown, more, count } = summarizeItems(items);
   const total = shipment.total ? formatMoney(shipment.total, opts.locale) : undefined;
@@ -127,15 +131,16 @@ export function ShipmentCard({ shipment, allowRemoteImages }: ShipmentCardProps)
       name={t('email_viewer.structured_mail.region_shipment', 'Order and delivery')}
       icon={isParcel ? Truck : ShoppingBag}
       cancelled={cancelled}
+      senderDomain={senderDomain}
       eyebrow={eyebrow}
       title={title}
       pills={shipment.status ? <OrderStatusPill status={shipment.status} /> : undefined}
       actions={trackLinks.length > 0 || hasOrderLink ? (
         <>
           {trackLinks.map((link, i) => (
-            <CardLink key={`${link.url}-${i}`} link={link} label={t('email_viewer.structured_mail.link_track', 'Track')} icon={Truck} />
+            <CardLink key={`${link.url}-${i}`} link={link} label={t('email_viewer.structured_mail.link_track', 'Track')} icon={Truck} senderDomain={senderDomain} />
           ))}
-          <CardLink link={shipment.orderUrl} label={t('email_viewer.structured_mail.link_view_order', 'View order')} icon={ExternalLink} />
+          <CardLink link={shipment.orderUrl} label={t('email_viewer.structured_mail.link_view_order', 'View order')} icon={ExternalLink} senderDomain={senderDomain} />
         </>
       ) : undefined}
     >
@@ -163,7 +168,7 @@ export function ShipmentCard({ shipment, allowRemoteImages }: ShipmentCardProps)
       ) : null}
       {summary ? <Text style={styles.summary} testID="structured-mail-summary">{summary}</Text> : null}
       {shipment.parcels.map((parcel, i) => (
-        <ParcelRows key={`${parcel.trackingNumber ?? ''}-${i}`} parcel={parcel} showExpected={!ARRIVED_OR_STOPPED.has(shipment.status ?? 'processing')} />
+        <ParcelRows key={`${parcel.trackingNumber ?? ''}-${i}`} parcel={parcel} showExpected={!ARRIVED_OR_STOPPED.has(shipment.status ?? 'processing')} senderDomain={senderDomain} />
       ))}
     </CardShell>
   );

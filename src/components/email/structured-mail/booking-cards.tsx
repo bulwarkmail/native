@@ -40,6 +40,7 @@ import {
   Pill,
   When,
   eyebrowText,
+  brandText,
   isolate,
   ltr,
   useCardFormat,
@@ -51,6 +52,8 @@ export interface BookingCardProps<B extends Booking = Booking> {
   booking: B;
   /** Slot in the action row, for "Add to calendar". */
   calendarActions?: (booking: Booking) => React.ReactNode;
+  /** The verified sender domain (cardSenderDomain). */
+  senderDomain?: string;
 }
 
 const TRANSPORT_ICON = { flight: Plane, train: Train, bus: Bus } as const;
@@ -64,12 +67,12 @@ interface CardLinkSpec {
  * The action row: reference chip, the links this card shows and the
  * calendar slot. Undefined when there is none of them, so no empty row.
  */
-function bookingActions(booking: Booking, calendarActions: BookingCardProps['calendarActions'], links: CardLinkSpec[]): React.ReactNode {
+function bookingActions(booking: Booking, calendarActions: BookingCardProps['calendarActions'], links: CardLinkSpec[], senderDomain = ''): React.ReactNode {
   const shown = links.filter((l) => isWebLink(l.link));
   if (!booking.reference && !calendarActions && shown.length === 0) return undefined;
   return (
     <BookingActions booking={booking} calendarActions={calendarActions}>
-      {shown.map((l) => <CardLink key={l.label} link={l.link} label={l.label} />)}
+      {shown.map((l) => <CardLink key={l.label} link={l.link} label={l.label} senderDomain={senderDomain} />)}
     </BookingActions>
   );
 }
@@ -152,7 +155,7 @@ export function routeText(runs: string[][], rtl: boolean): string {
   return runs.map((run) => run.map(isolate).join(arrow)).join(', ');
 }
 
-export function TransportCard({ booking, calendarActions }: BookingCardProps<TransportBooking>) {
+export function TransportCard({ booking, calendarActions, senderDomain = '' }: BookingCardProps<TransportBooking>) {
   const t = useLocaleStore((s) => s.t);
   const { styles } = useCardStyles();
   const kindLabel = booking.kind === 'flight'
@@ -174,7 +177,8 @@ export function TransportCard({ booking, calendarActions }: BookingCardProps<Tra
       name={name}
       icon={TRANSPORT_ICON[booking.kind]}
       cancelled={cancelled}
-      eyebrow={eyebrowText(kindLabel, booking.provider, routeTitle(booking))}
+      senderDomain={senderDomain}
+      eyebrow={eyebrowText(kindLabel, booking.provider, routeTitle(booking), senderDomain)}
       title={title}
       titleLabel={runs.map((run) => run.reduce((from, to) => t('email_viewer.structured_mail.route', '{from} to {to}', { from, to }))).join(', ')}
       pills={booking.status && booking.status !== 'confirmed' ? <BookingStatusPill status={booking.status} /> : undefined}
@@ -182,7 +186,7 @@ export function TransportCard({ booking, calendarActions }: BookingCardProps<Tra
         { link: booking.links.checkin, label: t('email_viewer.structured_mail.link_check_in', 'Check in') },
         { link: booking.links.manage, label: t('email_viewer.structured_mail.link_manage', 'Manage booking') },
         { link: booking.links.ticket, label: t('email_viewer.structured_mail.link_ticket', 'Ticket') },
-      ])}
+      ], senderDomain)}
     >
       <View style={styles.legs}>
         {booking.legs.map((leg, i) => (
@@ -219,9 +223,10 @@ function StayEnd({ label, at, edge }: { label: string; at: Moment; edge: 'from' 
   );
 }
 
-export function LodgingCard({ booking, calendarActions }: BookingCardProps<LodgingBooking>) {
+export function LodgingCard({ booking, calendarActions, senderDomain = '' }: BookingCardProps<LodgingBooking>) {
   const t = useLocaleStore((s) => s.t);
   const { opts } = useCardFormat();
+  const title = brandText(booking.name, senderDomain) ?? t('email_viewer.structured_mail.kind_lodging', 'Hotel');
   const nights = nightsBetween(booking.checkin, booking.checkout);
   const address = formatAddress(booking.address, opts.locale);
   return (
@@ -230,13 +235,14 @@ export function LodgingCard({ booking, calendarActions }: BookingCardProps<Lodgi
       name={t('email_viewer.structured_mail.region_lodging', 'Hotel booking')}
       icon={Bed}
       cancelled={booking.status === 'cancelled'}
-      eyebrow={eyebrowText(t('email_viewer.structured_mail.kind_lodging', 'Hotel'), booking.provider, booking.name)}
-      title={booking.name}
+      senderDomain={senderDomain}
+      eyebrow={eyebrowText(t('email_viewer.structured_mail.kind_lodging', 'Hotel'), booking.provider, title, senderDomain)}
+      title={title}
       pills={booking.status && booking.status !== 'confirmed' ? <BookingStatusPill status={booking.status} /> : undefined}
       actions={bookingActions(booking, calendarActions, [
         { link: booking.links.manage, label: t('email_viewer.structured_mail.link_manage', 'Manage booking') },
         { link: booking.links.checkin, label: t('email_viewer.structured_mail.link_check_in', 'Check in') },
-      ])}
+      ], senderDomain)}
     >
       {address ? <MetaRow icon={MapPin}>{address}</MetaRow> : null}
       <StayEnd label={t('email_viewer.structured_mail.check_in_label', 'Check-in')} at={booking.checkin} edge="from" />
@@ -250,9 +256,9 @@ export function LodgingCard({ booking, calendarActions }: BookingCardProps<Lodgi
   );
 }
 
-export function RentalCarCard({ booking, calendarActions }: BookingCardProps<RentalCarBooking>) {
+export function RentalCarCard({ booking, calendarActions, senderDomain = '' }: BookingCardProps<RentalCarBooking>) {
   const t = useLocaleStore((s) => s.t);
-  const title = booking.company?.trim() || t('email_viewer.structured_mail.kind_rentalcar', 'Rental car');
+  const title = brandText(booking.company, senderDomain) || t('email_viewer.structured_mail.kind_rentalcar', 'Rental car');
   const pickupPlace = formatPlace(booking.pickup.place);
   const dropoffPlace = formatPlace(booking.dropoff.place);
   return (
@@ -261,12 +267,13 @@ export function RentalCarCard({ booking, calendarActions }: BookingCardProps<Ren
       name={t('email_viewer.structured_mail.region_rentalcar', 'Rental car booking')}
       icon={Car}
       cancelled={booking.status === 'cancelled'}
-      eyebrow={eyebrowText(t('email_viewer.structured_mail.kind_rentalcar', 'Rental car'), booking.provider, title)}
+      senderDomain={senderDomain}
+      eyebrow={eyebrowText(t('email_viewer.structured_mail.kind_rentalcar', 'Rental car'), booking.provider, title, senderDomain)}
       title={title}
       pills={booking.status && booking.status !== 'confirmed' ? <BookingStatusPill status={booking.status} /> : undefined}
       actions={bookingActions(booking, calendarActions, [
         { link: booking.links.manage, label: t('email_viewer.structured_mail.link_manage', 'Manage booking') },
-      ])}
+      ], senderDomain)}
     >
       <MetaRow icon={Clock}>
         {t('email_viewer.structured_mail.pickup', 'Pick-up')}{' '}
@@ -284,10 +291,11 @@ export function RentalCarCard({ booking, calendarActions }: BookingCardProps<Ren
   );
 }
 
-export function EventCard({ booking, calendarActions }: BookingCardProps<EventBooking>) {
+export function EventCard({ booking, calendarActions, senderDomain = '' }: BookingCardProps<EventBooking>) {
   const t = useLocaleStore((s) => s.t);
   const { styles } = useCardStyles();
   const { opts } = useCardFormat();
+  const title = brandText(booking.name, senderDomain) ?? t('email_viewer.structured_mail.kind_event', 'Event');
   const venueName = booking.venue?.name?.trim();
   const venueAddress = formatAddress(booking.venue?.address, opts.locale);
   // "Stadtpark, Parkweg 2, Hamburg"; the name alone, or the address alone, when that's all there is.
@@ -301,13 +309,14 @@ export function EventCard({ booking, calendarActions }: BookingCardProps<EventBo
       name={t('email_viewer.structured_mail.region_event', 'Event booking')}
       icon={Ticket}
       cancelled={booking.status === 'cancelled'}
-      eyebrow={eyebrowText(t('email_viewer.structured_mail.kind_event', 'Event'), booking.provider, booking.name)}
-      title={booking.name}
+      senderDomain={senderDomain}
+      eyebrow={eyebrowText(t('email_viewer.structured_mail.kind_event', 'Event'), booking.provider, title, senderDomain)}
+      title={title}
       pills={booking.status && booking.status !== 'confirmed' ? <BookingStatusPill status={booking.status} /> : undefined}
       actions={bookingActions(booking, calendarActions, [
         { link: booking.links.ticket, label: t('email_viewer.structured_mail.link_ticket', 'Ticket') },
         { link: booking.links.manage, label: t('email_viewer.structured_mail.link_manage', 'Manage booking') },
-      ])}
+      ], senderDomain)}
     >
       <MetaRow icon={Clock}>
         <When at={booking.start} />
@@ -330,9 +339,10 @@ export function EventCard({ booking, calendarActions }: BookingCardProps<EventBo
   );
 }
 
-export function RestaurantCard({ booking, calendarActions }: BookingCardProps<RestaurantBooking>) {
+export function RestaurantCard({ booking, calendarActions, senderDomain = '' }: BookingCardProps<RestaurantBooking>) {
   const t = useLocaleStore((s) => s.t);
   const { opts } = useCardFormat();
+  const title = brandText(booking.name, senderDomain) ?? t('email_viewer.structured_mail.kind_restaurant', 'Restaurant');
   const address = formatAddress(booking.address, opts.locale);
   return (
     <CardShell
@@ -340,12 +350,13 @@ export function RestaurantCard({ booking, calendarActions }: BookingCardProps<Re
       name={t('email_viewer.structured_mail.region_restaurant', 'Restaurant reservation')}
       icon={Restaurant}
       cancelled={booking.status === 'cancelled'}
-      eyebrow={eyebrowText(t('email_viewer.structured_mail.kind_restaurant', 'Restaurant'), booking.provider, booking.name)}
-      title={booking.name}
+      senderDomain={senderDomain}
+      eyebrow={eyebrowText(t('email_viewer.structured_mail.kind_restaurant', 'Restaurant'), booking.provider, title, senderDomain)}
+      title={title}
       pills={booking.status && booking.status !== 'confirmed' ? <BookingStatusPill status={booking.status} /> : undefined}
       actions={bookingActions(booking, calendarActions, [
         { link: booking.links.manage, label: t('email_viewer.structured_mail.link_manage', 'Manage booking') },
-      ])}
+      ], senderDomain)}
     >
       <MetaRow icon={Clock}><When at={booking.start} /></MetaRow>
       {address ? <MetaRow icon={MapPin}>{address}</MetaRow> : null}

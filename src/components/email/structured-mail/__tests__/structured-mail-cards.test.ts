@@ -112,12 +112,23 @@ describe('StructuredMailCards', () => {
   });
 
   it('shows the check-in link with its host and opens it through the URL guard', () => {
-    const tree = show([card('flight-two-passengers-two-legs')]);
+    const tree = show([card('flight-two-passengers-two-legs')], { senderDomain: 'airline-a.example.com' });
     const [link] = byTestId(tree, 'structured-mail-link');
     expect(link.props.accessibilityRole).toBe('link');
     expect(textOf(link)).toBe('Check in· airline-a.example.com');
+    expect(byTestId(tree, 'structured-mail-outside-link')).toHaveLength(0);
+    expect(textOf(oneByTestId(tree, 'structured-mail-sender-domain'))).toContain('from airline-a.example.com');
     link.props.onPress();
     expect(openExternalUrl).toHaveBeenCalledWith('https://www.airline-a.example.com/checkin?pnr=QX7K2M');
+  });
+
+  it('marks outbound links outside the sender domain as Other site', () => {
+    const tree = show([card('order-and-parcel')], { email: { id: 'm1', from: [{ email: 'orders@outdoor-shop.example.com' }] } });
+    const track = byLabel(tree, /^Track, /)[0];
+    const order = byLabel(tree, /^View order, /)[0];
+    expect(byTestId(track, 'structured-mail-outside-link').map(textOf)).toEqual(['Other site']);
+    expect(byTestId(order, 'structured-mail-outside-link')).toHaveLength(0);
+    expect(textOf(oneByTestId(tree, 'structured-mail-sender-domain'))).toContain('from outdoor-shop.example.com');
   });
 
   it('never renders a link that is not http(s)', () => {
@@ -209,7 +220,7 @@ describe('StructuredMailCards', () => {
   });
 
   it('shows an order with its parcel: number, status, items, total, tracking and links', async () => {
-    const r = region(show([card('order-and-parcel')]), 'Order and delivery');
+    const r = region(show([card('order-and-parcel')], { senderDomain: 'dhl.de' }), 'Order and delivery');
     expect(textOf(title(r))).toBe('Outdoor Shop');
     expect(textOf(r)).toContain('Order · DHL');
     expect(byTestId(r, 'structured-mail-pill').map(textOf)).toEqual(['Shipped']);

@@ -196,4 +196,11 @@ describe('attached and truncated mail', () => {
   it('gives no card when the HTML body value was cut off', () => {
     expect(reason(mail({ ar: AR.pass, truncated: true }))).toBe('truncated');
   });
+
+  it('checks large HTML bodies without backtracking stalls (GHSA-2c3h-qq57-gjfh)', () => {
+    const start = Date.now();
+    const adversarial = `<p>${'From: a\nSent: b\n'.repeat(200)}${'<x '.repeat(4000)}${'-'.repeat(4000)}</p>`;
+    expect(reason(mail({ ar: AR.pass, html: adversarial }))).toBe('trusted');
+    expect(Date.now() - start).toBeLessThan(1500);
+  });
 });

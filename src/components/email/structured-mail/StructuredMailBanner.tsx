@@ -51,5 +51,5 @@ export function StructuredMailBanner({ email, jmapAccountId }: Props) {
     [email],
   );
   if (cards.length === 0) return null;
-  return <StructuredMailCards cards={cards} allowRemoteImages={allowRemoteImages} calendarActions={calendarActions} />;
+  return <StructuredMailCards cards={cards} email={email} allowRemoteImages={allowRemoteImages} calendarActions={calendarActions} />;
 }

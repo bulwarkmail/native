@@ -1,5 +1,5 @@
 // Port of webmail components/email/structured-mail/card-parts.tsx at
-// b0782af2d (same parts, React Native views). App differences: links open
+// a7f1b8725 (same parts, React Native views). App differences: links open
 // through the URL guard (lib/open-url), the reader's zone is the calendar
 // zone setting, and <bdi> isolation is done with Unicode isolates.
 import React from 'react';
@@ -7,8 +7,11 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { ExternalLink, type AppIcon } from '../../icons';
 import { resolveTimeZone } from '../../../lib/calendar-timezone';
 import { openExternalUrl } from '../../../lib/open-url';
+import { brandText, cardForDisplay, cardSenderDomain, isOutsideSender, namesOtherDomain } from '../../../lib/structured-mail/card-trust';
 import { formatMoment, formatMomentTime, isOtherZone, isWebLink, type FormatOptions } from '../../../lib/structured-mail/format';
 import type { Link, Moment, ReservationStatus } from '../../../lib/structured-mail/types';
+
+export { brandText, cardForDisplay, cardSenderDomain, isOutsideSender, namesOtherDomain };
 import { useLocaleStore } from '../../../stores/locale-store';
 import { useSettingsStore } from '../../../stores/settings-store';
 import { useColors } from '../../../theme/colors';
@@ -190,21 +193,35 @@ export function BookingStatusPill({ status }: { status?: ReservationStatus }) {
  * A link from the mail with its host beside the label ("Track · dhl.de").
  * Opens through the app's URL guard, which only hands http(s) to the OS.
  */
-export function CardLink({ link, label, icon: Icon = ExternalLink }: { link?: Link; label: string; icon?: AppIcon }) {
+export function CardLink({ link, label, icon: Icon = ExternalLink, senderDomain = '' }: { link?: Link; label: string; icon?: AppIcon; senderDomain?: string }) {
+  const tTrust = useLocaleStore((s) => s.t);
   const { c, styles } = useCardStyles();
   if (!link || !isWebLink(link)) return null;
+  const outside = isOutsideSender(link.host, senderDomain);
   return (
     <Pressable
       onPress={() => { void openExternalUrl(link.url); }}
       style={({ pressed }) => [styles.action, pressed && styles.actionPressed]}
       accessibilityRole="link"
-      accessibilityLabel={`${label}, ${link.host}`}
+      accessibilityLabel={outside
+        ? `${label}, ${link.host}, ${tTrust('sender_trust.outside_link', 'Other site')}`
+        : `${label}, ${link.host}`}
+      accessibilityHint={outside
+        ? tTrust('sender_trust.outside_link_title', "This link leads to {host}, outside {domain}, the sender's domain.", { host: link.host, domain: senderDomain })
+        : undefined}
       testID="structured-mail-link"
     >
       <Icon size={14} color={c.textSecondary} />
       <Text style={styles.actionText} numberOfLines={1}>{label}</Text>
       {/* The host is how a reader judges the link: wrapped, never cut off. */}
-      <Text style={styles.actionHost}>· {link.host}</Text>
+      <Text style={styles.actionHost}>· {ltr(link.host)}</Text>
+      {outside ? (
+        <View style={[styles.pill, { backgroundColor: c.warningBg }]} testID="structured-mail-outside-link">
+          <Text style={[styles.pillText, { color: c.warning }]} numberOfLines={1}>
+            {tTrust('sender_trust.outside_link', 'Other site')}
+          </Text>
+        </View>
+      ) : null}
     </Pressable>
   );
 }
@@ -223,11 +240,15 @@ interface CardShellProps {
   children?: React.ReactNode;
   actions?: React.ReactNode;
   kind: string;
+  /** The verified sender domain (cardSenderDomain), shown beside the card kind. */
+  senderDomain?: string;
 }
 
 /** The banner layout every card shares (CalendarInvitationBanner's look). */
-export function CardShell({ name, icon: Icon, cancelled = false, eyebrow, title, titleLabel, pills, children, actions, kind }: CardShellProps) {
+export function CardShell({ name, icon: Icon, cancelled = false, eyebrow, title, titleLabel, pills, children, actions, kind, senderDomain = '' }: CardShellProps) {
+  const tTrust = useLocaleStore((s) => s.t);
   const { c, styles } = useCardStyles();
+  const shownTitle = titleLabel ? title : isolate(title);
   return (
     <View style={styles.card} accessibilityLabel={name} testID={`structured-mail-card-${kind}`}>
       <View style={[styles.badge, cancelled && styles.badgeCancelled]} importantForAccessibility="no-hide-descendants">
@@ -235,14 +256,25 @@ export function CardShell({ name, icon: Icon, cancelled = false, eyebrow, title,
       </View>
       <View style={styles.body}>
         <View>
-          <Text style={styles.eyebrow}>{eyebrow}</Text>
+          <Text style={styles.eyebrow}>
+            {eyebrow}
+            {senderDomain ? (
+              <Text
+                testID="structured-mail-sender-domain"
+                accessibilityHint={tTrust('sender_trust.card_sender_title', "This message passed the mail server's sender check for {domain}.", { domain: senderDomain })}
+              >
+                {' · '}
+                {tTrust('sender_trust.card_sender', 'from {domain}', { domain: senderDomain })}
+              </Text>
+            ) : null}
+          </Text>
           <Text
             style={[styles.title, cancelled && styles.titleCancelled]}
             accessibilityRole="header"
             accessibilityLabel={titleLabel}
             testID="structured-mail-title"
           >
-            {title}
+            {shownTitle}
           </Text>
         </View>
         {pills ? <View style={styles.pills}>{pills}</View> : null}
@@ -253,8 +285,8 @@ export function CardShell({ name, icon: Icon, cancelled = false, eyebrow, title,
   );
 }
 
-/** "Flight · Lufthansa"; the kind alone when the provider is missing or already the title. */
-export function eyebrowText(kind: string, provider: string | undefined, title: string): string {
-  const p = provider?.trim();
-  return p && p.toLowerCase() !== title.trim().toLowerCase() ? `${kind} · ${p}` : kind;
+/** "Flight · Lufthansa"; the kind alone when the provider is missing, already the title, or names another domain. */
+export function eyebrowText(kind: string, provider: string | undefined, title: string, senderDomain = ''): string {
+  const p = brandText(provider, senderDomain);
+  return p && p.toLowerCase() !== title.trim().toLowerCase() ? `${kind} · ${isolate(p)}` : kind;
 }
