@@ -1088,7 +1088,7 @@ export default function FilesScreen() {
               <View style={styles.toolbarLeft}>
                 <Pressable
                   onPress={toggleSelectAll}
-                  hitSlop={8}
+                  hitSlop={10}
                   style={styles.selectAllBtn}
                   disabled={visibleFiles.length === 0}
                   accessibilityRole="checkbox"
@@ -1101,7 +1101,7 @@ export default function FilesScreen() {
                 </Pressable>
                 <Pressable
                   onPress={() => setSortSheetOpen(true)}
-                  hitSlop={6}
+                  hitSlop={{ top: 8, bottom: 8, left: 6, right: 6 }}
                   style={styles.sortTrigger}
                   accessibilityRole="button"
                   accessibilityLabel={t('files.settings_default_sort', 'Default sort')}

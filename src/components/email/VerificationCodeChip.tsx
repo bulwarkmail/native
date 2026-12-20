@@ -69,7 +69,7 @@ export function VerificationCodeChip({ code, disabled, inList }: Props) {
       <Pressable
         onPress={copy}
         disabled={disabled}
-        hitSlop={6}
+        hitSlop={{ top: 10, bottom: 10, left: 6, right: 6 }}
         style={({ pressed }) => [styles.chip, pressed && styles.chipPressed]}
         accessibilityRole="button"
         accessibilityLabel={label}

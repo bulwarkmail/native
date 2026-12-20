@@ -473,7 +473,7 @@ export default function ContactsScreen({ onOpenContact, activeContactId = null }
           )}
           <Pressable
             onPress={() => setFiltersOpen((v) => !v)}
-            hitSlop={8}
+            hitSlop={14}
             accessibilityRole="button"
             accessibilityLabel={t('contacts.filters.toggle', 'Filters')}
             accessibilityState={{ expanded: filtersOpen }}

@@ -87,7 +87,9 @@ export default function ContactListRow({
           hitSlop={6}
           accessibilityRole="checkbox"
           accessibilityState={{ checked: !!selected }}
-          accessibilityLabel={t('contacts.shortcuts.toggle', 'Select or deselect')}
+          accessibilityLabel={selected
+            ? t('contacts.deselect_contact', 'Deselect {name}', { name })
+            : t('contacts.select_contact', 'Select {name}', { name })}
         >
           {avatar}
         </Pressable>

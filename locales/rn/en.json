@@ -235,6 +235,7 @@
     "create_hint_mobile": "Long-press to create a group instead",
     "delete_category": "Delete category",
     "delete_confirm_title": "Delete contact",
+    "deselect_contact": "Deselect {name}",
     "detail": {
       "add_to_group_failed": "Add to group failed",
       "copy_name": "{name} (Copy)",

@@ -241,7 +241,7 @@ export function MessageHeader({ email, identities, headerInfo, onToggleStar, onA
           {onToggleStar && (
             <Pressable
               onPress={() => onToggleStar(email)}
-              hitSlop={8}
+              hitSlop={13}
               style={styles.star}
               accessibilityRole="button"
               accessibilityLabel={starred ? t('email_viewer.unstar', 'Unstar') : t('email_viewer.star', 'Star')}
@@ -306,7 +306,7 @@ export function MessageHeader({ email, identities, headerInfo, onToggleStar, onA
       )}
 
       {!compact && (
-        <Pressable onPress={() => setShowDetails((v) => !v)} style={styles.detailsToggle} hitSlop={6}>
+        <Pressable onPress={() => setShowDetails((v) => !v)} style={styles.detailsToggle} hitSlop={{ top: 14, bottom: 14, left: 8, right: 8 }}>
           {showDetails ? <ChevronUp size={14} color={c.primary} /> : <ChevronDown size={14} color={c.primary} />}
           <Text style={styles.detailsToggleText}>
             {showDetails ? t('email_viewer.hide_details', 'Hide details') : t('email_viewer.show_details', 'Show details')}
