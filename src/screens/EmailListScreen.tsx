@@ -44,6 +44,7 @@ import { VerificationCodeChip, useListVerificationCode } from '../components/ema
 import { useSenderWarning } from '../components/email/use-sender-warning';
 import { brandIndicatorDomain } from '../lib/avatar-bimi';
 import { useInternalMailDomains } from '../lib/avatar-internal-domains';
+import { resolveMailListViewState } from '../lib/mail-list-empty-state';
 import type { LoadListAttachments } from '../lib/list-attachments';
 import { useNetworkStore } from '../stores/network-store';
 import {
@@ -582,7 +583,16 @@ export default function EmailListScreen({
   const [drawerOpenAccountMenu, setDrawerOpenAccountMenu] = React.useState(false);
   const [headerMoreOpen, setHeaderMoreOpen] = React.useState(false);
   const [filterMenuOpen, setFilterMenuOpen] = React.useState(false);
-  const activeAccountId = useAuthStore((s) => s.activeAccountId);
+  const authAccountId = useAuthStore((s) => s.activeAccountId);
+  const persistedAccountId = useAccountStore((s) => s.activeAccountId);
+  const hasRestoredSession = useAuthStore((s) => s.hasRestoredSession);
+  const authLoading = useAuthStore((s) => s.isLoading);
+  const activeAccountId = authAccountId ?? persistedAccountId;
+  const [emailHydrated, setEmailHydrated] = React.useState(() => useEmailStore.persist.hasHydrated());
+  React.useEffect(() => {
+    if (emailHydrated) return undefined;
+    return useEmailStore.persist.onFinishHydration(() => setEmailHydrated(true));
+  }, [emailHydrated]);
   const authUsername = useAuthStore((s) => s.username);
   const accounts = useAccountStore((s) => s.accounts);
   const activeAccount = React.useMemo(
@@ -2108,59 +2118,84 @@ export default function EmailListScreen({
       )}
 
       {/* Email list */}
-      {refusedAccountId ? (
-        <RefusedAccountPrompt accountId={refusedAccountId} />
-      ) : loading && emails.length === 0 ? (
-        <View style={styles.loadingContainer}>
-          <ActivityIndicator color={c.primary} />
-          <Text style={styles.loadingText}>{t('email_list.loading', 'Loading emails...')}</Text>
-        </View>
-      ) : error && emails.length === 0 ? (
-        <View style={styles.loadingContainer}>
-          <Text style={styles.errorText}>
-            {networkOnline
-              ? error
-              : t('email_list.offline_nothing_cached', 'No connection. Showing nothing because no mail has been cached yet.')}
-          </Text>
-          <Pressable
-            onPress={() => {
-              // A failed first load left no folders behind (lazy provisioning,
-              // #217): retry the mailbox fetch — refreshEmails() would return
-              // immediately with no folder selected.
-              if (mailboxes.length === 0 || !currentMailboxId) void fetchMailboxes();
-              else void refreshEmails();
-            }}
-          >
-            <Text style={styles.retryText}>{t('common.retry', 'Retry')}</Text>
-          </Pressable>
-        </View>
-      ) : mailboxes.length === 0 ? (
-        <View style={styles.loadingContainer}>
-          <Text style={styles.loadingText}>{t('email_list.no_mailboxes', 'No mailboxes found')}</Text>
-          <Text style={styles.hintText}>
-            {t('email_list.no_mailboxes_hint', 'Check that your JMAP account has mail capability.')}
-          </Text>
-          <Pressable onPress={() => { void fetchMailboxes(); }}>
-            <Text style={styles.retryText}>{t('common.retry', 'Retry')}</Text>
-          </Pressable>
-        </View>
-      ) : emails.length === 0 ? (
-        <View style={styles.loadingContainer}>
-          <Text style={styles.loadingText}>
-            {hasActiveSearchOrFilter
-              ? t('email_list.no_search_results', 'No emails found')
-              : t('email_list.no_emails_in', `No emails in ${headerTitle}`, { folder: headerTitle })}
-          </Text>
-          {currentMailbox && !hasActiveSearchOrFilter ? (
-            <Text style={styles.hintText}>
-              {t('email_list.folder_counts', '{total} total · {unread} unread', {
-                total: currentMailbox.totalEmails,
-                unread: currentMailbox.unreadEmails,
-              })}
-            </Text>
-          ) : null}
-        </View>
-      ) : (
+      {(() => {
+        const viewState = resolveMailListViewState({
+          refusedAccountId,
+          emailHydrated,
+          hasRestoredSession,
+          authLoading,
+          loading,
+          error,
+          networkOnline,
+          mailboxCount: mailboxes.length,
+          emailCount: emails.length,
+        });
+        if (viewState === 'refused' && refusedAccountId) {
+          return <RefusedAccountPrompt accountId={refusedAccountId} />;
+        }
+        if (viewState === 'loading') {
+          return (
+            <View style={styles.loadingContainer}>
+              <ActivityIndicator color={c.primary} />
+              <Text style={styles.loadingText}>{t('email_list.loading', 'Loading emails...')}</Text>
+            </View>
+          );
+        }
+        if (viewState === 'error' || viewState === 'offline_empty') {
+          return (
+            <View style={styles.loadingContainer}>
+              <Text style={styles.errorText}>
+                {networkOnline && error
+                  ? error
+                  : t('email_list.offline_nothing_cached', 'No connection. Showing nothing because no mail has been cached yet.')}
+              </Text>
+              <Pressable
+                onPress={() => {
+                  // A failed first load left no folders behind (lazy provisioning,
+                  // #217): retry the mailbox fetch — refreshEmails() would return
+                  // immediately with no folder selected.
+                  if (mailboxes.length === 0 || !currentMailboxId) void fetchMailboxes();
+                  else void refreshEmails();
+                }}
+              >
+                <Text style={styles.retryText}>{t('common.retry', 'Retry')}</Text>
+              </Pressable>
+            </View>
+          );
+        }
+        if (viewState === 'no_mailboxes') {
+          return (
+            <View style={styles.loadingContainer}>
+              <Text style={styles.loadingText}>{t('email_list.no_mailboxes', 'No mailboxes found')}</Text>
+              <Text style={styles.hintText}>
+                {t('email_list.no_mailboxes_hint', 'Check that your JMAP account has mail capability.')}
+              </Text>
+              <Pressable onPress={() => { void fetchMailboxes(); }}>
+                <Text style={styles.retryText}>{t('common.retry', 'Retry')}</Text>
+              </Pressable>
+            </View>
+          );
+        }
+        if (viewState === 'empty_folder') {
+          return (
+            <View style={styles.loadingContainer}>
+              <Text style={styles.loadingText}>
+                {hasActiveSearchOrFilter
+                  ? t('email_list.no_search_results', 'No emails found')
+                  : t('email_list.no_emails_in', `No emails in ${headerTitle}`, { folder: headerTitle })}
+              </Text>
+              {currentMailbox && !hasActiveSearchOrFilter ? (
+                <Text style={styles.hintText}>
+                  {t('email_list.folder_counts', '{total} total · {unread} unread', {
+                    total: currentMailbox.totalEmails,
+                    unread: currentMailbox.unreadEmails,
+                  })}
+                </Text>
+              ) : null}
+            </View>
+          );
+        }
+        return (
         <SwipeLockedFlatList
           ref={listRef}
           data={visibleEmails}
@@ -2179,7 +2214,8 @@ export default function EmailListScreen({
           onRefresh={pullRefresh.onRefresh}
           {...rowHoverListProps}
         />
-      )}
+        );
+      })()}
 
       <ComposeFab onPress={() => onComposePress?.()} split={isSplit} />
 

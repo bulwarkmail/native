@@ -1293,7 +1293,9 @@ function EmailPane({
   const dateLocale = useSettingsStore((s) => s.dateLocale);
   const timeFormat = useSettingsStore((s) => s.timeFormat);
   const locale = useLocaleStore((s) => s.locale);
-  const activeAccountId = useAuthStore((s) => s.activeAccountId);
+  const authAccountId = useAuthStore((s) => s.activeAccountId);
+  const persistedAccountId = useAccountStore((s) => s.activeAccountId);
+  const activeAccountId = authAccountId ?? persistedAccountId;
   const authUsername = useAuthStore((s) => s.username);
   const accounts = useAccountStore((s) => s.accounts);
   const activeAccount = accounts.find((a) => a.id === activeAccountId);
