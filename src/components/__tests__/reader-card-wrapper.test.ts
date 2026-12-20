@@ -10,7 +10,7 @@ import path from 'node:path';
 // this checks the wiring.
 
 const src = fs.readFileSync(path.resolve(__dirname, '..', '..', 'screens/EmailThreadScreen.tsx'), 'utf8');
-const cards = src.slice(src.indexOf('{members.map((m) => {'), src.indexOf('<View style={styles.quickReplySlot}>'));
+const cards = src.slice(src.indexOf('{members.map((m) => {'), src.indexOf('styles.quickReplySlot'));
 
 describe('reader conversation cards', () => {
   it('keeps every card in the same wrapper so the opened one is not remounted', () => {

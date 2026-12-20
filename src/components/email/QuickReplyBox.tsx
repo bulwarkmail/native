@@ -1,6 +1,6 @@
 import React from 'react';
 import { View, Text, StyleSheet, TextInput, Pressable, ActivityIndicator, Alert, Keyboard } from 'react-native';
-import { Send, Maximize2 } from '../icons';
+import { Send, Maximize2, X } from '../icons';
 import type { Email } from '../../api/types';
 import { spacing, radius, typography, type ThemePalette } from '../../theme/tokens';
 import { useColors } from '../../theme/colors';
@@ -45,6 +45,12 @@ interface Props {
   onSent?: (email: Email) => void;
   onFocus?: () => void;
   onBlur?: () => void;
+  /** Focus the reply input once the reply dock opens. */
+  autoFocus?: boolean;
+  /** Close the reply dock when empty. */
+  onCancel?: () => void;
+  /** Expand the input to fill the reply dock pane. */
+  docked?: boolean;
 }
 
 /**
@@ -52,7 +58,9 @@ interface Props {
  * to the sender with the original quoted, sent through the identity that
  * received the message. "More options" hands the text to the full composer.
  */
-export function QuickReplyBox({ email, jmapAccountId, onMoreOptions, onSent, onFocus, onBlur }: Props) {
+export function QuickReplyBox({
+  email, jmapAccountId, onMoreOptions, onSent, onFocus, onBlur, autoFocus, onCancel, docked,
+}: Props) {
   const c = useColors();
   const styles = React.useMemo(() => makeStyles(c), [c]);
   const t = useLocaleStore((s) => s.t);
@@ -72,6 +80,12 @@ export function QuickReplyBox({ email, jmapAccountId, onMoreOptions, onSent, onF
   const draftKey = quickReplyKey(ownerLoginRef.current, jmapAccountId, email.id);
   const { text, setText, busy, run, markSending, transfer } = useQuickReplyDraft(draftKey);
   const sending = busy === 'sending';
+  const inputRef = React.useRef<TextInput>(null);
+  React.useEffect(() => {
+    if (!autoFocus) return;
+    const id = setTimeout(() => inputRef.current?.focus(), 60);
+    return () => clearTimeout(id);
+  }, [autoFocus]);
 
   const from = email.from?.[0];
   if (!from?.email || email.keywords?.$draft) return null;
@@ -291,8 +305,9 @@ export function QuickReplyBox({ email, jmapAccountId, onMoreOptions, onSent, onF
   };
 
   return (
-    <View style={styles.box}>
+    <View style={[styles.box, docked && styles.boxDocked]}>
       <TextInput
+        ref={inputRef}
         // No full-screen keyboard in landscape: it would hide the suggestions
         // and the text around the field.
         disableFullscreenUI
@@ -303,15 +318,29 @@ export function QuickReplyBox({ email, jmapAccountId, onMoreOptions, onSent, onF
         onBlur={onBlur}
         placeholder={t('email_viewer.quick_reply_placeholder', 'Write a quick reply...')}
         placeholderTextColor={c.mutedForeground}
-        style={styles.input}
+        style={[styles.input, docked && styles.inputDocked]}
         multiline
         editable={busy === null}
       />
       <View style={styles.actions}>
-        <Pressable style={styles.more} onPress={() => transfer(onMoreOptions)} disabled={busy !== null} hitSlop={10} accessibilityRole="button">
-          <Maximize2 size={14} color={c.textSecondary} />
-          <Text style={styles.moreText}>{t('email_viewer.more_options', 'More options')}</Text>
-        </Pressable>
+        <View style={styles.leftActions}>
+          <Pressable style={styles.more} onPress={() => transfer(onMoreOptions)} disabled={busy !== null} hitSlop={10} accessibilityRole="button">
+            <Maximize2 size={14} color={c.textSecondary} />
+            <Text style={styles.moreText}>{t('email_viewer.more_options', 'More options')}</Text>
+          </Pressable>
+          {onCancel && !text.trim() && (
+            <Pressable
+              style={styles.cancelBtn}
+              onPress={() => { Keyboard.dismiss(); onCancel(); }}
+              disabled={busy !== null}
+              hitSlop={10}
+              accessibilityRole="button"
+              accessibilityLabel={t('common.close', 'Close')}
+            >
+              <X size={16} color={c.textSecondary} />
+            </Pressable>
+          )}
+        </View>
         <Pressable
           style={[styles.send, (!text.trim() || sending) && styles.sendDisabled]}
           onPress={send}
@@ -340,6 +369,14 @@ function makeStyles(c: ThemePalette) {
       padding: spacing.sm,
       gap: spacing.sm,
     },
+    boxDocked: {
+      flex: 1,
+      marginHorizontal: 0,
+      marginVertical: 0,
+      borderWidth: 0,
+      borderRadius: 0,
+      padding: spacing.md,
+    },
     input: {
       ...typography.body,
       color: c.text,
@@ -349,7 +386,14 @@ function makeStyles(c: ThemePalette) {
       paddingVertical: spacing.xs,
       textAlignVertical: 'top',
     },
+    inputDocked: {
+      flex: 1,
+      minHeight: 160,
+      maxHeight: undefined,
+    },
     actions: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+    leftActions: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
+    cancelBtn: { padding: 4 },
     more: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingVertical: 4 },
     moreText: { ...typography.caption, color: c.textSecondary },
     send: {

@@ -11,7 +11,7 @@ import { useIsFocused } from '@react-navigation/native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import {
   ArrowLeft, Star, Trash2, MoreVertical, Reply, ReplyAll, Forward,
-  ChevronLeft, ChevronRight, Archive, Mail, MailOpen,
+  ChevronLeft, ChevronRight, ChevronDown, ChevronUp, Archive, Mail, MailOpen,
   FolderInput, ShieldAlert, ShieldCheck, X, Check,
   Code, Download, Tag, Sun, Moon, FileText, Type,
   MailForward, FishHook, FilterCog, User, Restore,
@@ -32,6 +32,11 @@ import { MoveSheet } from '../components/MoveSheet';
 import { ThreadMessageCard, ThreadCardPlaceholder } from '../components/email/ThreadMessageCard';
 import { QuickReplyBox } from '../components/email/QuickReplyBox';
 import { AddressActionSheet } from '../components/email/AddressActionSheet';
+import SenderAvatar from '../components/SenderAvatar';
+import { useAccountStore } from '../stores/account-store';
+import { useAuthStore } from '../stores/auth-store';
+import { cleanPreview } from '../lib/preview-text';
+import { formatListDate } from '../lib/date-format';
 import { useEmailStore, listRowsOfAccount } from '../stores/email-store';
 import { toast } from '../stores/toast-store';
 import {
@@ -915,58 +920,107 @@ function EmailViewer({ route, navigation, embedded = false, onActiveChange }: Pr
           </Pressable>
         )}
         <View style={styles.toolbarActions}>
-          {relocatedActions.map((id) => {
-            const def = quickActionRegistry[id];
-            return (
+          {!wideWindow ? (
+            <>
+              {canArchive && (
+                <ToolbarButton
+                  icon={<Archive size={18} color={c.textSecondary} />}
+                  label={t('email_viewer.archive', 'Archive')}
+                  onPress={onArchive}
+                />
+              )}
               <ToolbarButton
-                key={id}
-                icon={def.icon(18, c.textSecondary)}
-                label={def.label}
-                onPress={def.onPress}
+                icon={<Trash2 size={18} color={c.textSecondary} />}
+                label={t('email_viewer.delete', 'Delete')}
+                onPress={onDelete}
               />
-            );
-          })}
-          <ToolbarButton
-            icon={<Trash2 size={18} color={c.textSecondary} />}
-            label={t('email_viewer.delete', 'Delete')}
-            onPress={onDelete}
-          />
-          {showArchive && (
-            <ToolbarButton
-              icon={<Archive size={18} color={c.textSecondary} />}
-              label={t('email_viewer.archive', 'Archive')}
-              onPress={onArchive}
-            />
-          )}
-          {showMarkUnread && (
-            <ToolbarButton
-              icon={
-                unread ? (
-                  <MailOpen size={18} color={c.textSecondary} />
-                ) : (
-                  <Mail size={18} color={c.textSecondary} />
-                )
-              }
-              label={unread ? t('email_viewer.read', 'Read') : t('email_viewer.unread', 'Unread')}
-              onPress={onToggleUnread}
-            />
-          )}
-          <ToolbarButton
-            icon={
-              <Star
-                size={18}
-                color={starred ? c.starred : c.textSecondary}
-                fill={starred ? c.starred : 'transparent'}
+              {!!sourceMailbox && (
+                <ToolbarButton
+                  icon={<FolderInput size={18} color={c.textSecondary} />}
+                  label={t('email_viewer.move', 'Move')}
+                  onPress={() => setMoveMenuOpen(true)}
+                />
+              )}
+              {canToggleSpam && (
+                <ToolbarButton
+                  icon={isInJunk ? <ShieldCheck size={18} color={c.success} /> : <ShieldAlert size={18} color={c.error} />}
+                  label={isInJunk ? t('email_viewer.not_spam_short', 'Not spam') : t('email_viewer.spam.button_title', 'Report spam')}
+                  onPress={onToggleSpam}
+                />
+              )}
+              <ToolbarButton
+                icon={
+                  unread ? (
+                    <MailOpen size={18} color={c.textSecondary} />
+                  ) : (
+                    <Mail size={18} color={c.textSecondary} />
+                  )
+                }
+                label={unread ? t('email_viewer.read', 'Read') : t('email_viewer.unread', 'Unread')}
+                onPress={onToggleUnread}
               />
-            }
-            label={starred ? t('email_viewer.unstar', 'Unstar') : t('email_viewer.star', 'Star')}
-            onPress={onToggleStar}
-          />
-          <ToolbarButton
-            icon={<MoreVertical size={18} color={c.textSecondary} />}
-            label={t('email_viewer.more', 'More')}
-            onPress={() => setMoreMenuOpen(true)}
-          />
+              <ToolbarButton
+                icon={<MoreVertical size={18} color={c.textSecondary} />}
+                label={t('email_viewer.more', 'More')}
+                onPress={() => setMoreMenuOpen(true)}
+              />
+            </>
+          ) : (
+            <>
+              {relocatedActions.map((id) => {
+                const def = quickActionRegistry[id];
+                return (
+                  <ToolbarButton
+                    key={id}
+                    icon={def.icon(18, c.textSecondary)}
+                    label={def.label}
+                    onPress={def.onPress}
+                  />
+                );
+              })}
+              <ToolbarButton
+                icon={<Trash2 size={18} color={c.textSecondary} />}
+                label={t('email_viewer.delete', 'Delete')}
+                onPress={onDelete}
+              />
+              {showArchive && (
+                <ToolbarButton
+                  icon={<Archive size={18} color={c.textSecondary} />}
+                  label={t('email_viewer.archive', 'Archive')}
+                  onPress={onArchive}
+                />
+              )}
+              {showMarkUnread && (
+                <ToolbarButton
+                  icon={
+                    unread ? (
+                      <MailOpen size={18} color={c.textSecondary} />
+                    ) : (
+                      <Mail size={18} color={c.textSecondary} />
+                    )
+                  }
+                  label={unread ? t('email_viewer.read', 'Read') : t('email_viewer.unread', 'Unread')}
+                  onPress={onToggleUnread}
+                />
+              )}
+              <ToolbarButton
+                icon={
+                  <Star
+                    size={18}
+                    color={starred ? c.starred : c.textSecondary}
+                    fill={starred ? c.starred : 'transparent'}
+                  />
+                }
+                label={starred ? t('email_viewer.unstar', 'Unstar') : t('email_viewer.star', 'Star')}
+                onPress={onToggleStar}
+              />
+              <ToolbarButton
+                icon={<MoreVertical size={18} color={c.textSecondary} />}
+                label={t('email_viewer.more', 'More')}
+                onPress={() => setMoreMenuOpen(true)}
+              />
+            </>
+          )}
         </View>
       </View>
 
@@ -1231,6 +1285,22 @@ function EmailPane({
   // The quick reply box can be turned off (webmail #1370).
   const quickReplyEnabled = useSettingsStore((s) => s.quickReplyEnabled);
   const readingWidth = useSettingsStore((s) => s.readingWidth);
+  const dateFormat = useSettingsStore((s) => s.dateFormat);
+  const dateLocale = useSettingsStore((s) => s.dateLocale);
+  const timeFormat = useSettingsStore((s) => s.timeFormat);
+  const locale = useLocaleStore((s) => s.locale);
+  const activeAccountId = useAuthStore((s) => s.activeAccountId);
+  const authUsername = useAuthStore((s) => s.username);
+  const accounts = useAccountStore((s) => s.accounts);
+  const activeAccount = accounts.find((a) => a.id === activeAccountId);
+  const activeAccountName = activeAccount?.displayName || activeAccount?.email || authUsername || '';
+  const activeAccountEmail = activeAccount?.email || authUsername || '';
+  const [replyDocked, setReplyDocked] = React.useState(false);
+  const [showDockedMessage, setShowDockedMessage] = React.useState(false);
+  React.useEffect(() => {
+    setReplyDocked(false);
+    setShowDockedMessage(false);
+  }, [id]);
   const layout = useLayout();
   const scaledType = useTypography();
   const textFactor = mailTextFactor(scaledType.body.fontSize / tokenTypography.body.fontSize, PixelRatio.getFontScale());
@@ -1442,6 +1512,14 @@ function EmailPane({
     isInputFocused.current = false;
   };
 
+  const canQuickReply = quickReplyEnabled && !!newest && newestLoaded && !newest.keywords?.$draft && !!newest.from?.[0]?.email;
+  const hideMessagesForDock = canQuickReply && replyDocked && !showDockedMessage;
+  const replySenderName = newest?.from?.[0]?.name || newest?.from?.[0]?.email || '';
+  const replyExcerpt = singleLine(cleanPreview(newest?.preview)) || subject;
+  const replyDate = newest?.receivedAt
+    ? formatListDate(newest.receivedAt, { dateFormat, dateLocale, timeFormat, locale, t })
+    : '';
+
   const paneBody = (
     <>
       {/* Subject block */}
@@ -1479,8 +1557,22 @@ function EmailPane({
         </View>
       </View>
 
+      {hideMessagesForDock && (
+        <Pressable
+          onPress={() => setShowDockedMessage(true)}
+          style={styles.dockedMessageBar}
+          accessibilityRole="button"
+          accessibilityLabel={t('mail_p2_conv.show_message', 'Show the message')}
+        >
+          <Text style={styles.dockedMessageSender} numberOfLines={1}>{replySenderName}</Text>
+          <Text style={styles.dockedMessageExcerpt} numberOfLines={1}>{replyExcerpt}</Text>
+          {!!replyDate && <Text style={styles.dockedMessageDate}>{replyDate}</Text>}
+          <ChevronDown size={16} color={c.textMuted} />
+        </Pressable>
+      )}
+
       <View
-        style={asConversation ? undefined : styles.paneFill}
+        style={[asConversation ? undefined : styles.paneFill, hideMessagesForDock && styles.hidden]}
         onLayout={(e) => { cardsTopRef.current = e.nativeEvent.layout.y; }}
       >
         {Array.from({ length: pendingCards }, (_, i) => <ThreadCardPlaceholder key={`pending-${i}`} />)}
@@ -1536,17 +1628,62 @@ function EmailPane({
         })}
       </View>
 
-      <View style={styles.quickReplySlot}>
-        {quickReplyEnabled && newest && newestLoaded && (
-          <QuickReplyBox
-            email={newest}
-            jmapAccountId={jmapAccountId}
-            // The text typed so far moves into the full composer.
-            onMoreOptions={(draft) => onReply('reply', newest, draft)}
-            onSent={onEmailPatched}
-            onFocus={handleQuickReplyFocus}
-            onBlur={handleQuickReplyBlur}
-          />
+      <View style={[styles.quickReplySlot, hideMessagesForDock && styles.quickReplySlotDocked]}>
+        {canQuickReply && newest && !replyDocked && (
+          <Pressable
+            onPress={() => {
+              setReplyDocked(true);
+              setShowDockedMessage(false);
+            }}
+            style={styles.replyPromptBar}
+            accessibilityRole="button"
+            accessibilityLabel={t('compose_words.quick_reply_to', 'Reply to {names}…', { names: replySenderName })}
+          >
+            <SenderAvatar name={activeAccountName} email={activeAccountEmail} size={32} disableImages />
+            <View style={styles.replyPromptField}>
+              <Text style={styles.replyPromptText} numberOfLines={1}>
+                {t('compose_words.quick_reply_to', 'Reply to {names}…', { names: replySenderName })}
+              </Text>
+            </View>
+          </Pressable>
+        )}
+        {canQuickReply && newest && replyDocked && showDockedMessage && (
+          <Pressable
+            onPress={() => setShowDockedMessage(false)}
+            style={styles.dockBackBar}
+            accessibilityRole="button"
+            accessibilityLabel={t('mail_p2_conv.back_to_reply', 'Back to your reply')}
+          >
+            <ChevronUp size={16} color={c.textMuted} />
+            <Text style={styles.dockBackText}>{t('mail_p2_conv.back_to_reply', 'Back to your reply')}</Text>
+          </Pressable>
+        )}
+        {canQuickReply && newest && replyDocked && (
+          <View style={showDockedMessage ? styles.hidden : styles.paneFill}>
+            <QuickReplyBox
+              email={newest}
+              jmapAccountId={jmapAccountId}
+              autoFocus={!showDockedMessage}
+              docked
+              onCancel={() => {
+                setReplyDocked(false);
+                setShowDockedMessage(false);
+              }}
+              // The text typed so far moves into the full composer.
+              onMoreOptions={(draft) => {
+                setReplyDocked(false);
+                setShowDockedMessage(false);
+                onReply('reply', newest, draft);
+              }}
+              onSent={(sent) => {
+                setReplyDocked(false);
+                setShowDockedMessage(false);
+                onEmailPatched(sent);
+              }}
+              onFocus={handleQuickReplyFocus}
+              onBlur={handleQuickReplyBlur}
+            />
+          </View>
         )}
       </View>
     </>
@@ -2102,6 +2239,71 @@ function makeStyles(c: ThemePalette, typography: ScaledTypography = tokenTypogra
     overflow: 'hidden',
   },
   quickReplySlot: { marginTop: 'auto' },
+  quickReplySlotDocked: { flex: 1, marginTop: 0 },
+  hidden: { display: 'none' },
+  replyPromptBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.md,
+    paddingHorizontal: spacing.lg,
+    paddingVertical: spacing.md,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: c.border,
+    backgroundColor: c.background,
+  },
+  replyPromptField: {
+    flex: 1,
+    minHeight: 40,
+    justifyContent: 'center',
+    paddingHorizontal: spacing.md,
+    borderRadius: radius.md,
+    borderWidth: 1,
+    borderColor: c.border,
+    backgroundColor: c.background,
+  },
+  replyPromptText: {
+    ...typography.body,
+    color: c.mutedForeground,
+  },
+  dockedMessageBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+    height: 44,
+    paddingHorizontal: spacing.lg,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: c.border,
+    backgroundColor: c.background,
+  },
+  dockedMessageSender: {
+    ...typography.bodySemibold,
+    color: c.text,
+    maxWidth: '38%',
+  },
+  dockedMessageExcerpt: {
+    ...typography.body,
+    color: c.mutedForeground,
+    flex: 1,
+    minWidth: 0,
+  },
+  dockedMessageDate: {
+    ...typography.caption,
+    color: c.mutedForeground,
+  },
+  dockBackBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+    height: 44,
+    paddingHorizontal: spacing.lg,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: c.border,
+    backgroundColor: c.surface,
+  },
+  dockBackText: {
+    ...typography.bodyMedium,
+    color: c.textSecondary,
+  },
 
   // Loading skeleton
   skeletonBone: {
