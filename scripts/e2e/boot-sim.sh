@@ -18,13 +18,27 @@ case "$DEVICE" in
   *) echo "unknown device $DEVICE" >&2; exit 1 ;;
 esac
 
-# The newest matching device type on the newest iOS runtime the image ships.
-RUNTIME=$(xcrun simctl list runtimes available -j | jq -r '[.runtimes[] | select(.platform == "iOS")] | sort_by(.version | split(".") | map(tonumber)) | last | .identifier')
-UDID=$(xcrun simctl list devices available -j | jq -r --arg rt "$RUNTIME" --arg re "$PATTERN" '
-  [.devices[$rt][] | select(.name | test($re))] | last | .udid // empty')
-if [ -z "$UDID" ]; then
+# The newest matching (non-Duo) device on the newest iOS runtime that has one.
+# On xcode-27, iOS 27.1 ships only iPhone Duo while 27.0/27.2 ship iPhone + iPad.
+RUNTIMES_JSON=$(xcrun simctl list runtimes available -j)
+DEVICES_JSON=$(xcrun simctl list devices available -j)
+PICK=$(jq -rn --argjson rt "$RUNTIMES_JSON" --argjson dev "$DEVICES_JSON" --arg re "$PATTERN" '
+  [ $rt.runtimes[]
+    | select(.platform == "iOS")
+    | . as $r
+    | [ ($dev.devices[$r.identifier] // [])[]
+        | select((.name | test($re)) and (.name | contains("Duo") | not)) ] as $matches
+    | select(($matches | length) > 0)
+    | { version: ($r.version | split(".") | map(tonumber)), runtime: $r.identifier, udid: ($matches | last | .udid) }
+  ]
+  | sort_by(.version)
+  | last // empty
+  | "\(.runtime)\t\(.udid)"
+')
+IFS=$'\t' read -r RUNTIME UDID <<< "$PICK"
+if [ -z "${UDID:-}" ]; then
   xcrun simctl list devices available
-  echo "::error::No $DEVICE simulator on $RUNTIME"
+  echo "::error::No $DEVICE simulator available"
   exit 1
 fi
 NAME=$(xcrun simctl list devices -j | jq -r --arg u "$UDID" '.devices[][] | select(.udid == $u) | .name')

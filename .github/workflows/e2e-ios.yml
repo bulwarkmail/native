@@ -41,7 +41,7 @@ on:
         default: "5"
         required: false
       scene_lifecycle:
-        description: "Build with the scene life cycle (IOS_SCENE_LIFECYCLE=1, plugins/ios-scene-lifecycle.js), to run the legs under scenes. Ignored with app_run_id: the legs test that run's app"
+        description: "Build on xcode-27 with the scene life cycle (IOS_SCENE_LIFECYCLE=1, plugins/ios-scene-lifecycle.js) and run legs on xcode-27 iOS 27 simulators"
         type: boolean
         default: false
   release:
@@ -68,7 +68,7 @@ jobs:
     steps:
       - name: Say when scene_lifecycle has no effect
         if: inputs.scene_lifecycle && inputs.app_run_id != ''
-        run: echo "::warning::scene_lifecycle is ignored with app_run_id; the legs test the app that run built"
+        run: echo "::warning::scene_lifecycle runs reused-app legs on xcode-27, while the app itself comes from app_run_id"
       - id: plan
         env:
           LEGS: ${{ inputs.legs || 'all' }}
@@ -99,7 +99,7 @@ jobs:
 
   build:
     if: inputs.app_run_id == ''
-    runs-on: macos-latest
+    runs-on: ${{ inputs.scene_lifecycle && 'xcode-27' || 'macos-latest' }}
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
@@ -109,14 +109,19 @@ jobs:
           node-version: 20
           cache: npm
 
+      - name: Show toolchain versions
+        run: |
+          xcodebuild -version
+          pod --version
+
       - name: Cache CocoaPods
         uses: actions/cache@v4
         with:
           path: |
             ~/Library/Caches/CocoaPods
             ~/.cocoapods/repos
-          key: pods-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
-          restore-keys: pods-${{ runner.os }}-
+          key: pods-${{ runner.os }}-${{ inputs.scene_lifecycle && 'xcode27' || 'xcode26' }}-${{ hashFiles('package-lock.json') }}
+          restore-keys: pods-${{ runner.os }}-${{ inputs.scene_lifecycle && 'xcode27' || 'xcode26' }}-
 
       - name: Install JS dependencies
         run: npm ci
@@ -203,7 +208,7 @@ jobs:
       always() && !cancelled() &&
       (needs.build.result == 'success' || needs.build.result == 'skipped') &&
       fromJson(needs.plan.outputs.signin).include[0] != null
-    runs-on: macos-latest
+    runs-on: ${{ inputs.scene_lifecycle && 'xcode-27' || 'macos-latest' }}
     timeout-minutes: 150
     permissions:
       contents: read
@@ -240,7 +245,7 @@ jobs:
       always() && !cancelled() &&
       (needs.build.result == 'success' || needs.build.result == 'skipped') &&
       fromJson(needs.plan.outputs.features).include[0] != null
-    runs-on: macos-latest
+    runs-on: ${{ inputs.scene_lifecycle && 'xcode-27' || 'macos-latest' }}
     timeout-minutes: 120
     permissions:
       contents: read
@@ -279,7 +284,7 @@ jobs:
       always() && !cancelled() &&
       (needs.build.result == 'success' || needs.build.result == 'skipped') &&
       contains(inputs.legs, 'perf')
-    runs-on: macos-latest
+    runs-on: ${{ inputs.scene_lifecycle && 'xcode-27' || 'macos-latest' }}
     timeout-minutes: 120
     permissions:
       contents: read

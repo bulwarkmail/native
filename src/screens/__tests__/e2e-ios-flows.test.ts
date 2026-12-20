@@ -103,3 +103,13 @@ describe('stalwart-login-page.yaml on Stalwart 0.16 and 1.1.0', () => {
     expect(flow).toContain('- tapOn: "••••••••"');
   });
 });
+
+describe('boot-sim.sh skips iPhone Duo and empty runtimes on xcode-27', () => {
+  const script = read('scripts/e2e/boot-sim.sh');
+
+  it('excludes Duo devices and requires at least one matching device on the chosen runtime', () => {
+    expect(script).toContain('contains("Duo") | not');
+    expect(script).toContain('select(($matches | length) > 0)');
+    expect(script).toContain('sort_by(.version)');
+  });
+});

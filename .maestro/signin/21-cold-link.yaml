@@ -1,0 +1,18 @@
+# Cold-start sign-in link (simctl openurl while the app is stopped).
+# Exercises SceneDelegate.scene(_:willConnectTo:options:) -> Linking.getInitialURL()
+# under the iOS 27 scene life cycle.
+appId: org.bulwarkmail.mobile
+name: Cold-start sign-in link
+tags:
+  - signin
+---
+- runFlow: ../subflows/start.yaml
+- stopApp
+- runScript:
+    file: ../scripts/helper.js
+    env:
+      CALL: /pair?user=${ACCOUNT}&deliver=openurl
+- runFlow: ../subflows/confirm-link.yaml
+- runFlow: ../subflows/finish-two-factor-if-asked.yaml
+- runFlow: ../subflows/inbox.yaml
+- takeScreenshot: cold-link-01-inbox
