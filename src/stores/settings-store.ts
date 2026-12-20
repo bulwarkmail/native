@@ -228,6 +228,7 @@ export interface PersistedSettings {
   signatureReplyForwardEnabled: boolean;
   // Pre-check "request read receipt" in the composer.
   requestReadReceiptDefault: boolean;
+  requestDsnDefault: boolean;
   // Confirm before sending a message without a subject (#684).
   emptySubjectWarningEnabled: boolean;
   // Confirm before sending a message with unfilled placeholders like [TIME] or TODO.
@@ -491,6 +492,7 @@ export const DEFAULT_PERSISTED: PersistedSettings = {
   signatureNewMailEnabled: true,
   signatureReplyForwardEnabled: true,
   requestReadReceiptDefault: false,
+  requestDsnDefault: false,
   emptySubjectWarningEnabled: true,
   placeholderWarningEnabled: true,
   autoSaveDraftInterval: 60000,

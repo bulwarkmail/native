@@ -37,6 +37,7 @@ export function ComposingSettings() {
   const signatureNewMailEnabled = useSettingsStore((s) => s.signatureNewMailEnabled);
   const signatureReplyForwardEnabled = useSettingsStore((s) => s.signatureReplyForwardEnabled);
   const requestReadReceiptDefault = useSettingsStore((s) => s.requestReadReceiptDefault);
+  const requestDsnDefault = useSettingsStore((s) => s.requestDsnDefault);
   const emptySubjectWarningEnabled = useSettingsStore((s) => s.emptySubjectWarningEnabled);
   const placeholderWarningEnabled = useSettingsStore((s) => s.placeholderWarningEnabled);
   const recipientMentionsEnabled = useSettingsStore((s) => s.recipientMentionsEnabled);
@@ -188,6 +189,13 @@ export function ComposingSettings() {
         description={t('settings.email_behavior.request_read_receipt.description', "Pre-enable the read-receipt request when composing a new message.")}
       >
         <ToggleSwitch checked={requestReadReceiptDefault} onChange={(v) => updateSetting('requestReadReceiptDefault', v)} />
+      </SettingItem>
+
+      <SettingItem
+        label={t('settings.email_behavior.request_dsn.label', "Request delivery notifications by default")}
+        description={t('settings.email_behavior.request_dsn.description', "Turn on Delivery notification for every message you write, where your mail server offers it.")}
+      >
+        <ToggleSwitch checked={requestDsnDefault} onChange={(v) => updateSetting('requestDsnDefault', v)} />
       </SettingItem>
 
       <SettingItem

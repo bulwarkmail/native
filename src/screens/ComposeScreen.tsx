@@ -469,6 +469,7 @@ export default function ComposeScreen({ route, navigation }: Props) {
   const signatureNewMailEnabled = useSettingsStore((s) => s.signatureNewMailEnabled);
   const signatureReplyForwardEnabled = useSettingsStore((s) => s.signatureReplyForwardEnabled);
   const requestReadReceiptDefault = useSettingsStore((s) => s.requestReadReceiptDefault);
+  const requestDsnDefault = useSettingsStore((s) => s.requestDsnDefault);
   const emptySubjectWarningEnabled = useSettingsStore((s) => s.emptySubjectWarningEnabled);
   const placeholderWarningEnabled = useSettingsStore((s) => s.placeholderWarningEnabled);
   const autoSaveDraftInterval = useSettingsStore((s) => s.autoSaveDraftInterval);
@@ -672,7 +673,7 @@ export default function ComposeScreen({ route, navigation }: Props) {
   const [requestReadReceipt, setRequestReadReceipt] = React.useState(requestReadReceiptDefault);
   // Per-message submission options and priority (webmail composer options
   // menu): DSN and REQUIRETLS ride on the envelope, priority on the headers.
-  const [requestDsn, setRequestDsn] = React.useState(false);
+  const [requestDsn, setRequestDsn] = React.useState(requestDsnDefault);
   const [requireTls, setRequireTls] = React.useState(false);
   const initialPriority: MessagePriority = draft?.priority ?? 'normal';
   const [priority, setPriority] = React.useState<MessagePriority>(initialPriority);
