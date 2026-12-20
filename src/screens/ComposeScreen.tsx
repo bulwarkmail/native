@@ -22,7 +22,7 @@ import * as DocumentPicker from 'expo-document-picker';
 import * as FileSystem from 'expo-file-system/legacy';
 import * as Clipboard from 'expo-clipboard';
 import { spacing, radius, typography, componentSizes, type ThemePalette } from '../theme/tokens';
-import { useColors } from '../theme/colors';
+import { useColors, tintWithAlpha } from '../theme/colors';
 import { Button, IdentitySheet } from '../components';
 import { TemplateSheet } from '../components/TemplateSheet';
 import RichTextEditor, {
@@ -677,6 +677,7 @@ export default function ComposeScreen({ route, navigation }: Props) {
   const initialPriority: MessagePriority = draft?.priority ?? 'normal';
   const [priority, setPriority] = React.useState<MessagePriority>(initialPriority);
   const [optionsSheetOpen, setOptionsSheetOpen] = React.useState(false);
+  const [formatBarOpen, setFormatBarOpen] = React.useState(false);
   // Tags (webmail composer Tags menu, #1610): a draft keeps its own, a reply
   // or forward starts with the original's; the draft and the sent copy carry
   // them. A group account's message offers the group's shared tags.
@@ -3289,7 +3290,7 @@ export default function ComposeScreen({ route, navigation }: Props) {
             <Text style={styles.ccToggleText}>{t('email_composer.cc', 'Cc')}</Text>
           </Pressable>
         )}
-        {field === 'cc' && !bccVisible && (
+        {field === 'to' && !bccVisible && (
           <Pressable onPress={() => setBccVisible(true)} style={styles.ccToggle} hitSlop={10} accessibilityRole="button">
             <Text style={styles.ccToggleText}>{t('email_composer.bcc', 'Bcc')}</Text>
           </Pressable>
@@ -3336,49 +3337,44 @@ export default function ComposeScreen({ route, navigation }: Props) {
             accessibilityRole="button"
             accessibilityLabel={t('email_composer.discard', 'Discard')}
           >
-            <Trash2 size={20} color={c.text} />
+            <Trash2 size={20} color={c.textMuted} />
           </Pressable>
-          <Pressable
-            onPress={() => setAttachMenuOpen(true)}
-            style={styles.headerBtn}
-            hitSlop={8}
-            accessibilityRole="button"
-            accessibilityLabel={t('email_composer.attach', 'Attach')}
-          >
-            <Paperclip size={20} color={c.text} />
-          </Pressable>
-          {/* Only offer scheduling when the server can hold the message (webmail parity). */}
-          {jmapClient.hasDelayedSend() && (
+          <View style={[styles.splitSend, !canSend && styles.sendButtonDisabled]}>
             <Pressable
-              onPress={() => setScheduleSheetOpen(true)}
-              style={styles.headerBtn}
-              hitSlop={8}
+              onPress={onSend}
               disabled={!canSend}
+              style={styles.splitSendMain}
               accessibilityRole="button"
-              accessibilityLabel={t('email_composer.schedule_send', 'Schedule send')}
+              accessibilityLabel={sending ? t('email_composer.sending', 'Sending...') : t('email_composer.send', 'Send')}
+              accessibilityState={{ disabled: !canSend, busy: sending }}
             >
-              <CalendarClock size={20} color={canSend ? c.text : c.textMuted} />
-            </Pressable>
-          )}
-          <Button
-            variant="default"
-            size="sm"
-            onPress={onSend}
-            disabled={!canSend}
-            icon={
-              sending ? (
+              {sending ? (
                 <ActivityIndicator color={c.primaryForeground} size="small" />
               ) : (
-                <Send
-                  size={14}
-                  color={canSend ? c.primaryForeground : c.textMuted}
-                />
-              )
-            }
-            style={!canSend ? styles.sendButtonDisabled : undefined}
-          >
-            {sending ? t('email_composer.sending', 'Sending...') : t('email_composer.send', 'Send')}
-          </Button>
+                <Send size={15} color={c.primaryForeground} />
+              )}
+              <Text style={styles.splitSendText}>
+                {sending ? t('email_composer.sending', 'Sending...') : t('email_composer.send', 'Send')}
+              </Text>
+            </Pressable>
+            {/* Only offer scheduling when the server can hold the message (webmail parity). */}
+            {jmapClient.hasDelayedSend() && (
+              <>
+                <View style={styles.splitSendDivider} />
+                <Pressable
+                  onPress={() => setScheduleSheetOpen(true)}
+                  disabled={!canSend}
+                  style={styles.splitSendChevron}
+                  hitSlop={{ top: 4, bottom: 4, right: 4 }}
+                  accessibilityRole="button"
+                  accessibilityLabel={t('email_composer.schedule_send', 'Schedule send')}
+                  accessibilityState={{ disabled: !canSend }}
+                >
+                  <ChevronDown size={16} color={c.primaryForeground} />
+                </Pressable>
+              </>
+            )}
+          </View>
         </View>
       </View>
 
@@ -3404,17 +3400,6 @@ export default function ComposeScreen({ route, navigation }: Props) {
               </Text>
               {identities.length > 1 && <ChevronDown size={14} color={c.textMuted} />}
             </Pressable>
-            {!!primaryIdentity && (
-              <Pressable
-                onPress={openFromOptions}
-                hitSlop={8}
-                style={styles.fromOptionsBtn}
-                accessibilityRole="button"
-                accessibilityLabel={t('email_composer.from_options', 'Sender options')}
-              >
-                <Tag size={16} color={subAddressTag || shownFromOverride ? c.primary : c.textMuted} />
-              </Pressable>
-            )}
           </View>
 
           {renderRecipientField('to', t('email_composer.to', 'To'), t('email_composer.to_placeholder', 'Recipient email addresses'), 6)}
@@ -3445,6 +3430,148 @@ export default function ComposeScreen({ route, navigation }: Props) {
               }}
             />
           </View>
+
+          {!typingInShortWindow && (
+            <View style={styles.toolsBar}>
+              <ToolbarButton
+                onPress={() => setAttachMenuOpen(true)}
+                label={t('email_composer.attach', 'Attach')}
+                icon={<Paperclip size={18} color={c.textSecondary} />}
+              />
+              {templatesEnabled && (
+                <ToolbarButton
+                  onPress={() => setTemplateSheetOpen(true)}
+                  label={t('email_composer.use_template', 'Template')}
+                  icon={<LayoutTemplate size={18} color={c.textSecondary} />}
+                />
+              )}
+              <ToolbarButton
+                active={activeComposerOptionCount(composerOptions) > 0}
+                onPress={() => setOptionsSheetOpen(true)}
+                label={t('email_composer.options', 'Options')}
+                icon={<AdjustmentsHorizontal size={18} color={activeComposerOptionCount(composerOptions) > 0 ? c.primary : c.textSecondary} />}
+              />
+              <ToolbarButton
+                active={tagTokens.length > 0}
+                onPress={() => setTagSheetOpen(true)}
+                label={t('email_composer.tags', 'Tags')}
+                icon={<Tag size={18} color={tagTokens.length > 0 ? c.primary : c.textSecondary} />}
+              />
+              <ToolbarButton
+                active={requestReadReceipt}
+                onPress={() => setRequestReadReceipt((v) => !v)}
+                label={t('email_composer.request_read_receipt', 'Request a read receipt')}
+                icon={<MailCheck size={18} color={requestReadReceipt ? c.primary : c.textSecondary} />}
+              />
+              <View style={{ flex: 1 }} />
+              <ToolbarButton
+                active={formatBarOpen}
+                onPress={() => setFormatBarOpen((v) => !v)}
+                label={t('email_composer.formatting', 'Formatting')}
+                icon={<Type size={18} color={formatBarOpen ? c.primary : c.textSecondary} />}
+              />
+            </View>
+          )}
+
+          {!typingInShortWindow && formatBarOpen && (
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              style={styles.formatBar}
+              contentContainerStyle={styles.formatActions}
+              keyboardShouldPersistTaps="always"
+            >
+              <ToolbarButton active={plainTextMode} onPress={() => { void togglePlainTextMode(); }}
+                label={plainTextMode
+                  ? t('email_composer.format_rich_text', 'Switch to rich text (HTML)')
+                  : t('email_composer.format_plain_text', 'Switch to plain text')}
+                icon={<Type size={18} color={plainTextMode ? c.primary : c.textSecondary} />} />
+
+              {!plainTextMode && (
+                <>
+                  <View style={styles.formatSep} />
+
+                  <ToolbarButton active={selState.bold} onPress={() => editorRef.current?.exec('bold')}
+                    label={t('email_composer.toolbar.bold', 'Bold')}
+                    icon={<Bold size={18} color={selState.bold ? c.primary : c.textSecondary} />} />
+                  <ToolbarButton active={selState.italic} onPress={() => editorRef.current?.exec('italic')}
+                    label={t('email_composer.toolbar.italic', 'Italic')}
+                    icon={<Italic size={18} color={selState.italic ? c.primary : c.textSecondary} />} />
+                  <ToolbarButton active={selState.underline} onPress={() => editorRef.current?.exec('underline')}
+                    label={t('email_composer.toolbar.underline', 'Underline')}
+                    icon={<Underline size={18} color={selState.underline ? c.primary : c.textSecondary} />} />
+                  <ToolbarButton active={selState.strikeThrough} onPress={() => editorRef.current?.exec('strikeThrough')}
+                    label={t('email_composer.toolbar.strikethrough', 'Strikethrough')}
+                    icon={<Strikethrough size={18} color={selState.strikeThrough ? c.primary : c.textSecondary} />} />
+                  <ToolbarButton onPress={() => setColorTarget('text')}
+                    label={t('email_composer.toolbar.text_color', 'Text color')}
+                    icon={<Baseline size={18} color={c.textSecondary} />} />
+                  <ToolbarButton onPress={() => setColorTarget('background')}
+                    label={t('email_composer.toolbar.background_color', 'Background color')}
+                    icon={<Highlighter size={18} color={c.textSecondary} />} />
+
+                  <View style={styles.formatSep} />
+
+                  <ToolbarButton active={selState.h1} onPress={() => editorRef.current?.exec('formatBlock:H1')}
+                    label={t('email_composer.toolbar.heading_1', 'Heading 1')}
+                    icon={<Heading1 size={18} color={selState.h1 ? c.primary : c.textSecondary} />} />
+                  <ToolbarButton active={selState.h2} onPress={() => editorRef.current?.exec('formatBlock:H2')}
+                    label={t('email_composer.toolbar.heading_2', 'Heading 2')}
+                    icon={<Heading2 size={18} color={selState.h2 ? c.primary : c.textSecondary} />} />
+
+                  <View style={styles.formatSep} />
+
+                  <ToolbarButton active={selState.ul} onPress={() => editorRef.current?.exec('insertUnorderedList')}
+                    label={t('email_composer.toolbar.bullet_list', 'Bullet list')}
+                    icon={<List size={18} color={selState.ul ? c.primary : c.textSecondary} />} />
+                  <ToolbarButton active={selState.ol} onPress={() => editorRef.current?.exec('insertOrderedList')}
+                    label={t('email_composer.toolbar.ordered_list', 'Ordered list')}
+                    icon={<ListOrdered size={18} color={selState.ol ? c.primary : c.textSecondary} />} />
+                  <ToolbarButton active={selState.blockquote} onPress={() => editorRef.current?.exec('formatBlock:BLOCKQUOTE')}
+                    label={t('email_composer.toolbar.quote', 'Quote')}
+                    icon={<Quote size={18} color={selState.blockquote ? c.primary : c.textSecondary} />} />
+                  <ToolbarButton onPress={() => setTableMenuOpen(true)}
+                    label={t('email_composer.toolbar.table', 'Table')}
+                    icon={<Table size={18} color={c.textSecondary} />} />
+
+                  <View style={styles.formatSep} />
+
+                  <ToolbarButton active={selState.alignLeft} onPress={() => editorRef.current?.exec('justifyLeft')}
+                    label={t('email_composer.toolbar.align_left', 'Align left')}
+                    icon={<AlignLeft size={18} color={selState.alignLeft ? c.primary : c.textSecondary} />} />
+                  <ToolbarButton active={selState.alignCenter} onPress={() => editorRef.current?.exec('justifyCenter')}
+                    label={t('email_composer.toolbar.align_center', 'Align center')}
+                    icon={<AlignCenter size={18} color={selState.alignCenter ? c.primary : c.textSecondary} />} />
+                  <ToolbarButton active={selState.alignRight} onPress={() => editorRef.current?.exec('justifyRight')}
+                    label={t('email_composer.toolbar.align_right', 'Align right')}
+                    icon={<AlignRight size={18} color={selState.alignRight ? c.primary : c.textSecondary} />} />
+
+                  <View style={styles.formatSep} />
+
+                  <ToolbarButton active={selState.link} onPress={onLinkPress}
+                    label={selState.link ? t('email_composer.toolbar.remove_link', 'Remove link') : t('email_composer.toolbar.link', 'Link')}
+                    icon={selState.link
+                      ? <Link2Off size={18} color={c.primary} />
+                      : <Link2 size={18} color={c.textSecondary} />} />
+                  <ToolbarButton onPress={() => { void insertInlineImage(); }}
+                    label={t('email_composer.toolbar.insert_image', 'Insert image')}
+                    icon={<ImageIcon size={18} color={c.textSecondary} />} />
+                  <ToolbarButton onPress={() => editorRef.current?.exec('removeFormat')}
+                    label={t('email_composer.toolbar.clear_formatting', 'Clear formatting')}
+                    icon={<RemoveFormatting size={18} color={c.textSecondary} />} />
+
+                  <View style={styles.formatSep} />
+
+                  <ToolbarButton onPress={() => editorRef.current?.exec('undo')}
+                    label={t('email_composer.toolbar.undo', 'Undo')}
+                    icon={<Undo2 size={18} color={c.textSecondary} />} />
+                  <ToolbarButton onPress={() => editorRef.current?.exec('redo')}
+                    label={t('email_composer.toolbar.redo', 'Redo')}
+                    icon={<Redo2 size={18} color={c.textSecondary} />} />
+                </>
+              )}
+            </ScrollView>
+          )}
 
           {attachments.length > 0 && (
             <View style={styles.attachmentList}>
@@ -3512,122 +3639,6 @@ export default function ComposeScreen({ route, navigation }: Props) {
 
         {!plainTextMode && (
           <MentionSuggestionList items={mentionItems} onPick={pickMention} shortWindow={typingInShortWindow} />
-        )}
-
-        {/* A phone in landscape with the keyboard up has room for a few lines
-            of text only; the format bar comes back with the keyboard down. */}
-        {!typingInShortWindow && (
-          <ScrollView
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            style={styles.formatBar}
-            contentContainerStyle={styles.formatActions}
-            keyboardShouldPersistTaps="always"
-          >
-            {templatesEnabled && (
-              <ToolbarButton onPress={() => setTemplateSheetOpen(true)}
-                label={t('email_composer.use_template', 'Template')}
-                icon={<LayoutTemplate size={18} color={c.textSecondary} />} />
-            )}
-            <ToolbarButton active={requestReadReceipt} onPress={() => setRequestReadReceipt((v) => !v)}
-              label={t('email_composer.request_read_receipt', 'Request a read receipt')}
-              icon={<MailCheck size={18} color={requestReadReceipt ? c.primary : c.textSecondary} />} />
-            <ToolbarButton active={activeComposerOptionCount(composerOptions) > 0} onPress={() => setOptionsSheetOpen(true)}
-              label={t('email_composer.options', 'Options')}
-              icon={<AdjustmentsHorizontal size={18} color={activeComposerOptionCount(composerOptions) > 0 ? c.primary : c.textSecondary} />} />
-            <ToolbarButton active={tagTokens.length > 0} onPress={() => setTagSheetOpen(true)}
-              label={t('email_composer.tags', 'Tags')}
-              icon={<Tag size={18} color={tagTokens.length > 0 ? c.primary : c.textSecondary} />} />
-            <ToolbarButton active={plainTextMode} onPress={() => { void togglePlainTextMode(); }}
-              label={plainTextMode
-                ? t('email_composer.format_rich_text', 'Switch to rich text (HTML)')
-                : t('email_composer.format_plain_text', 'Switch to plain text')}
-              icon={<Type size={18} color={plainTextMode ? c.primary : c.textSecondary} />} />
-
-            {!plainTextMode && (
-              <>
-                <View style={styles.formatSep} />
-
-                <ToolbarButton active={selState.bold} onPress={() => editorRef.current?.exec('bold')}
-                  label={t('email_composer.toolbar.bold', 'Bold')}
-                  icon={<Bold size={18} color={selState.bold ? c.primary : c.textSecondary} />} />
-                <ToolbarButton active={selState.italic} onPress={() => editorRef.current?.exec('italic')}
-                  label={t('email_composer.toolbar.italic', 'Italic')}
-                  icon={<Italic size={18} color={selState.italic ? c.primary : c.textSecondary} />} />
-                <ToolbarButton active={selState.underline} onPress={() => editorRef.current?.exec('underline')}
-                  label={t('email_composer.toolbar.underline', 'Underline')}
-                  icon={<Underline size={18} color={selState.underline ? c.primary : c.textSecondary} />} />
-                <ToolbarButton active={selState.strikeThrough} onPress={() => editorRef.current?.exec('strikeThrough')}
-                  label={t('email_composer.toolbar.strikethrough', 'Strikethrough')}
-                  icon={<Strikethrough size={18} color={selState.strikeThrough ? c.primary : c.textSecondary} />} />
-                <ToolbarButton onPress={() => setColorTarget('text')}
-                  label={t('email_composer.toolbar.text_color', 'Text color')}
-                  icon={<Baseline size={18} color={c.textSecondary} />} />
-                <ToolbarButton onPress={() => setColorTarget('background')}
-                  label={t('email_composer.toolbar.background_color', 'Background color')}
-                  icon={<Highlighter size={18} color={c.textSecondary} />} />
-
-                <View style={styles.formatSep} />
-
-                <ToolbarButton active={selState.h1} onPress={() => editorRef.current?.exec('formatBlock:H1')}
-                  label={t('email_composer.toolbar.heading_1', 'Heading 1')}
-                  icon={<Heading1 size={18} color={selState.h1 ? c.primary : c.textSecondary} />} />
-                <ToolbarButton active={selState.h2} onPress={() => editorRef.current?.exec('formatBlock:H2')}
-                  label={t('email_composer.toolbar.heading_2', 'Heading 2')}
-                  icon={<Heading2 size={18} color={selState.h2 ? c.primary : c.textSecondary} />} />
-
-                <View style={styles.formatSep} />
-
-                <ToolbarButton active={selState.ul} onPress={() => editorRef.current?.exec('insertUnorderedList')}
-                  label={t('email_composer.toolbar.bullet_list', 'Bullet list')}
-                  icon={<List size={18} color={selState.ul ? c.primary : c.textSecondary} />} />
-                <ToolbarButton active={selState.ol} onPress={() => editorRef.current?.exec('insertOrderedList')}
-                  label={t('email_composer.toolbar.ordered_list', 'Ordered list')}
-                  icon={<ListOrdered size={18} color={selState.ol ? c.primary : c.textSecondary} />} />
-                <ToolbarButton active={selState.blockquote} onPress={() => editorRef.current?.exec('formatBlock:BLOCKQUOTE')}
-                  label={t('email_composer.toolbar.quote', 'Quote')}
-                  icon={<Quote size={18} color={selState.blockquote ? c.primary : c.textSecondary} />} />
-                <ToolbarButton onPress={() => setTableMenuOpen(true)}
-                  label={t('email_composer.toolbar.table', 'Table')}
-                  icon={<Table size={18} color={c.textSecondary} />} />
-
-                <View style={styles.formatSep} />
-
-                <ToolbarButton active={selState.alignLeft} onPress={() => editorRef.current?.exec('justifyLeft')}
-                  label={t('email_composer.toolbar.align_left', 'Align left')}
-                  icon={<AlignLeft size={18} color={selState.alignLeft ? c.primary : c.textSecondary} />} />
-                <ToolbarButton active={selState.alignCenter} onPress={() => editorRef.current?.exec('justifyCenter')}
-                  label={t('email_composer.toolbar.align_center', 'Align center')}
-                  icon={<AlignCenter size={18} color={selState.alignCenter ? c.primary : c.textSecondary} />} />
-                <ToolbarButton active={selState.alignRight} onPress={() => editorRef.current?.exec('justifyRight')}
-                  label={t('email_composer.toolbar.align_right', 'Align right')}
-                  icon={<AlignRight size={18} color={selState.alignRight ? c.primary : c.textSecondary} />} />
-
-                <View style={styles.formatSep} />
-
-                <ToolbarButton active={selState.link} onPress={onLinkPress}
-                  label={selState.link ? t('email_composer.toolbar.remove_link', 'Remove link') : t('email_composer.toolbar.link', 'Link')}
-                  icon={selState.link
-                    ? <Link2Off size={18} color={c.primary} />
-                    : <Link2 size={18} color={c.textSecondary} />} />
-                <ToolbarButton onPress={() => { void insertInlineImage(); }}
-                  label={t('email_composer.toolbar.insert_image', 'Insert image')}
-                  icon={<ImageIcon size={18} color={c.textSecondary} />} />
-                <ToolbarButton onPress={() => editorRef.current?.exec('removeFormat')}
-                  label={t('email_composer.toolbar.clear_formatting', 'Clear formatting')}
-                  icon={<RemoveFormatting size={18} color={c.textSecondary} />} />
-
-                <View style={styles.formatSep} />
-
-                <ToolbarButton onPress={() => editorRef.current?.exec('undo')}
-                  label={t('email_composer.toolbar.undo', 'Undo')}
-                  icon={<Undo2 size={18} color={c.textSecondary} />} />
-                <ToolbarButton onPress={() => editorRef.current?.exec('redo')}
-                  label={t('email_composer.toolbar.redo', 'Redo')}
-                  icon={<Redo2 size={18} color={c.textSecondary} />} />
-              </>
-            )}
-          </ScrollView>
         )}
       </View>
 
@@ -4105,6 +4116,10 @@ export default function ComposeScreen({ route, navigation }: Props) {
         requireTlsAvailable={requireTlsAvailable}
         onChange={onComposerOptionsChange}
         onSaveAsTemplate={templatesEnabled ? openSaveAsTemplate : undefined}
+        onSenderOptions={primaryIdentity ? () => {
+          setOptionsSheetOpen(false);
+          setTimeout(openFromOptions, Platform.OS === 'ios' ? 350 : 0);
+        } : undefined}
         onClose={() => setOptionsSheetOpen(false)}
         secureAvailable={secureAvailable}
         secureHint={secureHint}
@@ -4219,7 +4234,38 @@ function makeStyles(c: ThemePalette) {
   headerTitleWrapUntitled: { alignSelf: 'stretch', justifyContent: 'center' },
   headerTitle: { ...typography.h3, color: c.text },
   headerSubtitle: { ...typography.caption, color: c.textMuted, marginTop: -2 },
-  headerRight: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
+  headerRight: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
+  splitSend: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    height: 36,
+    borderRadius: radius.md,
+    backgroundColor: c.primary,
+    overflow: 'hidden',
+  },
+  splitSendMain: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    height: '100%',
+    paddingHorizontal: spacing.md,
+  },
+  splitSendText: {
+    fontSize: 14,
+    fontWeight: '600',
+    color: c.primaryForeground,
+  },
+  splitSendDivider: {
+    width: StyleSheet.hairlineWidth,
+    height: 20,
+    backgroundColor: tintWithAlpha(c.primaryForeground, 0.28, c.border),
+  },
+  splitSendChevron: {
+    height: '100%',
+    paddingHorizontal: spacing.sm,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   sendButtonDisabled: { opacity: 0.5 },
 
   fieldRow: {
@@ -4264,10 +4310,10 @@ function makeStyles(c: ThemePalette) {
   },
   recipientInputInvalid: { color: c.error },
   ccToggle: {
-    paddingHorizontal: spacing.sm,
+    paddingHorizontal: spacing.xs,
     paddingVertical: 6,
   },
-  ccToggleText: { ...typography.caption, color: c.primary },
+  ccToggleText: { ...typography.caption, fontWeight: '500', color: c.textSecondary },
   subjectInput: {
     flex: 1,
     ...typography.body,
@@ -4306,9 +4352,19 @@ function makeStyles(c: ThemePalette) {
   progressTrack: { height: 3, borderRadius: 2, backgroundColor: c.borderLight, marginTop: 4, overflow: 'hidden' },
   progressFill: { height: 3, backgroundColor: c.primary },
 
+  toolsBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.xs,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.xs,
+    borderBottomWidth: 1,
+    borderBottomColor: c.borderLight,
+    backgroundColor: c.background,
+  },
   formatBar: {
-    borderTopWidth: 1,
-    borderTopColor: c.border,
+    borderBottomWidth: 1,
+    borderBottomColor: c.borderLight,
     backgroundColor: c.surface,
     flexGrow: 0,
   },

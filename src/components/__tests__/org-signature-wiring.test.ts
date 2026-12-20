@@ -15,7 +15,7 @@ describe('organisation signature wiring', () => {
   it('hides the template picker when the organisation turns templates off', () => {
     const src = read('screens/ComposeScreen.tsx');
     expect(src).toMatch(/const templatesEnabled = usePolicyFeature\('templatesEnabled'\);/);
-    expect(src).toMatch(/\{templatesEnabled && \(\s+<ToolbarButton onPress=\{\(\) => setTemplateSheetOpen\(true\)\}/);
+    expect(src).toMatch(/\{templatesEnabled && \(\s+<ToolbarButton\s+onPress=\{\(\) => setTemplateSheetOpen\(true\)\}/);
   });
 
   it('signs with the organisation signature filled in for the sending identity', () => {
