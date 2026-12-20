@@ -1,6 +1,7 @@
 import type { CalendarEvent, Participant, Email, Attachment, BodyPart, EmailAddress } from '../api/types';
 import { parseDuration, parseLocalDateTime } from './calendar-utils';
 import { getEffectiveTimeZone, isValidTimeZone, localDateTimeToInstant, toDisplayDate } from './calendar-timezone';
+import { authenticationResultsUsable, isImportedMessage } from './email-headers';
 
 // ─── Address helpers ─────────────────────────────────────
 
@@ -431,11 +432,11 @@ export function parseAuthenticationResults(headers: string | readonly string[]):
   return results;
 }
 
-/** Authentication results of an email, from its Authentication-Results headers in message order. */
+/** Authentication results of an email when written on receipt (and not imported). */
 export function getEmailAuthenticationResults(
-  email?: Pick<Email, 'headers'> | null,
+  email?: Pick<Email, 'headers'> & { keywords?: Record<string, boolean> | null } | null,
 ): AuthenticationResults | null {
-  if (!email?.headers) return null;
+  if (!email?.headers || !authenticationResultsUsable(email)) return null;
   const values = email.headers
     .filter((h) => h.name.toLowerCase() === 'authentication-results')
     .map((h) => h.value);
@@ -531,7 +532,7 @@ export interface InvitationTrustAssessment {
  */
 export function getInvitationTrustAssessment(
   event: Partial<CalendarEvent>,
-  email?: Pick<Email, 'from' | 'replyTo' | 'headers'> | null,
+  email?: (Pick<Email, 'from' | 'replyTo' | 'headers'> & { keywords?: Record<string, boolean> | null }) | null,
   method: InvitationMethod = inferInvitationMethod(event),
   ownAddresses: readonly string[] = [],
   internalMailDomains: readonly string[] = [],
@@ -539,11 +540,12 @@ export function getInvitationTrustAssessment(
   const organizerEmail = getOrganizerEmail(event);
   const senderEmail = getPrimaryAddressEmail(email?.from) || getPrimaryAddressEmail(email?.replyTo);
   const auth = getEmailAuthenticationResults(email);
+  const hasAnyAuthHeader = Boolean(email?.headers?.some((h) => h.name.toLowerCase() === 'authentication-results'));
   const verified = hasAlignedAuthenticationPass(auth, getPrimaryAddressEmail(email?.from));
   const failed = hasAuthenticationFailure(auth);
   const senderMismatch = Boolean(senderEmail && organizerEmail && senderEmail !== organizerEmail);
   const senderDomain = domainOf(senderEmail ?? undefined);
-  const internal = Boolean(email && !auth && senderDomain
+  const internal = Boolean(email && !isImportedMessage(email) && !hasAnyAuthHeader && !auth && senderDomain
     && (ownAddresses.some((address) => domainOf(address) === senderDomain)
       || internalMailDomains.some((domain) => senderDomain === domain || senderDomain.endsWith(`.${domain}`))));
   const expectsAuthenticatedTransport = method !== 'unknown' && !internal;

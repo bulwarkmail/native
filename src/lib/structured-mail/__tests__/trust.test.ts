@@ -77,8 +77,13 @@ describe('the same markup under each Authentication-Results verdict', () => {
   });
 
   it('accepts a DKIM pass from a subdomain of the From domain (Uber signs as ibt.uber.com)', () => {
-    const ar = 'mx.google.com; dkim=pass header.i=@ibt.shop.example header.s=smtp3; spf=pass smtp.mailfrom=bounces@ibt.shop.example; dmarc=pass header.from=shop.example';
+    const ar = 'mx.example.org; dkim=pass header.i=@ibt.shop.example header.s=smtp3; spf=pass smtp.mailfrom=bounces@ibt.shop.example; dmarc=pass header.from=shop.example';
     expect(reason(mail({ ar }))).toBe('trusted');
+  });
+
+  it('rejects imported messages even with passing headers (GHSA-prh8-7whf-3x6r)', () => {
+    const imported = { ...mail({ ar: AR.pass }), keywords: { $imported: true } };
+    expect(reason(imported)).toBe('imported');
   });
 });
 
@@ -113,8 +118,8 @@ describe('authenticationResultsOnReceipt', () => {
     ])).toBe(true);
   });
 
-  it('accepts the header order Gmail writes', () => {
-    expect(authenticationResultsOnReceipt([
+  it('accepts the header order Gmail writes when mx.google.com is trusted (#1740)', () => {
+    const headers = [
       { name: 'Delivered-To', value: 'someone@gmail.com' },
       { name: 'Received', value: 'by 2002:a05:6a10:1b4a:b0:5b1:2::1 with SMTP id 10csp1;' },
       { name: 'X-Received', value: 'by 2002:a17:906 with SMTP id 1' },
@@ -123,7 +128,18 @@ describe('authenticationResultsOnReceipt', () => {
       { name: 'Received', value: 'from mail.shop.example (mail.shop.example. [192.0.2.1]) by mx.google.com with ESMTPS id 2' },
       { name: 'Received-SPF', value: 'pass' },
       { name: 'Authentication-Results', value: 'mx.google.com; dkim=pass header.i=@shop.example' },
-    ])).toBe(true);
+    ];
+    expect(authenticationResultsOnReceipt(headers, [])).toBe(false);
+    expect(authenticationResultsOnReceipt(headers, ['mx.google.com'])).toBe(true);
+  });
+
+  it('accepts a trusted server that writes results above its own Received line (GMX, #1841)', () => {
+    const headers = [
+      { name: 'Authentication-Results', value: 'gmx.net; dkim=pass header.d=shop.example' },
+      { name: 'Received', value: 'from mail.shop.example by mx-ha.gmx.net with ESMTPS id g1' },
+    ];
+    expect(authenticationResultsOnReceipt(headers, ['gmx.net'])).toBe(false);
+    expect(authenticationResultsOnReceipt(headers, ['gmx.net', 'mx-ha.gmx.net'])).toBe(true);
   });
 
   it('refuses headers above every Received, after a submission hop, or with no Received at all', () => {

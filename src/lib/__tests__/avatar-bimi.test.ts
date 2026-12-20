@@ -11,7 +11,7 @@ import {
 } from '../avatar-bimi';
 import { avatarContent } from '../avatar-utils';
 import { internalMailDomains, policyInternalDomains } from '../avatar-internal-domains';
-import { LIST_AUTH_RESULTS_PROPERTY } from '../email-headers';
+import { LIST_AUTH_RESULTS_PROPERTY, LIST_RECEIVED_PROPERTY } from '../email-headers';
 import type { Email } from '../../api/types';
 
 // BIMI logos as the webmail shows them (components/ui/avatar.tsx,
@@ -23,11 +23,13 @@ const OTHER_DOMAIN = 'mx.example.org; spf=pass smtp.mailfrom=other.example; dkim
 const NO_DMARC = 'mx.example.org; spf=pass smtp.mailfrom=bank.example; dkim=pass header.d=bank.example';
 const SPOOFED_PASS = 'mx.example.org; spf=fail smtp.mailfrom=bank.example; dkim=none; dmarc=pass header.from=bank.example';
 
-function row(auth?: string[], from = 'billing@bank.example'): Email {
+const STALWART_RECEIVED = 'from mail.bank.example by mx.example.org (Stalwart SMTP) with ESMTPS id r1; Sun, 20 Dec 2026 04:00:00 +0000';
+
+function row(auth?: string[], from = 'billing@bank.example', received: string[] = [STALWART_RECEIVED], keywords: Record<string, boolean> = {}): Email {
   return {
-    id: 'm1', threadId: 't1', mailboxIds: {}, keywords: {}, size: 1, receivedAt: '2026-10-31T10:00:00Z',
+    id: 'm1', threadId: 't1', mailboxIds: {}, keywords, size: 1, receivedAt: '2026-10-31T10:00:00Z',
     hasAttachment: false, from: [{ name: 'Bank', email: from }],
-    ...(auth ? { [LIST_AUTH_RESULTS_PROPERTY]: auth } : {}),
+    ...(auth ? { [LIST_AUTH_RESULTS_PROPERTY]: auth, [LIST_RECEIVED_PROPERTY]: received } : {}),
   } as Email;
 }
 
@@ -66,9 +68,28 @@ describe("brandIndicatorDomain for mail between the organisation's domains", () 
 describe('brandIndicatorDomain', () => {
   it('names the From domain of a message that passed DMARC for it, from the list property or the headers', () => {
     expect(brandIndicatorDomain(row([PASS]))).toBe('bank.example');
-    const full = { ...row(), headers: [{ name: 'Authentication-Results', value: ` ${PASS}` }] };
-    expect(brandIndicatorDomain(full)).toBe('bank.example');
+    const full = {
+      ...row(),
+      headers: [
+        { name: 'Received', value: STALWART_RECEIVED },
+        { name: 'Authentication-Results', value: ` ${PASS}` },
+      ],
+    };
+    expect(brandIndicatorDomain(full, [], 'login-a')).toBe('bank.example');
     expect(brandIndicatorDomain(row([PASS], 'Billing@BANK.example'))).toBe('bank.example');
+    // Cached pass is scoped to the login that opened the verified message.
+    expect(brandIndicatorDomain(row(undefined, 'billing@bank.example'), [], 'login-a')).toBe('bank.example');
+    expect(brandIndicatorDomain(row(undefined, 'billing@bank.example'), [], 'login-b')).toBeUndefined();
+    // Imported mail never earns a brand logo even with valid-looking headers.
+    expect(brandIndicatorDomain({ ...full, keywords: { $imported: true } }, [], 'login-a')).toBeUndefined();
+    // Forged Authentication-Results above Stalwart's Received line earns nothing.
+    expect(brandIndicatorDomain({
+      ...row(),
+      headers: [
+        { name: 'Authentication-Results', value: ` ${PASS}` },
+        { name: 'Received', value: STALWART_RECEIVED },
+      ],
+    })).toBeUndefined();
   });
 
   it('names none for a failed, missing or foreign DMARC result, or a spoofed message', () => {

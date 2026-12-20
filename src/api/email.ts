@@ -20,7 +20,7 @@ import { hasTruncatedDisplayedBody } from '../lib/email-body';
 import { withInlineBodyParts } from '../lib/email-inline-parts';
 import { stalwartStateWentBack } from './stalwart-state';
 import { isTransientNetworkError } from '../lib/network-error';
-import { LIST_AUTH_RESULTS_PROPERTY } from '../lib/email-headers';
+import { LIST_AUTH_RESULTS_PROPERTY, LIST_RECEIVED_PROPERTY } from '../lib/email-headers';
 import { messagePriorityHeaders, type MessagePriority } from '../lib/message-priority';
 import { submissionEnvelopeParameters } from '../lib/submission-options';
 import { outgoingTagKeywordMap } from '../lib/compose-tags';
@@ -38,6 +38,7 @@ export const EMAIL_LIST_PROPERTIES = [
   // The sender check, so a list row shows a warning shield instead of the
   // favicon or photo of a forged From (webmail #1439).
   LIST_AUTH_RESULTS_PROPERTY,
+  LIST_RECEIVED_PROPERTY,
 ];
 
 // The viewer derives reply threading (In-Reply-To/References), Reply-To

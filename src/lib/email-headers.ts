@@ -265,31 +265,37 @@ export function describeSenderVerification(
  * The sender check for a message straight from its raw headers, for views
  * that don't hold the parsed header info (the body view's trust gate).
  */
-export function senderVerificationOf(email: Pick<Email, 'headers' | 'from'>): SenderVerification | null {
+export function senderVerificationOf(email: Pick<Email, 'headers' | 'from'> & { keywords?: Record<string, boolean> | null }): SenderVerification | null {
+  if (!email.headers || isImportedMessage(email)) return null;
+  if (!authenticationResultsOnReceipt(email.headers)) return null;
   const values = headerValues(email.headers, 'Authentication-Results');
   if (values.length === 0) return null;
   return getSenderVerification(parseAuthenticationResults(values), email.from?.[0]?.email);
 }
 
 /**
- * The list fetch asks for the Authentication-Results headers by this
- * property, so list rows and collapsed conversation cards can judge the
- * sender too (webmail 605a3983b, #1439). Stalwart answers header properties
- * from the stored headers, not the message blob.
+ * The list fetch asks for the Authentication-Results and Received headers by
+ * these properties, so list rows and collapsed conversation cards only act on
+ * results written on receipt (webmail #1439, #1740, #1841).
  */
 export const LIST_AUTH_RESULTS_PROPERTY = 'header:Authentication-Results:all';
+export const LIST_RECEIVED_PROPERTY = 'header:Received:all';
 
 /**
  * The sender check for a message as the list or the reader holds it: from
- * the full headers when they are there, else from the list property. Null
- * when the checks back the From or there is nothing to judge by.
+ * the full headers when they are there, else from the list properties. Null
+ * when the checks back the From, the results weren't written on receipt, the
+ * message was imported, or there is nothing to judge by.
  */
-export function senderWarningOf(email: Pick<Email, 'headers' | 'from'>): SenderVerification | null {
+export function senderWarningOf(email: Pick<Email, 'headers' | 'from'> & { keywords?: Record<string, boolean> | null }): SenderVerification | null {
+  if (isImportedMessage(email)) return null;
   if (email.headers) return senderVerificationOf(email);
-  const raw = (email as { [LIST_AUTH_RESULTS_PROPERTY]?: unknown })[LIST_AUTH_RESULTS_PROPERTY];
-  if (!Array.isArray(raw)) return null;
-  const values = raw.filter((value): value is string => typeof value === 'string');
-  if (values.length === 0) return null;
+  const rawAuth = (email as { [LIST_AUTH_RESULTS_PROPERTY]?: unknown })[LIST_AUTH_RESULTS_PROPERTY];
+  const rawReceived = (email as { [LIST_RECEIVED_PROPERTY]?: unknown })[LIST_RECEIVED_PROPERTY];
+  if (!Array.isArray(rawAuth) || !Array.isArray(rawReceived)) return null;
+  const values = rawAuth.filter((value): value is string => typeof value === 'string');
+  const received = rawReceived.filter((value): value is string => typeof value === 'string');
+  if (values.length === 0 || !topAuthenticationResultsOnReceipt(received, values)) return null;
   return getSenderVerification(parseAuthenticationResults(values), email.from?.[0]?.email);
 }
 
@@ -794,18 +800,20 @@ export interface EmailHeaderInfo {
 }
 
 /** Everything the reader derives from a message's raw headers, in one pass. */
-export function deriveHeaderInfo(email: Pick<Email, 'headers' | 'messageId'>): EmailHeaderInfo {
+export function deriveHeaderInfo(email: Pick<Email, 'headers' | 'messageId'> & { keywords?: Record<string, boolean> | null }): EmailHeaderInfo {
   const headers = email.headers;
-  const authHeaders = headerValues(headers, 'Authentication-Results');
-  // The last hop's results are prepended, so the first header is the
-  // receiving server's own verdict; the parser trusts only that one.
+  const orderedHeaders = headers ?? [];
+  const authHeaders = !isImportedMessage(email) && authenticationResultsOnReceipt(orderedHeaders)
+    ? headerValues(headers, 'Authentication-Results')
+    : [];
+  // Only results written on receipt by the receiving server (or a trusted
+  // authserv-id) count; imported files and forged headers yield no verdict.
   const auth = authHeaders.length ? parseAuthenticationResults(authHeaders) : undefined;
 
   // Same order as the webmail: Stalwart writes its own score into
   // X-Spam-Score, while X-Spam-Status may still carry an upstream server's
   // verdict on forwarded mail. Only headers above the receiving server's
   // topmost Received line count (#2144).
-  const orderedHeaders = headers ?? [];
   const spamScore = ['X-Spam-Score', 'X-Spam-Status', 'X-Spam-Result', 'X-Rspamd-Score']
     .flatMap((name) => spamHeadersOnReceipt(orderedHeaders, name))
     .map(parseSpamScore)

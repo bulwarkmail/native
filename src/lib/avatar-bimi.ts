@@ -9,9 +9,13 @@ import type { Email } from '../api/types';
 import { toAsciiDomain } from './idn';
 import {
   LIST_AUTH_RESULTS_PROPERTY,
+  LIST_RECEIVED_PROPERTY,
+  authenticationResultsOnReceipt,
   headerValues,
   isAuthenticationSpoofed,
+  isImportedMessage,
   parseAuthenticationResults,
+  topAuthenticationResultsOnReceipt,
   type AuthenticationResults,
 } from './email-headers';
 
@@ -20,52 +24,82 @@ function domainOf(address: string): string | undefined {
   return /^[^\s<>@]+\.[^\s<>@]+$/.test(domain) ? domain : undefined;
 }
 
-/** The Authentication-Results of a message as the list or the reader holds it. */
-function authenticationResultsOf(email: Pick<Email, 'headers' | 'from'>): AuthenticationResults | undefined {
-  let values: string[];
+/** The Authentication-Results of a message only when written on receipt (not imported). */
+function authenticationResultsOf(
+  email: Pick<Email, 'headers' | 'from'> & { keywords?: Record<string, boolean> | null },
+): { auth?: AuthenticationResults; hasRaw: boolean } {
+  if (isImportedMessage(email)) return { hasRaw: true };
   if (email.headers) {
-    values = headerValues(email.headers, 'Authentication-Results');
-  } else {
-    const raw = (email as { [LIST_AUTH_RESULTS_PROPERTY]?: unknown })[LIST_AUTH_RESULTS_PROPERTY];
-    values = Array.isArray(raw) ? raw.filter((value): value is string => typeof value === 'string') : [];
+    const values = headerValues(email.headers, 'Authentication-Results');
+    if (values.length === 0) return { hasRaw: false };
+    if (!authenticationResultsOnReceipt(email.headers)) return { hasRaw: true };
+    return { auth: parseAuthenticationResults(values), hasRaw: true };
   }
-  return values.length > 0 ? parseAuthenticationResults(values) : undefined;
+  const rawAuth = (email as { [LIST_AUTH_RESULTS_PROPERTY]?: unknown })[LIST_AUTH_RESULTS_PROPERTY];
+  const values = Array.isArray(rawAuth) ? rawAuth.filter((value): value is string => typeof value === 'string') : [];
+  if (values.length === 0) return { hasRaw: false };
+  const rawReceived = (email as { [LIST_RECEIVED_PROPERTY]?: unknown })[LIST_RECEIVED_PROPERTY];
+  const received = Array.isArray(rawReceived) ? rawReceived.filter((value): value is string => typeof value === 'string') : [];
+  if (!topAuthenticationResultsOnReceipt(received, values)) return { hasRaw: true };
+  return { auth: parseAuthenticationResults(values), hasRaw: true };
 }
 
-/**
- * The From domain of a message that passed DMARC for that domain, whose
- * BIMI logo may stand for the sender (webmail brandIndicatorDomain). The
- * logo says who the domain is, not that a message came from it, so a message
- * without a DMARC pass for its own From domain gets none. Undefined for no
- * message (rows that show the recipient).
- *
- * Mail a signed-in user handed in to the same server never gets a DMARC
- * verdict: Stalwart writes Authentication-Results only on what arrives from
- * outside. So a message with no such header at all counts as well when its
- * From domain is one of `internalDomains`, the organisation's own (ASCII
- * form, a domain covers its subdomains; avatar-internal-domains.ts). The
- * same domain's mail from outside carries the header and still needs the
- * pass (webmail 531358eb3).
- */
+/** Cache of verified outside-sender brand domains, scoped by login + sender address. */
+const verifiedSenderDomains = new Map<string, string>();
+
+function senderCacheKey(loginKey: string, senderEmail: string): string {
+  return `${loginKey}\0${senderEmail.trim().toLowerCase()}`;
+}
+
+export function rememberVerifiedBrandSender(loginKey: string | null | undefined, senderEmail: string | null | undefined, domain: string): void {
+  if (!loginKey || !senderEmail || !domain) return;
+  verifiedSenderDomains.set(senderCacheKey(loginKey, senderEmail), domain);
+}
+
+export function verifiedBrandDomainForSender(loginKey: string | null | undefined, senderEmail: string | null | undefined): string | undefined {
+  if (!loginKey || !senderEmail) return undefined;
+  return verifiedSenderDomains.get(senderCacheKey(loginKey, senderEmail));
+}
+
+export function clearVerifiedBrandSenders(loginKey?: string): void {
+  if (!loginKey) {
+    verifiedSenderDomains.clear();
+    return;
+  }
+  const prefix = `${loginKey}\0`;
+  for (const key of verifiedSenderDomains.keys()) {
+    if (key.startsWith(prefix)) verifiedSenderDomains.delete(key);
+  }
+}
+
 export function brandIndicatorDomain(
-  email: Pick<Email, 'headers' | 'from'> | undefined,
+  email: (Pick<Email, 'headers' | 'from'> & { keywords?: Record<string, boolean> | null }) | undefined,
   internalDomains: readonly string[] = [],
+  loginKey?: string | null,
 ): string | undefined {
-  if (!email) return undefined;
+  if (!email || isImportedMessage(email)) return undefined;
   const fromEmail = email.from?.[0]?.email ?? undefined;
   if (!fromEmail) return undefined;
-  const auth = authenticationResultsOf(email);
+  const { auth, hasRaw } = authenticationResultsOf(email);
   if (!auth) {
+    if (hasRaw) {
+      // Untrusted/unverified header on a list row may still use a pass cached
+      // from opening an earlier verified message from this sender in the same login.
+      return !email.headers ? verifiedBrandDomainForSender(loginKey, fromEmail) : undefined;
+    }
     const domain = domainOf(fromEmail);
     if (!domain) return undefined;
     const ascii = toAsciiDomain(domain) ?? domain;
-    return internalDomains.some((entry) => ascii === entry || ascii.endsWith(`.${entry}`)) ? domain : undefined;
+    if (internalDomains.some((entry) => ascii === entry || ascii.endsWith(`.${entry}`))) return domain;
+    return verifiedBrandDomainForSender(loginKey, fromEmail);
   }
   if (!auth.dmarc || auth.dmarc.result !== 'pass') return undefined;
   const domain = domainOf(fromEmail);
   if (!domain || isAuthenticationSpoofed(auth)) return undefined;
   const checked = auth.dmarc.domain ? domainOf(`@${auth.dmarc.domain}`) : domain;
-  return checked === domain ? domain : undefined;
+  if (checked !== domain) return undefined;
+  if (email.headers && loginKey) rememberVerifiedBrandSender(loginKey, fromEmail, domain);
+  return domain;
 }
 
 /** The logo URL on the account's webmail; null without a usable webmail address. */
@@ -112,4 +146,5 @@ export function isNoLogoImage(size: { width?: number; height?: number } | null |
 
 export function resetBrandLogosForTests(): void {
   failedBrandLogos.clear();
+  verifiedSenderDomains.clear();
 }

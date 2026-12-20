@@ -156,7 +156,7 @@ describe('deriveHeaderInfo', () => {
         { name: 'Disposition-Notification-To', value: 'Sender <s@x.example>' },
         { name: 'X-Spam-Status', value: 'No, score=0.1' },
         STALWART_RECEIVED,
-        { name: 'Authentication-Results', value: 'mx; dmarc=fail header.from=x.example' },
+        { name: 'Authentication-Results', value: 'mx.example.org; dmarc=fail header.from=x.example' },
         { name: 'Authentication-Results', value: 'relay; dmarc=pass header.from=x.example' },
       ],
       messageId: ['abc@x.example'],
@@ -288,17 +288,33 @@ describe('describeSenderVerification / senderVerificationOf', () => {
     expect(failed.message).toContain('may be forged');
   });
 
-  it('reads the check from the raw headers of a message', () => {
+  it('reads the check from the raw headers of a message only when written on receipt', () => {
     const forged = {
       from: [{ email: 'ceo@bank.example' }],
-      headers: [{ name: 'Authentication-Results', value: 'mx; spf=pass smtp.mailfrom=evil.example; dkim=none; dmarc=none' }],
+      headers: [
+        STALWART_RECEIVED,
+        { name: 'Authentication-Results', value: 'mx.example.org; spf=pass smtp.mailfrom=evil.example; dkim=none; dmarc=none' },
+      ],
     };
     expect(senderVerificationOf(forged)?.status).toBe('unverified');
     const genuine = {
       from: [{ email: 'ceo@bank.example' }],
-      headers: [{ name: 'Authentication-Results', value: 'mx; spf=pass smtp.mailfrom=bank.example; dkim=pass header.d=bank.example; dmarc=pass' }],
+      headers: [
+        STALWART_RECEIVED,
+        { name: 'Authentication-Results', value: 'mx.example.org; spf=pass smtp.mailfrom=bank.example; dkim=pass header.d=bank.example; dmarc=pass' },
+      ],
     };
     expect(senderVerificationOf(genuine)).toBeNull();
+    // Spoofed Authentication-Results above Received gives no verdict.
+    expect(senderVerificationOf({
+      from: [{ email: 'ceo@bank.example' }],
+      headers: [
+        { name: 'Authentication-Results', value: 'mx.example.org; spf=fail smtp.mailfrom=evil.example' },
+        STALWART_RECEIVED,
+      ],
+    })).toBeNull();
+    // Imported message gives no verdict.
+    expect(senderVerificationOf({ ...forged, keywords: { $imported: true } })).toBeNull();
     expect(senderVerificationOf({ from: [{ email: 'a@b.example' }], headers: [] })).toBeNull();
   });
 });

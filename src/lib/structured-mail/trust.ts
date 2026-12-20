@@ -13,6 +13,7 @@ import {
   getSenderVerification,
   hasAlignedAuthenticationPass,
   headerValues,
+  isImportedMessage,
   parseAuthenticationResults,
   type AuthenticationResults,
 } from '../email-headers';
@@ -24,6 +25,7 @@ import { authenticationResultsOnReceipt } from './receipt';
 export type EmailBodyPart = BodyPart & { subParts?: EmailBodyPart[] };
 
 export type UntrustedReason =
+  | 'imported'
   | 'no_authentication_results'
   | 'not_written_on_receipt'
   | 'sender'
@@ -36,6 +38,7 @@ export type UntrustedReason =
 export type StructuredMailTrust = { trusted: true } | { trusted: false; reason: UntrustedReason };
 
 export type TrustInput = Pick<Email, 'from' | 'subject' | 'headers' | 'htmlBody' | 'textBody' | 'bodyValues'> & {
+  keywords?: Record<string, boolean> | null;
   bodyStructure?: EmailBodyPart;
   /** Parsed Authentication-Results; read from `headers` when absent. */
   authenticationResults?: AuthenticationResults;
@@ -125,6 +128,7 @@ function headerList(headers: TrustInput['headers']): { name: string; value: stri
 }
 
 export function getStructuredMailTrust(email: TrustInput): StructuredMailTrust {
+  if (isImportedMessage(email)) return { trusted: false, reason: 'imported' };
   const auth = authenticationResultsOf(email);
   if (!auth) return { trusted: false, reason: 'no_authentication_results' };
 
