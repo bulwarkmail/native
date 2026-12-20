@@ -12,6 +12,16 @@ import type {
 import { isPeriodBoundary } from './period';
 import { VACATION_FORWARD_MARKER_RE, isValidVacationForward } from './vacation-forward';
 import { isValidVacationAudience } from './vacation-audience';
+import {
+  lineAt,
+  pastLine,
+  skipBlockComment,
+  skipHashComment,
+  skipMultiLineString,
+  skipStringLit,
+  startsMultiLineString,
+  topLevelCommentLines,
+} from './scan';
 // Ported from the webmail's lib/sieve/parser.ts. Parses a Sieve script back
 // into structured rules. Bulwark-authored scripts carry an `@metadata` JSON
 // block we trust directly; foreign scripts (Roundcube, Nextcloud, hand-edited)
@@ -37,9 +47,6 @@ const METADATA_BEGIN = '/* @metadata:begin';
 const METADATA_END = '@metadata:end */';
 
 const NEXTCLOUD_BLOCK_MARKER = "### Nextcloud Mail: Filters ### DON'T EDIT ###";
-
-const BULWARK_EXTERNAL_HEADER_RE =
-  /^[ \t]*#[ \t]*---[ \t]*External rules \(managed outside Bulwark\)[ \t]*---[ \t]*\r?\n/m;
 
 const FIELD_FROM_HEADER: Record<string, FilterConditionField> = {
   from: 'from',
@@ -125,40 +132,7 @@ function detectVacationOnlyScript(content: string): ParseResult | null {
 }
 
 function unescapeSieveString(s: string): string {
-  return s.replace(/\\(.)/g, '$1');
-}
-
-function skipStringLit(s: string, i: number): number {
-  i++;
-  while (i < s.length) {
-    if (s[i] === '\\') { i += 2; continue; }
-    if (s[i] === '"') return i + 1;
-    i++;
-  }
-  return i;
-}
-
-function skipHashComment(s: string, i: number): number {
-  while (i < s.length && s[i] !== '\n') i++;
-  return i;
-}
-
-function skipBlockComment(s: string, i: number): number {
-  const end = s.indexOf('*/', i + 2);
-  return end === -1 ? s.length : end + 2;
-}
-
-// Past a `text:` string: every line up to and including the lone ".".
-function skipMultiLineString(s: string, i: number): number {
-  let line = s.indexOf('\n', i) + 1;
-  if (line === 0) return s.length;
-  while (line < s.length) {
-    const nl = s.indexOf('\n', line);
-    const next = nl === -1 ? s.length : nl + 1;
-    if (s.slice(line, next).replace(/\r?\n$/, '') === '.') return next;
-    line = next;
-  }
-  return s.length;
+  return s.replace(/\\([\s\S])/g, '$1');
 }
 
 function skipStatement(s: string, i: number): number {
@@ -167,6 +141,7 @@ function skipStatement(s: string, i: number): number {
     if (c === '"') { i = skipStringLit(s, i); continue; }
     if (c === '#') { i = skipHashComment(s, i); continue; }
     if (c === '/' && s[i + 1] === '*') { i = skipBlockComment(s, i); continue; }
+    if (startsMultiLineString(s, i)) { i = skipMultiLineString(s, i); continue; }
     if (c === ';') return i + 1;
     i++;
   }
@@ -180,6 +155,7 @@ function skipBalanced(s: string, i: number, open: string, close: string): number
     if (c === '"') { i = skipStringLit(s, i); continue; }
     if (c === '#') { i = skipHashComment(s, i); continue; }
     if (c === '/' && s[i + 1] === '*') { i = skipBlockComment(s, i); continue; }
+    if (startsMultiLineString(s, i)) { i = skipMultiLineString(s, i); continue; }
     if (c === open) { depth++; i++; continue; }
     if (c === close) {
       depth--;
@@ -776,23 +752,9 @@ function extractNextcloudRegions(content: string): {
   // Only a comment line counts. The same text inside a string (a rule's value,
   // an auto-reply) is data, and taken for a region it would be written back
   // as live Sieve.
-  const positions: number[] = [];
-  let i = 0;
-  while (i < content.length) {
-    const c = content[i];
-    if (c === '"') { i = skipStringLit(content, i); continue; }
-    if (c === '/' && content[i + 1] === '*') { i = skipBlockComment(content, i); continue; }
-    if (c === '#') {
-      if ((i === 0 || content[i - 1] === '\n') && content.startsWith(marker, i)) positions.push(i);
-      i = skipHashComment(content, i);
-      continue;
-    }
-    if (content.slice(i, i + 5).toLowerCase() === 'text:' && !/\w/.test(content[i - 1] ?? '')) {
-      i = skipMultiLineString(content, i);
-      continue;
-    }
-    i++;
-  }
+  const positions = topLevelCommentLines(content).filter((start) =>
+    lineAt(content, start).trimStart().startsWith(marker),
+  );
 
   if (positions.length < 2) {
     return { cleaned: content, rules: [], requires: [] };
@@ -854,7 +816,22 @@ function extractNextcloudRegions(content: string): {
 }
 
 function stripBulwarkExternalHeader(content: string): string {
-  return content.replace(BULWARK_EXTERNAL_HEADER_RE, '');
+  const lines = topLevelCommentLines(content);
+  const ranges: Array<[number, number]> = [];
+  for (const start of lines) {
+    const line = lineAt(content, start);
+    if (/^[ \t]*#[ \t]*---[ \t]*External rules \(managed outside Bulwark\)[ \t]*---[ \t]*$/.test(line)) {
+      ranges.push([start, pastLine(content, start)]);
+    }
+  }
+  if (ranges.length === 0) return content;
+  let out = '';
+  let cursor = 0;
+  for (const [start, end] of ranges) {
+    out += content.slice(cursor, start);
+    cursor = end;
+  }
+  return out + content.slice(cursor);
 }
 
 function parseExternalRules(
@@ -955,20 +932,23 @@ export function parseScript(content: string): ParseResult {
     // identifies it as ours.
     const filteredExternal = external.rules.filter(r => {
       const raw = r.rawBlock || '';
-      // The name ends with its line, and may be empty.
-      const match = raw.match(/#\s*Rule:[ \t]*(.*?)[ \t]*$/m);
-      if (match) {
-        // The generator writes the name on one line, its whitespace runs
-        // collapsed; compared as written, "Foo  Bar" would come back as
-        // someone else's rule, and as one more copy on every save.
-        const oneLine = (name: string) => name.replace(/\s+/g, ' ').trim();
-        const name = oneLine(match[1]);
-        if (bulwarkRules.some(b => oneLine(b.name) === name)) return false;
+      const commentLines = topLevelCommentLines(raw).map((start) => lineAt(raw, start));
+      for (const line of commentLines) {
+        // The name ends with its line, and may be empty.
+        const match = line.match(/#\s*Rule:[ \t]*(.*?)[ \t]*$/);
+        if (match) {
+          // The generator writes the name on one line, its whitespace runs
+          // collapsed; compared as written, "Foo  Bar" would come back as
+          // someone else's rule, and as one more copy on every save.
+          const oneLine = (name: string) => name.replace(/\s+/g, ' ').trim();
+          const name = oneLine(match[1]);
+          if (bulwarkRules.some(b => oneLine(b.name) === name)) return false;
+        }
+        if (/#\s*Vacation auto-reply/i.test(line)) return false;
+        // The generator writes the forwarding block from the metadata again.
+        // Only written while switched on, so only then is such a block Bulwark's.
+        if (metadata.vacationForward?.enabled && VACATION_FORWARD_MARKER_RE.test(line)) return false;
       }
-      if (/#\s*Vacation auto-reply/i.test(raw)) return false;
-      // The generator writes the forwarding block from the metadata again.
-      // Only written while switched on, so only then is such a block Bulwark's.
-      if (metadata.vacationForward?.enabled && VACATION_FORWARD_MARKER_RE.test(raw)) return false;
       return true;
     });
 
