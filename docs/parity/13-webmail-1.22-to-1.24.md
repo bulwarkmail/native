@@ -8,6 +8,8 @@ The 619 release bullets, excluding sponsorship, map to 286 phone findings and 22
 
 Milestone 3A progress: all 8 P1 items below are implemented and unit-tested on `rework/native-app` (`4f6c3ead`, `92a7c070`, `2512c4f2`, `6c3c53e1`, `9eb56788`, `85cd0fb2`, `58ed46cc`, `b0ec64bc`, `d11ae751`). Remaining open build items are P2 and P3.
 
+Wave 1 P2 progress: 20 P2 items checked off (110 checked, 186 remaining: 0 P1, 53 P2, 133 P3) across `26a0c288`, `53ac3cef`, `df1c0873`, `03c17c2e`, `1e7b9cfa`, `b15176d5`, `eba8e6ce`, and verified `src/lib/idn.ts`.
+
 | Release | Already in app | P1 bullets | P2 bullets | P3 bullets | Does not apply on a phone | All bullets |
 |---|---:|---:|---:|---:|---:|---:|
 | 1.24.0 | 1 | 3 | 23 | 16 | 58 | 101 |
@@ -201,7 +203,7 @@ The six December phone choices are covered under Compose, Calendar, Contacts and
   - What RN does (src/components/SidebarDrawer.tsx:164) The drawer has counts and row state but its grouping and row treatment differ.
   - Fix hint. Use rounded active rows, compact unread counts and the straight section separators from 1a4371f65. Keep touch actions reachable.
 
-- [ ] **Unified mailbox default** (to build, P2)
+- [x] **Unified mailbox default** (implemented in `1e7b9cfa`)
   - What WEB does (stores/settings-state.ts:823)
     - Unified Inbox and the other unified views hold the accounts of every signed-in login by default, not only the active one's (#2179) (CHANGELOG.md:73, 1.24.0)
   - What RN does (src/stores/settings-store.ts:516) Cross-login unified views default to false.
@@ -502,7 +504,7 @@ The six December phone choices are covered under Compose, Calendar, Contacts and
   - What RN does (src/stores/keywords-store.ts:11) Keyword colours are palette keys only.
   - Fix hint. Validate custom hex, keep it in persistence and derive accessible foregrounds.
 
-- [ ] **Own-tag policy** (to build, P2)
+- [x] **Own-tag policy** (implemented in `1e7b9cfa`)
   - What WEB does (components/email/tag-picker.tsx:42)
     - The tag picker offers no New tag while own tags are turned off (#2140) (CHANGELOG.md:399, 1.23.0)
   - What RN does (src/screens/EmailThreadScreen.tsx:1165) New Tag is gated by account ownership.
@@ -593,7 +595,7 @@ The six December phone choices are covered under Compose, Calendar, Contacts and
   - What RN does (src/components/EmailBodyView.tsx:282) Height is measured after layout.
   - Fix hint. Include positioned descendants that overflow normal flow and remeasure on image settle.
 
-- [ ] **Dark-mode images and text** (to build, P2)
+- [x] **Dark-mode images and text** (implemented in `26a0c288`, #189)
   - What WEB does (lib/email-dark-mode-engine.js:354)
     - Dark mode leaves transparent photos and illustrations in mail as they are, and the text keeps its colour when you come back from the calendar (#2213) (CHANGELOG.md:157, 1.24.0)
     - Mail text stays light in dark mode with Reduce motion on (#1832) (CHANGELOG.md:689, 1.22.0)
@@ -662,7 +664,7 @@ The six December phone choices are covered under Compose, Calendar, Contacts and
   - What RN does (src/lib/avatar-bimi.ts:67) Domain checks and logo lookup exist.
   - Fix hint. Use a public suffix list for registrable-domain fallback and retain alignment checks.
 
-- [ ] **Quota capabilities** (to build, P2)
+- [x] **Quota capabilities** (implemented in `03c17c2e`)
   - What WEB does (lib/jmap/core/quota.ts:33)
     - The storage ring shows on servers that list only the quota types asked for, such as Stalwart 1.2.3 (#1999) (CHANGELOG.md:350, 1.23.0)
   - What RN does (src/api/quota.ts:70) Quota/get requests CORE and QUOTA only.
@@ -735,7 +737,7 @@ The six December phone choices are covered under Compose, Calendar, Contacts and
   - What RN does (src/screens/ComposeScreen.tsx:3363) Send is already at the top. Attach and scheduling also use the header, while the scrolling formatting strip stays below the body (:3523).
   - Fix hint. Fold tools under the subject and keep touch text selection native. Web components/email/rich-text-editor.tsx:151 reserves selection formatting for a mouse.
 
-- [ ] **Reply and forward pane** (to build, P2)
+- [x] **Reply and forward pane** (implemented in `53ac3cef`)
   - What WEB does (components/mail/reply-dock.tsx:30)
     - With "Replies under the message" on, a reply or forward takes the reading pane under the toolbar and subject, and the message folds to one line with who wrote it, its first words and when. That line opens the message again and folds the reply to a bar at the foot of the pane. Before, the two shared the pane behind a divider (CHANGELOG.md:248, 1.23.0)
   - What RN does (src/screens/EmailThreadScreen.tsx:1539) Quick reply sits below the open message.
@@ -791,7 +793,7 @@ The six December phone choices are covered under Compose, Calendar, Contacts and
   - What RN does (src/lib/org-signature.ts:390) Organisation signature substitution exists without all the newer personal title fields.
   - Fix hint. Support the policy's before/after-name titles and keep missing values empty.
 
-- [ ] **From sub-address policy** (to build, P2)
+- [x] **From sub-address policy** (implemented in `1e7b9cfa`)
   - What WEB does (lib/sub-addressing.ts:12)
     - The +tag on the From address in the composer can be turned off in the admin dashboard or with `SUB_ADDRESSING_ENABLED=false` (#2058) (CHANGELOG.md:124, 1.24.0)
   - What RN does (src/screens/ComposeScreen.tsx:3413) Sub-address controls exist without the new server switch.
@@ -895,7 +897,7 @@ The six December phone choices are covered under Compose, Calendar, Contacts and
     - The signature stays above the quote when a reply switches between rich text and plain text, and the text signature is used when the HTML one is blank (CHANGELOG.md:372, 1.23.0)
   - What RN does (src/screens/ComposeScreen.tsx:1397) Signature insertion has rich and plain above-quote branches. Toggle modes twice. Spot-check on device.
 
-- [ ] **Server signature size limit** (to build, P2)
+- [x] **Server signature size limit** (implemented in `b15176d5`)
   - What WEB does (lib/jmap/signature-error.ts:4)
     - A signature can be as long as the mail server allows, instead of 2047 bytes. When the server refuses one, the field says so (#2032) (CHANGELOG.md:373, 1.23.0)
   - What RN does (src/components/settings/IdentitySettings.tsx:186) The client still enforces a 2,047-byte cap (:49), even on servers allowing larger signatures.
@@ -971,7 +973,7 @@ The six December phone choices are covered under Compose, Calendar, Contacts and
   - What RN does (src/components/email/RenameAttachmentPrompt.tsx:1) Saving under another name is supported separately from composer attachment edits.
   - Fix hint. Add a rename action before sending and persist the filename on draft reopen.
 
-- [ ] **Valid message IDs** (to build, P2)
+- [x] **Valid message IDs** (implemented in `03c17c2e`)
   - What WEB does (lib/email-threading.ts:28)
     - A reply leaves out message ids with control characters or spaces when it threads to the original (CHANGELOG.md:982, 1.21.2)
   - What RN does (src/lib/email-threading.ts:29) The helper trims brackets and filters empty IDs without validating internal controls or spaces.
@@ -1062,7 +1064,7 @@ The six December phone choices are covered under Compose, Calendar, Contacts and
   - What RN does (src/components/calendar/EventModal.tsx:933) Availability exists in the full editor.
   - Fix hint. Open a short form and put advanced fields and the people/free-time view under More options.
 
-- [ ] **Week strip and continuous agenda** (to build, P2)
+- [x] **Week strip and continuous agenda** (implemented in `df1c0873`)
   - What WEB does (components/calendar/phone-week-strip.tsx:68)
     - On a phone the calendar opens on a week strip over one continuous list of days, with a line for now. The views are in the menu under the title, the header is one row, a swipe pages through the weeks, and each phone keeps the view last picked on it (CHANGELOG.md:260, 1.23.0)
   - What RN does (src/screens/CalendarScreen.tsx:189) Separate week and agenda views remain. Agenda skips tasks (:372).
@@ -1194,7 +1196,7 @@ The six December phone choices are covered under Compose, Calendar, Contacts and
   - What RN does (src/stores/calendar-store.ts:1587) Cross-owner saves trigger reloads.
   - Fix hint. Reconcile the saved event before closing and focus its new date.
 
-- [ ] **Export participant roles and links** (to build, P2)
+- [x] **Export participant roles and links** (implemented in `eba8e6ce`)
   - What WEB does (lib/calendar-ics-export.ts:123)
     - Exported events keep their attendees' roles and a valid link (#1986) (CHANGELOG.md:384, 1.23.0)
   - What RN does (src/lib/calendar-ics-export.ts:191) ATTENDEE writes CN, PARTSTAT and RSVP without ROLE. URL is emitted directly (:168).
@@ -1285,7 +1287,7 @@ The six December phone choices are covered under Compose, Calendar, Contacts and
   - What RN does (src/components/calendar/EventDetailSheet.tsx:215) Read-only event details lack Copy to calendar.
   - Fix hint. Create an independent event with a new UID in a writable destination.
 
-- [ ] **Meeting reply presentation** (to build, P2)
+- [x] **Meeting reply presentation** (implemented in `eba8e6ce`)
   - What WEB does (components/email/calendar-invitation-banner.tsx:59)
     - A meeting reply shows as a reply, without the sender warning, the answer buttons or the update number (#1688), and the invitation banner is reset when you open another message (#1811) (CHANGELOG.md:832, 1.21.3)
   - What RN does (src/components/email/CalendarInvitationBanner.tsx:1) Invitation parsing and organizer checks exist.
@@ -1412,7 +1414,7 @@ The six December phone choices are covered under Compose, Calendar, Contacts and
   - What RN does (src/lib/contact-list-filters.ts:84) Advanced filters match title and address. The main query is separate (src/stores/contacts-store.ts:1331).
   - Fix hint. Search job, unit and postal fields in free text as well.
 
-- [ ] **Separate trusted senders** (to build, P2)
+- [x] **Separate trusted senders** (implemented in `eba8e6ce`)
   - What WEB does (components/contacts/contact-duplicates-view.tsx:19)
     - Trusted Senders cards stay out of All, Uncategorized and the duplicates (#2108) (CHANGELOG.md:395, 1.23.0)
     - Blank categories written by iOS are hidden (#1826) (CHANGELOG.md:703, 1.22.0)
@@ -1432,7 +1434,7 @@ The six December phone choices are covered under Compose, Calendar, Contacts and
   - What RN does (src/screens/ContactFormScreen.tsx:1091) Organisation is a free-text input.
   - Fix hint. Offer existing organisation names from the active book without overwriting typed text.
 
-- [ ] **Edits while saving** (to build, P2)
+- [x] **Edits while saving** (implemented in `eba8e6ce`)
   - What WEB does (components/contacts/contact-form.tsx:290)
     - The contact editor is locked while a save is pending, so changes made in the meantime are no longer lost when it closes (#1636) (CHANGELOG.md:977, 1.21.2)
   - What RN does (src/screens/ContactFormScreen.tsx:654) The save control is disabled during submission. Fields remain individually editable.
@@ -1554,7 +1556,7 @@ The six December phone choices are covered under Compose, Calendar, Contacts and
   - What RN does (src/components/AppIconBadge.tsx:23) Foreground counts exist. A killed app depends on platform notification delivery.
   - Fix hint. Refresh badge totals on each background path including grouped catch-up.
 
-- [ ] **Draft notifications** (to build, P2)
+- [x] **Draft notifications** (implemented in `b15176d5`)
   - What WEB does (lib/push-events.ts:19)
     - Saving a draft no longer sends a "New mail" push notification on Stalwart 1.0.3 and later, and a push that names no new mail stays silent when its preview fails (#1650) (CHANGELOG.md:817, 1.21.3)
   - What RN does (src/lib/push-background-task.ts:587) The task excludes $seen, $junk and already reported IDs but leaves $draft eligible. Older servers can still push draft changes.
@@ -1594,13 +1596,13 @@ The six December phone choices are covered under Compose, Calendar, Contacts and
     - The Recipient directory section in Admin > User policy can keep the accounts people see to the domains of their own addresses (Own domains only) and hide account names such as noreply (Hidden accounts). It covers the contacts directory, recipient suggestions, sharing, delegation, free/busy and plugin lookups. Stalwart itself still lists every account to a client that asks (#1635) (CHANGELOG.md:962, 1.21.2)
   - What RN does (src/lib/directory-scope.ts:1) Directory visibility has a policy-aware scope. Check a restricted group and the personal book. Spot-check on device.
 
-- [ ] **Policy list defaults** (to build, P2)
+- [x] **Policy list defaults** (implemented in `1e7b9cfa`)
   - What WEB does (stores/settings-policy.ts:102)
     - List settings in the policy defaults, such as the attachment reminder's keywords, apply to users who never changed them (#1672) (CHANGELOG.md:704, 1.22.0)
   - What RN does (src/stores/policy-store.ts:173) The app sanitises the effective policy independently of browser settings.
   - Fix hint. Accept only known list-valued defaults and validate their members before use.
 
-- [ ] **Invalid domain labels** (to build, P2)
+- [x] **Invalid domain labels** (verified in `src/lib/idn.ts:58-61`, `src/lib/__tests__/idn.test.ts:40`)
   - What WEB does (lib/idn.ts:25)
     - A domain with an `xn--` label that isn't valid Punycode is refused on every Node version (#2085) (CHANGELOG.md:415, 1.23.0)
   - What RN does (src/lib/idn.ts:1) The native IDN helper and server validation use different engines.
@@ -1633,7 +1635,7 @@ The six December phone choices are covered under Compose, Calendar, Contacts and
   - What RN does (src/components/email/ThreadMessageCard.tsx:118) Card placeholders exist without reserved room for team notes or shared pictures.
   - Fix hint. Reserve dimensions for the enabled optional controls and avatars as their data arrives.
 
-- [ ] **Reply to self in shared mail** (to build, P2)
+- [x] **Reply to self in shared mail** (implemented in `eba8e6ce`)
   - What WEB does (lib/reply-recipients.ts:41)
     - A reply to a message you sent yourself from a shared mailbox takes its sender and recipients from that mailbox (#2194) (CHANGELOG.md:151, 1.24.0)
   - What RN does (src/lib/reply-recipients.ts:86) Self-sent logic returns the original To addresses when ownEmails contains the sender.
@@ -1708,7 +1710,7 @@ The six December phone choices are covered under Compose, Calendar, Contacts and
   - What RN does (src/components/settings/EncryptionSettings.tsx:1) Local key management has no WKD lookup.
   - Fix hint. Use the standard discovery address and respect third-party restrictions and explicit trust.
 
-- [ ] **Redact authentication errors** (to build, P2)
+- [x] **Redact authentication errors** (implemented in `03c17c2e`)
   - What WEB does (lib/oauth/answer-summary.ts:9)
     - Token answers, request bodies and stored sign-in records no longer reach the server log (CHANGELOG.md:909, 1.21.2)
   - What RN does (src/lib/oauth-native.ts:282) Token exchange can append provider error detail.
@@ -1746,7 +1748,7 @@ The six December phone choices are covered under Compose, Calendar, Contacts and
   - What RN does (src/lib/task-editor.ts:65) The stored task zone survives saving, but the editor uses calendar-zone display time.
   - Fix hint. Use and label the task's own zone throughout display and editing.
 
-- [ ] **Notification prompt policy** (to build, P2)
+- [x] **Notification prompt policy** (implemented in `1e7b9cfa`)
   - What WEB does (lib/device-policy.ts:39)
     - "No notification prompt" under Organisation > Devices stops Bulwark from offering to turn on browser notifications. Users can still turn them on in Settings > Notifications (#1902) (CHANGELOG.md:567, 1.22.1)
   - What RN does (src/components/PushOnboardingPrompt.tsx:68) The prompt checks delivery, dismissal and local settings without the organisation suppression flag.
@@ -1796,7 +1798,7 @@ Three commits follow the release tag. The SSO and nonpersistent-login fix 596239
 
 Mobile service changes already counted above include cb8bf6b02 (extra-only pairing), 737d489eb (iOS token encoding), 96e83936e (retry after lost renewal), 52a6e2a19 (retained policy) and 2c3b633f0 (limited sessionless native logo access). Test a lost token response, an extra-only server and a temporarily rejected policy request on a paired device.
 
-- [ ] **Refused push unsubscribe** (to build, P2)
+- [x] **Refused push unsubscribe** (implemented in `b15176d5`)
   - WEB e88b013d2, lib/jmap/core/push-subscriptions.ts:172. RN src/lib/push-notifications.ts:2069. Web checks notDestroyed. The native API checks too (src/api/push.ts:153–156), but account teardown swallows the error before marking the account opted out at :2101.
   - Fix hint. Report server refusal on explicit disable, keep a retry record, and keep sign-out cleanup best effort.
 
