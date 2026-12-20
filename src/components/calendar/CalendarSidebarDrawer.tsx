@@ -341,12 +341,12 @@ function Section({
         const isBirthday = cal.id === BIRTHDAY_CALENDAR_ID;
         const isSubscription = !!isSubscriptionCalendar?.(cal.id);
         const isOwn = !cal.isShared && !isBirthday && !isSubscription;
-        const canSetDefault = !!onSetDefault && isOwn && !cal.isDefault;
+        const canSetDefault = !!onSetDefault && !isBirthday && !isSubscription && isWritableCalendar(cal) && !cal.isDefault;
         // Own calendars recolour server-side; shared ones and the birthdays
         // locally (#345).
         const canRecolor = !!onSetColor && (!!cal.isShared || isOwn || isBirthday);
         const canRename = !!onRename && isOwn;
-        const canShare = !!onShare && isOwn && (!cal.myRights || cal.myRights.mayShare !== false);
+        const canShare = !!onShare && !isBirthday && !isSubscription && (cal.myRights ? cal.myRights.mayShare === true : isOwn);
         const canClear = !!onClear && isOwn && isWritableCalendar(cal);
         // Like webmail: the default calendar and shared calendars can't be deleted.
         const canDelete = !!onDelete && isOwn && !cal.isDefault && (!cal.myRights || cal.myRights.mayDelete !== false);

@@ -39,6 +39,10 @@
     "form": {
       "description_placeholder": "Notizen, Tagesordnung…",
       "location_placeholder": "Ort oder Adresse",
+      "status": "Status",
+      "status_cancelled": "Abgesagt",
+      "status_confirmed": "Bestätigt",
+      "status_tentative": "Vorläufig",
       "time": "Zeit"
     },
     "import": {
@@ -120,6 +124,8 @@
     "settings": {
       "device_sync_desc": "Zeigt Ihre Kalender in der Kalender-App und in anderen Apps auf diesem Gerät an. Änderungen werden in beide Richtungen synchronisiert.",
       "device_sync_title": "Mit diesem Gerät synchronisieren",
+      "maps_provider": "Kartendienst für Adressen",
+      "maps_provider_system": "Systemstandard",
       "show_week_numbers_mobile_desc": "Kalenderwochen in der Monatsansicht anzeigen.",
       "time_zone": "Zeitzone",
       "time_zone_auto": "Gerätezeitzone",

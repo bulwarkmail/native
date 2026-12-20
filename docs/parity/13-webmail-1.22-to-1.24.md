@@ -1076,7 +1076,7 @@ The six December phone choices are covered under Compose, Calendar, Contacts and
   - What RN does (src/api/calendar-availability.ts:119) Individual availability is available but there is no team grid.
   - Fix hint. Add week/month member rows, group expansion, tentative and partial states and away totals.
 
-- [ ] **Event visibility** (to build, P2)
+- [x] **Event visibility** (to build, P2)
   - What WEB does (components/calendar/event-privacy-icon.tsx:9)
     - Private and hidden events carry a mark in the agenda and on event cards (#2195) (CHANGELOG.md:101, 1.24.0)
     - An event's status can be set to confirmed, tentative or cancelled in the event editor (#1909) (CHANGELOG.md:563, 1.22.1)
@@ -1097,7 +1097,7 @@ The six December phone choices are covered under Compose, Calendar, Contacts and
   - What RN does (src/components/calendar/EventModal.tsx:458) Scheduling decisions exist without the past-event warning.
   - Fix hint. Tell the organizer when attendees won't be notified before save.
 
-- [ ] **Writable shared defaults** (to build, P2)
+- [x] **Writable shared defaults** (to build, P2)
   - What WEB does (stores/collection-defaults.ts:10)
     - A shared address book or calendar you can write to can be the default for new contacts and events (#2109) (CHANGELOG.md:104, 1.24.0)
     - A calendar someone shared with you can be shared on when you hold the share right (#1939) (CHANGELOG.md:472, 1.22.2)
@@ -1121,7 +1121,7 @@ The six December phone choices are covered under Compose, Calendar, Contacts and
   - What RN does (src/components/calendar/EventModal.tsx:445) New organizers default to currentUserEmails[0].
   - Fix hint. Read the calendar owner's ParticipantIdentity with scheduling rights, distinguish acting on behalf and use that identity for invitations and RSVP.
 
-- [ ] **UTC subscriptions** (to build, P2)
+- [x] **UTC subscriptions** (to build, P2)
   - What WEB does (lib/ics-utc-times.ts:119)
     - Subscribed ICS calendars read event times with a `Z` as UTC (bulwarkmail/desktop#14) (CHANGELOG.md:163, 1.24.0)
   - What RN does (src/lib/calendar-feed-diff.ts:20) Feed comparison carries timeZone. UTC import must be correct before comparison.
@@ -1133,7 +1133,7 @@ The six December phone choices are covered under Compose, Calendar, Contacts and
   - What RN does (src/components/calendar/EventModal.tsx:421) No event category editor in the save payload.
   - Fix hint. Round-trip event keywords and show categories on details.
 
-- [ ] **Map provider** (to build, P2)
+- [x] **Map provider** (to build, P2)
   - What WEB does (components/calendar/event-detail-popover.tsx:13)
     - "Map service for addresses" in the calendar settings picks the service an event's address opens in (#1972) (CHANGELOG.md:293, 1.23.0)
     - With third-party traffic turned off by the admin, an address in the full event view no longer links to Google Maps (CHANGELOG.md:387, 1.23.0)
@@ -1167,7 +1167,7 @@ The six December phone choices are covered under Compose, Calendar, Contacts and
   - What RN does (src/components/calendar/WeekView.tsx:295) Time-format support exists but date order, week origin and editor fields use separate formatting paths.
   - Fix hint. Apply preferred numeric order, first weekday and 12/24 hour choice across event, task and contact editors.
 
-- [ ] **Shared and explicit colours** (to build, P2)
+- [x] **Shared and explicit colours** (to build, P2)
   - What WEB does (lib/calendar-event-color.ts:13)
     - An event saved in a shared calendar keeps that calendar's colour, and saving an all-day event leaves the week view's hours where they were (#1970) (CHANGELOG.md:379, 1.23.0)
     - An event's own colour shows in a shared calendar that has a local colour (#2072) (CHANGELOG.md:380, 1.23.0)

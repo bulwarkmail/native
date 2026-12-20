@@ -14,6 +14,8 @@ import { SafeAreaView, useHeaderBesideWindowControls } from '../lib/window-contr
 import { useFocusEffect } from '@react-navigation/native';
 import { monthButtonAccessibilityLabel } from '../lib/calendar-a11y';
 import { useBackWhileFocused } from '../lib/use-back-while-focused';
+import { rememberSharedDefault } from '../lib/collection-defaults';
+import { useAuthStore } from '../stores/auth-store';
 import { TASK_CHIP_ID_PREFIX, multiDayCount } from '../lib/calendar-time-grid';
 import { taskChips, visibleTasks } from '../lib/calendar-tasks';
 import {
@@ -1400,7 +1402,10 @@ export default function CalendarScreen() {
         onImport={() => { setSidebarVisible(false); setImportVisible(true); }}
         onManageSubscriptions={() => { setSidebarVisible(false); setSubscriptionsVisible(true); }}
         onCreate={() => { setSidebarVisible(false); setCalendarEditTarget({ mode: 'create' }); }}
-        onSetDefault={(cal) => { setDefaultCalendar(cal.id).catch(reportError); }}
+        onSetDefault={(cal) => {
+          rememberSharedDefault('calendar', cal, useAuthStore.getState().activeAccountId);
+          if (!cal.isShared) setDefaultCalendar(cal.id).catch(reportError);
+        }}
         onSetColor={handleSetCalendarColor}
         onResetColor={(cal) => {
           // Drop the local override; the auto-assign effect picks a fresh

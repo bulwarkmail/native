@@ -26,6 +26,7 @@ import {
   Trash2,
   AlignLeft,
   AlertTriangle,
+  EyeOff,
 } from '../icons';
 import { addHours, addMinutes, format } from 'date-fns';
 import type {
@@ -272,6 +273,10 @@ export function EventModal({
   const [sendInvitations, setSendInvitations] = React.useState(true);
   const [location, setLocation] = React.useState('');
   const [videoUrl, setVideoUrl] = React.useState('');
+  const [freeBusyStatus, setFreeBusyStatus] = React.useState<'busy' | 'free'>('busy');
+  const [freeBusyTouched, setFreeBusyTouched] = React.useState(false);
+  const [privacy, setPrivacy] = React.useState<'public' | 'private' | 'secret'>('public');
+  const [eventStatus, setEventStatus] = React.useState<'confirmed' | 'tentative' | 'cancelled'>('confirmed');
   const [recurrenceOpen, setRecurrenceOpen] = React.useState(false);
   const [reminderPickerOpen, setReminderPickerOpen] = React.useState(false);
   const [calendarOpen, setCalendarOpen] = React.useState(false);
@@ -340,6 +345,10 @@ export function EventModal({
       setCustomReminderOpen(false);
       setLocation(detectLocation(event));
       setVideoUrl(detectVideoUrl(event));
+      setFreeBusyStatus(event.freeBusyStatus === 'free' ? 'free' : 'busy');
+      setFreeBusyTouched(true);
+      setPrivacy(event.privacy === 'private' || event.privacy === 'secret' ? event.privacy : 'public');
+      setEventStatus(event.status === 'tentative' || event.status === 'cancelled' ? event.status : 'confirmed');
     } else {
       const d = nextHalfHour(defaultDate ?? displayNow());
       setTitle('');
@@ -359,6 +368,10 @@ export function EventModal({
       setCustomReminderOpen(false);
       setLocation('');
       setVideoUrl('');
+      setFreeBusyStatus('busy');
+      setFreeBusyTouched(false);
+      setPrivacy('public');
+      setEventStatus('confirmed');
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [formKey]);
@@ -383,6 +396,9 @@ export function EventModal({
       if (e < s) e.setTime(s.getTime());
       setStart(s);
       setEnd(e);
+    }
+    if (!event && !freeBusyTouched) {
+      setFreeBusyStatus(allDay ? 'free' : 'busy');
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [allDay]);
@@ -450,6 +466,9 @@ export function EventModal({
           : reminderFieldsToSave(event, reminders, preserved, defaultAlertIds)),
         locations: clearedOr(buildLocations(location), 'locations'),
         virtualLocations: clearedOr(buildVirtualLocations(videoUrl), 'virtualLocations'),
+        freeBusyStatus,
+        privacy,
+        status: eventStatus,
       };
       // What changes about when the event happens: moved by the user as its
       // organizer, the attendees are asked again. The dates are those of
@@ -966,6 +985,84 @@ export function EventModal({
                 />
               </View>
             )}
+          </Section>
+
+          <Section icon={<EyeOff size={16} color={c.textMuted} />} label={t('calendar.form.visibility', 'Visibility')}>
+            <View style={{ gap: spacing.sm }}>
+              <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: spacing.sm }}>
+                <Text style={styles.dateLabel}>{t('calendar.form.show_as', 'Show as')}</Text>
+                <View style={{ flexDirection: 'row', gap: spacing.xs }}>
+                  {(['busy', 'free'] as const).map((opt) => (
+                    <Pressable
+                      key={opt}
+                      onPress={() => { setFreeBusyStatus(opt); setFreeBusyTouched(true); }}
+                      style={[
+                        styles.dateBtn,
+                        freeBusyStatus === opt && { borderColor: c.primary, backgroundColor: c.primaryBg },
+                      ]}
+                      accessibilityRole="button"
+                      accessibilityState={{ selected: freeBusyStatus === opt }}
+                    >
+                      <Text style={[styles.dateText, freeBusyStatus === opt && { color: c.primary }]}>
+                        {opt === 'busy'
+                          ? t('calendar.form.show_as_busy', 'Busy')
+                          : t('calendar.form.show_as_free', 'Free')}
+                      </Text>
+                    </Pressable>
+                  ))}
+                </View>
+              </View>
+              <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: spacing.sm }}>
+                <Text style={styles.dateLabel}>{t('calendar.form.visibility', 'Visibility')}</Text>
+                <View style={{ flexDirection: 'row', gap: spacing.xs }}>
+                  {(['public', 'private', 'secret'] as const).map((opt) => (
+                    <Pressable
+                      key={opt}
+                      onPress={() => setPrivacy(opt)}
+                      style={[
+                        styles.dateBtn,
+                        privacy === opt && { borderColor: c.primary, backgroundColor: c.primaryBg },
+                      ]}
+                      accessibilityRole="button"
+                      accessibilityState={{ selected: privacy === opt }}
+                    >
+                      <Text style={[styles.dateText, privacy === opt && { color: c.primary }]}>
+                        {opt === 'public'
+                          ? t('calendar.form.visibility_public', 'Public')
+                          : opt === 'private'
+                            ? t('calendar.form.visibility_private', 'Private')
+                            : t('calendar.form.visibility_secret', 'Hidden')}
+                      </Text>
+                    </Pressable>
+                  ))}
+                </View>
+              </View>
+              <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: spacing.sm }}>
+                <Text style={styles.dateLabel}>{t('calendar.form.status', 'Status')}</Text>
+                <View style={{ flexDirection: 'row', gap: spacing.xs }}>
+                  {(['confirmed', 'tentative', 'cancelled'] as const).map((opt) => (
+                    <Pressable
+                      key={opt}
+                      onPress={() => setEventStatus(opt)}
+                      style={[
+                        styles.dateBtn,
+                        eventStatus === opt && { borderColor: c.primary, backgroundColor: c.primaryBg },
+                      ]}
+                      accessibilityRole="button"
+                      accessibilityState={{ selected: eventStatus === opt }}
+                    >
+                      <Text style={[styles.dateText, eventStatus === opt && { color: c.primary }]}>
+                        {opt === 'confirmed'
+                          ? t('calendar.form.status_confirmed', 'Confirmed')
+                          : opt === 'tentative'
+                            ? t('calendar.form.status_tentative', 'Tentative')
+                            : t('calendar.form.status_cancelled', 'Cancelled')}
+                      </Text>
+                    </Pressable>
+                  ))}
+                </View>
+              </View>
+            </View>
           </Section>
 
           {isEdit && onDelete && (

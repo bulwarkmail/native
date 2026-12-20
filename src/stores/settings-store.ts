@@ -11,6 +11,7 @@ import { MESSAGE_ZOOM_LEVELS, type MessageZoom } from '../lib/mail-reading';
 import { START_TABS, type StartTab } from '../lib/start-tab';
 import { WIDGET_OPACITIES, type WidgetOpacity } from '../widgets/theme';
 import { APP_LOCK_GRACE_OPTIONS, type AppLockGraceSeconds } from '../lib/app-lock';
+import { MAPS_PROVIDERS, type MapsProvider } from '../lib/event-links';
 import { EMPTY_NOTIFICATION_MUTES, normalizeNotificationMutes, type NotificationMutes } from '../lib/notification-mutes';
 import {
   EMPTY_SETTINGS_RULES,
@@ -262,6 +263,7 @@ export interface PersistedSettings {
 
   // Reading
   markAsReadDelay: number;
+  markReadOnReply: boolean;
   deleteAction: DeleteAction;
   permanentlyDeleteJunk: boolean;
   showPreview: boolean;
@@ -344,6 +346,7 @@ export interface PersistedSettings {
   // IANA zone the calendar works in, or 'auto' to follow the device (#755).
   // Same key semantics as the webmail's `timeZone` setting.
   calendarTimeZone: string;
+  mapsProvider: MapsProvider;
   showBirthdayCalendar: boolean;
   enableCalendarTasks: boolean;
   showTasksOnCalendar: boolean;
@@ -351,6 +354,8 @@ export interface PersistedSettings {
   // sharedCalendarColorKey(). Lets the user recolor calendars shared with
   // them without changing the owner's color (parity with webmail #345).
   sharedCalendarColors: Record<string, string>;
+  // Local default shared calendar/address book per login (`calendar:<login>`, `book:<login>`).
+  sharedCollectionDefaults: Record<string, string>;
 
   // Files
   filesFolderLayout: FilesFolderLayout;
@@ -534,6 +539,7 @@ export const DEFAULT_PERSISTED: PersistedSettings = {
   preferredIdentityIds: {},
 
   markAsReadDelay: 0,
+  markReadOnReply: true,
   deleteAction: 'trash',
   permanentlyDeleteJunk: false,
   showPreview: true,
@@ -579,12 +585,14 @@ export const DEFAULT_PERSISTED: PersistedSettings = {
   calendarFreeScroll: true,
   calendarHoverPreview: 'delay-500ms',
   calendarTimeZone: 'auto',
+  mapsProvider: 'system',
   showBirthdayCalendar: false,
   // On for new installs, as in the webmail 1.21: tasks show where the server
   // has calendars (Stalwart keeps them as CalendarEvent objects of @type Task).
   enableCalendarTasks: true,
   showTasksOnCalendar: true,
   sharedCalendarColors: {},
+  sharedCollectionDefaults: {},
 
   filesFolderLayout: 'inline',
   filesDefaultViewMode: 'list',
@@ -798,6 +806,10 @@ const VALIDATORS: Partial<Record<keyof PersistedSettings, (v: unknown) => boolea
   preferredIdentityIds: (v) => !!v && typeof v === 'object' && !Array.isArray(v)
     && Object.values(v as Record<string, unknown>).every((x) => typeof x === 'string'),
   markAsReadDelay: (v) => typeof v === 'number' && Number.isFinite(v) && v >= -1,
+  markReadOnReply: (v) => typeof v === 'boolean',
+  mapsProvider: oneOf(MAPS_PROVIDERS),
+  sharedCollectionDefaults: (v) => !!v && typeof v === 'object' && !Array.isArray(v)
+    && Object.values(v as Record<string, unknown>).every((x) => typeof x === 'string'),
   deleteAction: oneOf(['trash', 'trash-and-read', 'permanent']),
   emailsPerPage: intBetween(1, 500),
   mailAttachmentAction: oneOf(['preview', 'download']),
@@ -959,6 +971,9 @@ export const UNSYNCED_SETTING_KEYS: ReadonlySet<keyof PersistedSettings> = new S
   'notificationMutes',
   'preferredIdentityIds',
   'sharedCalendarColors',
+  'sharedCollectionDefaults',
+  'mapsProvider',
+  'markReadOnReply',
   'trustedSenders',
   'messageListOrder',
   'messageListOrderScope',

@@ -17,6 +17,8 @@ import { toast } from '../../stores/toast-store';
 import { ToastHost } from '../ToastHost';
 import { splitTextLinks } from '../../lib/linkify-text';
 import { findMeetingLink, locationAction, mapsUrl, primaryLocationName } from '../../lib/event-links';
+import { useNoThirdPartyTraffic } from '../../stores/policy-store';
+import { useSettingsStore } from '../../stores/settings-store';
 import { SafeAreaView } from '../../lib/window-controls';
 import {
   AlignLeft,
@@ -25,7 +27,9 @@ import {
   Check,
   Clock,
   Copy,
+  EyeOff,
   HelpCircle,
+  Lock,
   MapPin,
   Link2,
   Pencil,
@@ -238,13 +242,18 @@ export function EventDetailSheet({
   );
   const myStatus = myParticipantId ? event.participants?.[myParticipantId]?.participationStatus : undefined;
 
+  const mapsProvider = useSettingsStore((s) => s.mapsProvider);
+  const noThirdPartyTraffic = useNoThirdPartyTraffic();
+
   const openLocation = () => {
     if (!location) return;
     const action = locationAction(location, meeting);
     if (action.kind === 'url') {
       void openExternalUrl(action.uri, { confirm: true });
+    } else if (noThirdPartyTraffic) {
+      copyLocation();
     } else {
-      void openExternalUrl(mapsUrl(action.query, Platform.OS));
+      void openExternalUrl(mapsUrl(action.query, Platform.OS, mapsProvider));
     }
   };
 
@@ -307,9 +316,20 @@ export function EventDetailSheet({
             <View style={styles.header}>
               <View style={[styles.colorBar, { backgroundColor: color }]} />
               <View style={styles.headerText}>
-                <Text style={[styles.title, isCancelled && styles.titleCancelled]}>
-                  {event.title || t('calendar.events.no_title', '(No title)')}
-                </Text>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.xs }}>
+                  <Text style={[styles.title, isCancelled && styles.titleCancelled, { flexShrink: 1 }]}>
+                    {event.title || t('calendar.events.no_title', '(No title)')}
+                  </Text>
+                  {event.privacy === 'private' ? (
+                    <View accessibilityLabel={t('calendar.form.visibility_private', 'Private')}>
+                      <Lock size={14} color={c.textMuted} />
+                    </View>
+                  ) : event.privacy === 'secret' ? (
+                    <View accessibilityLabel={t('calendar.form.visibility_secret', 'Hidden')}>
+                      <EyeOff size={14} color={c.textMuted} />
+                    </View>
+                  ) : null}
+                </View>
                 {calendar && <Text style={styles.subtitle}>{collectionNames.calendar(calendar)}</Text>}
               </View>
               <Pressable

@@ -134,12 +134,18 @@ describe('locationAction', () => {
 });
 
 describe('mapsUrl', () => {
-  it('uses the geo: intent on Android', () => {
+  it('uses the geo: intent on Android by default', () => {
     expect(mapsUrl('12 rue de la Paix,\n75002 Paris', 'android')).toBe('geo:0,0?q=12%20rue%20de%20la%20Paix%2C%2075002%20Paris');
   });
 
-  it('uses the Google Maps universal link elsewhere', () => {
+  it('uses the Google Maps universal link elsewhere by default', () => {
     expect(mapsUrl('Gare de Lyon', 'ios')).toBe('https://www.google.com/maps/search/?api=1&query=Gare%20de%20Lyon');
+  });
+
+  it('honors the chosen map service provider', () => {
+    expect(mapsUrl('Gare de Lyon', 'android', 'openstreetmap')).toBe('https://www.openstreetmap.org/search?query=Gare%20de%20Lyon');
+    expect(mapsUrl('Gare de Lyon', 'android', 'cartes')).toBe('https://cartes.app/?q=Gare%20de%20Lyon');
+    expect(mapsUrl('Gare de Lyon', 'android', 'google')).toBe('https://www.google.com/maps/search/?api=1&query=Gare%20de%20Lyon');
   });
 });
 

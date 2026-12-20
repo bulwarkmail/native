@@ -57,6 +57,10 @@
     "form": {
       "description_placeholder": "Notes, agenda…",
       "location_placeholder": "Place or address",
+      "status": "Status",
+      "status_cancelled": "Cancelled",
+      "status_confirmed": "Confirmed",
+      "status_tentative": "Tentative",
       "time": "Time"
     },
     "import": {
@@ -150,6 +154,8 @@
     "settings": {
       "device_sync_desc": "Show your calendars in the Calendar app and other apps on this device. Changes sync both ways.",
       "device_sync_title": "Sync to this device",
+      "maps_provider": "Map service for addresses",
+      "maps_provider_system": "System default",
       "show_week_numbers_mobile_desc": "Display week numbers in the month view.",
       "time_zone": "Time zone",
       "time_zone_auto": "Device time zone",

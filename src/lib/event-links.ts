@@ -158,13 +158,30 @@ export function locationAction(location: string, meeting: MeetingLink | null): L
   return { kind: 'maps', query: value };
 }
 
+/** The map services an event's address can open in (webmail #1972, plus device default). */
+export const MAPS_PROVIDERS = ['system', 'google', 'openstreetmap', 'cartes'] as const;
+export type MapsProvider = (typeof MAPS_PROVIDERS)[number];
+
+export const MAPS_PROVIDER_NAMES: Record<MapsProvider, string> = {
+  system: 'System default',
+  google: 'Google Maps',
+  openstreetmap: 'OpenStreetMap',
+  cartes: 'cartes.app',
+};
+
+export function isMapsProvider(value: unknown): value is MapsProvider {
+  return (MAPS_PROVIDERS as readonly unknown[]).includes(value);
+}
+
 /**
- * A maps URL for a free-text address. Android's `geo:` intent opens Google
- * Maps (or the user's chosen maps app) straight on the search; elsewhere the
- * Google Maps universal link opens the app when installed, the site otherwise.
+ * A maps URL for a free-text address. `system` keeps Android's `geo:` intent
+ * and Google Maps elsewhere; explicit providers open that service directly.
  */
-export function mapsUrl(query: string, platform: string): string {
+export function mapsUrl(query: string, platform: string, provider: MapsProvider = 'system'): string {
   const q = encodeURIComponent(query.replace(/\s+/g, ' ').trim());
+  if (provider === 'openstreetmap') return `https://www.openstreetmap.org/search?query=${q}`;
+  if (provider === 'cartes') return `https://cartes.app/?q=${q}`;
+  if (provider === 'google') return `https://www.google.com/maps/search/?api=1&query=${q}`;
   if (platform === 'android') return `geo:0,0?q=${q}`;
   return `https://www.google.com/maps/search/?api=1&query=${q}`;
 }

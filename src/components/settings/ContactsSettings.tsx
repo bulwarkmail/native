@@ -16,6 +16,8 @@ import { DeviceSyncSection } from './device-sync/DeviceSyncSection';
 import { useSettingsStore } from '../../stores/settings-store';
 import { useSettingHidden, useSettingLocked } from '../../stores/policy-store';
 import { useLocaleStore } from '../../stores/locale-store';
+import { isWritableCollection, rememberSharedDefault, resolveDefaultCollection } from '../../lib/collection-defaults';
+import { useAuthStore } from '../../stores/auth-store';
 import { useContactsStore, selectAddressBooksWithCount } from '../../stores/contacts-store';
 import { contactsToVCard } from '../../lib/vcard';
 import { isGroup } from '../../lib/contact-utils';
@@ -88,10 +90,22 @@ export function ContactsSettings() {
   const resolvedImportTarget = importTargetBookId ?? getDefaultAddressBookId();
   const importTargetName = books.find((b) => b.id === resolvedImportTarget)?.name;
 
+  const loginAccountId = useAuthStore((s) => s.activeAccountId);
+  const sharedCollectionDefaults = useSettingsStore((s) => s.sharedCollectionDefaults);
+  const defaultBook = React.useMemo(
+    () => resolveDefaultCollection('book', books, loginAccountId, sharedCollectionDefaults),
+    [books, loginAccountId, sharedCollectionDefaults],
+  );
   const handleSetDefault = async (id: string) => {
-    if (busy) return;
+    const target = books.find((b) => b.id === id);
+    if (!target || busy) return;
+    if (target.isShared) {
+      rememberSharedDefault('book', target, loginAccountId);
+      return;
+    }
     setBusy(true);
     try {
+      rememberSharedDefault('book', target, loginAccountId);
       await setDefaultAddressBook(id);
     } catch (err) {
       Alert.alert(t('contacts.address_books.set_default_failed', 'Failed to set default address book'), err instanceof Error ? err.message : t('identities.validation_errors.unknown_error', 'Unknown error'));
@@ -294,8 +308,8 @@ export function ContactsSettings() {
                     {showsDefaultBadge(book) ? ` · ${t('contacts.address_books.default', 'Default')}` : ''}
                   </Text>
                 </View>
-                {/* Own books the user may share (webmail address-book settings). */}
-                {!book.isShared && book.myRights?.mayShare ? (
+                {/* Any book the user may share (webmail #1939). */}
+                {book.myRights?.mayShare ? (
                   <Pressable
                     onPress={() => setShareTarget(book)}
                     hitSlop={6}
@@ -309,24 +323,27 @@ export function ContactsSettings() {
                     />
                   </Pressable>
                 ) : null}
-                {!book.isShared && (
-                  <Pressable
-                    onPress={() => { if (!book.isDefault) void handleSetDefault(book.id); }}
-                    hitSlop={6}
-                    style={styles.iconBtn}
-                    disabled={!!book.isDefault}
-                    accessibilityRole="button"
-                    accessibilityLabel={book.isDefault
-                      ? t('settings.contacts.default_book', 'Default address book')
-                      : t('contacts.address_books.set_default', 'Set as default')}
-                  >
-                    <Star
-                      size={16}
-                      color={book.isDefault ? c.textMuted : c.textSecondary}
-                      fill={book.isDefault ? c.textMuted : 'transparent'}
-                    />
-                  </Pressable>
-                )}
+                {isWritableCollection(book) && (() => {
+                  const isEffectiveDefault = defaultBook?.id === book.id;
+                  return (
+                    <Pressable
+                      onPress={() => { if (!isEffectiveDefault) void handleSetDefault(book.id); }}
+                      hitSlop={6}
+                      style={styles.iconBtn}
+                      disabled={isEffectiveDefault}
+                      accessibilityRole="button"
+                      accessibilityLabel={isEffectiveDefault
+                        ? t('settings.contacts.default_book', 'Default address book')
+                        : t('contacts.address_books.set_default', 'Set as default')}
+                    >
+                      <Star
+                        size={16}
+                        color={isEffectiveDefault ? c.textMuted : c.textSecondary}
+                        fill={isEffectiveDefault ? c.textMuted : 'transparent'}
+                      />
+                    </Pressable>
+                  );
+                })()}
                 {book.myRights?.mayWrite !== false && (
                   <Pressable
                     onPress={() => startRename(book.id, book.name)}

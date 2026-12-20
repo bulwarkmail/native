@@ -1,6 +1,6 @@
 import React from 'react';
 import { View, Text, StyleSheet, Pressable, useWindowDimensions } from 'react-native';
-import { Clock, MapPin, Users } from '../icons';
+import { Clock, EyeOff, Lock, MapPin, Users } from '../icons';
 import { format, startOfDay, addDays } from 'date-fns';
 import type { Calendar, CalendarEvent } from '../../api/types';
 import { radius, spacing, typography, type ThemePalette } from '../../theme/tokens';
@@ -105,10 +105,21 @@ export function EventCard({
         </Text>
         <View style={[styles.phoneBar, barStyle]} />
         <View style={styles.phoneBody}>
-          <Text style={[styles.phoneTitle, inactive && styles.titleInactive]} numberOfLines={1}>
-            <EventGlyph event={event} size={14} color={inactive ? c.mutedForeground : c.text} />
-            {event.title || t('calendar.events.no_title', '(No title)')}
-          </Text>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+            <Text style={[styles.phoneTitle, inactive && styles.titleInactive, { flexShrink: 1 }]} numberOfLines={1}>
+              <EventGlyph event={event} size={14} color={inactive ? c.mutedForeground : c.text} />
+              {event.title || t('calendar.events.no_title', '(No title)')}
+            </Text>
+            {event.privacy === 'private' ? (
+              <View accessibilityLabel={t('calendar.form.visibility_private', 'Private')}>
+                <Lock size={12} color={c.textMuted} />
+              </View>
+            ) : event.privacy === 'secret' ? (
+              <View accessibilityLabel={t('calendar.form.visibility_secret', 'Hidden')}>
+                <EyeOff size={12} color={c.textMuted} />
+              </View>
+            ) : null}
+          </View>
           {(replyState || location) && (
             <View style={styles.phoneMeta}>
               {replyState === 'needs-action' ? (
@@ -137,10 +148,21 @@ export function EventCard({
       <View style={[styles.dot, inactive ? [styles.dotHollow, { borderColor: color }] : { backgroundColor: color }]} />
       <View style={styles.body}>
         <View style={styles.headerRow}>
-          <Text style={[styles.title, inactive && styles.titleInactive]} numberOfLines={1}>
-            <EventGlyph event={event} size={14} color={inactive ? c.mutedForeground : c.text} />
-            {gridTitle(event, event.title || t('calendar.events.no_title', '(No title)'), currentUserEmails)}
-          </Text>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, flex: 1 }}>
+            <Text style={[styles.title, inactive && styles.titleInactive, { flexShrink: 1 }]} numberOfLines={1}>
+              <EventGlyph event={event} size={14} color={inactive ? c.mutedForeground : c.text} />
+              {gridTitle(event, event.title || t('calendar.events.no_title', '(No title)'), currentUserEmails)}
+            </Text>
+            {event.privacy === 'private' ? (
+              <View accessibilityLabel={t('calendar.form.visibility_private', 'Private')}>
+                <Lock size={12} color={c.textMuted} />
+              </View>
+            ) : event.privacy === 'secret' ? (
+              <View accessibilityLabel={t('calendar.form.visibility_secret', 'Hidden')}>
+                <EyeOff size={12} color={c.textMuted} />
+              </View>
+            ) : null}
+          </View>
           {allDay && (
             <Text style={styles.allDayText} numberOfLines={1}>
               {t('calendar.events.all_day', 'All day')}

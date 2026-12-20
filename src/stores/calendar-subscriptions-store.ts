@@ -18,6 +18,7 @@ import { jmapClient } from '../api/jmap-client';
 import { uploadBytes } from '../api/blob';
 import { generateAccountId } from '../lib/account-utils';
 import { feedChanged, feedFields } from '../lib/calendar-feed-diff';
+import { reconcileIcsUtcTimes } from '../lib/ics-utc-times';
 import { publishRemoteFeedMirrorIds } from '../lib/calendar-feed-mirrors';
 import { readServerPrimaryAccountId } from '../lib/server-fingerprint';
 import { useAccountStore } from './account-store';
@@ -248,7 +249,7 @@ async function fetchAndParseFeed(url: string, scope: SyncScope): Promise<Partial
   assertScope(scope);
   const events = await parseCalendarBlob(blobId, scope.accountId);
   assertScope(scope);
-  return events.filter((e) => !!e.start);
+  return reconcileIcsUtcTimes(events, text).filter((e) => !!e.start);
 }
 
 /**

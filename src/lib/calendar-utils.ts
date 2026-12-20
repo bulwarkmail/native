@@ -667,10 +667,10 @@ export function getEventColor(
 ): string {
   const calendarId = Object.keys(event.calendarIds || {})[0];
   const cal = calendars.find((c) => c.id === calendarId);
-  // A local color override on a shared calendar wins over per-event colors,
-  // so the whole shared calendar paints uniformly in the viewer's chosen hue.
-  if (cal?.colorIsLocalOverride && cal.color) return cal.color;
+  // An event's own colour wins over its calendar's, a shared calendar's local
+  // colour included (webmail #2072).
   if (event.color) return event.color;
+  if (cal?.colorIsLocalOverride && cal.color) return cal.color;
   return getCalendarColor(cal);
 }
 

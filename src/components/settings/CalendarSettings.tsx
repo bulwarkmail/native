@@ -13,6 +13,7 @@ import { deviceSyncAvailable } from '../../device-sync/app/available';
 import { CALENDAR_AUTHORITY } from '../../device-sync/types';
 import { DeviceSyncSection } from './device-sync/DeviceSyncSection';
 import type { MonthTimedEventStyle } from '../../lib/calendar-month-timed-style';
+import { MAPS_PROVIDER_NAMES, MAPS_PROVIDERS, type MapsProvider } from '../../lib/event-links';
 
 // A compact list of IANA zones for the picker (#755). The device zone and
 // any previously stored value are always offered too.
@@ -44,6 +45,7 @@ export function CalendarSettings() {
   const firstDay = useSettingsStore((s) => s.calendarFirstDayOfWeek);
   const timeFormat = useSettingsStore((s) => s.calendarTimeFormat);
   const timeZone = useSettingsStore((s) => s.calendarTimeZone);
+  const mapsProvider = useSettingsStore((s) => s.mapsProvider);
   const showTimeInMonth = useSettingsStore((s) => s.calendarShowTimeInMonth);
   const showWeekNumbers = useSettingsStore((s) => s.calendarShowWeekNumbers);
   const monthTimedEvents = useSettingsStore((s) => s.calendarMonthTimedEvents);
@@ -194,6 +196,19 @@ export function CalendarSettings() {
           <ToggleSwitch
             checked={freeScroll}
             onChange={(v) => update('calendarFreeScroll', v)}
+          />
+        </SettingItem>
+
+        <SettingItem label={t('calendar.settings.maps_provider', 'Map service for addresses')}>
+          <Select
+            value={mapsProvider}
+            onChange={(v) => update('mapsProvider', v as MapsProvider)}
+            options={MAPS_PROVIDERS.map((p) => ({
+              value: p,
+              label: p === 'system'
+                ? t('calendar.settings.maps_provider_system', 'System default')
+                : MAPS_PROVIDER_NAMES[p],
+            }))}
           />
         </SettingItem>
 

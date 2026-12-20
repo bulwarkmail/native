@@ -8,6 +8,7 @@ import {
   buildAllDayDuration,
   changedCalendarFields,
   getCalendarColor,
+  getEventColor,
   getEventStartDate,
   getEventEndDate,
   getTaskDueDate,
@@ -229,6 +230,14 @@ describe('getCalendarColor', () => {
 
   it('returns the first palette color when undefined', () => {
     expect(getCalendarColor(undefined)).toBe(CALENDAR_COLOR_PALETTE[0]);
+  });
+});
+
+describe('getEventColor', () => {
+  it('prefers an explicit event color over a shared calendar local override', () => {
+    const cal = { id: 'shared:c1', name: 'Team', color: '#10b981', colorIsLocalOverride: true } as never;
+    expect(getEventColor({ calendarIds: { 'shared:c1': true }, color: '#ef4444' }, [cal])).toBe('#ef4444');
+    expect(getEventColor({ calendarIds: { 'shared:c1': true } }, [cal])).toBe('#10b981');
   });
 });
 
