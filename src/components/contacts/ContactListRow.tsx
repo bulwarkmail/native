@@ -65,6 +65,49 @@ export default function ContactListRow({
     <ContactPhoto photo={photo} style={styles.avatarImage} fallback={fallbackAvatar} />
   ) : fallbackAvatar;
 
+  const info = (
+    <>
+      <Text style={styles.name} numberOfLines={1}>{name}</Text>
+      {!!subtitle && (
+        <Text style={styles.subtitle} numberOfLines={1}>{subtitle}</Text>
+      )}
+    </>
+  );
+
+  if (onToggleSelect) {
+    return (
+      <View
+        style={[
+          styles.rowSplit,
+          active && styles.rowActive,
+          selected && styles.rowSelected,
+        ]}
+      >
+        <Pressable
+          onPress={onToggleSelect}
+          hitSlop={6}
+          accessibilityRole="checkbox"
+          accessibilityState={{ checked: !!selected }}
+          accessibilityLabel={selected
+            ? t('contacts.deselect_contact', 'Deselect {name}', { name })
+            : t('contacts.select_contact', 'Select {name}', { name })}
+          style={styles.avatarTap}
+        >
+          {avatar}
+        </Pressable>
+        <Pressable
+          onPress={onPress}
+          onLongPress={onLongPress}
+          accessibilityRole={selectionMode ? 'checkbox' : 'button'}
+          accessibilityState={selectionMode ? { checked: !!selected } : undefined}
+          style={({ pressed }) => [styles.infoBtn, pressed && styles.rowPressed]}
+        >
+          {info}
+        </Pressable>
+      </View>
+    );
+  }
+
   return (
     <Pressable
       onPress={onPress}
@@ -78,29 +121,8 @@ export default function ContactListRow({
         selected && styles.rowSelected,
       ]}
     >
-      {onToggleSelect ? (
-        <Pressable
-          onPress={(e) => {
-            e.stopPropagation();
-            onToggleSelect();
-          }}
-          hitSlop={6}
-          accessibilityRole="checkbox"
-          accessibilityState={{ checked: !!selected }}
-          accessibilityLabel={selected
-            ? t('contacts.deselect_contact', 'Deselect {name}', { name })
-            : t('contacts.select_contact', 'Select {name}', { name })}
-        >
-          {avatar}
-        </Pressable>
-      ) : avatar}
-
-      <View style={styles.info}>
-        <Text style={styles.name} numberOfLines={1}>{name}</Text>
-        {!!subtitle && (
-          <Text style={styles.subtitle} numberOfLines={1}>{subtitle}</Text>
-        )}
-      </View>
+      {avatar}
+      <View style={styles.info}>{info}</View>
     </Pressable>
   );
 }
@@ -113,6 +135,21 @@ function makeStyles(c: ThemePalette) {
     paddingHorizontal: spacing.lg,
     paddingVertical: spacing.md,
     gap: spacing.md,
+  },
+  rowSplit: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingLeft: spacing.lg,
+    gap: spacing.md,
+  },
+  avatarTap: {
+    paddingVertical: spacing.md,
+  },
+  infoBtn: {
+    flex: 1,
+    minWidth: 0,
+    paddingVertical: spacing.md,
+    paddingRight: spacing.lg,
   },
   rowPressed: { backgroundColor: c.surfaceHover },
   rowSelected: { backgroundColor: c.selection },

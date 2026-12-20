@@ -12,6 +12,11 @@ describe('accessibility labels and touch targets (#240)', () => {
     expect(src).not.toMatch(/contacts\.shortcuts\.toggle/);
   });
 
+  it('keeps the ContactListRow selection checkbox as a sibling of the row body (#247)', () => {
+    const src = read('components/contacts/ContactListRow.tsx');
+    expect(src).toMatch(/if \(onToggleSelect\)[\s\S]*?<View[\s\S]*?<Pressable[\s\S]*?accessibilityRole="checkbox"[\s\S]*?<\/Pressable>[\s\S]*?<Pressable[\s\S]*?onPress=\{onPress\}[\s\S]*?<\/Pressable>[\s\S]*?<\/View>/);
+  });
+
   it('gives small controls hitSlop reaching at least 44 dp effective area', () => {
     expect(read('screens/ContactsScreen.tsx')).toMatch(/setFiltersOpen\(\(v\) => !v\)\}\s+hitSlop=\{14\}/);
     const header = read('components/email/MessageHeader.tsx');
