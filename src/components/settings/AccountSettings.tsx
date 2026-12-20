@@ -5,6 +5,7 @@ import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { ArrowDown, ArrowUp, Check, ChevronRight, ExternalLink, Plus, Star, Trash2, User } from '../icons';
 import { SettingsSection, SettingItem } from './settings-section';
 import Button from '../Button';
+import SenderAvatar from '../SenderAvatar';
 import { spacing, radius, typography, componentSizes, type ThemePalette } from '../../theme/tokens';
 import { useColors } from '../../theme/colors';
 import { useAuthStore } from '../../stores/auth-store';
@@ -191,9 +192,12 @@ export function AccountSettings() {
             const rowText = accountRowText(a, accounts);
             return (
               <View key={a.id} style={[styles.row, index > 0 && styles.rowBorder]}>
-                <View style={[styles.avatar, { backgroundColor: a.avatarColor }]}>
-                  <Text style={styles.avatarText}>{(a.displayName || a.username).slice(0, 1).toUpperCase()}</Text>
-                </View>
+                <SenderAvatar
+                  name={a.displayName || a.email || a.username}
+                  email={a.email || a.username}
+                  size={36}
+                  disableImages
+                />
                 <Pressable
                   style={{ flex: 1, minWidth: 0 }}
                   onPress={() => {
@@ -374,7 +378,6 @@ function makeStyles(c: ThemePalette) {
     alignItems: 'center',
     justifyContent: 'center',
   },
-  avatarText: { ...typography.bodyMedium, color: '#ffffff' },
   rowTitle: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   rowName: { ...typography.bodyMedium, color: c.text, flexShrink: 1 },
   rowSub: { ...typography.caption, color: c.mutedForeground },
