@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { BUILTIN_THEMES, getBuiltinTheme } from '../builtin-themes';
 import { resolvePalette } from '../colors';
 import { DARK_COLORS, LIGHT_COLORS } from '../tokens';
+import { parseColor, relativeLuminance } from '../../lib/event-colors';
 
 // Solid fills: RN paints screens, sheets and cards with these and has no
 // backdrop blur, so a translucent value would show the content underneath.
@@ -76,5 +77,19 @@ describe('built-in themes', () => {
     expect(getBuiltinTheme('builtin-does-not-exist')).toBeNull();
     expect(resolvePalette('dark', 'builtin-does-not-exist')).toBe(DARK_COLORS);
     expect(resolvePalette('light', null)).toBe(LIGHT_COLORS);
+  });
+
+  it('keeps Standard dark primaryBg tokens neutral with strong contrast (#227)', () => {
+    for (const key of ['primaryBg', 'primaryBgHover'] as const) {
+      const hex = DARK_COLORS[key];
+      const match = /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(hex);
+      expect(match, key).not.toBeNull();
+      expect(match![1].toLowerCase(), `${key} r=g`).toBe(match![2].toLowerCase());
+      expect(match![2].toLowerCase(), `${key} g=b`).toBe(match![3].toLowerCase());
+      const fg = relativeLuminance(parseColor(DARK_COLORS.primary)!);
+      const bg = relativeLuminance(parseColor(hex)!);
+      const ratio = (Math.max(fg, bg) + 0.05) / (Math.min(fg, bg) + 0.05);
+      expect(ratio, `${key} contrast`).toBeGreaterThanOrEqual(7);
+    }
   });
 });

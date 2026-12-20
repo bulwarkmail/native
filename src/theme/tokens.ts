@@ -138,8 +138,8 @@ export const DARK_COLORS: ThemePalette = {
   primary: '#fafafa',
   primaryDark: '#fafafa',
   primaryLight: '#d4d4d4',
-  primaryBg: '#1e3a8a',
-  primaryBgHover: '#1e3a8a',
+  primaryBg: '#2a2a2a',
+  primaryBgHover: '#333333',
   primaryForeground: '#171717',
   primaryBorder: 'rgba(250, 250, 250, 0.19)',
 
