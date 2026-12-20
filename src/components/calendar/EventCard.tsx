@@ -1,5 +1,5 @@
 import React from 'react';
-import { View, Text, StyleSheet, Pressable } from 'react-native';
+import { View, Text, StyleSheet, Pressable, useWindowDimensions } from 'react-native';
 import { Clock, MapPin, Users } from '../icons';
 import { format, startOfDay, addDays } from 'date-fns';
 import type { Calendar, CalendarEvent } from '../../api/types';
@@ -37,6 +37,14 @@ function participantCount(event: CalendarEvent): number {
 }
 
 /**
+ * Scale the phone agenda time column with the user's font scale so longer
+ * localized all-day labels (such as German "Ganztägig") stay on one line.
+ */
+export function phoneTimeColumnWidth(fontScale: number): number {
+  return Math.round(76 * Math.max(1, Math.min(fontScale, 1.5)));
+}
+
+/**
  * An event as an agenda row: in `list` mode a dot in the calendar colour
  * before the title; in `phone` mode a start-time column, a vertical bar, the
  * title and muted location (matching webmail's phone agenda).
@@ -53,6 +61,7 @@ export function EventCard({
 }: EventCardProps) {
   const c = useColors();
   const paint = useCvdColor();
+  const { fontScale } = useWindowDimensions();
   const styles = React.useMemo(() => makeStyles(c), [c]);
   const { locale, t } = useCalendarLocale();
   const tp = useLocaleStore((s) => s.t);
@@ -91,7 +100,7 @@ export function EventCard({
         onLongPress={() => onLongPress?.(event)}
         accessibilityRole="button"
       >
-        <Text style={styles.phoneTime} numberOfLines={2}>
+        <Text style={[styles.phoneTime, { width: phoneTimeColumnWidth(fontScale) }]} numberOfLines={2}>
           {phoneTime}
         </Text>
         <View style={[styles.phoneBar, barStyle]} />
@@ -220,7 +229,6 @@ function makeStyles(c: ThemePalette) {
     paddingVertical: 8,
   },
   phoneTime: {
-    width: 56,
     paddingTop: 1,
     fontSize: 14,
     lineHeight: 20,
