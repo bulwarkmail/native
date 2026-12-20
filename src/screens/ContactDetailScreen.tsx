@@ -950,27 +950,6 @@ function DetailRow({
   );
 }
 
-function QuickAction({
-  icon, label, onPress,
-}: {
-  icon: React.ReactNode;
-  label: string;
-  onPress: () => void;
-}) {
-  const c = useColors();
-  const styles = React.useMemo(() => makeStyles(c), [c]);
-  return (
-    <Pressable
-      style={({ pressed }) => [styles.quickBtn, pressed && styles.quickBtnPressed]}
-      onPress={onPress}
-      accessibilityRole="button"
-    >
-      <View style={styles.quickIcon}>{icon}</View>
-      <Text style={styles.quickLabel}>{label}</Text>
-    </Pressable>
-  );
-}
-
 function makeStyles(c: ThemePalette) {
   return StyleSheet.create({
     container: { flex: 1, backgroundColor: c.background },

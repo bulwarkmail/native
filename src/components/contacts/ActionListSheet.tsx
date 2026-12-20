@@ -19,6 +19,8 @@ export interface ActionListItem {
   onPress: () => void;
   /** Drawn in the primary colour, such as "New group…". */
   primary?: boolean;
+  /** Drawn in the error colour, such as "Delete". */
+  destructive?: boolean;
 }
 
 interface Props {
@@ -88,7 +90,16 @@ export default function ActionListSheet({ visible, onClose, title, items }: Prop
               style={({ pressed }) => [styles.row, pressed && styles.rowPressed]}
             >
               {item.icon}
-              <Text style={[styles.rowLabel, item.primary && { color: c.primary }]} numberOfLines={1}>{item.label}</Text>
+              <Text
+                style={[
+                  styles.rowLabel,
+                  item.primary && { color: c.primary },
+                  item.destructive && { color: c.error },
+                ]}
+                numberOfLines={1}
+              >
+                {item.label}
+              </Text>
             </Pressable>
           ))}
         </ScrollView>

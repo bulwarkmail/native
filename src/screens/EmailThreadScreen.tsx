@@ -77,7 +77,6 @@ import type { Email, EmailAddress, Identity } from '../api/types';
 import type { RootStackParamList } from '../navigation/types';
 import { mailSplitFit, paneFitToRemember, returnsToPane } from '../navigation/open-message';
 import { setPendingMailMessage } from '../navigation/pending-mail-message';
-import { useAuthStore } from '../stores/auth-store';
 import { MODAL_ORIENTATIONS } from '../lib/modal-orientations';
 import { useSheetInsets } from '../lib/use-layout';
 import { useSheetBottomInset } from '../lib/sheet-bottom-inset';
