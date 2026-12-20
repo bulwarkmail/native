@@ -1460,9 +1460,9 @@ export default function ComposeScreen({ route, navigation }: Props) {
     ? `${signatureIdentity.id}\0${signatureIdentity.htmlSignature ?? ''}\0${signatureIdentity.textSignature ?? ''}`
     : '';
   const prevSignatureKeyRef = React.useRef('');
+  const plainSignatureAtEndRef = React.useRef<boolean | undefined>(draft?.signatureAtEnd);
   const signatureEmbeddedRef = React.useRef(false);
   const prevSignatureIdentityRef = React.useRef<Identity | null>(null);
-  const plainSignatureAtEndRef = React.useRef<boolean | undefined>(draft?.signatureAtEnd);
   React.useEffect(() => {
     if (!primaryIdentity || !autoSignatureEnabled) return;
     if (!selectedIdentityId) return;
