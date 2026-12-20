@@ -199,6 +199,26 @@ function registrationEndpoint(metadata: OAuthMetadata): string | undefined {
   return issuer ? `${issuer}/auth/register` : undefined;
 }
 
+/** The `error` code of an OAuth error answer (RFC 6749 section 5.2), or null. */
+export function oauthErrorCode(body: string): string | null {
+  try {
+    const code = (JSON.parse(body) as { error?: unknown }).error;
+    return typeof code === 'string' && /^[\w.-]{1,64}$/.test(code) ? code : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * What a catch-all logs of an error: its message, except a JSON parser's,
+ * which quotes the text it read (a token answer, or a request body that
+ * carries a code).
+ */
+export function loggableError(error: unknown): string {
+  if (error instanceof SyntaxError) return 'Not valid JSON';
+  return error instanceof Error ? error.message : 'Unknown error';
+}
+
 /**
  * Run the authorization-code + PKCE flow in the system browser. Throws
  * `HandoffCancelledError` when the user closes the browser. With `addAccount`
@@ -278,15 +298,21 @@ export async function loginWithPkce(
     throw new HandoffError(`Could not reach the token endpoint: ${e instanceof Error ? e.message : String(e)}`);
   }
   if (!response.ok) {
-    const detail = (await response.text().catch(() => '')).slice(0, 200);
-    throw new HandoffError(`Token exchange failed: ${response.status}${detail ? ` ${detail}` : ''}`);
+    const raw = await response.text().catch(() => '');
+    const code = oauthErrorCode(raw);
+    throw new HandoffError(`Token exchange failed: ${response.status}${code ? ` (${code})` : ''}`);
   }
-  const data = (await response.json()) as {
+  let data: {
     access_token?: string;
     refresh_token?: string;
     expires_in?: number;
     id_token?: string;
   };
+  try {
+    data = (await response.json()) as typeof data;
+  } catch (e) {
+    throw new HandoffError(`Token response parse failed: ${loggableError(e)}`);
+  }
   if (!data.access_token) throw new HandoffError('Token response missing access_token');
   return {
     accessToken: data.access_token,

@@ -9,7 +9,7 @@ vi.mock('../client-cert', () => {
 });
 
 import { secureFetch } from '../client-cert';
-import { loginWithPkce, pkceScopes, type OAuthMetadata } from '../oauth-native';
+import { loggableError, loginWithPkce, oauthErrorCode, pkceScopes, type OAuthMetadata } from '../oauth-native';
 import { HandoffCancelledError } from '../oauth';
 import { REGISTERED_REDIRECT_URI, resetLoginClients } from '../totp-login';
 
@@ -223,5 +223,29 @@ describe('loginWithPkce on Stalwart', () => {
   it('asks another identity provider for the usual OpenID scopes', () => {
     expect(pkceScopes({ ...metadata, scopes_supported: ['openid', 'email', 'profile', 'offline_access', 'groups'] }))
       .toBe('openid email profile offline_access');
+  });
+
+  it('redacts raw OAuth error bodies and JSON syntax errors', () => {
+    expect(oauthErrorCode(JSON.stringify({ error: 'invalid_grant', error_description: 'secret-value' }))).toBe('invalid_grant');
+    expect(oauthErrorCode(JSON.stringify({ error: 'not valid with spaces' }))).toBeNull();
+    expect(oauthErrorCode('access_token=secret')).toBeNull();
+    expect(loggableError(new SyntaxError('Unexpected token s in JSON secret'))).toBe('Not valid JSON');
+    expect(loggableError(new Error('Network down'))).toBe('Network down');
+  });
+
+  it('throws only the OAuth error code when token exchange fails', async () => {
+    mockOpenAuthSession.mockImplementationOnce(async (authUrl: string) => {
+      const state = new URL(authUrl).searchParams.get('state')!;
+      return { type: 'success', url: `bulwarkmobile://auth/callback?code=abc&state=${state}` };
+    });
+    fetchMock.mockResolvedValueOnce(
+      new Response(JSON.stringify({ error: 'invalid_grant', error_description: 'leaky-secret-token' }), {
+        status: 400,
+        headers: { 'Content-Type': 'application/json' },
+      }),
+    );
+    await expect(loginWithPkce('https://mail.example.com', metadata)).rejects.toThrow(
+      'Token exchange failed: 400 (invalid_grant)',
+    );
   });
 });

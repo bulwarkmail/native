@@ -14,7 +14,7 @@ import type { Attachment, Email, EmailAddress, JMAPMethodCall, Mailbox, Thread }
 import { textFilter } from '../lib/search-utils';
 import { snippetFilterFor, type SearchSnippetResult } from '../lib/search-snippet';
 import { sanitizeDisplayName } from '../lib/rfc5322-mailbox';
-import { generateMessageId, stripMessageIdBrackets } from '../lib/email-threading';
+import { generateMessageId, isThreadingMessageId, stripMessageIdBrackets } from '../lib/email-threading';
 import { buildMdnMessage, type MdnOptions } from '../lib/mdn';
 import { hasTruncatedDisplayedBody } from '../lib/email-body';
 import { withInlineBodyParts } from '../lib/email-inline-parts';
@@ -1770,7 +1770,7 @@ export interface SendEmailResult {
 function toMessageIdList(value: string[] | string | undefined): string[] | undefined {
   if (!value) return undefined;
   const raw = Array.isArray(value) ? value : value.split(/[\s,]+/);
-  const ids = raw.map(stripMessageIdBrackets).filter(Boolean);
+  const ids = raw.map(stripMessageIdBrackets).filter(isThreadingMessageId);
   return ids.length ? ids : undefined;
 }
 

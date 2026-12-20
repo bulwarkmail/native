@@ -13,6 +13,8 @@ vi.mock('../jmap-client', () => ({
 }));
 
 import { fetchMailQuota, toMailQuota } from '../quota';
+import { jmapClient } from '../jmap-client';
+import { CAPABILITIES } from '../types';
 
 describe('mail quota', () => {
   it('counts against softLimit when it is below hardLimit (#1242)', async () => {
@@ -20,6 +22,10 @@ describe('mail quota', () => {
       id: 'q', resourceType: 'octets', scope: 'account', used: 900, softLimit: 1000, hardLimit: 1200, warnLimit: 800,
     });
     await expect(fetchMailQuota()).resolves.toEqual({ used: 900, total: 1000, hardLimit: 1200, warnAt: 800 });
+    expect(jmapClient.request).toHaveBeenCalledWith(
+      [['Quota/get', { accountId: 'a1' }, '0']],
+      [CAPABILITIES.CORE, CAPABILITIES.QUOTA, CAPABILITIES.MAIL],
+    );
   });
 
   it('keeps hardLimit when there is no lower softLimit', () => {

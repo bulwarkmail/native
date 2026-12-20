@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   computeReplyThreadingHeaders,
+  isThreadingMessageId,
   stripMessageIdBrackets,
 } from '../email-threading';
 
@@ -82,5 +83,23 @@ describe('computeReplyThreadingHeaders', () => {
 
   it('returns null for an empty messageId array', () => {
     expect(computeReplyThreadingHeaders({ messageId: [] })).toBeNull();
+  });
+
+  it('drops message ids containing whitespace or control characters', () => {
+    expect(isThreadingMessageId('ok-1@example.com')).toBe(true);
+    expect(isThreadingMessageId('bad id@example.com')).toBe(false);
+    expect(isThreadingMessageId('bad\nid@example.com')).toBe(false);
+    expect(isThreadingMessageId('bad\x7fid@example.com')).toBe(false);
+    expect(computeReplyThreadingHeaders({
+      messageId: '<bad\r\nid@example.com>',
+      references: ['<ok-0@example.com>', '<has space@example.com>'],
+    })).toEqual({
+      inReplyTo: [],
+      references: ['ok-0@example.com'],
+    });
+    expect(computeReplyThreadingHeaders({
+      messageId: '<bad id@example.com>',
+      references: ['<also bad@example.com>'],
+    })).toBeNull();
   });
 });
