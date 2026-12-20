@@ -2314,6 +2314,11 @@ export default function EmailListScreen({
           strictMode
           ItemSeparatorComponent={EmailRowSeparator}
           contentContainerStyle={styles.listContent}
+          initialNumToRender={12}
+          maxToRenderPerBatch={10}
+          windowSize={7}
+          updateCellsBatchingPeriod={50}
+          removeClippedSubviews={Platform.OS === 'android'}
           onEndReached={handleEndReached}
           onEndReachedThreshold={0.3}
           onScrollBeginDrag={scrollMonitor.start}

@@ -69,7 +69,7 @@ export function startWidgetSync(): () => void {
   const { useCalendarStore } = require('../stores/calendar-store') as typeof import('../stores/calendar-store');
   const { useSettingsStore } = require('../stores/settings-store') as typeof import('../stores/settings-store');
 
-  schedule(3000, true);
+  schedule(8000, true);
   const unsubscribers = [
     useEmailStore.subscribe((state, prev) => {
       if (state.mailboxes !== prev.mailboxes || state.emails !== prev.emails) schedule(5000);

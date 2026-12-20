@@ -54,7 +54,7 @@ import { useSendUndoStore } from '../stores/send-undo-store';
 import { toast } from '../stores/toast-store';
 import { useTemplatesStore, type EmailTemplate } from '../stores/templates-store';
 import { getIdentities } from '../api/identity';
-import { loadComposerIdentities, readCachedIdentities } from '../lib/identity-cache';
+import { freshCachedIdentities, loadComposerIdentities, readCachedIdentities } from '../lib/identity-cache';
 import { defaultSenderIdentity, sortIdentities } from '../lib/identity-order';
 import {
   sendEmail, saveDraftVersion, getFullEmail, patchKeywordsForEmails, SendUnconfirmedError,
@@ -884,6 +884,13 @@ export default function ComposeScreen({ route, navigation }: Props) {
     // The login's own identity first (lib/identity-order), as in the
     // settings store: Stalwart 1.x lists a group's identity ahead of it.
     const username = jmapClient.username || useAccountStore.getState().getActiveAccount()?.username || '';
+    const recent = freshCachedIdentities(login);
+    if (recent) {
+      setIdentities(sortIdentities(recent, username));
+      setIdentityError(null);
+      setIdentitiesFresh(true);
+      return;
+    }
     void (async () => {
       if (!online) {
         const cached = sortIdentities(await readCachedIdentities(login), username);

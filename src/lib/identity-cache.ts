@@ -8,6 +8,8 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import type { Identity } from '../api/types';
 
 const KEY_PREFIX = 'compose:identities:v1:';
+const FRESH_IDENTITY_TTL_MS = 60_000;
+const freshMemoryCache = new Map<string, { at: number; identities: Identity[] }>();
 
 let activeLoginId: string | null = null;
 
@@ -39,8 +41,20 @@ export async function readCachedIdentities(localAccountId: string | null | undef
   }
 }
 
+/** Return identities fetched for this login within `maxAgeMs`, or null if stale/missing. */
+export function freshCachedIdentities(
+  localAccountId: string | null | undefined,
+  maxAgeMs = FRESH_IDENTITY_TTL_MS,
+): Identity[] | null {
+  if (!localAccountId) return null;
+  const entry = freshMemoryCache.get(localAccountId);
+  if (!entry || entry.identities.length === 0) return null;
+  return Date.now() - entry.at < maxAgeMs ? entry.identities : null;
+}
+
 /** Drop the identities kept for a login that left this device. */
 export async function forgetCachedIdentities(localAccountId: string): Promise<void> {
+  freshMemoryCache.delete(localAccountId);
   try {
     await AsyncStorage.removeItem(keyFor(localAccountId));
   } catch { /* best effort */ }
@@ -49,6 +63,7 @@ export async function forgetCachedIdentities(localAccountId: string): Promise<vo
 /** Keep what the server just said, for the next composer opened offline. */
 export async function writeCachedIdentities(localAccountId: string | null | undefined, identities: Identity[]): Promise<void> {
   if (!localAccountId) return;
+  if (identities.length > 0) freshMemoryCache.set(localAccountId, { at: Date.now(), identities });
   try {
     await AsyncStorage.setItem(keyFor(localAccountId), JSON.stringify(identities));
   } catch { /* best effort */ }

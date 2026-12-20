@@ -533,9 +533,20 @@ function refetchFeatureStores(accountId: string): void {
   void reloadFeatureStores();
 }
 
+let deferredFeatureTimer: ReturnType<typeof setTimeout> | null = null;
+const DEFERRED_FEATURE_LOAD_MS = 7000;
+
+function cancelDeferredFeatureReads(): void {
+  if (deferredFeatureTimer) {
+    clearTimeout(deferredFeatureTimer);
+    deferredFeatureTimer = null;
+  }
+}
+
 // The reads of refetchFeatureStores, without the outbox: a start from the
 // saved session runs them before the server was checked (see
-// revalidateRestoredSession). Resolves when they have all ended.
+// revalidateRestoredSession). Mail loads first; contacts and calendars are
+// deferred until the inbox settles (or until their tab opens).
 function reloadFeatureStores(): Promise<void> {
   // Fire-and-forget: each store handles its own errors.
   const emailStore = useEmailStore.getState();
@@ -546,14 +557,19 @@ function reloadFeatureStores(): Promise<void> {
   if (emailStore.currentMailboxId) {
     reads.push(emailStore.refreshEmails());
   }
-  reads.push(useContactsStore.getState().fetchContacts());
-  const calendarStore = useCalendarStore.getState();
-  reads.push(calendarStore.fetchCalendars());
-  // Refresh the event range cached from last session (if any) so recurring
-  // events reflect new invitations / cancellations without the user swiping.
-  if (calendarStore.loadedRange) {
-    reads.push(calendarStore.refresh());
-  }
+  cancelDeferredFeatureReads();
+  const expectedAccount = useAccountStore.getState().activeAccountId;
+  deferredFeatureTimer = setTimeout(() => {
+    deferredFeatureTimer = null;
+    if (useAccountStore.getState().activeAccountId !== expectedAccount) return;
+    if (!jmapClient.isConnected) return;
+    void useContactsStore.getState().fetchContacts();
+    const calendarStore = useCalendarStore.getState();
+    void calendarStore.fetchCalendars();
+    if (calendarStore.loadedRange) {
+      void calendarStore.refresh();
+    }
+  }, DEFERRED_FEATURE_LOAD_MS);
   return Promise.allSettled(reads).then(() => undefined);
 }
 

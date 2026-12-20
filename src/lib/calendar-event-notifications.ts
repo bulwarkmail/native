@@ -138,28 +138,28 @@ async function pullOnce(): Promise<void> {
   }
 }
 
-function pullSoon(): void {
+function pullSoon(delayMs = 1000): void {
   if (pullTimer) clearTimeout(pullTimer);
   // Sign-in fans out its own requests first; a burst of pushes is one pull.
   pullTimer = setTimeout(() => {
     pullTimer = null;
     void pullCalendarEventNotifications();
-  }, 1000);
+  }, delayMs);
 }
 
 /** Pull event notifications for the rest of the session. Idempotent. */
 export function startCalendarEventNotificationSync(): void {
   if (syncStarted) return;
   syncStarted = true;
-  onStateChangeType('CalendarEventNotification', pullSoon);
+  onStateChangeType('CalendarEventNotification', () => pullSoon(1000));
   useAuthStore.subscribe((state, prev) => {
-    if (state.session !== prev.session && state.session) pullSoon();
+    if (state.session !== prev.session && state.session) pullSoon(6000);
   });
   // Pushes stop while the app is in the background.
   AppState.addEventListener('change', (state) => {
-    if (state === 'active') pullSoon();
+    if (state === 'active') pullSoon(1500);
   });
-  pullSoon();
+  pullSoon(8000);
 }
 
 /** Forget what was shown (tests). */

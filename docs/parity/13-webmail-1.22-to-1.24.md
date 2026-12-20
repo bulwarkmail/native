@@ -1614,7 +1614,7 @@ The six December phone choices are covered under Compose, Calendar, Contacts and
   - What RN does (src/components/PushOnboardingPrompt.tsx:140) The app has its own permission prompt.
   - Fix hint. Include the configured app name in the localized title.
 
-- [ ] **Startup requests** (to build, P3)
+- [x] **Startup requests** (to build, P3)
   - What WEB does (components/mail/use-mail-data-sync.ts:56)
     - The first requests to the mail server are sent together and none twice, and calendars, contacts, files and other parts that the mail view doesn't need load when they are first used (CHANGELOG.md:133, 1.24.0)
     - Going back to a folder that hasn't changed asks the server nothing, an opened message's body is kept for the next time, and sending or switching to an account already loaded makes fewer requests (CHANGELOG.md:135, 1.24.0)
