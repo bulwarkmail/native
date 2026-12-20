@@ -1,7 +1,7 @@
 import React from 'react';
 import { View, Text, StyleSheet, Pressable } from 'react-native';
 import { Clock, MapPin, Users } from '../icons';
-import { format } from 'date-fns';
+import { format, startOfDay, addDays } from 'date-fns';
 import type { Calendar, CalendarEvent } from '../../api/types';
 import { radius, spacing, typography, type ThemePalette } from '../../theme/tokens';
 import { useColors, useCvdColor } from '../../theme/colors';
@@ -14,7 +14,8 @@ import {
 } from '../../lib/calendar-utils';
 import { useCalendarLocale } from '../../lib/calendar-locale';
 import { isInactiveEvent } from '../../lib/calendar-participants';
-import { gridTitle } from '../../lib/calendar-reply-state';
+import { gridReplyState, gridTitle } from '../../lib/calendar-reply-state';
+import { useLocaleStore } from '../../stores/locale-store';
 import { EventGlyph } from './EventGlyph';
 
 interface EventCardProps {
@@ -27,6 +28,8 @@ interface EventCardProps {
   onLongPress?: (event: CalendarEvent) => void;
   /** The day the row is listed under: a timed event filling it reads as all day. */
   day?: Date;
+  /** `phone`: start time, vertical color bar, title, and muted location. */
+  variant?: 'list' | 'phone';
 }
 
 function participantCount(event: CalendarEvent): number {
@@ -34,15 +37,25 @@ function participantCount(event: CalendarEvent): number {
 }
 
 /**
- * An event as an agenda row (repos/branding/APP.md): a dot in the calendar
- * colour before the title, no card and no bar. Declined and cancelled events
- * get a hollow dot and a struck-through, muted title.
+ * An event as an agenda row: in `list` mode a dot in the calendar colour
+ * before the title; in `phone` mode a start-time column, a vertical bar, the
+ * title and muted location (matching webmail's phone agenda).
  */
-export function EventCard({ event, calendars, timeFormat, currentUserEmails, onPress, onLongPress, day }: EventCardProps) {
+export function EventCard({
+  event,
+  calendars,
+  timeFormat,
+  currentUserEmails,
+  onPress,
+  onLongPress,
+  day,
+  variant = 'list',
+}: EventCardProps) {
   const c = useColors();
   const paint = useCvdColor();
   const styles = React.useMemo(() => makeStyles(c), [c]);
   const { locale, t } = useCalendarLocale();
+  const tp = useLocaleStore((s) => s.t);
   const color = paint(getEventColor(event, calendars));
   const range = eventTimeRange(event);
   const { start, end } = range;
@@ -54,6 +67,57 @@ export function EventCard({ event, calendars, timeFormat, currentUserEmails, onP
   const count = participantCount(event);
   const location = event.locations ? Object.values(event.locations)[0]?.name : undefined;
   const inactive = isInactiveEvent(event, currentUserEmails);
+
+  if (variant === 'phone') {
+    const replyState = inactive ? null : gridReplyState(event, currentUserEmails);
+    const dayStart = day ? startOfDay(day) : null;
+    const isUntil = !allDay && !!dayStart && start < dayStart && end < addDays(dayStart, 1);
+    const phoneTime = allDay
+      ? t('calendar.events.all_day', 'All day')
+      : isUntil
+        ? tp('ux_p3_pim_cal.agenda_until', 'until {time}', { time: format(end, fmt, { locale }) })
+        : format(start, fmt, { locale });
+    const barStyle =
+      replyState === 'tentative'
+        ? { borderWidth: 1.5, borderStyle: 'dashed' as const, borderColor: color }
+        : inactive || replyState
+          ? { borderWidth: 1.5, borderColor: color }
+          : { backgroundColor: color };
+
+    return (
+      <Pressable
+        style={({ pressed }) => [styles.phoneRow, pressed && styles.rowPressed]}
+        onPress={() => onPress?.(event)}
+        onLongPress={() => onLongPress?.(event)}
+        accessibilityRole="button"
+      >
+        <Text style={styles.phoneTime} numberOfLines={2}>
+          {phoneTime}
+        </Text>
+        <View style={[styles.phoneBar, barStyle]} />
+        <View style={styles.phoneBody}>
+          <Text style={[styles.phoneTitle, inactive && styles.titleInactive]} numberOfLines={1}>
+            <EventGlyph event={event} size={14} color={inactive ? c.mutedForeground : c.text} />
+            {event.title || t('calendar.events.no_title', '(No title)')}
+          </Text>
+          {(replyState || location) && (
+            <View style={styles.phoneMeta}>
+              {replyState === 'needs-action' ? (
+                <Text style={styles.phoneReply}>{t('ux_pim_grid.reply', 'Reply')}</Text>
+              ) : replyState === 'tentative' ? (
+                <Text style={styles.phoneMetaText}>{t('ux_pim_event.status_tentative', 'Maybe')}</Text>
+              ) : null}
+              {location ? (
+                <Text style={styles.phoneMetaText} numberOfLines={1}>
+                  {location}
+                </Text>
+              ) : null}
+            </View>
+          )}
+        </View>
+      </Pressable>
+    );
+  }
 
   return (
     <Pressable
@@ -148,5 +212,53 @@ function makeStyles(c: ThemePalette) {
   allDayText: { ...typography.small, color: c.primary },
   detailRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   detailText: { ...typography.caption, color: c.textMuted, flexShrink: 1 },
+  phoneRow: {
+    flexDirection: 'row',
+    alignItems: 'stretch',
+    gap: 12,
+    paddingHorizontal: spacing.lg,
+    paddingVertical: 8,
+  },
+  phoneTime: {
+    width: 56,
+    paddingTop: 1,
+    fontSize: 14,
+    lineHeight: 20,
+    fontVariant: ['tabular-nums'],
+    color: c.textMuted,
+  },
+  phoneBar: {
+    width: 3.5,
+    borderRadius: 2,
+  },
+  phoneBody: {
+    flex: 1,
+    minWidth: 0,
+    gap: 2,
+  },
+  phoneTitle: {
+    fontSize: 16,
+    lineHeight: 20,
+    fontWeight: '500',
+    color: c.text,
+  },
+  phoneMeta: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    minWidth: 0,
+  },
+  phoneReply: {
+    fontSize: 14,
+    lineHeight: 18,
+    fontWeight: '500',
+    color: c.primary,
+  },
+  phoneMetaText: {
+    fontSize: 14,
+    lineHeight: 18,
+    color: c.textMuted,
+    flexShrink: 1,
+  },
   });
 }

@@ -94,10 +94,10 @@ export function CalendarFab({ onNewEvent, onNewTask }: CalendarFabProps) {
             accessibilityLabel={t('calendar.events.new_event', 'New event')}
           >
             {open ? (
-              <CalendarPlus size={24} color={c.background} />
+              <CalendarPlus size={24} color={c.primaryForeground} />
             ) : (
               <Animated.View style={{ transform: [{ rotate }] }}>
-                <Plus size={24} color={c.background} />
+                <Plus size={24} color={c.primaryForeground} />
               </Animated.View>
             )}
           </Pressable>
@@ -138,12 +138,12 @@ function makeStyles(c: ThemePalette) {
       shadowRadius: 4,
       shadowOffset: { width: 0, height: 2 },
     },
-    // Same as the compose button on the mail list (EmailListScreen).
+    // Same primary floating button as the webmail calendar.
     fab: {
       width: componentSizes.fab,
       height: componentSizes.fab,
       borderRadius: radius.full,
-      backgroundColor: c.text,
+      backgroundColor: c.primary,
       alignItems: 'center',
       justifyContent: 'center',
       elevation: 6,

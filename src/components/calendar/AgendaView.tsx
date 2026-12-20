@@ -10,20 +10,28 @@ import {
   type ViewToken,
 } from 'react-native';
 import { endOfWeek, format, startOfWeek, type Locale } from 'date-fns';
-import { displayNow, isDisplayToday } from '../../lib/calendar-timezone';
+import { displayNow, isDisplayToday, isDisplayTomorrow } from '../../lib/calendar-timezone';
 import type { Calendar, CalendarEvent } from '../../api/types';
 import { radius, spacing, typography, type ThemePalette } from '../../theme/tokens';
 import { useColors } from '../../theme/colors';
 import {
   buildEventDayIndex,
   dayKey,
+  getEventStartDate,
   type EventDayIndex,
   type TimeFormat,
 } from '../../lib/calendar-utils';
 import type { CalendarFocus, DayRange } from '../../lib/calendar-scroll-window';
 import { buildAgendaDays, findAgendaFocusIndex, type AgendaDay } from '../../lib/calendar-agenda';
 import { useCalendarLocale } from '../../lib/calendar-locale';
-import { dayNumberLabel, dayRangeLabel, fullDateLabel, monthTitle, type CalendarSystem } from '../../lib/calendar-system';
+import {
+  dayNumberLabel,
+  dayRangeLabel,
+  formatCalendarDay,
+  fullDateLabel,
+  monthTitle,
+  type CalendarSystem,
+} from '../../lib/calendar-system';
 import { useLocaleStore } from '../../stores/locale-store';
 import { EventCard } from './EventCard';
 
@@ -54,6 +62,8 @@ interface AgendaViewProps {
   onSelectEvent?: (event: CalendarEvent) => void;
   /** Tapping an empty "today" row creates an event on that day. */
   onCreateAt?: (date: Date) => void;
+  /** Phone layout: bold day headers, current-time indicator, vertical-bar event rows. */
+  phone?: boolean;
 }
 
 interface DaySection extends AgendaDay {
@@ -100,6 +110,7 @@ export function AgendaView({
   currentUserEmails,
   onSelectEvent,
   onCreateAt,
+  phone = false,
 }: AgendaViewProps) {
   const c = useColors();
   const styles = React.useMemo(() => makeStyles(c), [c]);
@@ -109,6 +120,12 @@ export function AgendaView({
     () => eventsByDay ?? buildEventDayIndex(events),
     [eventsByDay, events],
   );
+  const [nowMs, setNowMs] = React.useState(() => displayNow().getTime());
+  React.useEffect(() => {
+    if (!phone) return;
+    const timer = setInterval(() => setNowMs(displayNow().getTime()), 60_000);
+    return () => clearInterval(timer);
+  }, [phone]);
 
   // A heading where a month starts and a separator where a week starts,
   // then the days.
@@ -326,31 +343,106 @@ export function AgendaView({
       initialNumToRender={12}
       maxToRenderPerBatch={12}
       windowSize={11}
-      renderSectionHeader={({ section }) =>
-        section.monthTitle || section.weekTitle ? (
+      renderSectionHeader={({ section }) => {
+        if (phone) {
+          const today = isDisplayToday(section.date);
+          const tomorrow = !today && isDisplayTomorrow(section.date);
+          const relative = today
+            ? t('calendar.events.today_header', 'Today')
+            : tomorrow
+              ? t('calendar.events.tomorrow_header', 'Tomorrow')
+              : null;
+          const dateText = system.jalali
+            ? formatCalendarDay(section.date, locale, 'weekdayMonthDay')
+            : format(section.date, 'EEEE, MMM d', { locale });
+          return (
+            <View style={styles.phoneDayHeader}>
+              {relative ? (
+                <>
+                  <Text style={[styles.phoneDayRelative, today && styles.phoneDayToday]}>
+                    {relative}
+                  </Text>
+                  <Text style={styles.phoneDayDate}>{dateText}</Text>
+                </>
+              ) : (
+                <Text style={styles.phoneDayRelative}>{dateText}</Text>
+              )}
+            </View>
+          );
+        }
+        return section.monthTitle || section.weekTitle ? (
           <View>
             {section.monthTitle && <Text style={styles.monthTitle}>{section.monthTitle}</Text>}
             {section.weekTitle && <Text style={styles.weekTitle}>{section.weekTitle}</Text>}
           </View>
-        ) : null
-      }
-      renderItem={({ item, index: i, section }) => (
-        <View style={[styles.row, i === section.data.length - 1 && styles.rowLast]}>
-          <DateColumn date={section.date} show={i === 0} locale={locale} styles={styles} />
-          <View style={styles.eventCol}>
-            <EventCard
-              event={item}
-              calendars={calendars}
-              timeFormat={timeFormat}
-              currentUserEmails={currentUserEmails}
-              onPress={onSelectEvent}
-              day={section.date}
-            />
+        ) : null;
+      }}
+      renderItem={({ item, index: i, section }) => {
+        if (phone) {
+          const today = isDisplayToday(section.date);
+          const nowAt = today
+            ? section.data.findIndex(
+              (ev) => !ev.showWithoutTime && getEventStartDate(ev).getTime() > nowMs,
+            )
+            : -2;
+          return (
+            <View>
+              {i === nowAt && (
+                <View style={styles.nowLine} importantForAccessibility="no-hide-descendants">
+                  <View style={styles.nowDot} />
+                  <View style={styles.nowBar} />
+                </View>
+              )}
+              <EventCard
+                event={item}
+                calendars={calendars}
+                timeFormat={timeFormat}
+                currentUserEmails={currentUserEmails}
+                onPress={onSelectEvent}
+                day={section.date}
+                variant="phone"
+              />
+              {today && nowAt === -1 && i === section.data.length - 1 && (
+                <View style={styles.nowLine} importantForAccessibility="no-hide-descendants">
+                  <View style={styles.nowDot} />
+                  <View style={styles.nowBar} />
+                </View>
+              )}
+            </View>
+          );
+        }
+        return (
+          <View style={[styles.row, i === section.data.length - 1 && styles.rowLast]}>
+            <DateColumn date={section.date} show={i === 0} locale={locale} styles={styles} />
+            <View style={styles.eventCol}>
+              <EventCard
+                event={item}
+                calendars={calendars}
+                timeFormat={timeFormat}
+                currentUserEmails={currentUserEmails}
+                onPress={onSelectEvent}
+                day={section.date}
+              />
+            </View>
           </View>
-        </View>
-      )}
-      renderSectionFooter={({ section }) =>
-        section.data.length === 0 ? (
+        );
+      }}
+      renderSectionFooter={({ section }) => {
+        if (section.data.length !== 0) return null;
+        if (phone) {
+          return (
+            <Pressable
+              style={styles.phoneEmptyDay}
+              onPress={onCreateAt ? () => onCreateAt(section.date) : undefined}
+              accessibilityRole={onCreateAt ? 'button' : undefined}
+            >
+              <Text style={styles.phoneEmptyDayText}>
+                {t('calendar.events.nothing_planned', 'Nothing planned. Tap to create.')}
+              </Text>
+            </Pressable>
+          );
+        }
+        return (
           <View style={[styles.row, styles.rowLast]}>
             <DateColumn date={section.date} show locale={locale} styles={styles} />
             <Pressable
@@ -363,8 +455,8 @@ export function AgendaView({
               </Text>
             </Pressable>
           </View>
-        ) : null
-      }
+        );
+      }}
     />
   );
 }
@@ -467,5 +559,55 @@ function makeStyles(c: ThemePalette) {
   },
   // Room below the last day, as the list had before.
   footerIdle: { minHeight: 80 },
+  phoneDayHeader: {
+    flexDirection: 'row',
+    alignItems: 'baseline',
+    gap: 8,
+    paddingHorizontal: spacing.lg,
+    paddingTop: spacing.md,
+    paddingBottom: spacing.xs,
+  },
+  phoneDayRelative: {
+    fontSize: 14,
+    lineHeight: 20,
+    fontWeight: '600',
+    color: c.text,
+  },
+  phoneDayToday: {
+    color: c.primary,
+  },
+  phoneDayDate: {
+    fontSize: 14,
+    lineHeight: 20,
+    color: c.textMuted,
+  },
+  nowLine: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingLeft: spacing.lg + 56 + 12,
+    paddingRight: spacing.lg,
+    paddingVertical: 4,
+  },
+  nowDot: {
+    width: 10,
+    height: 10,
+    borderRadius: 5,
+    marginLeft: -5,
+    backgroundColor: c.errorForeground,
+  },
+  nowBar: {
+    height: 2,
+    flex: 1,
+    backgroundColor: c.errorForeground,
+  },
+  phoneEmptyDay: {
+    paddingHorizontal: spacing.lg,
+    paddingVertical: spacing.sm,
+  },
+  phoneEmptyDayText: {
+    fontSize: 14,
+    lineHeight: 20,
+    color: c.textMuted,
+  },
   });
 }
