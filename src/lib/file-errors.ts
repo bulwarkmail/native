@@ -2,6 +2,7 @@
 // Files alerts to explain (webmail lib/file-errors.ts).
 
 import { JMAPMethodError, jmapErrorProperties } from '../api/jmap-result';
+import { isTransientNetworkError } from './network-error';
 import type { TranslateFn } from '../stores/locale-store';
 
 export type FileErrorKind = 'overQuota' | 'tooDeep' | 'invalidName' | 'forbidden' | 'tooLarge';
@@ -48,6 +49,9 @@ export function fileErrorMessage(error: unknown, t: TranslateFn): string {
     case 'tooLarge':
       return t('files.error_too_large', 'This file is too large for the server.');
     default:
+      if (isTransientNetworkError(error)) {
+        return t('offline.load_failed', "You're offline. Reconnect and try again.");
+      }
       return error instanceof Error ? error.message : String(error);
   }
 }

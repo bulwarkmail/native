@@ -103,6 +103,9 @@ import { NO_FILES_PLACES, useFilesPlacesStore } from '../stores/files-places-sto
 import { usePendingFilesLink, type FilesLink } from '../navigation/pending-files-link';
 import { MODAL_ORIENTATIONS } from '../lib/modal-orientations';
 import { OrgAnnouncementBanner } from '../components/OrgAnnouncementBanner';
+import { OfflineBanner } from '../components/OfflineBanner';
+import { friendlyLoadError } from '../lib/friendly-error';
+import { useNetworkStore } from '../stores/network-store';
 import { useHeaderBesideWindowControls } from '../lib/window-controls';
 
 // A file row carries the display name alongside the rest of the node.
@@ -352,7 +355,11 @@ export default function FilesScreen() {
       } catch (e) {
         // A quiet read keeps what is on screen.
         if (mode !== 'quiet' && seq === loadSeqRef.current) {
-          setError(e instanceof Error ? e.message : t('files.download_error', 'Failed to load files'));
+          setError(friendlyLoadError(
+            e,
+            { online: useNetworkStore.getState().online, fallback: t('files.download_error', 'Failed to load files') },
+            t,
+          ));
         }
       } finally {
         if (seq === loadSeqRef.current) {
@@ -1561,6 +1568,7 @@ export default function FilesScreen() {
     >
       <View style={[styles.listColumn, previewDocked && { flex: 0, width: filesListWidth(contentWidth) }]}>
         {renderHeader()}
+        <OfflineBanner />
         <OrgAnnouncementBanner />
         {body}
         {canCreateHere && !selectionMode ? (

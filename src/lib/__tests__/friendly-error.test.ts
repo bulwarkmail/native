@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { friendlyLoadError, viewerLoadFailure } from '../friendly-error';
+import { fileErrorMessage } from '../file-errors';
 
 vi.mock('../../stores/network-store', () => ({
   useNetworkStore: {
@@ -77,5 +78,10 @@ describe('friendlyLoadError and viewerLoadFailure (#229, #241)', () => {
       message: "Couldn't load this message. Check your connection and try again.",
       canRetry: true,
     });
+  });
+
+  it('returns offline copy from fileErrorMessage on transport failures', () => {
+    expect(fileErrorMessage(namedError('NetworkError', 'Network request failed'), t))
+      .toBe("You're offline. Reconnect and try again.");
   });
 });

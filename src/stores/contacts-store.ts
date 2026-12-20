@@ -2,6 +2,9 @@ import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { createPersistStorage, memoizeSlice } from './persist-storage';
+import { t } from './locale-store';
+import { useNetworkStore } from './network-store';
+import { friendlyLoadError } from '../lib/friendly-error';
 import type { ContactCard, AddressBook, AddressBookRights, StateChange, EmailAddress } from '../api/types';
 import {
   getAddressBooks as fetchPrimaryAddressBooks,
@@ -441,7 +444,13 @@ export const useContactsStore = create<ContactsState>()(
           set({ addressBooks });
         } catch (err) {
           if (stale()) return;
-          set({ error: err instanceof Error ? err.message : 'Failed to load address books' });
+          set({
+            error: friendlyLoadError(
+              err,
+              { online: useNetworkStore.getState().online, fallback: 'Failed to load address books' },
+              t,
+            ),
+          });
         }
       };
 
@@ -525,7 +534,14 @@ export const useContactsStore = create<ContactsState>()(
               set({ contacts, loading: false, contactsFetchedAt: filtered ? 0 : Date.now() });
             } catch (err) {
               if (stale()) return;
-              set({ loading: false, error: err instanceof Error ? err.message : 'Failed to load contacts' });
+              set({
+                loading: false,
+                error: friendlyLoadError(
+                  err,
+                  { online: useNetworkStore.getState().online, fallback: 'Failed to load contacts' },
+                  t,
+                ),
+              });
             }
           })().finally(() => {
             if (contactsPromise === promise) contactsPromise = null;

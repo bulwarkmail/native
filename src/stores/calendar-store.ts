@@ -3,6 +3,8 @@ import { persist } from 'zustand/middleware';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { createPersistStorage } from './persist-storage';
 import { t } from './locale-store';
+import { useNetworkStore } from './network-store';
+import { friendlyLoadError } from '../lib/friendly-error';
 import type { Calendar, CalendarEvent, CalendarRights, Participant, StateChange } from '../api/types';
 import { getEventStartDate, normalizeAllDayDuration } from '../lib/calendar-utils';
 import { getEffectiveTimeZone } from '../lib/calendar-timezone';
@@ -417,7 +419,15 @@ function loadCalendarList(): Promise<boolean> {
       set({ calendars });
       return true;
     } catch (err) {
-      if (generation === storeGeneration) set({ error: err instanceof Error ? err.message : 'Failed to load calendars' });
+      if (generation === storeGeneration) {
+        set({
+          error: friendlyLoadError(
+            err,
+            { online: useNetworkStore.getState().online, fallback: 'Failed to load calendars' },
+            t,
+          ),
+        });
+      }
       return false;
     } finally {
       // After a reset the slot belongs to the next account's load.
@@ -904,7 +914,14 @@ export const useCalendarStore = create<CalendarState>()(
       set({ events, loadedRange: { after, before }, loading: false });
     } catch (err) {
       if (generation !== storeGeneration) return;
-      set({ loading: false, error: err instanceof Error ? err.message : 'Failed to load events' });
+      set({
+        loading: false,
+        error: friendlyLoadError(
+          err,
+          { online: useNetworkStore.getState().online, fallback: 'Failed to load events' },
+          t,
+        ),
+      });
     }
   },
 
@@ -952,7 +969,15 @@ export const useCalendarStore = create<CalendarState>()(
         if (generation !== storeGeneration) return;
         set({ tasks, taskOnlyCalendarIds: taskOnly });
       } catch (err) {
-        if (generation === storeGeneration) set({ error: err instanceof Error ? err.message : 'Failed to load tasks' });
+        if (generation === storeGeneration) {
+          set({
+            error: friendlyLoadError(
+              err,
+              { online: useNetworkStore.getState().online, fallback: 'Failed to load tasks' },
+              t,
+            ),
+          });
+        }
       } finally {
         if (generation === storeGeneration) tasksInFlight = null;
       }
@@ -1038,7 +1063,14 @@ export const useCalendarStore = create<CalendarState>()(
       });
     } catch (err) {
       if (generation !== storeGeneration) return;
-      set({ loading: false, error: err instanceof Error ? err.message : 'Failed to load events' });
+      set({
+        loading: false,
+        error: friendlyLoadError(
+          err,
+          { online: useNetworkStore.getState().online, fallback: 'Failed to load events' },
+          t,
+        ),
+      });
     }
   },
 

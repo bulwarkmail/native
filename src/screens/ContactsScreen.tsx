@@ -60,6 +60,7 @@ import { spacing, radius, typography, componentSizes, type ThemePalette } from '
 import { useColors } from '../theme/colors';
 import { useCollectionNames } from '../lib/use-collection-names';
 import { OrgAnnouncementBanner } from '../components/OrgAnnouncementBanner';
+import { OfflineBanner } from '../components/OfflineBanner';
 
 type Nav = NativeStackNavigationProp<RootStackParamList>;
 
@@ -491,6 +492,7 @@ export default function ContactsScreen({ onOpenContact, activeContactId = null }
           <MoreVertical size={20} color={c.text} />
         </Pressable>
       </View>
+      <OfflineBanner />
       <OrgAnnouncementBanner />
 
       {filtersOpen && (

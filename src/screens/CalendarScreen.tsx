@@ -119,6 +119,7 @@ import { shareEventICS } from '../lib/calendar-ics-export';
 import * as Clipboard from 'expo-clipboard';
 import type { Calendar, CalendarEvent } from '../api/types';
 import { OrgAnnouncementBanner } from '../components/OrgAnnouncementBanner';
+import { OfflineBanner } from '../components/OfflineBanner';
 
 type ViewMode = 'month' | 'week' | '3day' | 'day' | 'agenda';
 
@@ -1186,6 +1187,7 @@ export default function CalendarScreen() {
           )}
         </View>
       </View>
+      <OfflineBanner />
       <OrgAnnouncementBanner />
 
       {monthPanelOpen && (
