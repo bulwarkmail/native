@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { pageAfterScroll, viewerInstance, viewerPages } from '../viewer-pages';
+import { logicalPageIndex, pageAfterScroll, viewerInstance, viewerPages, visualPageIndex } from '../viewer-pages';
 import type { Email } from '../../api/types';
 
 function row(id: string, threadId = id): Email {
@@ -106,6 +106,25 @@ describe('pageAfterScroll', () => {
     expect(pageAfterScroll({ settling: false, offset: 99999, pageWidth: 375, count: 10 })).toBe(9);
     expect(pageAfterScroll({ settling: false, offset: -40, pageWidth: 375, count: 10 })).toBe(0);
     expect(pageAfterScroll({ settling: false, offset: 0, pageWidth: 0, count: 10 })).toBeNull();
+  });
+
+  it('maps between logical and visual page indices in RTL', () => {
+    expect(visualPageIndex(0, 5, false)).toBe(0);
+    expect(visualPageIndex(0, 5, true)).toBe(4);
+    expect(visualPageIndex(4, 5, true)).toBe(0);
+    expect(visualPageIndex(1, 5, true)).toBe(3);
+    expect(logicalPageIndex(4, 5, true)).toBe(0);
+    expect(logicalPageIndex(0, 5, true)).toBe(4);
+    expect(logicalPageIndex(2, 5, false)).toBe(2);
+    expect(visualPageIndex(0, 0, true)).toBe(0);
+    expect(logicalPageIndex(0, 0, true)).toBe(0);
+  });
+
+  it('inverts scroll offset back to the logical index when rtl is true', () => {
+    expect(pageAfterScroll({ settling: false, offset: 0, pageWidth: 375, count: 4, rtl: true })).toBe(3);
+    expect(pageAfterScroll({ settling: false, offset: 1125, pageWidth: 375, count: 4, rtl: true })).toBe(0);
+    expect(pageAfterScroll({ settling: false, offset: 750, pageWidth: 375, count: 4, rtl: true })).toBe(1);
+    expect(pageAfterScroll({ settling: false, offset: 750, pageWidth: 375, count: 4, rtl: false })).toBe(2);
   });
 });
 

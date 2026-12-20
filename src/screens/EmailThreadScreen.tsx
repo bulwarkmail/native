@@ -2,7 +2,7 @@ import React from 'react';
 import {
   View, Text, StyleSheet, ScrollView, Pressable, ActivityIndicator,
   Modal, useWindowDimensions, Animated, Easing, Alert, FlatList,
-  Keyboard, Dimensions, Platform, PixelRatio,
+  Keyboard, Dimensions, Platform, PixelRatio, I18nManager,
 } from 'react-native';
 import type { LayoutChangeEvent, NativeSyntheticEvent, NativeScrollEvent } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -74,7 +74,7 @@ import { heldReplyDraftContext, prepareReplyDrafts, resumableReplyDraftIds } fro
 import { singleLine } from '../lib/single-line';
 import { buildForwardAsAttachmentPayload } from '../lib/forward-as-attachment';
 import { replyActionToHandBack, useReplyAction } from '../lib/reply-action';
-import { PAGER_SETTLE_MS, pageAfterScroll, viewerInstance, viewerPages, type ViewerInstance } from '../lib/viewer-pages';
+import { PAGER_SETTLE_MS, logicalPageIndex, pageAfterScroll, viewerInstance, viewerPages, visualPageIndex, type ViewerInstance } from '../lib/viewer-pages';
 import { accountScopedId, quickReplyTarget } from '../lib/thread-utils';
 import { scheduledEmailIdsInThread } from '../api/thread-scheduled';
 import { useProtectedSubject } from '../components/email/use-secure-message';
@@ -293,6 +293,11 @@ function EmailViewer({ route, navigation, embedded = false, onActiveChange }: Pr
   // settles, the centred page's id becomes `activeEmailId`, which is what the
   // toolbar and action handlers operate on.
   const listRef = React.useRef<FlatList<Email>>(null);
+  const isRtl = I18nManager.isRTL;
+  const displayEmails = React.useMemo(
+    () => (isRtl ? [...emails].reverse() : emails),
+    [emails, isRtl],
+  );
   const initialIndexRef = React.useRef(
     Math.max(0, emails.findIndex((e) => e.id === route.params.emailId)),
   );
@@ -383,10 +388,11 @@ function EmailViewer({ route, navigation, embedded = false, onActiveChange }: Pr
   const goToIndex = React.useCallback((index: number) => {
     if (index < 0 || index >= emails.length) return;
     releaseNeighbours();
-    listRef.current?.scrollToOffset({ offset: index * pageWidth, animated: true });
+    const visualIndex = visualPageIndex(index, emails.length, isRtl);
+    listRef.current?.scrollToOffset({ offset: visualIndex * pageWidth, animated: true });
     const target = emails[index];
     if (target) setActiveEmailId(target.id);
-  }, [emails, pageWidth, releaseNeighbours]);
+  }, [emails, isRtl, pageWidth, releaseNeighbours]);
 
   const settleUntil = React.useRef(0);
   const onDragBegin = React.useCallback(() => {
@@ -395,17 +401,18 @@ function EmailViewer({ route, navigation, embedded = false, onActiveChange }: Pr
   }, [releaseNeighbours]);
   const onMomentumEnd = React.useCallback((e: NativeSyntheticEvent<NativeScrollEvent>) => {
     const settling = Date.now() < settleUntil.current;
-    const index = pageAfterScroll({ settling, offset: e.nativeEvent.contentOffset.x, pageWidth, count: emails.length });
+    const index = pageAfterScroll({ settling, offset: e.nativeEvent.contentOffset.x, pageWidth, count: emails.length, rtl: isRtl });
     if (index === null) {
       const active = emails.findIndex((m) => m.id === activeEmailId);
-      if (active >= 0 && Math.abs(e.nativeEvent.contentOffset.x - active * pageWidth) > 1) {
-        listRef.current?.scrollToOffset({ offset: active * pageWidth, animated: false });
+      const visualActive = visualPageIndex(active, emails.length, isRtl);
+      if (active >= 0 && Math.abs(e.nativeEvent.contentOffset.x - visualActive * pageWidth) > 1) {
+        listRef.current?.scrollToOffset({ offset: visualActive * pageWidth, animated: false });
       }
       return;
     }
     const target = emails[index];
     if (target && target.id !== activeEmailId) setActiveEmailId(target.id);
-  }, [emails, pageWidth, activeEmailId]);
+  }, [emails, isRtl, pageWidth, activeEmailId]);
 
   // A width change (rotation, split-screen, pane resize) leaves the native
   // scroll offset where it was in pixels, so the pager would show half of a
@@ -414,8 +421,13 @@ function EmailViewer({ route, navigation, embedded = false, onActiveChange }: Pr
   // a width change that doesn't change the content size.
   const snapToActive = React.useCallback(() => {
     const index = emails.findIndex((e) => e.id === activeEmailId);
-    if (index >= 0) listRef.current?.scrollToOffset({ offset: index * pageWidth, animated: false });
-  }, [emails, activeEmailId, pageWidth]);
+    if (index >= 0) {
+      listRef.current?.scrollToOffset({
+        offset: visualPageIndex(index, emails.length, isRtl) * pageWidth,
+        animated: false,
+      });
+    }
+  }, [emails, isRtl, activeEmailId, pageWidth]);
   React.useLayoutEffect(() => {
     settleUntil.current = Date.now() + PAGER_SETTLE_MS;
     snapToActive();
@@ -1088,9 +1100,9 @@ function EmailViewer({ route, navigation, embedded = false, onActiveChange }: Pr
           {measuredWidth > 0 && (
           <FlatList
             ref={listRef}
-            style={styles.pagerViewport}
+            style={[styles.pagerViewport, isRtl && styles.pagerLtr]}
             onContentSizeChange={snapToActive}
-            data={emails}
+            data={displayEmails}
             extraData={pagerExtraData}
             keyExtractor={(item) => item.id}
             horizontal
@@ -1098,7 +1110,7 @@ function EmailViewer({ route, navigation, embedded = false, onActiveChange }: Pr
             // Else the first tap on the quick reply's Send only closes the keyboard.
             keyboardShouldPersistTaps="handled"
             showsHorizontalScrollIndicator={false}
-            initialScrollIndex={initialIndexRef.current}
+            initialScrollIndex={visualPageIndex(initialIndexRef.current, emails.length, isRtl)}
             getItemLayout={(_, index) => ({ length: pageWidth, offset: pageWidth * index, index })}
             windowSize={3}
             initialNumToRender={1}
@@ -1108,8 +1120,10 @@ function EmailViewer({ route, navigation, embedded = false, onActiveChange }: Pr
             scrollEnabled={!pagerLocked && kbObstruction === 0}
             onScrollBeginDrag={onDragBegin}
             onMomentumScrollEnd={onMomentumEnd}
-            renderItem={({ item, index }) => (
-              <View style={{ width: pageWidth }}>
+            renderItem={({ item, index }) => {
+              const logicalIndex = logicalPageIndex(index, emails.length, isRtl);
+              return (
+              <View style={{ width: pageWidth, ...(isRtl ? styles.paneRtl : null) }}>
                 <EmailPane
                   id={item.id}
                   active={item.id === activeEmailId}
@@ -1144,11 +1158,12 @@ function EmailViewer({ route, navigation, embedded = false, onActiveChange }: Pr
                   onAddressPress={setAddressSheet}
                   onEmailPatched={onEmailPatched}
                   onReply={navigateCompose}
-                  onSwipe={(dir) => goToIndex(dir === 'next' ? index + 1 : index - 1)}
+                  onSwipe={(dir) => goToIndex(logicalIndex + ((isRtl ? dir === 'prev' : dir === 'next') ? 1 : -1))}
                   onZoomChange={(z) => setPagerLocked(z.pinching || z.zoomed)}
                 />
               </View>
-            )}
+              );
+            }}
           />
           )}
           </View>
@@ -2268,6 +2283,8 @@ function makeStyles(c: ThemePalette, typography: ScaledTypography = tokenTypogra
   errorSenderEmail: { ...typography.caption, color: c.textSecondary },
   errorPreview: { ...typography.body, color: c.textSecondary },
   pagerViewport: { flex: 1, backgroundColor: c.background },
+  pagerLtr: { direction: 'ltr' },
+  paneRtl: { direction: 'rtl' },
   scroll: { flex: 1, backgroundColor: c.background },
 
   // Subject block

@@ -75,12 +75,26 @@ export function viewerInstance(
 
 export const PAGER_SETTLE_MS = 1000;
 
-export function pageAfterScroll({ settling, offset, pageWidth, count }: {
+export function visualPageIndex(logicalIndex: number, count: number, rtl: boolean): number {
+  if (count <= 0) return 0;
+  const clamped = Math.min(count - 1, Math.max(0, logicalIndex));
+  return rtl ? count - 1 - clamped : clamped;
+}
+
+export function logicalPageIndex(visualIndex: number, count: number, rtl: boolean): number {
+  if (count <= 0) return 0;
+  const clamped = Math.min(count - 1, Math.max(0, visualIndex));
+  return rtl ? count - 1 - clamped : clamped;
+}
+
+export function pageAfterScroll({ settling, offset, pageWidth, count, rtl }: {
   settling: boolean;
   offset: number;
   pageWidth: number;
   count: number;
+  rtl?: boolean;
 }): number | null {
   if (settling || pageWidth <= 0 || count <= 0) return null;
-  return Math.min(count - 1, Math.max(0, Math.round(offset / pageWidth)));
+  const visual = Math.min(count - 1, Math.max(0, Math.round(offset / pageWidth)));
+  return logicalPageIndex(visual, count, Boolean(rtl));
 }

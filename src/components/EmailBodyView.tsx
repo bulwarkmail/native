@@ -1051,6 +1051,7 @@ function makeStyles(c: ThemePalette) {
   webContainer: {
     width: '100%',
     backgroundColor: 'transparent',
+    ...(Platform.OS === 'android' ? { direction: 'ltr' as const } : null),
     ...(Platform.OS === 'ios' ? { overflow: 'hidden' as const } : null),
   },
   webContainerFill: { flexGrow: 1, minHeight: 120 },
