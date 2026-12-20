@@ -61,7 +61,18 @@ appId: org.bulwarkmail.mobile
 # A tap while the list still coasts from the swipe only stops it.
 - waitForAnimationToEnd:
     timeout: 5000
-- tapOn: ${ROW}
+- runFlow:
+    when:
+      true: ${!!Q}
+    commands:
+      - tapOn:
+          text: ${ROW}
+          below: "Clear search"
+- runFlow:
+    when:
+      true: ${!Q}
+    commands:
+      - tapOn: ${ROW}
 - waitForAnimationToEnd:
     timeout: 5000
 # On the phone the page replaces the list: make sure it opened before
@@ -74,7 +85,18 @@ appId: org.bulwarkmail.mobile
           when:
             notVisible: "Back"
           commands:
-            - tapOn: ${ROW}
+            - runFlow:
+                when:
+                  true: ${!!Q}
+                commands:
+                  - tapOn:
+                      text: ${ROW}
+                      below: "Clear search"
+            - runFlow:
+                when:
+                  true: ${!Q}
+                commands:
+                  - tapOn: ${ROW}
       - extendedWaitUntil:
           visible: "Back"
           timeout: 10000

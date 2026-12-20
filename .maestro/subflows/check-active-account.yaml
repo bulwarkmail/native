@@ -4,10 +4,14 @@ appId: org.bulwarkmail.mobile
 ---
 - tapOn:
     id: tab-settings
+- runFlow:
+    when:
+      notVisible: ".*${ACTIVE}.*"
+    commands:
+      - tapOn: "Account"
 - extendedWaitUntil:
     visible: ".*${ACTIVE}.*"
     timeout: 20000
-- tapOn: ".*${ACTIVE}.*"
 - scrollUntilVisible:
     element: "Switch to this account"
     direction: DOWN

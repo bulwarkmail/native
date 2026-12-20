@@ -4,6 +4,21 @@ appId: org.bulwarkmail.mobile
 - runFlow: open-drawer.yaml
 # A folder row's label joins its texts: "<name>, <unread>, /, <total>".
 - tapOn: ${FOLDER}([ ,].*)?
-- extendedWaitUntil:
-    visible: ${FOLDER}
-    timeout: 15000
+# The phone Inbox header keeps only the search bar (no "Inbox" subheader).
+- runFlow:
+    when:
+      true: ${FOLDER == 'Inbox' && DEVICE != 'tablet'}
+    commands:
+      - extendedWaitUntil:
+          notVisible: "Scheduled.*"
+          timeout: 15000
+      - extendedWaitUntil:
+          visible: "Search mail.*"
+          timeout: 15000
+- runFlow:
+    when:
+      true: ${FOLDER != 'Inbox' || DEVICE == 'tablet'}
+    commands:
+      - extendedWaitUntil:
+          visible: ${FOLDER}
+          timeout: 15000

@@ -6,9 +6,9 @@ appId: org.bulwarkmail.mobile
 - tapOn:
     id: tab-settings
 - extendedWaitUntil:
-    visible: ".*@example.org, .*"
+    visible: "Account"
     timeout: 10000
-- tapOn: ".*@example.org, .*"
+- tapOn: "Account"
 - scrollUntilVisible:
     element: "Add account"
     direction: DOWN

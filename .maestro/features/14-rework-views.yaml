@@ -119,9 +119,11 @@ tags:
 - tapOn: "Search settings"
 - inputText: "Message spacing"
 - extendedWaitUntil:
-    visible: "Reading, .*"
+    visible: "Reading"
     timeout: 10000
-- tapOn: "Reading, .*"
+- tapOn:
+    text: "Reading"
+    below: "Clear search"
 - extendedWaitUntil:
     visible: "Mark as Read"
     timeout: 10000
