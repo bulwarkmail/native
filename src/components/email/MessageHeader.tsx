@@ -352,7 +352,9 @@ export function MessageHeader({ email, identities, headerInfo, onToggleStar, onA
               />
               <DetailRow
                 label={t('email_viewer.details.ai_verdict', 'AI verdict')}
-                value={info.spamLLM ? `${info.spamLLM.verdict} - ${info.spamLLM.explanation}` : undefined}
+                value={info.spamLLM
+                  ? (info.spamLLM.explanation ? `${info.spamLLM.verdict} - ${info.spamLLM.explanation}` : info.spamLLM.verdict)
+                  : undefined}
                 styles={styles}
               />
             </>

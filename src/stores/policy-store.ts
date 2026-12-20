@@ -32,6 +32,7 @@ import {
   type SettingsRules,
   type WebmailLinks,
 } from '../lib/org-policy';
+import { setTrustedAuthservIds } from '../lib/trusted-authserv';
 import { BUILTIN_THEMES } from '../theme/builtin-themes';
 import { startOrgPolicyEffects } from '../lib/org-policy-effects';
 
@@ -313,6 +314,7 @@ export const usePolicyStore = create<PolicyState>()(
           links: links ?? {},
           configPending: !!account?.webmailUrl && !links,
         });
+        setTrustedAuthservIds(links?.trustedAuthservIds);
         useSettingsStore.getState().applyPolicyRules(rules);
       },
 

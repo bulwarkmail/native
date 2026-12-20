@@ -16,6 +16,7 @@
  *
  * policy.json is written by hand, so everything read here is checked.
  */
+import { parseTrustedAuthservIds } from './trusted-authserv';
 
 export interface SettingRestriction {
   locked?: boolean;
@@ -563,6 +564,8 @@ export interface WebmailLinks {
    * `noThirdPartyTraffic`): remote content in mail never loads.
    */
   noThirdPartyTraffic?: boolean;
+  /** Additional trusted authserv-ids from /api/config (`trustedAuthservIds`). */
+  trustedAuthservIds?: string[];
   /**
    * The mail server's own account page (config `accountManagementUrl`,
    * webmail #1570), linked under Settings > Account; http(s) only.
@@ -611,6 +614,8 @@ export function webmailLinksFromConfig(raw: unknown): WebmailLinks {
       out.accountManagementLabel = raw.accountManagementLabel.trim().slice(0, 200);
     }
   }
+  const trusted = parseTrustedAuthservIds(raw.trustedAuthservIds);
+  if (trusted.length > 0) out.trustedAuthservIds = trusted;
   return out;
 }
 

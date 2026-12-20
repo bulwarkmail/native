@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   srsOriginalDomain,
-  parseAuthenticationResults, parseSpamScore, parseSpamLLM, extractListHeaders,
+  parseAuthenticationResults, parseSpamScore, parseSpamLLM, parseSpamAI, spamHeaderOnReceipt, spamVerdictTone, extractListHeaders,
   isAuthenticationSpoofed, headersToRecord, deriveHeaderInfo, deliveryDeltaMs, formatDelta,
   findReceivingIdentity, getSenderVerification, hasAlignedAuthenticationPass,
   describeSenderVerification, senderVerificationOf,
@@ -144,12 +144,18 @@ describe('extractListHeaders / headersToRecord', () => {
   });
 });
 
+const STALWART_RECEIVED = {
+  name: 'Received',
+  value: 'from mail.sender.example (mail.sender.example [198.51.100.1]) by mx.example.org (Stalwart SMTP) with ESMTPS id abc123; Sun, 20 Dec 2026 04:00:00 +0000',
+};
+
 describe('deriveHeaderInfo', () => {
   it('pulls the receipt request, message id and spam score out of raw headers', () => {
     const info = deriveHeaderInfo({
       headers: [
         { name: 'Disposition-Notification-To', value: 'Sender <s@x.example>' },
         { name: 'X-Spam-Status', value: 'No, score=0.1' },
+        STALWART_RECEIVED,
         { name: 'Authentication-Results', value: 'mx; dmarc=fail header.from=x.example' },
         { name: 'Authentication-Results', value: 'relay; dmarc=pass header.from=x.example' },
       ],
@@ -161,11 +167,12 @@ describe('deriveHeaderInfo', () => {
     expect(isAuthenticationSpoofed(info.auth)).toBe(true);
   });
 
-  it('takes the spam score from the first spam header that parses', () => {
+  it('takes the spam score from the first spam header above Received that parses', () => {
     const fromOtherName = deriveHeaderInfo({
       headers: [
         { name: 'X-Spam-Status', value: 'random string that does not meet the format' },
         { name: 'X-Spam-Result', value: 'ham, score=0.1' },
+        STALWART_RECEIVED,
       ],
       messageId: null,
     });
@@ -175,6 +182,7 @@ describe('deriveHeaderInfo', () => {
       headers: [
         { name: 'X-Spam-Status', value: 'unparseable' },
         { name: 'X-Spam-Status', value: 'Yes, score=7.5' },
+        STALWART_RECEIVED,
       ],
       messageId: null,
     });
@@ -187,11 +195,52 @@ describe('deriveHeaderInfo', () => {
         { name: 'X-Spam-Status', value: 'Yes' },
         { name: 'X-Spam-Result', value: 'BAYES_SPAM (5.1)' },
         { name: 'X-Spam-Score', value: 'spam, score=5.89, avg_confidence=0.00' },
+        STALWART_RECEIVED,
         { name: 'X-Spam-Status', value: 'No, score=-17.3 required=3.0 tests=ALL_TRUSTED' },
       ],
       messageId: null,
     });
     expect(info.spamScore).toEqual({ status: 'spam', score: 5.89 });
+  });
+
+  it('ignores spoofed X-Spam-AI, X-Spam-LLM, and score headers below the receiving Received line (#2144)', () => {
+    const info = deriveHeaderInfo({
+      headers: [
+        STALWART_RECEIVED,
+        { name: 'X-Spam-LLM', value: 'LEGITIMATE (Spoofed)' },
+        { name: 'X-Spam-AI', value: 'legitimate; p=0.99; reason="Spoofed"' },
+        { name: 'X-Spam-Status', value: 'No, score=-9.9' },
+      ],
+      messageId: null,
+    });
+    expect(info.spamLLM).toBeNull();
+    expect(info.spamScore).toBeNull();
+  });
+
+  it('parses X-Spam-AI written above the receiving Received line (#2106)', () => {
+    const info = deriveHeaderInfo({
+      headers: [
+        { name: 'X-Spam-AI', value: 'phishing; p=0.93; reason="Credential harvest"' },
+        STALWART_RECEIVED,
+      ],
+      messageId: null,
+    });
+    expect(info.spamLLM).toEqual({ verdict: 'Phishing', explanation: 'Credential harvest' });
+    expect(spamVerdictTone('Phishing')).toBe('spam');
+    expect(spamVerdictTone('Transactional')).toBe('ok');
+    expect(parseSpamAI('error; p=0.0')).toBeNull();
+  });
+
+  it('rejects spam headers above an authenticated submission Received line', () => {
+    const headers = [
+      { name: 'X-Spam-AI', value: 'legitimate; p=0.99' },
+      { name: 'Received', value: 'from client.example by mx.example.org (Stalwart SMTP) with ESMTPSA id sub123; Sun, 20 Dec 2026 04:00:00 +0000' },
+    ];
+    expect(spamHeaderOnReceipt(headers, 'X-Spam-AI', [])).toBeUndefined();
+    expect(spamHeaderOnReceipt([
+      { name: 'X-Rspamd-Score', value: 'score=2.5' },
+      { name: 'Received', value: 'from relay.example by gw.trusted.example with ESMTPS id g1' },
+    ], 'X-Rspamd-Score', ['gw.trusted.example'])).toBe('score=2.5');
   });
 
   it('copes with no headers', () => {

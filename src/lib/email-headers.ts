@@ -7,6 +7,7 @@
 import type { Email, Identity } from '../api/types';
 import { parseUnsubscribeUrls, type UnsubscribeUrls } from './unsubscribe';
 import { resolveReplyFrom } from './reply-identity';
+import { trustedAuthservIds } from './trusted-authserv';
 
 /**
  * The identity a received message was addressed to (exact or `+tag`), for
@@ -510,6 +511,224 @@ export function parseSpamScore(header: string): { score: number; status: string 
   return null;
 }
 
+const SUBMISSION_PROTOCOL_RE = /\bwith\s+(?:UTF8)?(?:E?SMTP|LMTP)S?A\b/i;
+
+/**
+ * The host a Received line names as Stalwart's: Stalwart writes
+ * `by <hostname> (Stalwart SMTP) with ... id ...` for incoming SMTP/LMTP.
+ * Lower case, without a trailing dot.
+ */
+const STALWART_RECEIVED_RE = /\bby\s+([^\s;()]+)\s+\(Stalwart SMTP\)\s+with\s+[a-z0-9]+\s+id\s+[a-z0-9]+\s*(?:;[^;]*)?$/i;
+
+function stalwartReceivedHost(value: string): string | undefined {
+  const host = STALWART_RECEIVED_RE.exec(value)?.[1];
+  return host ? host.toLowerCase().replace(/\.$/, '') : undefined;
+}
+
+/**
+ * The authserv-id an Authentication-Results header opens with (RFC 8601 2.2),
+ * lower case and without a version. Undefined when it opens with a result.
+ */
+export function authservId(value: string | undefined): string | undefined {
+  const first = value ? splitResinfo(value)[0] : undefined;
+  if (!first || METHOD_RE.test(first)) return undefined;
+  const id = first.split(/\s+/)[0].replace(/^"(.*)"$/, '$1').toLowerCase().replace(/\.$/, '');
+  return id && !id.includes('=') ? id : undefined;
+}
+
+function receivedByAuthservHost(received: string, results: string | undefined): boolean {
+  if (SUBMISSION_PROTOCOL_RE.test(received)) return false;
+  const host = stalwartReceivedHost(received);
+  return host !== undefined && host === authservId(results);
+}
+
+function withoutComments(value: string): string {
+  const out: string[] = [];
+  const opened: number[] = [];
+  for (const ch of value) {
+    if (ch === '(') {
+      opened.push(out.length);
+      out.push(ch);
+    } else if (ch === ')' && opened.length > 0) {
+      out.length = opened.pop() as number;
+      out.push(' ');
+    } else {
+      out.push(ch);
+    }
+  }
+  return out.join('');
+}
+
+function receivedClauses(value: string): { from: boolean; by?: string } {
+  const end = value.lastIndexOf(';');
+  const text = withoutComments(end >= 0 ? value.slice(0, end) : value);
+  const by = /(?:^|\s)by\s+([^\s;]+)/i.exec(text)?.[1];
+  return {
+    from: /^\s*from\s/i.test(text),
+    by: by ? by.toLowerCase().replace(/\.$/, '') : undefined,
+  };
+}
+
+function trustedHop(received: string, trusted: ReadonlySet<string>, ownHost: string | undefined): boolean {
+  if (SUBMISSION_PROTOCOL_RE.test(received)) return false;
+  const stalwart = stalwartReceivedHost(received);
+  if (stalwart !== undefined && (stalwart === ownHost || trusted.has(stalwart))) return true;
+  const { from, by } = receivedClauses(received);
+  if (!from) return true;
+  return by !== undefined && trusted.has(by);
+}
+
+function trustedReceipt(received: string, trusted: ReadonlySet<string>): boolean {
+  if (SUBMISSION_PROTOCOL_RE.test(received)) return false;
+  const { from, by } = receivedClauses(received);
+  return from && by !== undefined && trusted.has(by);
+}
+
+function resultsOnReceipt(above: readonly string[], results: string, trusted: readonly string[], receipt?: string): boolean {
+  const id = authservId(results);
+  const list = new Set(trusted);
+  if (above.length === 0) {
+    return id !== undefined && list.has(id) && receipt !== undefined && trustedReceipt(receipt, list);
+  }
+  if (above.every((line) => receivedByAuthservHost(line, results))) return true;
+  if (id === undefined || !list.has(id)) return false;
+  const ownHost = stalwartReceivedHost(above[0]);
+  return above.every((line) => trustedHop(line, list, ownHost));
+}
+
+/**
+ * Whether the topmost Authentication-Results header was written on receipt by
+ * the receiving Stalwart or a server in `trusted` (webmail lib/email-headers.ts).
+ */
+export function authenticationResultsOnReceipt(
+  headers: readonly { name: string; value: string }[],
+  trusted: readonly string[] = trustedAuthservIds(),
+): boolean {
+  const index = headers.findIndex((header) => header.name.toLowerCase() === 'authentication-results');
+  if (index < 0) return false;
+  const above = headers.slice(0, index)
+    .filter((header) => header.name.toLowerCase() === 'received')
+    .map((header) => header.value);
+  const receipt = headers.slice(index + 1).find((header) => header.name.toLowerCase() === 'received')?.value;
+  return resultsOnReceipt(above, headers[index].value, trusted, receipt);
+}
+
+function receivingServerReceipt(received: string, trusted: ReadonlySet<string>): boolean {
+  if (SUBMISSION_PROTOCOL_RE.test(received)) return false;
+  return stalwartReceivedHost(received) !== undefined || trustedReceipt(received, trusted);
+}
+
+/**
+ * All values of `headerName` sitting strictly above the topmost Received line
+ * when that Received line records the receiving server taking the message in
+ * from outside. Takes headers in message order.
+ */
+function spamHeadersOnReceipt(
+  headers: readonly { name: string; value: string }[] | undefined,
+  headerName: string,
+  trusted: readonly string[] = trustedAuthservIds(),
+): string[] {
+  if (!headers || headers.length === 0) return [];
+  const receivedIndex = headers.findIndex((header) => header?.name?.toLowerCase() === 'received');
+  if (receivedIndex < 0) return [];
+  const receipt = headers[receivedIndex]?.value;
+  if (!receipt || !receivingServerReceipt(receipt, new Set(trusted))) return [];
+  const target = headerName.toLowerCase();
+  const out: string[] = [];
+  for (let i = 0; i < receivedIndex; i++) {
+    const header = headers[i];
+    if (header?.name?.toLowerCase() === target && header.value) out.push(header.value);
+  }
+  return out;
+}
+
+/**
+ * The value of the topmost `headerName` header when the receiving server wrote
+ * it on delivery, or undefined (webmail #2144).
+ */
+export function spamHeaderOnReceipt(
+  headers: readonly { name: string; value: string }[],
+  headerName: string,
+  trusted: readonly string[] = trustedAuthservIds(),
+): string | undefined {
+  const target = headerName.toLowerCase();
+  const index = headers.findIndex((header) => header?.name?.toLowerCase() === target);
+  if (index < 0) return undefined;
+  const receivedIndex = headers.findIndex((header) => header?.name?.toLowerCase() === 'received');
+  if (receivedIndex < 0 || index > receivedIndex) return undefined;
+  const receipt = headers[receivedIndex]?.value;
+  if (!receipt || !receivingServerReceipt(receipt, new Set(trusted))) return undefined;
+  return headers[index]?.value || undefined;
+}
+
+/** List-row receipt check using `header:Received:all` and `header:Authentication-Results:all`. */
+export function topAuthenticationResultsOnReceipt(
+  received: readonly string[],
+  results: readonly string[],
+  trusted: readonly string[] = trustedAuthservIds(),
+): boolean {
+  return received.length > 0 && results.length > 0 && resultsOnReceipt(received.slice(0, 1), results[0], trusted);
+}
+
+/** Keyword set on messages imported from a file; their headers were never checked by this server. */
+export const IMPORTED_KEYWORD = '$imported';
+
+export function isImportedMessage(email: { keywords?: Record<string, boolean> | null } | undefined): boolean {
+  return email?.keywords?.[IMPORTED_KEYWORD] === true;
+}
+
+function headersInOrder(headers: unknown): { name: string; value: string }[] | undefined {
+  if (!Array.isArray(headers)) return undefined;
+  return headers.every((header) => typeof header?.name === 'string' && typeof header?.value === 'string')
+    ? headers as { name: string; value: string }[]
+    : undefined;
+}
+
+export function authenticationResultsEvidence(
+  email: { authenticationResultsOnReceipt?: unknown; headers?: unknown } | undefined,
+  trusted: readonly string[] = trustedAuthservIds(),
+): boolean | undefined {
+  if (!email) return undefined;
+  if (email.authenticationResultsOnReceipt !== undefined) return email.authenticationResultsOnReceipt === true;
+  const headers = headersInOrder(email.headers);
+  return headers ? authenticationResultsOnReceipt(headers, trusted) : undefined;
+}
+
+export function authenticationResultsUsable(
+  email: {
+    authenticationResultsOnReceipt?: boolean;
+    keywords?: Record<string, boolean> | null;
+    headers?: unknown;
+  } | undefined,
+  trusted: readonly string[] = trustedAuthservIds(),
+): boolean {
+  if (!email || isImportedMessage(email)) return false;
+  return authenticationResultsEvidence(email, trusted) === true;
+}
+
+/** Parse Stalwart's X-Spam-AI header: "<category>; p=...; reason=\"...\"". */
+export function parseSpamAI(header: string): { verdict: string; explanation: string } | null {
+  const parts = header.replace(/\r?\n/g, '').split(';').map((part) => part.trim());
+  const category = (parts[0] ?? '').toLowerCase();
+  if (!/^[\w.:/@+-]+$/.test(category) || category === 'error') return null;
+  const reason = parts.find((part) => /^reason=/i.test(part));
+  const words = category.replace(/_/g, ' ');
+  return {
+    verdict: words.charAt(0).toUpperCase() + words.slice(1),
+    explanation: reason ? reason.slice(7).replace(/^"|"$/g, '').replace(/\s+/g, ' ').trim() : '',
+  };
+}
+
+const AI_VERDICTS_OK = new Set(['LEGITIMATE', 'TRANSACTIONAL', 'NEWSLETTER']);
+const AI_VERDICTS_SPAM = new Set(['SPAM', 'PHISHING', 'MALWARE', 'BULK SPAM']);
+
+export function spamVerdictTone(verdict: string): 'ok' | 'spam' | 'warning' {
+  const key = verdict.toUpperCase();
+  if (AI_VERDICTS_OK.has(key)) return 'ok';
+  if (AI_VERDICTS_SPAM.has(key)) return 'spam';
+  return 'warning';
+}
+
 /** Parse the X-Spam-LLM header: "LEGITIMATE (explanation)" / "SPAM (...)". */
 export function parseSpamLLM(header: string): { verdict: string; explanation: string } | null {
   const trimmed = header.trim();
@@ -584,14 +803,17 @@ export function deriveHeaderInfo(email: Pick<Email, 'headers' | 'messageId'>): E
 
   // Same order as the webmail: Stalwart writes its own score into
   // X-Spam-Score, while X-Spam-Status may still carry an upstream server's
-  // verdict on forwarded mail.
+  // verdict on forwarded mail. Only headers above the receiving server's
+  // topmost Received line count (#2144).
+  const orderedHeaders = headers ?? [];
   const spamScore = ['X-Spam-Score', 'X-Spam-Status', 'X-Spam-Result', 'X-Rspamd-Score']
-    .flatMap((name) => headerValues(headers, name))
+    .flatMap((name) => spamHeadersOnReceipt(orderedHeaders, name))
     .map(parseSpamScore)
     .find((x) => x !== null) ?? null;
 
-  const llmRaw = headerValue(headers, 'X-Spam-LLM');
-  const spamLLM = llmRaw ? parseSpamLLM(llmRaw) : null;
+  const llmRaw = spamHeaderOnReceipt(orderedHeaders, 'X-Spam-LLM');
+  const aiRaw = !llmRaw ? spamHeaderOnReceipt(orderedHeaders, 'X-Spam-AI') : undefined;
+  const spamLLM = (llmRaw ? parseSpamLLM(llmRaw) : null) ?? (aiRaw ? parseSpamAI(aiRaw) : null);
 
   const list = extractListHeaders(headersToRecord(headers));
 
