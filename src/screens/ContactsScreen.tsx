@@ -908,7 +908,7 @@ function makeStyles(c: ThemePalette) {
     borderWidth: 1,
     borderColor: c.errorBorder,
   },
-  errorText: { ...typography.caption, color: c.errorForeground },
+  errorText: { ...typography.caption, color: c.error },
 
   emptyState: {
     alignItems: 'center',

@@ -503,7 +503,7 @@ function makeStyles(c: ThemePalette) {
       borderWidth: 1,
       borderColor: c.errorBorder,
     },
-    errorText: { ...typography.caption, color: c.errorForeground, flex: 1 },
+    errorText: { ...typography.caption, color: c.error, flex: 1 },
     footer: {
       flexDirection: 'row',
       justifyContent: 'flex-end',

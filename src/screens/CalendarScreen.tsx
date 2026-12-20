@@ -1512,7 +1512,7 @@ function makeStyles(c: ThemePalette) {
     paddingHorizontal: spacing.lg,
     paddingVertical: spacing.sm,
   },
-  errorText: { ...typography.caption, color: c.errorForeground },
+  errorText: { ...typography.caption, color: c.error },
 
   content: { flex: 1 },
   headerSpinner: { marginRight: spacing.xs },

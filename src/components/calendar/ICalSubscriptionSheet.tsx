@@ -392,7 +392,7 @@ function makeStyles(c: ThemePalette) {
       borderColor: c.errorBorder,
       marginBottom: spacing.sm,
     },
-    errorText: { ...typography.caption, color: c.errorForeground, flex: 1 },
+    errorText: { ...typography.caption, color: c.error, flex: 1 },
     subRow: {
       flexDirection: 'row',
       alignItems: 'center',
