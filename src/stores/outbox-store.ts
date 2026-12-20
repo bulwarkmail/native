@@ -39,7 +39,7 @@ import {
 import type { KeywordPatch } from '../lib/keyword-patch';
 import type { ArchiveMode } from './settings-store';
 import {
-  afterFailure, canCancel, classifySendFailure, newQueuedSend, restoreAfterRestart, startAttempt,
+  afterFailure, canCancel, checkRegisteredOutboxPolicy, classifySendFailure, newQueuedSend, restoreAfterRestart, startAttempt,
   type QueuedSend, type QueuedSendPayload,
 } from '../lib/send-queue';
 
@@ -742,6 +742,14 @@ async function flushSends(accountId: string): Promise<'done' | 'transient'> {
     if (!useNetworkStore.getState().online || !clientServes(accountId)) break;
     const current = store.sends.find((s) => s.id === snapshot.id);
     if (!current || current.status !== 'queued') continue;     // cancelled or retried meanwhile
+
+    const blockedReason = checkRegisteredOutboxPolicy(current);
+    if (blockedReason) {
+      const next = afterFailure(current, 'refused', blockedReason);
+      updateSend(accountId, next);
+      void notifyQueuedSendFailed(next, blockedReason);
+      continue;
+    }
 
     // Marked before the request leaves: from here on it may reach the server.
     const started = startAttempt(current);

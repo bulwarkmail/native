@@ -32,6 +32,7 @@ import { passesQuickReplyChecks, type SendQuestion } from '../../lib/compose-sen
 import { placeholderWordsFor } from '../../lib/placeholder-check';
 import { classifyOutgoing } from '../../lib/classification-labels';
 import { automaticLabel } from '../../lib/outgoing/classification';
+import { checkProtection } from '../../lib/outgoing/data-protection';
 import { recipientsToConfirm } from '../../lib/outgoing/external-recipients';
 import { confirmExternalRecipientsAlert } from '../../lib/outgoing/confirm-external-alert';
 import { quickReplyKey, useQuickReplyDraft } from '../../lib/quick-reply-drafts';
@@ -168,6 +169,11 @@ export function QuickReplyBox({
     // original's, else the default. A required label with neither: the full
     // composer, with the typed text, to pick one. Nothing is asked or sent.
     const quickLabel = automaticLabel(identity.email, { headers: email.headers, from: email.from });
+    if (quickLabel.label?.requireEncryption) {
+      toast.info(t('classification.encryption_required', 'This label requires encryption. Enable S/MIME or OpenPGP encryption in the composer.'));
+      onMoreOptions(text);
+      return;
+    }
     if (quickLabel.missing) {
       toast.info(t('classification.quick_reply_needs_label', 'This reply needs a classification label. Pick one here, then send.'));
       onMoreOptions(text);
@@ -195,6 +201,31 @@ export function QuickReplyBox({
     }).catch(() => []);
     if (!(await confirmExternalRecipientsAlert(external, t))) return;
     // The questions wait for the user, long enough for a switch of logins.
+    if (refuseAfterSwitch()) return;
+    const replySubject = buildReplySubject(email.subject, t('email_composer.prefix.reply', 'Re:'));
+    const protectionOk = await checkProtection({
+      senderEmail: identity.email,
+      label: quickLabel.label?.id,
+      recipients: [...recipients.to, ...recipients.cc].map((r) => r.email ?? '').filter(Boolean),
+      subject: replySubject,
+      text: body,
+      files: [],
+    }, {
+      block: (message) => toast.error(message),
+      inform: (message) => toast.info(message),
+      confirm: (message) => new Promise<boolean>((resolve) => {
+        Alert.alert(
+          t('email_composer.send_confirm.title', 'Send this message?'),
+          message,
+          [
+            { text: t('email_composer.cancel', 'Cancel'), style: 'cancel', onPress: () => resolve(false) },
+            { text: t('email_composer.send', 'Send'), onPress: () => resolve(true) },
+          ],
+          { cancelable: true, onDismiss: () => resolve(false) },
+        );
+      }),
+    });
+    if (!protectionOk) return;
     if (refuseAfterSwitch()) return;
     markSending();
     try {

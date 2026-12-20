@@ -196,6 +196,9 @@
       "three_days": "3 days"
     }
   },
+  "classification": {
+    "encryption_required": "This label requires encryption. Enable S/MIME or OpenPGP encryption in the composer."
+  },
   "common": {
     "add": "Add",
     "back": "Back",

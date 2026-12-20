@@ -33,6 +33,8 @@ export interface QueuedSendPayload {
   draftAccountId?: string;
   requestDsn?: boolean;
   requireTls?: boolean;
+  /** Classification label id picked in the composer, re-checked against policy before sending. */
+  labelId?: string;
   /** An explicit "send later": the hold is worked out from it at send time. */
   scheduledAt?: string;
   /** The message replied to or forwarded, flagged once this one is sent. */
@@ -191,4 +193,17 @@ export function outboxHint(waiting: number, failed: number, t: Translate): strin
 /** Whether the user can take the message back: not while it is on its way. */
 export function canCancel(send: QueuedSend): boolean {
   return send.status !== 'sending';
+}
+
+type OutboxPolicyCheck = (send: QueuedSend) => string | null;
+let outboxPolicyCheck: OutboxPolicyCheck | null = null;
+
+/** Register the policy gate (lib/outgoing/data-protection) run before sending queued mail. */
+export function registerOutboxPolicyCheck(fn: OutboxPolicyCheck | null): void {
+  outboxPolicyCheck = fn;
+}
+
+/** Run the registered outbox policy gate, returning a failure message if blocked. */
+export function checkRegisteredOutboxPolicy(send: QueuedSend): string | null {
+  return outboxPolicyCheck ? outboxPolicyCheck(send) : null;
 }

@@ -224,7 +224,7 @@ export function sanitizePolicy(raw: unknown): OrgPolicy | null {
 }
 
 /** Organisation sections a scope replaces as a whole instead of per key. */
-const WHOLE_SECTIONS: ReadonlySet<string> = new Set(['labels', 'announcement']);
+const WHOLE_SECTIONS: ReadonlySet<string> = new Set(['labels', 'announcement', 'dataProtection']);
 
 function domainOf(email: string): string {
   const at = email.lastIndexOf('@');

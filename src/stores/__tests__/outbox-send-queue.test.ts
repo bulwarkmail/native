@@ -48,7 +48,7 @@ vi.mock('../locale-store', () => ({
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useOutboxStore } from '../outbox-store';
 import { useNetworkStore } from '../network-store';
-import type { QueuedSendPayload } from '../../lib/send-queue';
+import { registerOutboxPolicyCheck, type QueuedSendPayload } from '../../lib/send-queue';
 
 const ACCOUNT = 'user1@mail.example.org';
 const SENDS_KEY = `webmail:outbox:v1:${ACCOUNT}:sends`;
@@ -68,6 +68,7 @@ const flushed = () => new Promise((r) => setTimeout(r, 0));
 
 beforeEach(async () => {
   vi.clearAllMocks();
+  registerOutboxPolicyCheck(null);
   client.served = ACCOUNT;
   useNetworkStore.setState({ online: false, connected: false });
   await useOutboxStore.getState().setAccount(null);
@@ -234,6 +235,22 @@ describe('offline send queue', () => {
     await flushed();
     expect(useOutboxStore.getState().sends[0]).toMatchObject({ status: 'queued', maybeSent: false });
     expect(useOutboxStore.getState().paused).toBe(true);
+  });
+
+  it('parks a queued message as failed without sending when outbox policy blocks it', async () => {
+    registerOutboxPolicyCheck(() => 'This label requires encryption.');
+    useNetworkStore.setState({ online: true });
+    useOutboxStore.getState().enqueueSend(payload('Secret'));
+    await flushed();
+    await flushed();
+    registerOutboxPolicyCheck(null);
+    expect(runQueuedSend).not.toHaveBeenCalled();
+    expect(useOutboxStore.getState().sends[0]).toMatchObject({
+      status: 'failed',
+      maybeSent: false,
+      lastError: 'This label requires encryption.',
+    });
+    expect(toast.error).toHaveBeenCalledTimes(1);
   });
 
   it('lets the user discard a waiting message, but not one on its way', async () => {

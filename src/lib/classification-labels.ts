@@ -40,6 +40,8 @@ export interface ClassificationLabel {
   subjectPrefix: string;
   /** Value of the admin's extra header for this label; '' writes none. */
   extraHeaderValue: string;
+  /** Sending with this label requires OpenPGP or S/MIME encryption. */
+  requireEncryption?: boolean;
 }
 
 export interface LabelsPolicy {
@@ -120,6 +122,7 @@ function sanitizeLabel(item: unknown, seen: Set<string>): ClassificationLabel | 
     sensitivity,
     subjectPrefix: line(item.subjectPrefix, 60),
     extraHeaderValue: line(item.extraHeaderValue, 500),
+    ...(item.requireEncryption === true ? { requireEncryption: true } : {}),
   };
 }
 

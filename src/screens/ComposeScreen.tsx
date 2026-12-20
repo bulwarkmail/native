@@ -42,6 +42,7 @@ import { usePolicyFeature, usePolicyStore } from '../stores/policy-store';
 import { remoteContentBlockedByOrg, useRemoteContentBlockedByOrg } from '../lib/remote-content-lock';
 import { classifyOutgoing, draftLabelProperty, labelMissing, resolveLabel } from '../lib/classification-labels';
 import { labelOriginalOf, labelsPolicyFor, reopenedLabelChoice } from '../lib/outgoing/classification';
+import { checkProtection } from '../lib/outgoing/data-protection';
 import { recipientsToConfirm } from '../lib/outgoing/external-recipients';
 import { effectiveSignatureIdentity, finalizeOrgOutgoing, orgSignatureSetup, htmlCarriesDisclaimer, textCarriesDisclaimer } from '../lib/org-signature';
 import { policyForSender } from '../lib/sender-policy';
@@ -2897,7 +2898,41 @@ export default function ComposeScreen({ route, navigation }: Props) {
       return;
     }
 
+    if (sendLabel?.requireEncryption && !secureEncrypt) {
+      toast.error(t('classification.encryption_required', 'This label requires encryption. Enable S/MIME or OpenPGP encryption in the composer.'));
+      setOptionsSheetOpen(true);
+      return;
+    }
+
     if (!(await passesSendWarnings(plainTextMode ? plainBody : liveBodyHtml, !!scheduledAt))) return;
+    const protectionOk = await checkProtection({
+      senderEmail: primaryIdentity?.email,
+      label: sendLabel?.id,
+      recipients: [
+        ...expandRecipients(finalTo).map((r) => r.email),
+        ...expandRecipients(finalCc).map((r) => r.email),
+        ...expandRecipients(finalBcc).map((r) => r.email),
+      ],
+      subject,
+      text: plainTextMode ? plainBody : htmlToPlainText(liveBodyHtml),
+      files: attachments.map((a) => ({ name: a.name, size: a.size })),
+    }, {
+      block: (message) => toast.error(message),
+      inform: (message) => toast.info(message),
+      confirm: (message) => new Promise<boolean>((resolve) => {
+        Alert.alert(
+          t('email_composer.send_confirm.title', 'Send this message?'),
+          message,
+          [
+            { text: t('email_composer.cancel', 'Cancel'), style: 'cancel', onPress: () => resolve(false) },
+            { text: t('email_composer.send', 'Send'), onPress: () => resolve(true) },
+          ],
+          { cancelable: true, onDismiss: () => resolve(false) },
+        );
+      }),
+    });
+    if (!protectionOk) return;
+    if (refuseSendAfterSwitch()) return;
     if (!(await passesSendConfirmation())) return;
 
     // Autosave must not race the send: cancel a scheduled save and let an
@@ -2933,6 +2968,7 @@ export default function ComposeScreen({ route, navigation }: Props) {
         draftAccountId: draftIdRef.current ? draftAccount() : undefined,
         requestDsn,
         requireTls,
+        labelId: sendLabel?.id,
         scheduledAt: scheduledAt?.toISOString(),
         original: replyTo?.originalEmailId
           ? { emailId: replyTo.originalEmailId, accountId: replyTo.jmapAccountId, keyword: mode === 'forward' ? '$forwarded' : '$answered' }
@@ -2983,6 +3019,10 @@ export default function ComposeScreen({ route, navigation }: Props) {
         if (!blobId) return;
         if (refuseSendAfterSwitch()) return;
         rawBlobId = blobId;
+      }
+      if (sendLabel?.requireEncryption && !rawBlobId) {
+        toast.error(t('classification.encryption_required', 'This label requires encryption. Enable S/MIME or OpenPGP encryption in the composer.'));
+        return;
       }
       const result = await sendEmail(
         outgoing,
@@ -3430,6 +3470,12 @@ export default function ComposeScreen({ route, navigation }: Props) {
               }}
             />
           </View>
+
+          {sendLabel?.requireEncryption && (
+            <Text style={styles.encryptionNotice} accessibilityRole="text">
+              {t('classification.encryption_required', 'This label requires encryption. Enable S/MIME or OpenPGP encryption in the composer.')}
+            </Text>
+          )}
 
           {!typingInShortWindow && (
             <View style={styles.toolsBar}>
@@ -4319,6 +4365,14 @@ function makeStyles(c: ThemePalette) {
     ...typography.body,
     color: c.text,
     paddingVertical: 10,
+  },
+  encryptionNotice: {
+    ...typography.caption,
+    color: c.textSecondary,
+    paddingHorizontal: spacing.lg,
+    paddingVertical: spacing.xs,
+    borderBottomWidth: 1,
+    borderBottomColor: c.borderLight,
   },
   plainEditor: {
     ...typography.body,
