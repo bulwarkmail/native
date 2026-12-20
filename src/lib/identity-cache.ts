@@ -9,6 +9,18 @@ import type { Identity } from '../api/types';
 
 const KEY_PREFIX = 'compose:identities:v1:';
 
+let activeLoginId: string | null = null;
+
+/** Record the active local login id so settings-store can cache identities without importing account-store. */
+export function setActiveIdentityLogin(localAccountId: string | null): void {
+  activeLoginId = localAccountId;
+}
+
+/** Return the active local login id registered by account-store. */
+export function getActiveIdentityLogin(): string | null {
+  return activeLoginId;
+}
+
 function keyFor(localAccountId: string): string {
   return `${KEY_PREFIX}${localAccountId}`;
 }

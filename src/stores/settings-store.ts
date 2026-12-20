@@ -5,8 +5,7 @@ import type { Identity } from '../api/types';
 import { getIdentities as fetchIdentities } from '../api/identity';
 import { jmapClient } from '../api/jmap-client';
 import { sortIdentities } from '../lib/identity-order';
-import { writeCachedIdentities } from '../lib/identity-cache';
-import { useAccountStore } from './account-store';
+import { getActiveIdentityLogin, writeCachedIdentities } from '../lib/identity-cache';
 import type { SortLevel, MessageListOrderScope } from '../lib/message-list-order';
 import { EMPTY_NOTIFICATION_MUTES, normalizeNotificationMutes, type NotificationMutes } from '../lib/notification-mutes';
 import {
@@ -624,7 +623,7 @@ export interface SettingsState extends PersistedSettings {
   /** Read the identities; concurrent calls share one request. */
   fetchIdentities: () => Promise<void>;
   /** Replace the active account's identities after a fresh server read elsewhere (e.g. composer). */
-  setFreshIdentities: (identities: Identity[]) => void;
+  setFreshIdentities: (identities: Identity[], localAccountId?: string | null) => void;
   /**
    * Read the identities only when they are not held for the signed-in account
    * yet. An account without identities is not asked again on every call.
@@ -1135,7 +1134,7 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
         }
         set({ identities, identitiesFor: scope, loading: false });
         if (identities.length > 0) {
-          void writeCachedIdentities(useAccountStore.getState().activeAccountId, identities);
+          void writeCachedIdentities(getActiveIdentityLogin(), identities);
         }
       } catch (err) {
         set({ loading: false, error: err instanceof Error ? err.message : 'Failed to load identities' });
@@ -1147,12 +1146,12 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
     return promise;
   },
 
-  setFreshIdentities: (rawIdentities) => {
+  setFreshIdentities: (rawIdentities, localAccountId) => {
     const scope = identityScope();
     const identities = sortIdentities(rawIdentities, jmapClient.username ?? '');
     set({ identities, identitiesFor: scope });
     if (identities.length > 0) {
-      void writeCachedIdentities(useAccountStore.getState().activeAccountId, identities);
+      void writeCachedIdentities(localAccountId ?? getActiveIdentityLogin(), identities);
     }
   },
 

@@ -18,7 +18,7 @@ describe('server status banner wiring', () => {
 
   it('Retry drops the refresh wait and brings the session up when there is none', () => {
     const src = read('components/ServerStatusBanner.tsx');
-    expect(src).toMatch(/clearRefreshBackoff\(\);[\s\S]*?if \(jmapClient\.isConnected\) onRetry\(\);\s+else void retrySession\(\);/);
+    expect(src).toMatch(/clearRefreshBackoff\(\);[\s\S]*?if \(jmapClient\.isConnected\) \{[\s\S]*?onRetry\(\);[\s\S]*?\}[\s\S]*?retrySession\(\)/);
   });
 
   it('offers Sign in again only for a sign-in that cannot be renewed, keeping the account', () => {

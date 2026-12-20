@@ -45,13 +45,21 @@ describe('signature and identity sync (#191)', () => {
     expect(useSettingsStore.getState().identities).toEqual([updated]);
     expect(useSettingsStore.getState().identitiesFor).toBe('https://mail.example|usera@example.org|acc-1');
     expect(await readCachedIdentities('login-1')).toEqual([updated]);
+
+    useSettingsStore.getState().setFreshIdentities([updated], 'login-explicit');
+    expect(await readCachedIdentities('login-explicit')).toEqual([updated]);
+  });
+
+  it('does not statically import account-store from settings-store', () => {
+    const src = read('stores/settings-store.ts');
+    expect(src).not.toMatch(/from ['"]\.\/account-store['"]/);
   });
 
   it('waits for selectedIdentityId and refreshes same-ID signature changes in ComposeScreen', () => {
     const src = read('screens/ComposeScreen.tsx');
     expect(src).toMatch(/if \(!primaryIdentity \|\| !autoSignatureEnabled\) return;\s*if \(!selectedIdentityId\) return;/);
     expect(src).toContain('prevSignatureKeyRef.current === signatureKey');
-    expect(src).toContain('if (result.fresh) useSettingsStore.getState().setFreshIdentities(sorted);');
+    expect(src).toContain('if (result.fresh) useSettingsStore.getState().setFreshIdentities(result.identities, login);');
     expect(src).toMatch(/\}, \[primaryIdentity\?\.id, selectedIdentityId, signatureKey\]\);/);
   });
 

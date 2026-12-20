@@ -3,6 +3,7 @@ import { persist } from 'zustand/middleware';
 import { createPersistStorage } from './persist-storage';
 import { AccountLimitError, generateAccountId, MAX_ACCOUNTS, setKnownAccounts } from '../lib/account-utils';
 import { generateAvatarColor } from '../lib/avatar-utils';
+import { setActiveIdentityLogin } from '../lib/identity-cache';
 
 export interface AccountEntry {
   id: string;
@@ -199,4 +200,8 @@ export const useAccountStore = create<AccountState>()(
 // generateAccountId keeps the ids accounts were signed in under, which it
 // reads from the registry (see lib/account-utils).
 setKnownAccounts(useAccountStore.getState().accounts);
-useAccountStore.subscribe((state) => setKnownAccounts(state.accounts));
+setActiveIdentityLogin(useAccountStore.getState().activeAccountId);
+useAccountStore.subscribe((state) => {
+  setKnownAccounts(state.accounts);
+  setActiveIdentityLogin(state.activeAccountId);
+});

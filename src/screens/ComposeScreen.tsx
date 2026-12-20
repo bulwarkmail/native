@@ -882,10 +882,9 @@ export default function ComposeScreen({ route, navigation }: Props) {
       const result = await loadComposerIdentities(login, () => getIdentities());
       if (cancelled) return;
       if (result.identities.length > 0 || result.fresh) {
-        const sorted = sortIdentities(result.identities, username);
-        setIdentities(sorted);
+        setIdentities(sortIdentities(result.identities, username));
         setIdentityError(null);
-        if (result.fresh) useSettingsStore.getState().setFreshIdentities(sorted);
+        if (result.fresh) useSettingsStore.getState().setFreshIdentities(result.identities, login);
       } else if (result.error) {
         setIdentityError(result.error);
       }
