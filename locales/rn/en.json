@@ -1384,6 +1384,11 @@
         "ask_mobile": "Ask",
         "block_mobile": "Block"
       },
+      "message_zoom": {
+        "default": "100% (Default)",
+        "description": "Default zoom for message content on this device.",
+        "label": "Message zoom"
+      },
       "placeholder_warning": {
         "description": "Ask for confirmation before sending a message that still has placeholders like [TIME] or [Your Name], template fields left empty, or unfinished text like TODO or TBD.",
         "label": "Placeholder warning"

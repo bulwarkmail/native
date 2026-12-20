@@ -7,6 +7,7 @@ import { jmapClient } from '../api/jmap-client';
 import { sortIdentities } from '../lib/identity-order';
 import { getActiveIdentityLogin, writeCachedIdentities } from '../lib/identity-cache';
 import type { SortLevel, MessageListOrderScope } from '../lib/message-list-order';
+import { MESSAGE_ZOOM_LEVELS, type MessageZoom } from '../lib/mail-reading';
 import { EMPTY_NOTIFICATION_MUTES, normalizeNotificationMutes, type NotificationMutes } from '../lib/notification-mutes';
 import {
   EMPTY_SETTINGS_RULES,
@@ -299,6 +300,7 @@ export interface PersistedSettings {
   // message after it was exported as .eml.
   plainTextFont: PlainTextFont;
   messageSpacing: MessageSpacing;
+  messageZoom: MessageZoom;
   readReceiptResponse: ReadReceiptResponse;
   postExportAction: PostExportAction;
 
@@ -532,6 +534,7 @@ export const DEFAULT_PERSISTED: PersistedSettings = {
   attachmentPosition: 'beside-sender',
   plainTextFont: 'sans',
   messageSpacing: 'auto',
+  messageZoom: 100,
   readReceiptResponse: 'ask',
   postExportAction: 'keep',
 
@@ -773,6 +776,7 @@ const VALIDATORS: Partial<Record<keyof PersistedSettings, (v: unknown) => boolea
   attachmentPosition: oneOf(['beside-sender', 'below-header']),
   plainTextFont: oneOf(['sans', 'mono']),
   messageSpacing: oneOf(['auto', 'always', 'edge']),
+  messageZoom: oneOf(MESSAGE_ZOOM_LEVELS),
   readReceiptResponse: oneOf(['ask', 'always', 'never']),
   postExportAction: oneOf(['keep', 'archive', 'trash']),
   swipeLeftAction: oneOf(SWIPE_ACTIONS),
@@ -860,6 +864,7 @@ export const SETTINGS_KEY_MAP: Partial<Record<keyof PersistedSettings, string>> 
 // Keys that describe this device rather than the user's preferences.
 export const DEVICE_LOCAL_KEYS: ReadonlySet<keyof PersistedSettings> = new Set<keyof PersistedSettings>([
   'mobileFontSize',
+  'messageZoom',
   'swipeMode',
   'readingPane',
   'bottomQuickActions',

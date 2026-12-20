@@ -125,9 +125,12 @@ const IMG_FIXUP_SCRIPT = `
 })();
 `;
 
-const HEIGHT_REPORTER = `
+function buildHeightReporterScript(baseZoom: number): string {
+  const safeBaseZoom = baseZoom > 0 ? Math.min(2, Math.max(0.5, baseZoom)) : 1;
+  return `
 (function () {
   ${PAGE_DOM_SOURCE}
+  window.__rnBaseZoom = ${JSON.stringify(safeBaseZoom)};
   var MEASURE_RELEASED = 'data-bulwark-measure-released';
   // The body, taken once by its place in the tree, not by a name the mail
   // can use too.
@@ -179,7 +182,7 @@ const HEIGHT_REPORTER = `
   // (cheap — no reflow), clamping the pan so content edges pin to the viewport.
   function applyTransform(w) {
     var s = Z.fit * Z.scale;
-    if (Z.scale > 1.001 || Z.fit < 0.999) {
+    if (Z.scale > 1.001 || Math.abs(Z.fit - 1) > 0.001) {
       var minTx = Math.min(0, Z.avail - Z.layoutW * s);
       if (Z.tx < minTx) Z.tx = minTx;
       if (Z.tx > 0) Z.tx = 0;
@@ -246,10 +249,22 @@ const HEIGHT_REPORTER = `
     if (lifted > column + 1 && (w.scrollWidth > column + 1 || growsWhenReleased(b))) nodeCall(b, 'setAttribute', [MEASURE_RELEASED, '']);
     var avail = availWidth();
     if (avail <= 0) return;
-    var content = w.scrollWidth;
-    Z.avail = avail;
-    Z.layoutW = content > avail + 1 ? content : avail;
-    Z.fit = avail / Z.layoutW;
+    var rawBase = pageGlobal(window, '__rnBaseZoom');
+    var z = (typeof rawBase === 'number' && rawBase > 0) ? Math.min(2, Math.max(0.5, rawBase)) : 1;
+    if (Math.abs(z - 1) < 0.001) {
+      var content = w.scrollWidth;
+      Z.avail = avail;
+      Z.layoutW = content > avail + 1 ? content : avail;
+      Z.fit = avail / Z.layoutW;
+    } else {
+      var virtualW = avail / z;
+      w.style.width = Math.round(virtualW) + 'px';
+      var content = w.scrollWidth;
+      var layoutW = Math.max(content, virtualW);
+      Z.avail = avail;
+      Z.layoutW = layoutW;
+      Z.fit = z < 1 ? avail / layoutW : (content > virtualW + 1 ? (avail / content) * z : avail / virtualW);
+    }
     applyTransform(w);
   }
   function measure() {
@@ -342,6 +357,7 @@ const HEIGHT_REPORTER = `
   true;
 })();
 `;
+}
 
 // Detect a clear horizontal flick inside the WebView and report it. Uses
 // capture-phase, passive listeners so it never blocks vertical scrolling, text
@@ -373,7 +389,7 @@ const SWIPE_DETECTOR = `
     // While the content is pinch-zoomed, horizontal flicks pan the zoomed
     // content — never switch mails.
     var zoom = pageGlobal(window, '__rnZoom');
-    if (zoom && (zoom.pinching || zoom.scale > 1.001)) return;
+    if (zoom && (zoom.pinching || zoom.scale > 1.001 || zoom.layoutW * zoom.fit * zoom.scale > zoom.avail + 1)) return;
     var t = e.changedTouches[0];
     if (!t) return;
     var dx = t.clientX - x0, dy = t.clientY - y0, dt = Date.now() - t0;
@@ -461,7 +477,7 @@ const PINCH_ZOOM = `
         post({ type: 'zoom', pinching: true, scale: Z.scale });
       }
       e.preventDefault();
-    } else if (e.touches.length === 1 && Z.scale > 1.001) {
+    } else if (e.touches.length === 1 && (Z.scale > 1.001 || Z.layoutW * Z.fit * Z.scale > Z.avail + 1)) {
       pan = { x0: e.touches[0].clientX, tx0: Z.tx };
     } else {
       pan = null;
@@ -484,7 +500,7 @@ const PINCH_ZOOM = `
       Z.tx = cx - local * (Z.fit * z);
       apply();
       scheduleReport();
-    } else if (pan && e.touches.length === 1 && Z.scale > 1.001) {
+    } else if (pan && e.touches.length === 1 && (Z.scale > 1.001 || Z.layoutW * Z.fit * Z.scale > Z.avail + 1)) {
       // No preventDefault: vertical-dominant drags must keep scrolling the
       // native ScrollView around the WebView. Horizontal-dominant drags stay
       // inside the WebView and pan here.
@@ -503,7 +519,7 @@ const PINCH_ZOOM = `
       hook('__rnReport');
       post({ type: 'zoom', pinching: false, scale: Z.scale });
       // A finger left on screen continues as a pan.
-      if (e.touches.length === 1 && Z.scale > 1.001) {
+      if (e.touches.length === 1 && (Z.scale > 1.001 || Z.layoutW * Z.fit * Z.scale > Z.avail + 1)) {
         pan = { x0: e.touches[0].clientX, tx0: Z.tx };
       }
     }
@@ -540,11 +556,15 @@ export default function EmailBodyView({
   const appFont = useSettingsStore((s) => s.appFont);
   const messageSpacing = useSettingsStore((s) => s.messageSpacing);
   const plainTextMode = useSettingsStore((s) => s.plainTextMode);
+  const messageZoom = useSettingsStore((s) => s.messageZoom);
   // Body text follows the app's text size and the system font scale (webmail
   // c07ba1a37); it was fixed at 14 px. The app's factor is read off its
   // scaled body style, so it follows whatever steps the text size setting has.
   const dyn = useTypography();
   const textFactor = mailTextFactor(dyn.body.fontSize / typography.body.fontSize, PixelRatio.getFontScale());
+  const plainTextFactor = messageZoom === 100
+    ? textFactor
+    : Math.min(3, Math.max(0.5, Math.round(textFactor * (messageZoom / 100) * 100) / 100));
   // Reduce motion (the system setting, or the app's animations switch) holds
   // inside mail too: CSS animations stop and animated images pause behind a
   // Play button (webmail 24a13cc1f, bb7869798).
@@ -620,7 +640,7 @@ export default function EmailBodyView({
   // had the last time it was shown, else (see `fill`) an estimate. Never a
   // fixed strip that then grows in steps.
   const { width: windowWidth, height: windowHeight } = useWindowDimensions();
-  const heightKey = `${jmapAccountId ?? ''}|${email.id}${readingColumn ? `|${readingColumn}` : ''}`;
+  const heightKey = `${jmapAccountId ?? ''}|${email.id}${readingColumn ? `|${readingColumn}` : ''}|z${messageZoom}`;
   const [measured, setMeasured] = React.useState<{ key: string; height: number } | null>(null);
   const knownHeight = measured?.key === heightKey
     ? measured.height
@@ -703,13 +723,13 @@ export default function EmailBodyView({
     messageSpacing,
     plainTextFont,
     quoteLabels,
-    textFactor,
+    textFactor: rawHtml ? textFactor : plainTextFactor,
     plainDarkColors,
     appFont,
     readingColumn,
   }), [
     jmapAccountId, email.id, rawHtml, text, email.preview, emptyLabel, shouldBlock, cidMap, renderAsDark, darkCanvas,
-    messageSpacing, plainTextFont, quoteLabels, textFactor, plainDarkColors, appFont, readingColumn,
+    messageSpacing, plainTextFont, quoteLabels, textFactor, plainTextFactor, plainDarkColors, appFont, readingColumn,
   ]);
 
   // Reported as phishing ($phishing, on this device or elsewhere): every
@@ -738,6 +758,7 @@ export default function EmailBodyView({
   // Play buttons exist, so those are converted too, as in the webmail. Only
   // with remote content allowed may a remote image be fetched again to look
   // at its pixels.
+  const baseZoom = messageZoom / 100;
   const injectedJs = React.useMemo(
     () =>
       (prepared.isHtml ? buildMailTextSizeScript(textFactor) : '')
@@ -745,9 +766,16 @@ export default function EmailBodyView({
       + (prepared.isHtml ? IMG_FIXUP_SCRIPT : '')
       + (prepared.isHtml && reduceMotion ? buildPauseAnimatedImagesScript(pauseLabels) : '')
       + (prepared.recolorDark ? buildEmailDarkModeScript({ remoteContentAllowed: !shouldBlock, canvas: emailDarkCanvas(darkCanvas) }) : '')
-      + HEIGHT_REPORTER + SWIPE_DETECTOR + PINCH_ZOOM,
-    [prepared.isHtml, prepared.recolorDark, shouldBlock, darkCanvas, quoteLabels, textFactor, reduceMotion, pauseLabels],
+      + buildHeightReporterScript(baseZoom) + SWIPE_DETECTOR + PINCH_ZOOM,
+    [prepared.isHtml, prepared.recolorDark, shouldBlock, darkCanvas, quoteLabels, textFactor, reduceMotion, pauseLabels, baseZoom],
   );
+
+  React.useEffect(() => {
+    if (!prepared.isHtml) return;
+    webviewRef.current?.injectJavaScript(
+      `window.__rnBaseZoom = ${JSON.stringify(baseZoom)}; if (typeof window.__rnReport === 'function') window.__rnReport(); true;`,
+    );
+  }, [prepared.isHtml, baseZoom]);
 
   // Performance harness: how much of opening a message is the WebView.
   React.useEffect(() => { perfLap('open-message', 'body-mounted'); }, []);

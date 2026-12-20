@@ -107,6 +107,7 @@ export const SETTINGS_SEARCH_PATHS: Record<SettingsTabId, string[]> = {
     'settings.email_behavior.disable_threading',
     'settings.appearance.unified_mailbox.include_group',
     'settings.email_behavior.message_spacing',
+    'settings.email_behavior.message_zoom',
     'settings.email_behavior.plain_text_font',
     'settings.email_behavior.read_receipt_response',
     'settings.email_behavior.attachment_click_action',
