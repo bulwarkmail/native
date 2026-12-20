@@ -95,8 +95,8 @@ describe('offline send queue', () => {
     await useOutboxStore.getState().flush();
     expect(runQueuedSend).toHaveBeenCalledTimes(1);
     await flushed();
-    // The original gets its reply arrow.
-    expect(patchKeywordsForEmails).toHaveBeenCalledWith(['orig-1'], { $answered: true }, undefined);
+    // The original gets its reply arrow and is marked read (markReadOnReply defaults on).
+    expect(patchKeywordsForEmails).toHaveBeenCalledWith(['orig-1'], { $answered: true, $seen: true }, undefined);
   });
 
   it('survives a restart of the app', async () => {
@@ -286,7 +286,7 @@ describe('offline send queue', () => {
     expect(useOutboxStore.getState().sends).toEqual([]);
     await flushed();
     expect(toast.info).toHaveBeenCalledWith('This message was already sent', { message: 'went-out' });
-    expect(patchKeywordsForEmails).toHaveBeenCalledWith(['orig-1'], { $answered: true }, undefined);
+    expect(patchKeywordsForEmails).toHaveBeenCalledWith(['orig-1'], { $answered: true, $seen: true }, undefined);
   });
 
   it('moves a marked message to Drafts when no earlier attempt sent it, and looks only for marked ones', async () => {
