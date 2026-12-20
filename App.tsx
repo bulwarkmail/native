@@ -26,6 +26,7 @@ import {
   type CalendarReminderTarget,
 } from './src/navigation/pending-calendar-open';
 import { sweepStaleExportFiles } from './src/lib/email-export';
+import { tabBarBadgeMetrics } from './src/lib/tab-bar-badge';
 import { useFilterStore } from './src/stores/filter-store';
 import { useVacationStore } from './src/stores/vacation-store';
 import {
@@ -446,19 +447,13 @@ function MainTabsNavigator({ navigation }: NativeStackScreenProps<RootStackParam
           tabBarIcon: ({ color, focused }) => (
             <TabIcon Icon={Mail} color={color} focused={focused} showIndicator={!isSplit} indicatorColor={c.navActive} />
           ),
+          tabBarAllowFontScaling: false,
           tabBarBadge: inboxUnreadCount > 0 ? (inboxUnreadCount > 99 ? '99+' : inboxUnreadCount) : undefined,
           tabBarBadgeStyle: {
             backgroundColor: c.navBadge,
             color: c.errorForeground,
-            fontSize: 10,
             fontWeight: '700',
-            minWidth: 16,
-            height: 16,
-            lineHeight: 16,
-            borderRadius: 8,
-            paddingHorizontal: 4,
-            top: 1,
-            right: -8,
+            ...tabBarBadgeMetrics(fontScale),
           },
         }}
       >
