@@ -150,6 +150,8 @@ export function EventDetailSheet({
   const collectionNames = useCollectionNames();
   const paint = useCvdColor();
   const { locale, t } = useCalendarLocale();
+  const mapsProvider = useSettingsStore((s) => s.mapsProvider);
+  const noThirdPartyTraffic = useNoThirdPartyTraffic();
   const [rsvpBusy, setRsvpBusy] = React.useState(false);
   const [noteOpen, setNoteOpen] = React.useState(false);
   const [noteText, setNoteText] = React.useState('');
@@ -241,9 +243,6 @@ export function EventDetailSheet({
     onRsvp && myParticipantId && !userIsOrganizer && editability !== 'read-only',
   );
   const myStatus = myParticipantId ? event.participants?.[myParticipantId]?.participationStatus : undefined;
-
-  const mapsProvider = useSettingsStore((s) => s.mapsProvider);
-  const noThirdPartyTraffic = useNoThirdPartyTraffic();
 
   const openLocation = () => {
     if (!location) return;
