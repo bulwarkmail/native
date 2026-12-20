@@ -15,6 +15,7 @@ import {
   type OAuthTokens,
   type OAuthTokenSource,
 } from '../lib/oauth';
+import { withNativeRefreshLock } from '../lib/oauth-refresh-lock';
 import { FirstTouchGate } from './first-touch-gate';
 import { RequestSlots } from './request-slots';
 import { downloadNameSegment } from './download-name';
@@ -551,7 +552,13 @@ export class JMAPClient {
     // Another account may have been opened meanwhile.
     if (this.credentials !== current) return false;
     if (!stored?.accessToken || stored.accessToken === current.accessToken) return false;
-    if ((stored.expiresAt ?? 0) <= (current.expiresAt ?? 0)) return false;
+    const isNewer =
+      (stored.expiresAt ?? 0) > (current.expiresAt ?? 0)
+      || (
+        stored.refreshToken !== current.refreshToken
+        && (stored.expiresAt ?? 0) > Date.now() + TOKEN_REFRESH_LEEWAY_MS
+      );
+    if (!isNewer) return false;
     this.credentials = {
       ...current,
       accessToken: stored.accessToken,
@@ -607,29 +614,32 @@ export class JMAPClient {
   // consumers of `authHeader` (SSE stream, file downloads) can make sure the
   // header they capture is not about to expire.
   async ensureFreshToken(): Promise<void> {
-    let current = this.currentOAuthTokens();
-    if (!current) return;
-    const { expiresAt } = current.tokens;
+    const initial = this.currentOAuthTokens();
+    if (!initial) return;
+    const { expiresAt } = initial.tokens;
     if (expiresAt == null) return;
     if (expiresAt - Date.now() > TOKEN_REFRESH_LEEWAY_MS) return;
-    // Another process may have refreshed already (the iOS notification
-    // extension, the Android push handler); use its tokens rather than spend
-    // a refresh token the server has replaced.
-    await this.adoptStoredTokens();
-    // Read again whatever that returned: another caller may have taken the
-    // stored tokens while this one waited, and the copy read above is then
-    // spent. Stalwart revokes the whole sign-in when a refresh token two
-    // rotations old comes back.
-    current = this.currentOAuthTokens();
-    if (!current || current.tokens.expiresAt == null) return;
-    if (current.tokens.expiresAt - Date.now() > TOKEN_REFRESH_LEEWAY_MS) return;
-    try {
-      const next = await refreshOAuthAccessToken(current.tokens);
-      await this.persistRefreshedTokens(current.credentials, next);
-    } catch {
-      // Surface as AuthenticationError on the next 401; refresh may be
-      // temporarily failing (network) and the reactive retry path catches it.
-    }
+    const lockKey = credentialsKey(generateAccountId(initial.credentials.username, initial.credentials.serverUrl));
+    await withNativeRefreshLock(lockKey, async () => {
+      // Another process may have refreshed already (the iOS notification
+      // extension, the Android push handler); use its tokens rather than spend
+      // a refresh token the server has replaced.
+      await this.adoptStoredTokens();
+      // Read again whatever that returned: another caller may have taken the
+      // stored tokens while this one waited, and the copy read above is then
+      // spent. Stalwart revokes the whole sign-in when a refresh token two
+      // rotations old comes back.
+      const current = this.currentOAuthTokens();
+      if (!current || current.tokens.expiresAt == null) return;
+      if (current.tokens.expiresAt - Date.now() > TOKEN_REFRESH_LEEWAY_MS) return;
+      try {
+        const next = await refreshOAuthAccessToken(current.tokens);
+        await this.persistRefreshedTokens(current.credentials, next);
+      } catch {
+        // Surface as AuthenticationError on the next 401; refresh may be
+        // temporarily failing (network) and the reactive retry path catches it.
+      }
+    });
   }
 
   // Reactive refresh after a 401. Returns true if a fresh token was obtained
@@ -640,27 +650,30 @@ export class JMAPClient {
   async forceRefreshToken(): Promise<boolean> {
     const refused = this.currentOAuthTokens();
     if (!refused) return false;
-    // A newer token in storage (refreshed by the iOS notification extension)
-    // is worth a retry before refreshing again.
-    if (await this.adoptStoredTokens()) return true;
-    const current = this.currentOAuthTokens();
-    if (!current) return false;
-    // Another caller took newer tokens while this one waited: retry with them.
-    if (current.tokens.accessToken !== refused.tokens.accessToken) return true;
-    try {
-      const next = await refreshOAuthAccessToken(current.tokens);
-      await this.persistRefreshedTokens(current.credentials, next);
-      return true;
-    } catch (err) {
-      if (err instanceof TransientRefreshError) {
-        throw new RefreshUnavailableError(err.message);
+    const lockKey = credentialsKey(generateAccountId(refused.credentials.username, refused.credentials.serverUrl));
+    return withNativeRefreshLock(lockKey, async () => {
+      // A newer token in storage (refreshed by the iOS notification extension
+      // or Android native push) is worth a retry before refreshing again.
+      if (await this.adoptStoredTokens()) return true;
+      const current = this.currentOAuthTokens();
+      if (!current) return false;
+      // Another caller took newer tokens while this one waited: retry with them.
+      if (current.tokens.accessToken !== refused.tokens.accessToken) return true;
+      try {
+        const next = await refreshOAuthAccessToken(current.tokens);
+        await this.persistRefreshedTokens(current.credentials, next);
+        return true;
+      } catch (err) {
+        if (err instanceof TransientRefreshError) {
+          throw new RefreshUnavailableError(err.message);
+        }
+        // Refused: another process may have just spent this refresh token on
+        // a server that rotates them. Its tokens are about to be stored; take
+        // them rather than end the session.
+        await new Promise((r) => setTimeout(r, STORED_TOKENS_GRACE_MS));
+        return this.adoptStoredTokens();
       }
-      // Refused: another process may have just spent this refresh token on
-      // a server that rotates them. Its tokens are about to be stored; take
-      // them rather than end the session.
-      await new Promise((r) => setTimeout(r, STORED_TOKENS_GRACE_MS));
-      return this.adoptStoredTokens();
-    }
+    });
   }
 
   /**

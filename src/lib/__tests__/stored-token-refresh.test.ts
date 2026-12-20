@@ -7,6 +7,7 @@ const { mockSecureFetch, store } = vi.hoisted(() => ({
 
 vi.mock('../client-cert', () => ({ secureFetch: mockSecureFetch, fetchWithoutForeignRedirect: mockSecureFetch }));
 vi.mock('../../api/jmap-client', () => ({
+  credentialsKey: (accountId: string) => `jmap_credentials__${accountId.replace(/[^a-zA-Z0-9._-]/g, '_')}`,
   jmapClient: {
     getStoredCredentials: vi.fn(async (id: string) => (store.has(id) ? structuredClone(store.get(id)) : null)),
     setStoredCredentials: vi.fn(async (id: string, creds: unknown) => { store.set(id, structuredClone(creds)); }),
@@ -150,6 +151,17 @@ describe('freshStoredCredentials', () => {
     await freshStoredCredentials(ID, bundle(1));
 
     expect((store.get(ID) as StoredCredentials).refreshToken).toBe('r7');
+  });
+
+  it('adopts a rotated refresh token when clock skew makes expiresAt match (#176)', async () => {
+    const expiring = bundle(1, Date.now() + 5_000);
+    // Stored bundle has a rotated refresh token with a valid lifetime past leeway.
+    const rotated = bundle(2, Date.now() + 120_000);
+    store.set(ID, rotated);
+    const out = await freshStoredCredentials(ID, expiring);
+    expect(out.accessToken).toBe('a2');
+    expect(out.refreshToken).toBe('r2');
+    expect(mockSecureFetch).not.toHaveBeenCalled();
   });
 
   it('leaves password credentials alone', async () => {

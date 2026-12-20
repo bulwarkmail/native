@@ -15,13 +15,20 @@
 //   when the account signed out meanwhile, and not over a newer bundle
 //   someone else wrote.
 
-import { jmapClient, type StoredCredentials } from '../api/jmap-client';
+import { credentialsKey, jmapClient, type StoredCredentials } from '../api/jmap-client';
 import { forgetRefreshRotations, refreshOAuthAccessToken } from './oauth';
+import { withNativeRefreshLock } from './oauth-refresh-lock';
 
 const TOKEN_REFRESH_LEEWAY_MS = 60_000;
 
 function expiresSoon(expiresAt: number | undefined): boolean {
   return expiresAt != null && expiresAt - Date.now() <= TOKEN_REFRESH_LEEWAY_MS;
+}
+
+function lockKeyForAccount(accountId: string): string {
+  return typeof credentialsKey === 'function'
+    ? credentialsKey(accountId)
+    : `jmap_credentials__${accountId.replace(/[^a-zA-Z0-9._-]/g, '_')}`;
 }
 
 /**
@@ -44,54 +51,62 @@ export async function freshStoredCredentials(
   }
   if (!expiresSoon(creds.expiresAt)) return creds;
 
-  const stored = await jmapClient.getStoredCredentials(accountId).catch(() => null);
-  if (!stored?.accessToken || !stored.refreshToken) return creds;
-  let base = creds;
-  if (stored.accessToken !== creds.accessToken && (stored.expiresAt ?? 0) > creds.expiresAt) {
-    base = {
-      ...creds,
-      accessToken: stored.accessToken,
-      refreshToken: stored.refreshToken,
-      expiresAt: stored.expiresAt,
-      tokenEndpoint: stored.tokenEndpoint ?? creds.tokenEndpoint,
-      clientId: stored.clientId ?? creds.clientId,
-    };
-    if (!expiresSoon(base.expiresAt)) return base;
-  }
+  return withNativeRefreshLock(lockKeyForAccount(accountId), async () => {
+    const stored = await jmapClient.getStoredCredentials(accountId).catch(() => null);
+    if (!stored?.accessToken || !stored.refreshToken) return creds;
+    let base = creds;
+    const isNewer =
+      (stored.expiresAt ?? 0) > creds.expiresAt!
+      || (
+        stored.refreshToken !== creds.refreshToken
+        && (stored.expiresAt ?? 0) > Date.now() + TOKEN_REFRESH_LEEWAY_MS
+      );
+    if (stored.accessToken !== creds.accessToken && isNewer) {
+      base = {
+        ...creds,
+        accessToken: stored.accessToken,
+        refreshToken: stored.refreshToken,
+        expiresAt: stored.expiresAt,
+        tokenEndpoint: stored.tokenEndpoint ?? creds.tokenEndpoint,
+        clientId: stored.clientId ?? creds.clientId,
+      };
+      if (!expiresSoon(base.expiresAt)) return base;
+    }
 
-  let signedOut = false;
-  try {
-    const next = await refreshOAuthAccessToken({
-      accessToken: base.accessToken!,
-      refreshToken: base.refreshToken!,
-      expiresAt: base.expiresAt,
-      tokenEndpoint: base.tokenEndpoint!,
-      clientId: base.clientId!,
-      source: base.tokenSource,
-    });
-    const tokens = {
-      accessToken: next.accessToken,
-      refreshToken: next.refreshToken ?? base.refreshToken,
-      expiresAt: next.expiresAt,
-      tokenEndpoint: next.tokenEndpoint,
-      clientId: next.clientId,
-      ...(next.idToken ? { idToken: next.idToken } : {}),
-    };
-    const current = await jmapClient.getStoredCredentials(accountId);
-    if (!current) {
-      // Signed out meanwhile: the sign-out forgot the chain before this
-      // refresh returned. Nobody may use the tokens it bought.
-      forgetRefreshRotations(base.refreshToken);
-      forgetRefreshRotations(tokens.refreshToken);
-      signedOut = true;
-      throw new Error('Account signed out');
+    let signedOut = false;
+    try {
+      const next = await refreshOAuthAccessToken({
+        accessToken: base.accessToken!,
+        refreshToken: base.refreshToken!,
+        expiresAt: base.expiresAt,
+        tokenEndpoint: base.tokenEndpoint!,
+        clientId: base.clientId!,
+        source: base.tokenSource,
+      });
+      const tokens = {
+        accessToken: next.accessToken,
+        refreshToken: next.refreshToken ?? base.refreshToken,
+        expiresAt: next.expiresAt,
+        tokenEndpoint: next.tokenEndpoint,
+        clientId: next.clientId,
+        ...(next.idToken ? { idToken: next.idToken } : {}),
+      };
+      const current = await jmapClient.getStoredCredentials(accountId);
+      if (!current) {
+        // Signed out meanwhile: the sign-out forgot the chain before this
+        // refresh returned. Nobody may use the tokens it bought.
+        forgetRefreshRotations(base.refreshToken);
+        forgetRefreshRotations(tokens.refreshToken);
+        signedOut = true;
+        throw new Error('Account signed out');
+      }
+      if (current.refreshToken === base.refreshToken && current.accessToken !== tokens.accessToken) {
+        await jmapClient.setStoredCredentials(accountId, { ...current, ...tokens });
+      }
+      return { ...base, ...tokens };
+    } catch (err) {
+      if (signedOut) throw err;
+      return base;
     }
-    if (current.refreshToken === base.refreshToken && current.accessToken !== tokens.accessToken) {
-      await jmapClient.setStoredCredentials(accountId, { ...current, ...tokens });
-    }
-    return { ...base, ...tokens };
-  } catch (err) {
-    if (signedOut) throw err;
-    return base;
-  }
+  });
 }

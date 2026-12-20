@@ -53,6 +53,23 @@ class BulwarkFcmModule(reactContext: ReactApplicationContext)
     }
 
     @ReactMethod
+    fun acquireOAuthRefreshLease(credentialsKey: String, waitMs: Double, promise: Promise) {
+        thread(name = "bulwark-oauth-lock") {
+            try {
+                val leaseId = OAuthRefreshCoordinator.acquire(credentialsKey, waitMs.toLong().coerceAtLeast(0L))
+                promise.resolve(leaseId)
+            } catch (err: Exception) {
+                promise.reject("oauth_lock_failed", err)
+            }
+        }
+    }
+
+    @ReactMethod
+    fun releaseOAuthRefreshLease(credentialsKey: String, leaseId: String) {
+        OAuthRefreshCoordinator.release(credentialsKey, leaseId)
+    }
+
+    @ReactMethod
     fun showNotification(options: ReadableMap, promise: Promise) {
         val notificationId = options.getString("notificationId")
         if (notificationId.isNullOrBlank()) {

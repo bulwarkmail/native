@@ -80,9 +80,6 @@ object BulwarkNativePushFetcher {
     private const val EXTEND_SUBSCRIPTION_BELOW_MS = 6L * 24 * 60 * 60 * 1000
 
     private val secureStoreLock = Any()
-    // Held across a token refresh, so two native refreshes (a push and a
-    // notification action) never spend the same refresh token.
-    private val refreshLock = Any()
     private val refreshBackoff = RefreshBackoff()
 
     /**
@@ -1144,12 +1141,12 @@ object BulwarkNativePushFetcher {
     fun storedTokensReplace(stale: StoredCredentials, stored: StoredCredentials, nowMs: Long): Boolean =
         !stored.accessToken.isNullOrBlank() &&
             stored.accessToken != stale.accessToken &&
-            stored.expiresAt > stale.expiresAt &&
-            stored.expiresAt - nowMs > TOKEN_REFRESH_LEEWAY_MS
+            stored.expiresAt - nowMs > TOKEN_REFRESH_LEEWAY_MS &&
+            (stored.expiresAt > stale.expiresAt || (!stored.refreshToken.isNullOrBlank() && stored.refreshToken != stale.refreshToken))
 
     /**
      * Credentials with a usable access token in place of [stale]'s, or null.
-     * Storage is read again first, under [refreshLock]: the app or another
+     * Storage is read again first, under [OAuthRefreshCoordinator]: the app or another
      * push may have refreshed already, and on a server that rotates refresh
      * tokens the one in [stale] is then spent. Refreshing with it would fail
      * at best and, with reuse detection, revoke the sign-in. Only when storage
@@ -1162,21 +1159,27 @@ object BulwarkNativePushFetcher {
         stale: StoredCredentials,
         deadlineMs: Long,
     ): StoredCredentials? {
-        synchronized(refreshLock) {
+        return OAuthRefreshCoordinator.withLock(
+            key = credentialsKey,
+            onTimeout = {
+                Log.w(TAG, "Timed out waiting for OAuth refresh lock for $credentialsKey")
+                null
+            },
+        ) {
             // Signed out meanwhile: nothing to refresh.
-            val stored = readCredentialsFromSecureStore(context, credentialsKey) ?: return null
+            val stored = readCredentialsFromSecureStore(context, credentialsKey) ?: return@withLock null
             val now = System.currentTimeMillis()
-            if (storedTokensReplace(stale, stored, now)) return stored
-            val refreshToken = stored.refreshToken ?: return null
-            val tokenEndpoint = stored.tokenEndpoint ?: return null
+            if (storedTokensReplace(stale, stored, now)) return@withLock stored
+            val refreshToken = stored.refreshToken ?: return@withLock null
+            val tokenEndpoint = stored.tokenEndpoint ?: return@withLock null
             val waitMs = refreshBackoff.waitingMs(refreshToken, now)
             if (waitMs > 0) {
                 Log.w(TAG, "Token refresh for $credentialsKey failed recently; next try in ${waitMs / 1000} s")
-                return null
+                return@withLock null
             }
             val fresh = refreshOAuthToken(clientsFor(context).second, tokenEndpoint, refreshToken, stored.clientId, deadlineMs)
-                ?: return null
-            return updateTokensInSecureStore(
+                ?: return@withLock null
+            updateTokensInSecureStore(
                 context = context,
                 credentialsKey = credentialsKey,
                 expectedUsername = stale.username,
