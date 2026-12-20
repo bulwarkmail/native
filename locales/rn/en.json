@@ -606,10 +606,12 @@
     "forwarded": "Forwarded",
     "import_email": "Import .eml or .zip",
     "load_failed": "Failed to load email",
+    "load_failed_retry": "Couldn't load this message. Check your connection and try again.",
     "new_tag": "New tag",
     "new_tag_placeholder": "Tag name",
     "next": "Next",
     "not_spam_short": "Not spam",
+    "offline_uncached": "You're offline. This message hasn't been downloaded yet. Reconnect and try again.",
     "package_handoff": {
       "continue": "Continue",
       "message": "\"{name}\" is an Android app package. An app installed from a mail can take over this device. Only continue if you expected this file.",
@@ -1024,6 +1026,7 @@
   "offline": {
     "banner": "You are offline",
     "discarded_changes": "{count, plural, one {# offline change was} other {# offline changes were}} discarded because the mail server changed",
+    "load_failed": "You're offline. Reconnect and try again.",
     "queued_changes": "{count, plural, one {# change} other {# changes}} will sync when you reconnect",
     "sync": {
       "cached_count": "{count, plural, one {# new message cached} other {# new messages cached}} • {size}",

@@ -33,8 +33,12 @@ import { ThreadMessageCard, ThreadCardPlaceholder } from '../components/email/Th
 import { QuickReplyBox } from '../components/email/QuickReplyBox';
 import { AddressActionSheet } from '../components/email/AddressActionSheet';
 import SenderAvatar from '../components/SenderAvatar';
+import Button from '../components/Button';
+import { OfflineBanner } from '../components/OfflineBanner';
 import { useAccountStore } from '../stores/account-store';
 import { useAuthStore } from '../stores/auth-store';
+import { useNetworkStore } from '../stores/network-store';
+import { viewerLoadFailure } from '../lib/friendly-error';
 import { cleanPreview } from '../lib/preview-text';
 import { formatListDate } from '../lib/date-format';
 import { useEmailStore, listRowsOfAccount } from '../stores/email-store';
@@ -242,7 +246,8 @@ function EmailViewer({ route, navigation, embedded = false, onActiveChange }: Pr
     navigation.goBack();
   }, [paneFit, focused, embedded, navigation, route.params, readingPane, emails, activeEmailId]);
 
-  const [error, setError] = React.useState<string | null>(null);
+  const [error, setError] = React.useState<{ message: string; canRetry: boolean } | null>(null);
+  const [retryNonce, setRetryNonce] = React.useState(0);
   const [moreMenuOpen, setMoreMenuOpen] = React.useState(false);
   const [moveMenuOpen, setMoveMenuOpen] = React.useState(false);
   const [tagMenuOpen, setTagMenuOpen] = React.useState(false);
@@ -308,9 +313,10 @@ function EmailViewer({ route, navigation, embedded = false, onActiveChange }: Pr
   // checked one (which mark-as-read goes by). Concurrent loads share a request.
   // `onGone` hears when the server has no such message any more.
   const ensureDetail = React.useCallback(
-    (id: string, onGone?: () => void): Promise<Email | null> =>
+    (id: string, onGone?: () => void, onError?: (err: unknown) => void): Promise<Email | null> =>
       loadDetail(id, ownerAccountId, hintFor(id)).catch((err) => {
         if (err instanceof EmailNotFoundError) onGone?.();
+        else onError?.(err);
         return peekDetail(id, ownerAccountId) ?? null;
       }),
     [ownerAccountId, hintFor],
@@ -511,15 +517,13 @@ function EmailViewer({ route, navigation, embedded = false, onActiveChange }: Pr
     setError(null);
     void (async () => {
       let gone = false;
-      const fetched = await ensureDetail(activeEmailId, () => { gone = true; });
+      let loadError: unknown = null;
+      const fetched = await ensureDetail(activeEmailId, () => { gone = true; }, (err) => { loadError = err; });
       if (cancelled) return;
       if (!fetched) {
         if (!detailOf(activeEmailId)) {
-          // Deleted or moved elsewhere: say so (webmail deep_link
-          // message_not_found) and let the list drop its row.
-          setError(gone
-            ? t('deep_link.message_not_found', 'This message is no longer available.')
-            : t('email_viewer.load_failed', 'Failed to load email'));
+          // Deleted or moved elsewhere, offline with no cached body, or transport error.
+          setError(viewerLoadFailure({ gone, online: useNetworkStore.getState().online, error: loadError }, t));
           if (gone) void useEmailStore.getState().refreshEmails();
         }
         return;
@@ -530,7 +534,7 @@ function EmailViewer({ route, navigation, embedded = false, onActiveChange }: Pr
       cancelled = true;
       cancelRead?.();
     };
-  }, [activeEmailId, ensureDetail, scheduleMarkRead, detailOf, t]);
+  }, [activeEmailId, ensureDetail, scheduleMarkRead, detailOf, t, retryNonce]);
 
   const starred = !!email?.keywords?.$flagged;
   const unread = !!email && !email.keywords?.$seen;
@@ -1028,11 +1032,57 @@ function EmailViewer({ route, navigation, embedded = false, onActiveChange }: Pr
         </View>
       </View>
 
-      {error && !email ? (
-        <View style={styles.centered}>
-          <Text style={styles.errorText}>{error}</Text>
-        </View>
-      ) : (
+      {error && !email ? (() => {
+        const activeRow = emails.find((e) => e.id === activeEmailId);
+        const cachedSubject = activeRow?.subject || route.params.subject;
+        const cachedSender = activeRow?.from?.[0];
+        const cachedPreview = activeRow?.preview ? cleanPreview(activeRow.preview) : '';
+        return (
+          <View style={styles.pagerViewport}>
+            <OfflineBanner />
+            {(cachedSubject || cachedSender || cachedPreview) ? (
+              <View style={styles.errorHeaderCard}>
+                {cachedSubject ? (
+                  <Text style={styles.errorSubject}>{cachedSubject}</Text>
+                ) : null}
+                {cachedSender ? (
+                  <View style={styles.errorSenderRow}>
+                    <SenderAvatar name={cachedSender.name} email={cachedSender.email} size={36} />
+                    <View style={{ flex: 1, minWidth: 0 }}>
+                      <Text style={styles.errorSenderName} numberOfLines={1}>
+                        {cachedSender.name || cachedSender.email}
+                      </Text>
+                      {cachedSender.name && cachedSender.email ? (
+                        <Text style={styles.errorSenderEmail} numberOfLines={1}>
+                          {cachedSender.email}
+                        </Text>
+                      ) : null}
+                    </View>
+                  </View>
+                ) : null}
+                {cachedPreview ? (
+                  <Text style={styles.errorPreview} numberOfLines={3}>{cachedPreview}</Text>
+                ) : null}
+              </View>
+            ) : null}
+            <View style={styles.centered}>
+              <Text style={styles.errorText}>{error.message}</Text>
+              {error.canRetry ? (
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  onPress={() => {
+                    setError(null);
+                    setRetryNonce((n) => n + 1);
+                  }}
+                >
+                  {t('common.retry', 'Retry')}
+                </Button>
+              ) : null}
+            </View>
+          </View>
+        );
+      })() : (
         <>
           <View style={styles.pagerViewport} onLayout={onPagerLayout}>
           {measuredWidth > 0 && (
@@ -2202,8 +2252,21 @@ function makeStyles(c: ThemePalette, typography: ScaledTypography = tokenTypogra
     alignItems: 'center',
     justifyContent: 'center',
     padding: spacing.lg,
+    gap: spacing.md,
   },
   errorText: { ...typography.body, color: c.error, textAlign: 'center' },
+  errorHeaderCard: {
+    paddingHorizontal: spacing.lg,
+    paddingVertical: spacing.md,
+    borderBottomWidth: 1,
+    borderBottomColor: c.border,
+    gap: spacing.sm,
+  },
+  errorSubject: { ...typography.h3, color: c.text },
+  errorSenderRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
+  errorSenderName: { ...typography.bodyMedium, color: c.text },
+  errorSenderEmail: { ...typography.caption, color: c.textSecondary },
+  errorPreview: { ...typography.body, color: c.textSecondary },
   pagerViewport: { flex: 1, backgroundColor: c.background },
   scroll: { flex: 1, backgroundColor: c.background },
 
