@@ -21,7 +21,7 @@ concurrency:
 
 jobs:
   build:
-    runs-on: macos-latest
+    runs-on: xcode-27
     timeout-minutes: 90
     permissions:
       contents: write
@@ -53,8 +53,8 @@ jobs:
           path: |
             ~/Library/Caches/CocoaPods
             ~/.cocoapods/repos
-          key: pods-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
-          restore-keys: pods-${{ runner.os }}-
+          key: pods-${{ runner.os }}-xcode27-${{ hashFiles('package-lock.json') }}
+          restore-keys: pods-${{ runner.os }}-xcode27-
 
       - name: Install JS dependencies
         run: npm ci
@@ -144,6 +144,8 @@ jobs:
           # Empty without IOS_WIDGET_PROVISIONING_PROFILE_BASE64: plugins/ios-widget
           # then leaves the widget target out, so the archive still signs.
           IOS_WIDGET_PROFILE: ${{ steps.profiles.outputs.widget_uuid }}
+          # Required for apps built with the iOS 27 SDK (Xcode 27).
+          IOS_SCENE_LIFECYCLE: "1"
         run: npx expo prebuild --platform ios --clean
 
       - name: Resolve workspace and scheme

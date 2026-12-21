@@ -41,9 +41,9 @@ on:
         default: "5"
         required: false
       scene_lifecycle:
-        description: "Build on xcode-27 with the scene life cycle (IOS_SCENE_LIFECYCLE=1, plugins/ios-scene-lifecycle.js) and run legs on xcode-27 iOS 27 simulators"
+        description: "Build with the scene life cycle (IOS_SCENE_LIFECYCLE=1, plugins/ios-scene-lifecycle.js). Required on xcode-27 / iOS 27 SDK"
         type: boolean
-        default: false
+        default: true
   release:
     types: [published]
 
@@ -67,8 +67,8 @@ jobs:
       features: ${{ steps.plan.outputs.features }}
     steps:
       - name: Say when scene_lifecycle has no effect
-        if: inputs.scene_lifecycle && inputs.app_run_id != ''
-        run: echo "::warning::scene_lifecycle runs reused-app legs on xcode-27, while the app itself comes from app_run_id"
+        if: inputs.scene_lifecycle == false && inputs.app_run_id != ''
+        run: echo "::warning::scene_lifecycle is ignored with app_run_id; the legs test the app that run built"
       - id: plan
         env:
           LEGS: ${{ inputs.legs || 'all' }}
@@ -99,7 +99,7 @@ jobs:
 
   build:
     if: inputs.app_run_id == ''
-    runs-on: ${{ inputs.scene_lifecycle && 'xcode-27' || 'macos-latest' }}
+    runs-on: xcode-27
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
@@ -120,8 +120,8 @@ jobs:
           path: |
             ~/Library/Caches/CocoaPods
             ~/.cocoapods/repos
-          key: pods-${{ runner.os }}-${{ inputs.scene_lifecycle && 'xcode27' || 'xcode26' }}-${{ hashFiles('package-lock.json') }}
-          restore-keys: pods-${{ runner.os }}-${{ inputs.scene_lifecycle && 'xcode27' || 'xcode26' }}-
+          key: pods-${{ runner.os }}-xcode27-${{ hashFiles('package-lock.json') }}
+          restore-keys: pods-${{ runner.os }}-xcode27-
 
       - name: Install JS dependencies
         run: npm ci
@@ -130,8 +130,9 @@ jobs:
         env:
           # Simulator device tokens belong to the APNs sandbox.
           APS_ENVIRONMENT: development
-          # Off unless asked for: the release builds do not adopt scenes yet (#145).
-          IOS_SCENE_LIFECYCLE: ${{ inputs.scene_lifecycle && '1' || '' }}
+          # Required for the iOS 27 SDK (Xcode 27); true on release runs too
+          # where workflow_dispatch inputs are unset.
+          IOS_SCENE_LIFECYCLE: ${{ inputs.scene_lifecycle == false && '' || '1' }}
         run: |
           npx expo prebuild --platform ios --clean
           # Which kind of build this run's simulator-app is, for a later run that reuses it.
@@ -208,7 +209,7 @@ jobs:
       always() && !cancelled() &&
       (needs.build.result == 'success' || needs.build.result == 'skipped') &&
       fromJson(needs.plan.outputs.signin).include[0] != null
-    runs-on: ${{ inputs.scene_lifecycle && 'xcode-27' || 'macos-latest' }}
+    runs-on: xcode-27
     timeout-minutes: 150
     permissions:
       contents: read
@@ -245,7 +246,7 @@ jobs:
       always() && !cancelled() &&
       (needs.build.result == 'success' || needs.build.result == 'skipped') &&
       fromJson(needs.plan.outputs.features).include[0] != null
-    runs-on: ${{ inputs.scene_lifecycle && 'xcode-27' || 'macos-latest' }}
+    runs-on: xcode-27
     timeout-minutes: 120
     permissions:
       contents: read
@@ -284,7 +285,7 @@ jobs:
       always() && !cancelled() &&
       (needs.build.result == 'success' || needs.build.result == 'skipped') &&
       contains(inputs.legs, 'perf')
-    runs-on: ${{ inputs.scene_lifecycle && 'xcode-27' || 'macos-latest' }}
+    runs-on: xcode-27
     timeout-minutes: 120
     permissions:
       contents: read
