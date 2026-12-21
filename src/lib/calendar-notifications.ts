@@ -12,6 +12,7 @@ import { getUpcomingAlerts, type ScheduledAlert } from './calendar-alert-schedul
 import type { CalendarReminderTarget } from '../navigation/pending-calendar-open';
 import { onDeviceRemindersChange, remindedOnDevice } from '../device-sync/app/reminders';
 import { startCalendarEventNotificationSync } from './calendar-event-notifications';
+import { exactAlarmsAllowed } from './exact-alarms';
 
 // Local reminders for calendar events and tasks. The webmail polls
 // `getPendingAlerts` every minute while a tab is open; a phone is mostly
@@ -141,6 +142,15 @@ function isStaleDelivery(request: Notifications.NotificationRequest): boolean {
   return data?.delivery !== deliveryTag();
 }
 
+// A reminder set as an inexact alarm, which Android may delay by minutes,
+// while exact ones are allowed now (USE_EXACT_ALARM after an update, or the
+// user allowed "Alarms & reminders"): scheduled again, so it comes on time.
+// expo-notifications picks exact or inexact when it sets the alarm.
+function isStaleInexact(request: Notifications.NotificationRequest, exact: boolean): boolean {
+  const data = request.content.data as { exact?: unknown } | undefined;
+  return exact && data?.exact !== true;
+}
+
 /** Cancel every calendar reminder this app scheduled. */
 export async function cancelAllCalendarNotifications(): Promise<void> {
   try {
@@ -155,7 +165,7 @@ export async function cancelAllCalendarNotifications(): Promise<void> {
   }
 }
 
-async function scheduleOne(alert: ScheduledAlert, locale: string): Promise<void> {
+async function scheduleOne(alert: ScheduledAlert, locale: string, exact: boolean): Promise<void> {
   const data: Record<string, unknown> = {
     tag: DATA_TAG,
     key: alert.key,
@@ -163,6 +173,9 @@ async function scheduleOne(alert: ScheduledAlert, locale: string): Promise<void>
     locale,
     // The channel (Android) or sound (iOS) it goes out with.
     delivery: deliveryTag(),
+    // Set as an exact alarm (Android). Without it, the reminder is scheduled
+    // again once exact alarms are allowed.
+    ...(exact ? { exact: true } : {}),
     eventId: alert.eventId,
     kind: alert.kind,
     // Enough to find the event again when the reminder is tapped.
@@ -292,12 +305,16 @@ export async function rescheduleCalendarNotifications(): Promise<void> {
       }, t);
       const wantedByKey = new Map(wanted.map((a) => [a.key, a]));
 
+      const exact = (await exactAlarmsAllowed()) === true;
       const pending = await Notifications.getAllScheduledNotificationsAsync();
       const present = new Set<string>();
       for (const request of pending) {
         const key = alertKeyOf(request);
         if (key === null) continue;
-        if (wantedByKey.has(key) && !isStaleLanguage(request, locale) && !isStaleDelivery(request)) {
+        if (
+          wantedByKey.has(key) && !isStaleLanguage(request, locale) && !isStaleDelivery(request)
+          && !isStaleInexact(request, exact)
+        ) {
           present.add(key);
         } else {
           await Notifications.cancelScheduledNotificationAsync(request.identifier);
@@ -306,7 +323,7 @@ export async function rescheduleCalendarNotifications(): Promise<void> {
       for (const alert of wanted) {
         if (present.has(alert.key)) continue;
         try {
-          await scheduleOne(alert, locale);
+          await scheduleOne(alert, locale, exact);
         } catch {
           // A single bad trigger must not block the rest.
         }

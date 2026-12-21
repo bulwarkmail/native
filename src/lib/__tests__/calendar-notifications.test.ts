@@ -28,6 +28,8 @@ const h = vi.hoisted(() => ({
   reminderListener: null as (() => void) | null,
   // The reminder channel earlier versions created, if any.
   legacyChannel: null as { id: string; importance: number } | null,
+  // Whether Android lets the app set exact alarms (null: not Android / unknown).
+  exact: null as boolean | null,
 }));
 
 vi.mock('react-native', () => ({
@@ -71,6 +73,7 @@ vi.mock('../../stores/calendar-store', () => ({
   },
   loadEventsInRange: h.loadEventsInRange,
 }));
+vi.mock('../exact-alarms', () => ({ exactAlarmsAllowed: vi.fn(async () => h.exact) }));
 vi.mock('../capabilities', () => ({ hasCalendarCapability: () => true }));
 vi.mock('../../device-sync/app/reminders', () => ({
   remindedOnDevice: vi.fn(() => h.onDevice),
@@ -122,6 +125,7 @@ beforeEach(async () => {
   h.onDevice = null;
   h.reminderListener = null;
   h.legacyChannel = null;
+  h.exact = null;
   h.loadEventsInRange.mockResolvedValue([upcoming]);
   mod = await import('../calendar-notifications');
   N = await import('expo-notifications');
@@ -424,5 +428,62 @@ describe('the Involved sound on calendar reminders', () => {
     expect(fs.readFileSync(path.join(root, 'android/app/src/main/res/raw/keep.xml'), 'utf8')).toContain('@raw/involved_notification');
     expect(fs.existsSync(path.join(root, 'assets/sounds/involved_notification.wav'))).toBe(true);
     expect(fs.readFileSync(path.join(root, 'app.config.js'), 'utf8')).toContain("sounds: ['./assets/sounds/involved_notification.wav']");
+  });
+});
+
+describe('exact alarms on Android (#251)', () => {
+  it('marks reminders scheduled while exact alarms are allowed', async () => {
+    h.exact = true;
+    await mod.rescheduleCalendarNotifications();
+    const request = vi.mocked(N.scheduleNotificationAsync).mock.calls[0][0];
+    expect(request.content.data).toMatchObject({ key: upcomingKey, exact: true });
+  });
+
+  it('leaves the mark off while they are not', async () => {
+    h.exact = false;
+    await mod.rescheduleCalendarNotifications();
+    const request = vi.mocked(N.scheduleNotificationAsync).mock.calls[0][0];
+    expect(request.content.data).not.toHaveProperty('exact');
+  });
+
+  it('schedules again the inexact reminders once exact alarms are allowed', async () => {
+    h.exact = false;
+    await mod.rescheduleCalendarNotifications();
+    const inexact = vi.mocked(N.scheduleNotificationAsync).mock.calls[0][0];
+    h.pending = [{ identifier: 'inexact', content: { data: inexact.content.data as Record<string, unknown> } }];
+
+    // Still not allowed: the reminder stays as it is.
+    vi.mocked(N.scheduleNotificationAsync).mockClear();
+    await mod.rescheduleCalendarNotifications();
+    expect(N.cancelScheduledNotificationAsync).not.toHaveBeenCalled();
+    expect(N.scheduleNotificationAsync).not.toHaveBeenCalled();
+
+    // Allowed now: it is set again, this time exact.
+    h.exact = true;
+    await mod.rescheduleCalendarNotifications();
+    expect(N.cancelScheduledNotificationAsync).toHaveBeenCalledWith('inexact');
+    const exact = vi.mocked(N.scheduleNotificationAsync).mock.calls[0][0];
+    expect(exact.content.data).toMatchObject({ key: upcomingKey, exact: true });
+
+    // And stays.
+    h.pending = [{ identifier: 'exact', content: { data: exact.content.data as Record<string, unknown> } }];
+    vi.mocked(N.scheduleNotificationAsync).mockClear();
+    vi.mocked(N.cancelScheduledNotificationAsync).mockClear();
+    await mod.rescheduleCalendarNotifications();
+    expect(N.cancelScheduledNotificationAsync).not.toHaveBeenCalled();
+    expect(N.scheduleNotificationAsync).not.toHaveBeenCalled();
+  });
+
+  it('asks for exact alarms in both Android editions and offers the settings page', () => {
+    const root = path.resolve(__dirname, '../../..');
+    const main = fs.readFileSync(path.join(root, 'android/app/src/main/AndroidManifest.xml'), 'utf8');
+    const github = fs.readFileSync(path.join(root, 'android/app/src/github/AndroidManifest.xml'), 'utf8');
+    expect(main).toContain('android.permission.SCHEDULE_EXACT_ALARM');
+    expect(github).toContain('android.permission.USE_EXACT_ALARM');
+    const settings = fs.readFileSync(path.join(root, 'src/components/settings/NotificationSettings.tsx'), 'utf8');
+    expect(settings).toMatch(/calEnabled && <ExactAlarmHint \/>/);
+    const hint = fs.readFileSync(path.join(root, 'src/components/settings/ExactAlarmHint.tsx'), 'utf8');
+    expect(hint).toMatch(/allowed !== false/);
+    expect(hint).toContain('openExactAlarmSettings');
   });
 });

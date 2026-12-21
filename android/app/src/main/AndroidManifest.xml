@@ -2,6 +2,11 @@
   <uses-permission android:name="android.permission.INTERNET"/>
   <uses-permission android:name="android.permission.CAMERA"/>
   <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
+  <!-- Exact alarms for calendar reminders (src/lib/exact-alarms.ts): without
+       them expo-notifications sets an inexact alarm that Android delays by
+       minutes. Android 14+ leaves this off until the user allows "Alarms &
+       reminders"; the github flavor adds USE_EXACT_ALARM instead. -->
+  <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM"/>
   <!-- REQUEST_INSTALL_PACKAGES (in-app updater) is declared by the github flavor only. -->
   <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32"/>
   <!-- Photos are picked with the system photo picker, which needs no media

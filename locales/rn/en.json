@@ -1610,6 +1610,9 @@
     },
     "notifications": {
       "calendar": {
+        "exact_alarms": "Reminders on time",
+        "exact_alarms_allow": "Allow",
+        "exact_alarms_desc": "Android may deliver reminders a few minutes late. Allow \"Alarms & reminders\" for this app so they come on time.",
         "invitation_parsing": "Parse email invitations",
         "invitation_parsing_desc": "Detect calendar invitations in email attachments and show calendar actions"
       },
