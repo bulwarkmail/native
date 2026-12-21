@@ -16,6 +16,17 @@ tags:
 - extendedWaitUntil:
     visible: "Go to today"
     timeout: 30000
+# A tap on the iOS notification prompt can still land on the month grid behind
+# it on iPad, opening that day (replacing Open menu with Back to month).
+# Return to the month grid before screenshotting and opening the view drawer.
+- runFlow:
+    when:
+      visible: "Back to month"
+    commands:
+      - tapOn: "Back to month"
+      - extendedWaitUntil:
+          visible: "Open menu"
+          timeout: 10000
 - takeScreenshot: calendar-01-month
 
 - tapOn: "Open menu"

@@ -19,9 +19,11 @@ tags:
 # "Storage" also finds Account and Files, which puts Storage & backup third,
 # under the keyboard in landscape (a tap there types on the keys): search
 # "Offline", which only that page has. "Sidebar" also finds Folders (its
-# text mentions the sidebar): search the page's full name.
+# text mentions the sidebar): search the page's full name. "Tag" also finds
+# Accessibility, Appearance, Layout, Identities and Filters (pushing Tags
+# below the landscape keyboard): search "Find tags", which only Tags has.
 - runFlow: {file: ../subflows/settings-page.yaml, env: {NAME: folders, TAB_ID: folders, ROW: "Folders", Q: "New folder", PROOF: ".*Inbox.*"}}
-- runFlow: {file: ../subflows/settings-page.yaml, env: {NAME: tags, TAB_ID: keywords, ROW: "Tags", Q: "Tag", PROOF: "Email Tags"}}
+- runFlow: {file: ../subflows/settings-page.yaml, env: {NAME: tags, TAB_ID: keywords, ROW: "Tags", Q: "Find tags", PROOF: "Email Tags"}}
 - runFlow: {file: ../subflows/settings-page.yaml, env: {NAME: downloads, TAB_ID: downloads, ROW: "Downloads", Q: "Downl", PROOF: "Email .*eml.* filename"}}
 - runFlow: {file: ../subflows/settings-page.yaml, env: {NAME: security, TAB_ID: security, ROW: "Security", Q: "Secur", PROOF: "Account Security|Detecting server capabilities.*"}}
 - runFlow: {file: ../subflows/settings-page.yaml, env: {NAME: content, TAB_ID: content_senders, ROW: "Content & senders", Q: "Content &", PROOF: "External Content"}}

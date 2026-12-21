@@ -1,6 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import fs from 'node:fs';
 import path from 'node:path';
+import { getDictionary, translate } from '../../i18n';
+import {
+  type SettingsTabId,
+  SETTINGS_SEARCH_PATHS,
+  buildSettingsSearchIndex,
+  normalizeSettingsQuery,
+  subResultsForQuery,
+  tabMatchesQuery,
+} from '../../lib/settings-search';
 
 // The iOS e2e flows (.maestro) and their runner (scripts/e2e/run-flows.sh).
 // They only run on a macOS simulator in CI; this checks the parts that went
@@ -111,5 +120,35 @@ describe('boot-sim.sh skips iPhone Duo and empty runtimes on xcode-27', () => {
     expect(script).toContain('contains("Duo") | not');
     expect(script).toContain('select(($matches | length) > 0)');
     expect(script).toContain('sort_by(.version)');
+  });
+});
+
+describe('tablet landscape calendar and tags Maestro flows', () => {
+  it('returns to the month grid if a notification prompt tap opened a day', () => {
+    const flow = read('.maestro/features/09-calendar.yaml');
+    const backIdx = flow.indexOf('visible: "Back to month"');
+    const tapBackIdx = flow.indexOf('- tapOn: "Back to month"');
+    const shotIdx = flow.indexOf('- takeScreenshot: calendar-01-month');
+    const menuIdx = flow.indexOf('- tapOn: "Open menu"');
+    expect(backIdx).toBeGreaterThan(-1);
+    expect(tapBackIdx).toBeGreaterThan(backIdx);
+    expect(tapBackIdx).toBeLessThan(shotIdx);
+    expect(shotIdx).toBeLessThan(menuIdx);
+  });
+
+  it('searches Tags by a query unique to keywords without matching Email Tags as a sub-result', () => {
+    const flow = read('.maestro/features/13-settings-more.yaml');
+    expect(flow).toContain('TAB_ID: keywords, ROW: "Tags", Q: "Find tags", PROOF: "Email Tags"');
+    expect(flow).not.toContain('TAB_ID: keywords, ROW: "Tags", Q: "Tag"');
+
+    const en = getDictionary('en');
+    const tEn = (key: string) => translate('en', key);
+    const index = buildSettingsSearchIndex(en, tEn);
+    const query = normalizeSettingsQuery('Find tags');
+    const tabs = Object.keys(SETTINGS_SEARCH_PATHS) as SettingsTabId[];
+    const matches = tabs.filter((tab) => tabMatchesQuery(index, tab, tab === 'keywords' ? 'Tags' : tab, query));
+    expect(matches).toEqual(['keywords']);
+    expect(subResultsForQuery(index, 'keywords', query).map((r) => r.label)).not.toContain('Email Tags');
+    expect(subResultsForQuery(index, 'keywords', query).map((r) => r.label)).not.toContain('Email tags');
   });
 });
