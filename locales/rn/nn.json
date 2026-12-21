@@ -47,7 +47,11 @@
     "form": {
       "description_placeholder": "Notat, agenda …",
       "location_placeholder": "Stad eller adresse",
-      "time": "Tid"
+      "time": "Tid",
+      "status": "Status",
+      "status_cancelled": "Avlyst",
+      "status_confirmed": "Stadfesta",
+      "status_tentative": "Førebels"
     },
     "import": {
       "file_too_large_max": "Fila er for stor (maks {size} MB).",
@@ -86,7 +90,9 @@
       "trust_authentication_missing": "Avsendaren kunne ikkje stadfestast.",
       "trust_sender_mismatch": "Avsendaren er ein annan enn arrangøren av hendinga.",
       "trust_sender_mismatch_unverified": "Avsendaren er ikkje arrangøren, og meldinga er ikkje autentisert.",
-      "trust_verified": "Avsendaren er stadfesta"
+      "trust_verified": "Avsendaren er stadfesta",
+      "cancel_not_organizer": "Berre {organizer} kan avlyse denne hendinga (sendt av {sender}).",
+      "cancel_unverified": "Klarte ikkje stadfeste at denne avlysinga kjem frå arrangøren."
     },
     "management": {
       "clear_confirm": "Fjern alle",
@@ -130,7 +136,9 @@
       "time_zone": "Tidssone",
       "time_zone_auto": "Tidssona til eininga",
       "time_zone_auto_zone": "Tidssona til eininga ({zone})",
-      "time_zone_desc": "Sona som blir brukt for nye hendingar og for å tolke kalenderen. «Eining» følgjer tidssona som er sett på denne eininga."
+      "time_zone_desc": "Sona som blir brukt for nye hendingar og for å tolke kalenderen. «Eining» følgjer tidssona som er sett på denne eininga.",
+      "maps_provider": "Karttenest for adresser",
+      "maps_provider_system": "Systemstandard"
     },
     "share": {
       "add_people": "Legg til personar",
@@ -279,7 +287,8 @@
       "not_found": "Fann ikkje gruppa",
       "remove_member": "Fjern medlem",
       "remove_member_confirm": "Fjerne «{name}» frå denne gruppa?",
-      "remove_member_failed": "Klarte ikkje fjerne medlemmen"
+      "remove_member_failed": "Klarte ikkje fjerne medlemmen",
+      "title": "Grupper"
     },
     "import": {
       "change_target": "Endre",
@@ -302,7 +311,8 @@
     },
     "rename_tag_hint_mobile": "Trykk lenge på ein etikett for å gje han nytt namn",
     "tag_name_placeholder": "Namn på ny etikett",
-    "unnamed": "Utan namn"
+    "unnamed": "Utan namn",
+    "deselect_contact": "Fjern valet av {name}"
   },
   "context_menu": {
     "color_tag": "Etikett",
@@ -410,7 +420,9 @@
     "use_template": "Mal",
     "validation": {
       "subject_required": "Legg til eit emne"
-    }
+    },
+    "different_account_body": "Denne meldinga kom til {origin}, og du svarar frå {sender}.",
+    "different_account_title": "Sende frå ein annan konto?"
   },
   "email_list": {
     "cross_account_move_offline": "Du må vere tilkopla for å flytte mellom kontoar",
@@ -455,7 +467,9 @@
     "swipe_spam": "Søppelpost",
     "total": "totalt",
     "undo_failed": "Klarte ikkje angre",
-    "unknown_tag": "ikkje definert her"
+    "unknown_tag": "ikkje definert her",
+    "removed_from_folder": "Fjerna frå mappa",
+    "removed_from_folder_count": "{count, plural, one {# e-post} other {# e-postar}} fjerna frå mappa"
   },
   "email_viewer": {
     "add_sender_to_contacts": "Legg til avsendaren i kontaktar",
@@ -539,7 +553,14 @@
       "no_identity": "Ingen avsendaridentitet tilgjengeleg"
     },
     "view_dark_mode": "Vis i mørk modus",
-    "view_light_mode": "Vis i lys modus"
+    "view_light_mode": "Vis i lys modus",
+    "delete_conversation": "Slett samtalen",
+    "load_failed_retry": "Klarte ikkje laste inn denne meldinga. Kontroller tilkoplinga og prøv igjen.",
+    "move_conversation": "Flytt samtalen til …",
+    "offline_uncached": "Du er fråkopla. Denne meldinga er ikkje lasta ned enno. Kople til igjen og prøv på nytt.",
+    "verification_code": {
+      "copy_short": "Kopier kode"
+    }
   },
   "encryption": {
     "armored_key": "ASCII-armert nøkkel",
@@ -816,7 +837,10 @@
     }
   },
   "notifications": {
-    "vacation_filters_off": "Fråværsinnstillingane er lagra, men filtera dine er slått av. Lagre igjen for å slå dei på att."
+    "vacation_filters_off": "Fråværsinnstillingane er lagra, men filtera dine er slått av. Lagre igjen for å slå dei på att.",
+    "archive_own_copies": "{count, plural, one {Ikkje arkivert: Du sende denne meldinga, så ho vert liggjande i Sendt.} other {Ikkje arkivert: Du sende desse meldingane, så dei vert liggjande i Sendt.}}",
+    "row_only_drafts": "{count, plural, one {Ikkje endra: Dette er eit utkast. Opne Utkast for å endre det.} other {Ikkje endra: Dette er utkast. Opne Utkast for å endre dei.}}",
+    "spam_own_copies": "{count, plural, one {Ikkje rapportert som søppelpost: Du sende denne meldinga.} other {Ikkje rapportert som søppelpost: Du sende desse meldingane.}}"
   },
   "offline": {
     "banner": "Du er fråkopla",
@@ -832,7 +856,8 @@
       "title": "Fråkopla synkronisering",
       "unable_to_download": "Klarte ikkje laste ned",
       "up_to_date": "Allereie oppdatert"
-    }
+    },
+    "load_failed": "Du er fråkopla. Kople til igjen og prøv på nytt."
   },
   "offlineWipe": {
     "hidden_until_sign_in": "Serveren godtek ikkje lenger den lagra innlogginga for {account}. E-posten til kontoen blir verande skjult på denne eininga til du loggar inn igjen."
@@ -894,7 +919,8 @@
     "unreachable": "Får ikkje kontakt med {host}. Ny e-post kjem kanskje ikkje fram.",
     "server_error": "{host} har problem. Ny e-post kjem kanskje ikkje fram.",
     "rate_limited": "{host} avgrensar talet på førespurnader. Ny e-post kan bli forseinka.",
-    "sign_in_failing": "Innlogginga til {host} kan ikkje fornyast. Ny e-post kjem ikkje fram før ho er fornya."
+    "sign_in_failing": "Innlogginga til {host} kan ikkje fornyast. Ny e-post kjem ikkje fram før ho er fornya.",
+    "reconnecting": "Koplar til på nytt …"
   },
   "settings": {
     "about": {
@@ -947,7 +973,9 @@
         "description_mobile": "Slår av glidande panel og overgangar. Appen gjer dette òg når redusert rørsle er slått på i innstillingane på eininga di."
       },
       "text_size": {
-        "description_mobile": "Skalerer teksten i appen i tillegg til tekststorleiken på eininga di. 100 % er storleiken på eininga."
+        "description_mobile": "Skalerer teksten i appen i tillegg til tekststorleiken på eininga di. 100 % er storleiken på eininga.",
+        "description_mobile_device": "Vel du ein storleik, gjeld han berre på denne eininga. Standard følgjer den synkroniserte storleiken for kontoen din, i tillegg til tekststorleiken på eininga.",
+        "follow_account": "Standard ({size})"
       },
       "toast_duration": {
         "automatic": "Automatisk (lenger med skjermlesar)"
@@ -998,6 +1026,16 @@
       },
       "toolbar_labels": {
         "description_mobile": "Vis tekstetikettar ved sidan av ikona i verktøylinja og i navigasjonen."
+      },
+      "widget_opacity": {
+        "default": "Standard",
+        "description": "Gjer bakgrunnen mindre dekkjande, så bakgrunnsbiletet syner gjennom widgetane på heimeskjermen.",
+        "label": "Dekkevne for widgetbakgrunn",
+        "opaque": "100 % (dekkjande)",
+        "per_widget": "Dekkevne for kvar widget",
+        "per_widget_description": "Vel ulik dekkevne for dei einskilde widgetane.",
+        "title": "Widgetar på heimeskjermen",
+        "transparent": "0 % (gjennomsiktig)"
       }
     },
     "backup": {
@@ -1134,7 +1172,8 @@
       "turn_off_title": "Slå av likevel?",
       "turn_off_unknown": "Bulwark klarte ikkje sjekke om endringar gjorde på denne eininga har nådd serveren. Dei går tapt viss du slår av synkroniseringa no.",
       "turning_off": "Lastar opp endringar og fjernar så dataa frå denne eininga …",
-      "turning_on": "Set opp …"
+      "turning_on": "Set opp …",
+      "read_only_on_device": "Skriveverna på denne eininga"
     },
     "downloads": {
       "attachment_template": {
@@ -1204,6 +1243,19 @@
         "sync_add_failed": "Klarte ikkje synkronisere til adresseboka",
         "sync_remove_failed": "Klarte ikkje fjerne frå adresseboka",
         "synced_badge": "Synkronisert via adresseboka"
+      },
+      "mark_read_on_reply": {
+        "description": "Ei melding du svarar på eller vidaresender, vert merkt som lesen, òg når meldingar aldri vert merkte som lesne ved opning.",
+        "label": "Merk som lesen etter svar eller vidaresending"
+      },
+      "message_zoom": {
+        "default": "100 % (standard)",
+        "description": "Standardzoom for meldingsinnhald på denne eininga.",
+        "label": "Zoom i meldingar"
+      },
+      "request_dsn": {
+        "description": "Slå på Leveringsvarsel for alle meldingar du skriv, der e-posttenaren tilbyr det.",
+        "label": "Be om leveringsvarsel som standard"
       }
     },
     "experimental": {
@@ -1216,7 +1268,10 @@
         "line_count": "{count, plural, one {# linje} other {# linjer}}",
         "save_warning": "Lagring skriv over alle visuelle reglar. Dette kan ikkje angrast. Trykk Lagre igjen for å stadfeste."
       },
-      "validation_header_name": "Skriv inn eit namn på eit hovudfelt som berre brukar bokstavane A-Z, siffer, bindestrek og understrek, til dømes X-Spam-Flag."
+      "validation_header_name": "Skriv inn eit namn på eit hovudfelt som berre brukar bokstavane A-Z, siffer, bindestrek og understrek, til dømes X-Spam-Flag.",
+      "plugin_section_label": "Reglar frå {id}",
+      "plugin_sections_title": "Etterlatne reglar frå programtillegg",
+      "server_rules": "Tenarreglar"
     },
     "folders": {
       "account": "Konto",
@@ -1305,7 +1360,15 @@
         "reveal": "Vis (sveip, og trykk så)"
       },
       "unified_cross_account": "Samla visingar på tvers av kontoar",
-      "unified_cross_account_description": "Samla alle innlogga kontoar i «Alle innboksar». Når dette er av, held dei samla visingane seg innanfor den aktive kontoen og dei delte mappene hans."
+      "unified_cross_account_description": "Samla alle innlogga kontoar i «Alle innboksar». Når dette er av, held dei samla visingane seg innanfor den aktive kontoen og dei delte mappene hans.",
+      "open_at_start": {
+        "description": "Vel kva fane som vert opna når appen startar på nytt. Trykk på varsel og lenkjer opnar framleis innhaldet direkte.",
+        "label": "Opne ved oppstart"
+      },
+      "visible_tabs": {
+        "description": "Vel kva faner som er synlege på denne eininga. E-post og Innstillingar er alltid synlege.",
+        "title": "Navigasjon"
+      }
     },
     "licences": {
       "app_desc": "Appen er fri programvare under {licence}. Du kan bruke, studere, dele og endre han.",
@@ -1336,7 +1399,13 @@
         "app_icon_badge_desc": "Vis talet på ulesne i innboksen som eit merke på appikonet.",
         "mute_account": "Demp denne kontoen",
         "mute_account_desc": "Ingen varsel om ny e-post i denne kontoen. Trykk lenge på ei mappe i sidefeltet for å dempe eller slå på varsel for ho åleine.",
-        "sound_channel_hint": "Lyd og vibrasjon for e-postvarsel blir styrt av varslingskanalen i Android: Trykk lenge på eit varsel eller opne appinnstillingane i systemet."
+        "sound_channel_hint": "Lyd og vibrasjon for e-postvarsel blir styrt av varslingskanalen i Android: Trykk lenge på eit varsel eller opne appinnstillingane i systemet.",
+        "do_not_disturb": "Set varsel på pause",
+        "do_not_disturb_desc": "Demp e-postvarsel og kalenderpåminningar til du slår av dette",
+        "quiet_hours": "Stille timar",
+        "quiet_hours_desc": "Demp e-postvarsel på denne eininga i eit fast tidsrom kvar dag",
+        "quiet_hours_end": "Slutt",
+        "quiet_hours_start": "Start"
       },
       "push": {
         "accounts_desc_mobile": "Bakgrunnsvarsel for kvar innlogga konto på denne eininga. Byt til ein konto for å slå dei på eller av for han.",
@@ -1382,7 +1451,9 @@
         "transport_unifiedpush": "UnifiedPush",
         "up_distributor_desc": "Fleire UnifiedPush-distributørappar er installerte. Vel den som skal levere varsla.",
         "up_distributor_label": "Distributør",
-        "up_no_distributor": "Ingen UnifiedPush-distributørapp er installert på denne eininga. Installer ein (til dømes ntfy) og prøv igjen."
+        "up_no_distributor": "Ingen UnifiedPush-distributørapp er installert på denne eininga. Installer ein (til dømes ntfy) og prøv igjen.",
+        "err_fcm_play_services": "Google Play-tenester er ikkje tilgjengelege på denne eininga, så Firebase-push kan ikkje slåast på. Installer ein UnifiedPush-distributør, til dømes ntfy, og byt Leveringsmåte til UnifiedPush.",
+        "err_fcm_play_services_up": "Google Play-tenester er ikkje tilgjengelege på denne eininga. Byt Leveringsmåte til UnifiedPush i staden."
       }
     },
     "offline": {
@@ -1533,6 +1604,26 @@
         "open_app": "Legg til i autentiseringsappen",
         "password_required": "Skriv inn det noverande passordet ditt.",
         "section_title": "Tofaktorautentisering"
+      },
+      "app_lock": {
+        "description": "Be om fingeravtrykk, ansikt eller PIN-koden til eininga når Bulwark vert opna. Varsel er skjulte på låseskjermen så lenge dette er slått på.",
+        "disable_title": "Slå av skjermlås",
+        "enable_title": "Slå på skjermlås",
+        "failed": "Klarte ikkje stadfeste identiteten din på eininga.",
+        "grace_15m": "15 minutt",
+        "grace_1m": "1 minutt",
+        "grace_30s": "30 sekund",
+        "grace_5m": "5 minutt",
+        "grace_description": "Kor lenge Bulwark kan vere i bakgrunnen før appen vert låst igjen.",
+        "grace_immediate": "Med éin gong",
+        "grace_label": "Lås etter",
+        "label": "Krev skjermlås",
+        "locked_title": "Bulwark er låst",
+        "prompt_subtitle": "Stadfest identiteten din med skjermlåsen på eininga for å halde fram.",
+        "prompt_title": "Lås opp Bulwark",
+        "title": "Skjermlås",
+        "unavailable": "Set først opp PIN-kode, mønster, fingeravtrykk eller ansiktsopplåsing i innstillingane på eininga.",
+        "unlock": "Lås opp"
       }
     },
     "sidebar_apps": {
@@ -1918,5 +2009,24 @@
       "unsupported": "Fråværssvar er ikkje tilgjengeleg",
       "until": "Til {date}"
     }
+  },
+  "account": {
+    "not_connected": "Denne kontoen er ikkje kopla til"
+  },
+  "classification": {
+    "encryption_required": "Denne merkelappen krev kryptering. Slå på S/MIME- eller OpenPGP-kryptering i skrivevindauget."
+  },
+  "mail_p2_folders": {
+    "empty_folder_confirm_delete": "Slette {count, plural, one {meldinga} other {alle # meldingane}} i {folder} for alltid? Du kan ikkje angre dette.",
+    "empty_folder_confirm_trash": "Flytte {count, plural, one {meldinga} other {alle # meldingane}} i {folder} til papirkorga?",
+    "empty_folder_delete": "Slett for alltid",
+    "empty_folder_move": "Flytt til papirkorga",
+    "empty_folder_title": "Tømme {folder}?"
+  },
+  "remove_questions": {
+    "delete_conversation_forever_message": "{count, plural, one {Du kan ikkje få att meldinga i samtalen.} other {Du kan ikkje få att dei # meldingane i samtalen.}}",
+    "delete_conversation_forever_title": "Slette denne samtalen for alltid?",
+    "delete_conversation_message": "Meldingane i samtalen vert flytta til papirkorga.",
+    "delete_conversation_title": "Slette denne samtalen?"
   }
 }
