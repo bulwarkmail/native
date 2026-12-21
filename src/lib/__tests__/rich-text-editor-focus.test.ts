@@ -40,11 +40,19 @@ describe('rich text editor focus', () => {
     expect(r.steps).toEqual(['input', 'page:focusEnd()', 'webview', 'page:focusEnd()']);
   });
 
-  it('only focuses the editor in the page on iOS', () => {
+  it('blurs into the WebView natively on iOS as well as focusing the page', () => {
     const r = recorder();
     focusEditorWithKeyboard('ios', 'focus()', r.targets);
-    expect(r.steps).toEqual(['page:focus()']);
-    expect(r.timers).toHaveLength(0);
+    expect(r.steps).toEqual(['webview', 'page:focus()']);
+    expect(r.timers).toHaveLength(1);
+    expect(r.timers[0].ms).toBe(KEYBOARD_HANDOFF_MS);
+    r.timers[0].fn();
+    expect(r.steps).toEqual(['webview', 'page:focus()', 'webview', 'page:focus()']);
+  });
+
+  it('blurs Subject before focusing the rich-text editor on submit', () => {
+    const compose = fs.readFileSync(path.resolve(__dirname, '..', '..', 'screens/ComposeScreen.tsx'), 'utf8');
+    expect(compose).toMatch(/subjectRef\.current\?\.blur\(\);\s*editorRef\.current\?\.focus\(\);/);
   });
 
   it('is how the editor focuses, also for a focus asked before the page was up', () => {

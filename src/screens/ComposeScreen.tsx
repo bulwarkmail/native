@@ -3603,7 +3603,10 @@ export default function ComposeScreen({ route, navigation }: Props) {
               blurOnSubmit={false}
               onSubmitEditing={() => {
                 if (plainTextMode) plainBodyRef.current?.focus();
-                else editorRef.current?.focus();
+                else {
+                  subjectRef.current?.blur();
+                  editorRef.current?.focus();
+                }
               }}
             />
           </View>
