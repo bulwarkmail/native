@@ -8,15 +8,17 @@ import path from 'node:path';
 // wiring.
 
 const src = fs.readFileSync(path.resolve(__dirname, '..', 'EmailListScreen.tsx'), 'utf8');
+const pill = fs.readFileSync(path.resolve(__dirname, '..', '..', 'components', 'MailListHeader.tsx'), 'utf8');
 
 describe('mail search close wiring', () => {
   it('shows the X while the field has focus or holds text', () => {
-    expect(src).toMatch(/\{\(searchInput\.length > 0 \|\| searchFocused\) && \(\s+<Pressable\s+onPress=\{clearOrCloseSearch\}/);
+    expect(src).toMatch(/onClear=\{clearOrCloseSearch\}[\s\S]{0,400}?closable=\{searchFocused\}/);
+    expect(pill).toMatch(/\{\(value\.length > 0 \|\| closable\) && \(\s+<Pressable\s+onPress=\{onClear\}/);
   });
 
   it('is read out as what it does: Clear search with text, Close on an empty field', () => {
-    expect(src).toMatch(
-      /onPress=\{clearOrCloseSearch\}[\s\S]{0,400}?accessibilityLabel=\{searchInput\.length > 0 \? t\('contacts\.clear_search', 'Clear search'\) : t\('common\.close', 'Close'\)\}/,
+    expect(pill).toMatch(
+      /onPress=\{onClear\}[\s\S]{0,400}?accessibilityLabel=\{value\.length > 0 \? t\('contacts\.clear_search', 'Clear search'\) : t\('common\.close', 'Close'\)\}/,
     );
   });
 

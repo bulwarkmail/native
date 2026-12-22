@@ -23,6 +23,7 @@ import { spacing, radius, typography, componentSizes, mix, type ThemePalette } f
 import { useColors, useResolvedTheme } from '../theme/colors';
 import { useTypography, useDensity } from '../theme/dynamic';
 import SidebarDrawer from '../components/SidebarDrawer';
+import { MailListSubheader, MailPhoneHeader, MailSearchPill } from '../components/MailListHeader';
 import SenderAvatar from '../components/SenderAvatar';
 import { SwipeableRow } from '../components/SwipeableRow';
 import { SwipeLockedFlatList } from '../components/SwipeLockedFlatList';
@@ -596,14 +597,6 @@ export default function EmailListScreen({
     if (emailHydrated) return undefined;
     return useEmailStore.persist.onFinishHydration(() => setEmailHydrated(true));
   }, [emailHydrated]);
-  const authUsername = useAuthStore((s) => s.username);
-  const accounts = useAccountStore((s) => s.accounts);
-  const activeAccount = React.useMemo(
-    () => accounts.find((a) => a.id === activeAccountId),
-    [accounts, activeAccountId],
-  );
-  const activeAccountName = activeAccount?.displayName || activeAccount?.email || authUsername || '';
-  const activeAccountEmail = activeAccount?.email || authUsername || '';
   const emails = useEmailStore((s) => s.emails);
   const totalEmails = useEmailStore((s) => s.totalEmails);
   const mailboxes = useEmailStore((s) => s.mailboxes);
@@ -1729,39 +1722,18 @@ export default function EmailListScreen({
   });
 
   const renderSearchPill = (compact: boolean) => (
-    <View style={[styles.searchInputArea, compact && styles.searchPillPhone]}>
-      <Search size={16} color={c.textMuted} />
-      <TextInput
-        // No full-screen keyboard in landscape: it would hide the suggestions
-        // and the text around the field.
-        disableFullscreenUI
-        ref={searchInputRef}
-        style={styles.searchInput}
-        accessibilityLabel={t('advanced_search.search', 'Search')}
-        placeholder={t('email_list.search_placeholder', 'Search mail...')}
-        placeholderTextColor={c.textMuted}
-        value={searchInput}
-        onChangeText={setSearchInput}
-        onFocus={() => setSearchFocused(true)}
-        // Delay so a tap on a recent-search row lands before the list hides.
-        onBlur={() => { setTimeout(() => setSearchFocused(false), 150); }}
-        onSubmitEditing={() => submitSearch(searchInput)}
-        autoCapitalize="none"
-        autoCorrect={false}
-        returnKeyType="search"
-      />
-      {(searchInput.length > 0 || searchFocused) && (
-        <Pressable
-          onPress={clearOrCloseSearch}
-          hitSlop={8}
-          style={styles.searchClearButton}
-          accessibilityRole="button"
-          // Named for what it does: on an empty field it closes the search.
-          accessibilityLabel={searchInput.length > 0 ? t('contacts.clear_search', 'Clear search') : t('common.close', 'Close')}
-        >
-          <X size={14} color={c.textMuted} />
-        </Pressable>
-      )}
+    <MailSearchPill
+      inputRef={searchInputRef}
+      value={searchInput}
+      onChangeText={setSearchInput}
+      onSubmit={() => submitSearch(searchInput)}
+      onClear={clearOrCloseSearch}
+      onFocus={() => setSearchFocused(true)}
+      // Delay so a tap on a recent-search row lands before the list hides.
+      onBlur={() => { setTimeout(() => setSearchFocused(false), 150); }}
+      closable={searchFocused}
+      compact={compact}
+    >
       {compact && (searchFocused || activeFilterCount > 0) && (
         <Pressable
           style={[styles.inlineFilterButton, activeFilterCount > 0 && styles.inlineFilterButtonActive]}
@@ -1776,7 +1748,7 @@ export default function EmailListScreen({
           )}
         </Pressable>
       )}
-    </View>
+    </MailSearchPill>
   );
 
   const renderSearchBar = (inHeader: boolean) => (
@@ -1894,43 +1866,23 @@ export default function EmailListScreen({
           </Pressable>
         </View>
       ) : !isSplit ? (
-        <View key="phone-header" style={besideControls([styles.header, styles.phoneHeader, sidebarDocked && styles.headerWithoutMenu])}>
-          {!sidebarDocked && (
-            <HeaderMenuButton
-              onPress={() => {
-                setDrawerOpenAccountMenu(false);
-                setDrawerOpen(true);
-              }}
-              accessibilityLabel={t('sidebar.mobile.toggle_menu', 'Toggle menu')}
-            />
-          )}
+        <MailPhoneHeader
+          key="phone-header"
+          sidebarDocked={sidebarDocked}
+          onOpenDrawer={(accountMenu) => {
+            setDrawerOpenAccountMenu(accountMenu);
+            setDrawerOpen(true);
+          }}
+          action={{
+            icon: importing
+              ? <ActivityIndicator size="small" color={c.textMuted} />
+              : <MoreVertical size={20} color={c.text} />,
+            label: t('email_list.batch_actions.more', 'More actions'),
+            onPress: () => setHeaderMoreOpen(true),
+          }}
+        >
           {renderSearchPill(true)}
-          <Pressable
-            onPress={() => setHeaderMoreOpen(true)}
-            style={styles.phoneHeaderAction}
-            hitSlop={4}
-            accessibilityRole="button"
-            accessibilityLabel={t('email_list.batch_actions.more', 'More actions')}
-          >
-            {importing ? (
-              <ActivityIndicator size="small" color={c.textMuted} />
-            ) : (
-              <MoreVertical size={20} color={c.text} />
-            )}
-          </Pressable>
-          <Pressable
-            onPress={() => {
-              setDrawerOpenAccountMenu(true);
-              setDrawerOpen(true);
-            }}
-            style={styles.phoneHeaderAvatar}
-            hitSlop={4}
-            accessibilityRole="button"
-            accessibilityLabel={t('settings.account.title', 'Account')}
-          >
-            <SenderAvatar name={activeAccountName} email={activeAccountEmail} size={32} disableImages />
-          </Pressable>
-        </View>
+        </MailPhoneHeader>
       ) : (
         <View key="header" style={besideControls([styles.header, sidebarDocked && styles.headerWithoutMenu])}>
           {!sidebarDocked && (
@@ -1970,11 +1922,7 @@ export default function EmailListScreen({
           />
         </View>
       )}
-      {showPhoneFolderSubheader && (
-        <View style={styles.phoneFolderSubheader}>
-          <Text style={styles.phoneFolderSubheaderText} numberOfLines={1}>{headerTitle}</Text>
-        </View>
-      )}
+      {showPhoneFolderSubheader && <MailListSubheader title={headerTitle} />}
       <OrgAnnouncementBanner />
 
       {/* Search bar (split view only; phone embeds search in the unified header) */}
@@ -2909,31 +2857,6 @@ function makeStyles(c: ThemePalette) {
   // Delete was pushed off the screen.
   // With the sidebar docked the title starts the row, off the edge.
   headerWithoutMenu: { paddingLeft: spacing.lg },
-  phoneHeader: { paddingHorizontal: spacing.sm, gap: spacing.xs },
-  phoneHeaderAction: {
-    width: 40, height: 40,
-    alignItems: 'center', justifyContent: 'center',
-    borderRadius: radius.full,
-  },
-  phoneHeaderAvatar: {
-    width: 40, height: 40,
-    alignItems: 'center', justifyContent: 'center',
-    borderRadius: radius.full,
-  },
-  phoneFolderSubheader: {
-    paddingHorizontal: spacing.lg,
-    paddingVertical: spacing.sm,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: c.border,
-    backgroundColor: c.background,
-  },
-  phoneFolderSubheaderText: {
-    ...typography.bodyMedium,
-    color: c.textSecondary,
-  },
-  searchPillPhone: {
-    paddingRight: spacing.sm,
-  },
   inlineFilterButton: {
     minWidth: 28,
     height: 28,
@@ -2991,22 +2914,6 @@ function makeStyles(c: ThemePalette) {
     alignItems: 'center', justifyContent: 'center',
     borderRadius: radius.xs,
   },
-  searchInputArea: {
-    flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: spacing.md,
-    // A minimum, not a fixed height: at a larger system font the text used
-    // to be cut off at the top.
-    minHeight: componentSizes.inputHeight, // h-10 = 40px
-    // Webmail mobile header: a filled pill, no border.
-    backgroundColor: c.muted,
-    borderRadius: radius.full,
-    gap: spacing.sm,
-  },
-  // No lineHeight and no Android default padding on a TextInput: both clip
-  // the text when the system font is scaled up.
-  searchInput: { flex: 1, fontSize: typography.body.fontSize, color: c.text, paddingVertical: 4 },
   filterButton: {
     width: componentSizes.buttonMd, height: componentSizes.buttonMd,
     alignItems: 'center', justifyContent: 'center',
@@ -3033,13 +2940,6 @@ function makeStyles(c: ThemePalette) {
     fontWeight: '700',
     color: c.primaryForeground,
     lineHeight: 14,
-  },
-  searchClearButton: {
-    width: 32,
-    height: 32,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderRadius: radius.full,
   },
   filterChipsRow: {
     flexDirection: 'row',

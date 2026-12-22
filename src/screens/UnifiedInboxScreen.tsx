@@ -1,12 +1,12 @@
 import React from 'react';
 import {
-  View, Text, StyleSheet, FlatList, ActivityIndicator, Pressable, TextInput, Alert, AppState,
+  View, Text, StyleSheet, FlatList, ActivityIndicator, Pressable, Alert, AppState,
 } from 'react-native';
 import { SafeAreaView, useHeaderBesideWindowControls } from '../lib/window-controls';
 import { useDensity, useTypography } from '../theme/dynamic';
 import { useFocusEffect, useIsFocused } from '@react-navigation/native';
 import {
-  Menu, Star, Paperclip, AlertTriangle, Search, X, Square, SquareCheck, Check,
+  Star, Paperclip, AlertTriangle, X, Square, SquareCheck, Check,
   Mail as MailIcon, MailOpen, Archive, Trash2, ShieldAlert, ShieldCheck, Folder,
   TrashX,
 } from '../components/icons';
@@ -15,6 +15,8 @@ import type { RootStackParamList } from '../navigation/types';
 import SenderAvatar from '../components/SenderAvatar';
 import MessagePane from '../components/MessagePane';
 import SidebarDrawer from '../components/SidebarDrawer';
+import { MailListSubheader, MailPhoneHeader, MailSearchPill } from '../components/MailListHeader';
+import { HeaderMenuButton, screenHeaderRow } from '../components/ScreenHeader';
 import { ComposeFab, LIST_BOTTOM_CLEARANCE } from '../components/ComposeFab';
 import { SwipeableRow } from '../components/SwipeableRow';
 import { SwipeLockedFlatList } from '../components/SwipeLockedFlatList';
@@ -145,6 +147,7 @@ export default function UnifiedInboxScreen({ navigation, role = 'inbox', view, w
   const [query, setQuery] = React.useState('');
   const [selected, setSelected] = React.useState<Set<string>>(new Set());
   const [drawerOpen, setDrawerOpen] = React.useState(false);
+  const [drawerOpenAccountMenu, setDrawerOpenAccountMenu] = React.useState(false);
   const positionsRef = React.useRef<Record<string, number>>({});
   const hasMoreRef = React.useRef(false);
   const loadSeq = React.useRef(0);
@@ -702,6 +705,21 @@ export default function UnifiedInboxScreen({ navigation, role = 'inbox', view, w
     );
   };
 
+  const openDrawer = (accountMenu: boolean) => {
+    setDrawerOpenAccountMenu(accountMenu);
+    setDrawerOpen(true);
+  };
+
+  const searchPill = (compact: boolean) => (
+    <MailSearchPill
+      value={searchInput}
+      onChangeText={setSearchInput}
+      onSubmit={() => setQuery(searchInput.trim())}
+      onClear={() => { setSearchInput(''); setQuery(''); }}
+      compact={compact}
+    />
+  );
+
   const listColumn = (
     <>
       {selectionMode ? (
@@ -770,23 +788,36 @@ export default function UnifiedInboxScreen({ navigation, role = 'inbox', view, w
             <Trash2 size={20} color={c.text} />
           </Pressable>
         </View>
+      ) : !layout.isSplit ? (
+        <MailPhoneHeader
+          sidebarDocked={sidebarDocked}
+          onOpenDrawer={openDrawer}
+          action={opening ? {
+            icon: <ActivityIndicator size="small" color={c.primary} />,
+            label: t('email_list.loading', 'Loading…'),
+            onPress: () => undefined,
+            disabled: true,
+          } : canEmpty ? {
+            // All Trash / All Junk: empty that folder in every account the view
+            // covers, after one confirm (webmail #1540).
+            icon: <TrashX size={20} color={c.text} />,
+            label: t('mailbox_context_menu.empty_folder', 'Empty folder'),
+            onPress: onEmpty,
+            testID: 'unified-empty',
+          } : undefined}
+        >
+          {searchPill(true)}
+        </MailPhoneHeader>
       ) : (
-        <View style={besideControls(styles.header)}>
+        <View style={besideControls([styles.header, sidebarDocked && styles.headerWithoutMenu])}>
           {!sidebarDocked && (
-            <Pressable
-              onPress={() => setDrawerOpen(true)}
-              style={styles.headerBtn}
-              hitSlop={8}
-              accessibilityRole="button"
+            <HeaderMenuButton
+              onPress={() => openDrawer(false)}
               accessibilityLabel={t('sidebar.mobile.toggle_menu', 'Toggle menu')}
-            >
-              <Menu size={20} color={c.textMuted} />
-            </Pressable>
+            />
           )}
           <Text style={styles.headerTitle} numberOfLines={1}>{title}</Text>
           {canEmpty && (
-            // All Trash / All Junk: empty that folder in every account the view
-            // covers, after one confirm (webmail #1540).
             <Pressable
               onPress={onEmpty}
               style={styles.headerBtn}
@@ -798,40 +829,17 @@ export default function UnifiedInboxScreen({ navigation, role = 'inbox', view, w
               <TrashX size={20} color={c.text} />
             </Pressable>
           )}
-          <View style={styles.headerBtn}>
-            {opening ? <ActivityIndicator size="small" color={c.primary} /> : null}
-          </View>
+          {opening && (
+            <View style={styles.headerBtn}>
+              <ActivityIndicator size="small" color={c.primary} />
+            </View>
+          )}
         </View>
       )}
 
-      <View style={styles.searchBar}>
-        <Search size={16} color={c.textMuted} />
-        <TextInput
-          // No full-screen keyboard in landscape: it would hide the suggestions
-          // and the text around the field.
-          disableFullscreenUI
-          style={styles.searchInput}
-          accessibilityLabel={t('advanced_search.search', 'Search')}
-          placeholder={t('email_list.search_placeholder', 'Search mail...')}
-          placeholderTextColor={c.textMuted}
-          value={searchInput}
-          onChangeText={setSearchInput}
-          onSubmitEditing={() => setQuery(searchInput.trim())}
-          autoCapitalize="none"
-          autoCorrect={false}
-          returnKeyType="search"
-        />
-        {searchInput.length > 0 && (
-          <Pressable
-            onPress={() => { setSearchInput(''); setQuery(''); }}
-            hitSlop={8}
-            accessibilityRole="button"
-            accessibilityLabel={t('contacts.clear_search', 'Clear search')}
-          >
-            <X size={14} color={c.textMuted} />
-          </Pressable>
-        )}
-      </View>
+      {!selectionMode && (layout.isSplit
+        ? <View style={styles.searchBar}>{searchPill(false)}</View>
+        : <MailListSubheader title={title} />)}
 
       {errorCount > 0 && (
         <View style={styles.errorBanner}>
@@ -872,7 +880,16 @@ export default function UnifiedInboxScreen({ navigation, role = 'inbox', view, w
         />
       )}
       <ComposeFab onPress={onComposePress} split={layout.isSplit} />
-      {!sidebarDocked && <SidebarDrawer visible={drawerOpen} onClose={() => setDrawerOpen(false)} />}
+      {!sidebarDocked && (
+        <SidebarDrawer
+          visible={drawerOpen}
+          openAccountMenu={drawerOpenAccountMenu}
+          onClose={() => {
+            setDrawerOpen(false);
+            setDrawerOpenAccountMenu(false);
+          }}
+        />
+      )}
     </>
   );
 
@@ -910,33 +927,14 @@ function makeStyles(c: ThemePalette) {
     split: { flexDirection: 'row' },
     listPane: { borderRightWidth: 1, borderRightColor: c.border },
     detailPane: { flex: 1 },
-    header: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      height: componentSizes.headerHeight,
-      paddingHorizontal: spacing.lg,
-      borderBottomWidth: 1,
-      borderBottomColor: c.border,
-      gap: spacing.sm,
-    },
+    header: { ...screenHeaderRow, borderBottomWidth: 1, borderBottomColor: c.border, gap: spacing.sm },
+    // With the sidebar docked the title starts the row, off the edge.
+    headerWithoutMenu: { paddingLeft: spacing.lg },
     headerBtn: {
       width: 40, height: 40, alignItems: 'center', justifyContent: 'center', borderRadius: radius.md,
     },
     headerTitle: { ...typography.h3, color: c.text, flex: 1 },
-    searchBar: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      marginHorizontal: spacing.lg,
-      marginVertical: spacing.sm,
-      paddingHorizontal: spacing.md,
-      height: componentSizes.inputHeight,
-      backgroundColor: c.surface,
-      borderRadius: radius.sm,
-      borderWidth: 1,
-      borderColor: c.border,
-      gap: spacing.sm,
-    },
-    searchInput: { flex: 1, ...typography.body, color: c.text },
+    searchBar: { flexDirection: 'row', marginHorizontal: spacing.lg, marginVertical: spacing.sm },
     errorBanner: {
       flexDirection: 'row',
       alignItems: 'center',

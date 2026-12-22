@@ -27,7 +27,7 @@ function unnamedFields(file: string): string[] {
   const out: string[] = [];
   for (const m of source.matchAll(/<(TextInput|Input|DebouncedFilterInput)\b/g)) {
     // Skip TypeScript generic arguments like `useRef<TextInput>(null)`.
-    if (/(?:useRef|createRef|RefObject)$/.test(source.slice(Math.max(0, m.index! - 12), m.index!))) continue;
+    if (/(?:useRef|createRef|RefObject|Ref)$/.test(source.slice(Math.max(0, m.index! - 12), m.index!))) continue;
     const element = source.slice(m.index!, elementEnd(source, m.index! + m[0].length));
     if (/\baccessibilityLabel=/.test(element)) continue;
     if (m[1] === 'Input' && /\blabel=/.test(element)) continue;
@@ -38,6 +38,6 @@ function unnamedFields(file: string): string[] {
 
 describe('search field names', () => {
   it('every field of the mail list, its filter panel and the unified views has a name', () => {
-    expect(['screens/EmailListScreen.tsx', 'screens/UnifiedInboxScreen.tsx'].flatMap(unnamedFields)).toEqual([]);
+    expect(['components/MailListHeader.tsx', 'screens/EmailListScreen.tsx', 'screens/UnifiedInboxScreen.tsx'].flatMap(unnamedFields)).toEqual([]);
   });
 });
