@@ -80,13 +80,15 @@ describe('sign-out.yaml survives a keyboard over "Sign out"', () => {
   });
 });
 
-describe('stalwart-login-page.yaml on Stalwart 0.16 and 1.1.0', () => {
+describe('stalwart-login-page.yaml on Stalwart 0.16, 1.1.0 and 1.3', () => {
   const flow = read('.maestro/subflows/stalwart-login-page.yaml');
   // The visible texts of each login page in document order (from /login of
   // stw-v016 and stw-rel). 1.1.0 adds the passkey button under "Sign in".
   const pages = {
     '0.16': ['Sign in', 'Enter your credentials to continue', 'Username', 'you@example.com', 'Password', '••••••••', 'Sign in'],
     '1.1.0': ['Sign in', 'Enter your credentials to continue', 'Username', 'you@example.com', 'Password', '••••••••', 'Sign in', 'Sign in with a passkey'],
+    // The password field lost its placeholder.
+    '1.3': ['Sign in', 'Enter your credentials to continue', 'Username', 'you@example.com', 'Password', 'Sign in', 'Sign in with a passkey'],
   };
   // Maestro matches a text selector against the whole text.
   const matches = (selector: string, text: string) => new RegExp(`^(?:${selector})$`).test(text);
@@ -106,10 +108,10 @@ describe('stalwart-login-page.yaml on Stalwart 0.16 and 1.1.0', () => {
   it('finds the username and password fields by texts the passkey button doesn\'t have', () => {
     for (const texts of Object.values(pages)) {
       expect(texts.filter((t) => matches('you@example.com', t))).toHaveLength(1);
-      expect(texts.filter((t) => matches('••••••••', t))).toHaveLength(1);
+      expect(texts.filter((t) => matches('Password', t))).toHaveLength(1);
     }
     expect(flow).toContain('HINT: "you@example.com"');
-    expect(flow).toContain('- tapOn: "••••••••"');
+    expect(flow).toContain('- tapOn: "Password"');
   });
 });
 
