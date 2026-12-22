@@ -90,6 +90,8 @@ export interface StoredCredentials {
   // The OIDC id token of a browser sign-in, for ending the provider's
   // session at sign-out (lib/oauth-native endProviderSession).
   idToken?: string;
+  // The admin's own client id at the provider (OAuthTokens.adminClient).
+  adminClient?: boolean;
 }
 
 /**
@@ -472,6 +474,7 @@ export class JMAPClient {
       clientId: tokens.clientId,
       tokenSource: tokens.source,
       ...(tokens.idToken ? { idToken: tokens.idToken } : {}),
+      ...(tokens.adminClient ? { adminClient: true } : {}),
     };
 
     const fetched = await this.fetchSession(baseUrl);
@@ -606,6 +609,7 @@ export class JMAPClient {
       clientId: creds.clientId,
       source: creds.tokenSource,
       ...(creds.idToken ? { idToken: creds.idToken } : {}),
+      ...(creds.adminClient ? { adminClient: true } : {}),
     };
   }
 

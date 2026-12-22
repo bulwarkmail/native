@@ -12,7 +12,7 @@
 
 import * as WebBrowser from 'expo-web-browser';
 import { fetchWithoutForeignRedirect, followedOnlyAllowedRedirects, mayFollowRedirect, secureFetch } from './client-cert';
-import { HANDOFF_REDIRECT_URI, HandoffError, HandoffCancelledError, providerErrorLine, type OAuthTokens } from './oauth';
+import { HANDOFF_REDIRECT_URI, HandoffError, HandoffCancelledError, isLoopbackHttp, providerErrorLine, type OAuthTokens } from './oauth';
 import {
   forgetLoginClient,
   generateCodeChallenge,
@@ -69,10 +69,13 @@ function withTimeout(ms: number): { signal?: AbortSignal; done: () => void } {
   return { signal: controller.signal, done: () => clearTimeout(timer) };
 }
 
+function hostName(url: string): string {
+  return (/^[a-z][a-z0-9+.-]*:\/\/([^/?#]+)/i.exec(url)?.[1] ?? '').toLowerCase().replace(/:\d+$/, '');
+}
+
 function sameHost(a: string, b: string): boolean {
-  const host = (u: string) => (/^[a-z][a-z0-9+.-]*:\/\/([^/?#]+)/i.exec(u)?.[1] ?? '').toLowerCase().replace(/:\d+$/, '');
-  const ha = host(a);
-  const hb = host(b);
+  const ha = hostName(a);
+  const hb = hostName(b);
   return !!ha && !!hb && (ha === hb || ha.endsWith(`.${hb}`) || hb.endsWith(`.${ha}`));
 }
 
@@ -132,12 +135,14 @@ function originOf(url: string): string | null {
  * metadata then covers the sign-in. Stalwart names its own endpoints
  * relative, with the address it is configured with, or with one only its own
  * metadata document confirms (behind a reverse proxy). An external provider's
- * endpoints must be https: the code and verifier go there.
+ * endpoints must be https: the code and verifier go there. The server decides
+ * where the user types their password, so it is only asked over https too.
  */
 export async function discoverExternalProvider(serverUrl: string, address: string): Promise<OAuthMetadata | null> {
   const origin = originOf(serverUrl);
   const account = address.trim();
   if (!origin || !account) return null;
+  if (!/^https:\/\//i.test(origin) && !isLoopbackHttp(origin)) return null;
   const url = `${origin}/api/discover/${encodeURIComponent(account)}`;
   const t = withTimeout(DISCOVERY_TIMEOUT_MS);
   let doc: Partial<Record<keyof OAuthMetadata, unknown>>;
@@ -157,7 +162,8 @@ export async function discoverExternalProvider(serverUrl: string, address: strin
   const { authorization_endpoint: authorization, token_endpoint: token } = doc;
   if (typeof authorization !== 'string' || typeof token !== 'string') return null;
   if (!/^https?:\/\//i.test(authorization)) return null; // relative: the server itself
-  if (sameHost(authorization, origin)) return null;
+  // The exact host: `auth.example.com` is not the server `example.com`.
+  if (hostName(authorization) === hostName(origin)) return null;
   if (!/^https:\/\//i.test(authorization) || !/^https:\/\//i.test(token)) return null;
   const own = await discoverOAuthMetadata(origin);
   if (own?.authorization_endpoint === authorization) return null;
@@ -178,6 +184,10 @@ export async function discoverExternalProvider(serverUrl: string, address: strin
     ...(optional(doc.end_session_endpoint) ? { end_session_endpoint: optional(doc.end_session_endpoint) } : {}),
     ...(scopes ? { scopes_supported: scopes } : {}),
     ...(prompts ? { prompt_values_supported: prompts } : {}),
+    // Without it, a callback that lacks the promised `iss` would pass (RFC 9207).
+    ...(doc.authorization_response_iss_parameter_supported === true
+      ? { authorization_response_iss_parameter_supported: true }
+      : {}),
   };
 }
 
@@ -487,6 +497,7 @@ export async function loginWithPkce(
     tokenEndpoint: metadata.token_endpoint,
     clientId,
     source: 'native',
+    ...(opts?.clientId && opts.clientId !== DEFAULT_CLIENT_ID ? { adminClient: true } : {}),
     ...(typeof metadata.issuer === 'string' && metadata.issuer ? { issuer: metadata.issuer } : {}),
     // Kept for ending the provider's session at sign-out (endProviderSession).
     ...(typeof data.id_token === 'string' && data.id_token ? { idToken: data.id_token } : {}),
@@ -508,12 +519,12 @@ export async function loginWithPkce(
 export function buildEndSessionUrl(
   serverUrl: string,
   metadata: Pick<OAuthMetadata, 'end_session_endpoint'>,
-  tokens: Pick<OAuthTokens, 'clientId' | 'idToken'>,
+  tokens: Pick<OAuthTokens, 'clientId' | 'idToken' | 'adminClient'>,
 ): { url: string; returnUrl: string } | null {
   const endpoint = metadata.end_session_endpoint;
   if (typeof endpoint !== 'string' || !/^https?:\/\//i.test(endpoint)) return null;
   if (!/^https:\/\//i.test(endpoint) && !sameHost(endpoint, serverUrl)) return null;
-  const registered = tokens.clientId !== DEFAULT_CLIENT_ID && tokens.clientId !== MOBILE_CLIENT_ID;
+  const registered = !tokens.adminClient && tokens.clientId !== DEFAULT_CLIENT_ID && tokens.clientId !== MOBILE_CLIENT_ID;
   const params = new URLSearchParams({ client_id: tokens.clientId });
   if (tokens.idToken) params.set('id_token_hint', tokens.idToken);
   if (registered) params.set('post_logout_redirect_uri', REGISTERED_LOGOUT_REDIRECT_URI);

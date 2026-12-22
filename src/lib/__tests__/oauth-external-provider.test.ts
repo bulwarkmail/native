@@ -22,6 +22,7 @@ import {
   endProviderSession,
   parseOAuthClientIdMeta,
   findWebmailClientId,
+  loginWithPkce,
   readWebmailClientId,
   revokeRefreshToken,
 } from '../oauth-native';
@@ -100,6 +101,31 @@ describe('discoverExternalProvider', () => {
     expect(await discoverExternalProvider(SERVER, 'ada@example.com')).toBeNull();
   });
 
+  it("finds a provider on a subdomain of the server's own host", async () => {
+    const apex = 'https://example.com';
+    fetchMock.mockImplementation(async (url: string) =>
+      url.startsWith(`${apex}/api/discover/`) ? json(PROVIDER) : json({}, 404));
+    expect(await discoverExternalProvider(apex, 'ada@example.com')).toEqual(PROVIDER);
+  });
+
+  it('does not ask over plain http, where anyone on the way could name a provider', async () => {
+    fetchMock.mockResolvedValue(json(PROVIDER));
+    expect(await discoverExternalProvider('http://mail.example.com', 'ada@example.com')).toBeNull();
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('keeps that the provider promises its issuer in the callback, so one without it is refused', async () => {
+    stalwart({ ...PROVIDER, authorization_response_iss_parameter_supported: true });
+    const found = await discoverExternalProvider(SERVER, 'ada@example.com');
+    expect(found?.authorization_response_iss_parameter_supported).toBe(true);
+
+    browser.mockImplementation(async (url: string) => ({
+      type: 'success',
+      url: `bulwarkmobile://auth/callback?code=c&state=${new URL(url).searchParams.get('state')}`,
+    }));
+    await expect(loginWithPkce(SERVER, found!, { clientId: 'lite-client' })).rejects.toThrow(/issuer mismatch/);
+  });
+
   it('returns null when the server has no discover endpoint or answers with a page', async () => {
     fetchMock.mockResolvedValue(json({}, 404));
     expect(await discoverExternalProvider(SERVER, 'ada@example.com')).toBeNull();
@@ -172,6 +198,7 @@ describe("sign-out of the provider's tokens", () => {
     tokenEndpoint: PROVIDER.token_endpoint,
     clientId: 'lite-client',
     source: 'native',
+    adminClient: true,
   };
 
   it("sends the refresh token and the id token to none of the mail server's endpoints", async () => {
@@ -195,6 +222,8 @@ describe("sign-out of the provider's tokens", () => {
     const logout = new URL(browser.mock.calls[0][0] as string);
     expect(logout.origin + logout.pathname).toBe(PROVIDER.end_session_endpoint);
     expect(logout.searchParams.get('id_token_hint')).toBe('id.token.sig');
+    // Not on file for the admin's client: the provider would refuse the logout.
+    expect(logout.searchParams.has('post_logout_redirect_uri')).toBe(false);
   });
 
   it("revokes at the endpoint the provider's own metadata names when Stalwart's answer leaves it out", async () => {
