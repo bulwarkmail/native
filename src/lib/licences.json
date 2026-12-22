@@ -131,6 +131,12 @@
       "url": "https://docs.expo.dev/versions/latest/sdk/notifications/"
     },
     {
+      "name": "expo-print",
+      "version": "15.0.8",
+      "license": "MIT",
+      "url": "https://docs.expo.dev/versions/latest/sdk/print/"
+    },
+    {
       "name": "expo-screen-capture",
       "version": "8.0.10",
       "license": "MIT",
