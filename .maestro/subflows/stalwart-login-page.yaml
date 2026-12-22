@@ -51,9 +51,15 @@ appId: org.bulwarkmail.mobile
 # 0.16 and repeat sign-ins go straight back to the app.
 - waitForAnimationToEnd:
     timeout: 5000
+# Since 1.3 the page lists what the app may do, and Allow sits below that
+# list, out of view on the iPad's small sheet.
 - runFlow:
     when:
-      visible: "Allow"
+      visible: "Authorize access|Allow"
     commands:
       - takeScreenshot: stalwart-consent-page
+      - scrollUntilVisible:
+          element: "Allow"
+          direction: DOWN
+          timeout: 20000
       - tapOn: "Allow"
