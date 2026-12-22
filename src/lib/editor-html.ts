@@ -17,7 +17,8 @@ import { htmlIcon } from './html-glyphs';
 // A reply's quoted original keeps the sender's colours, and mail often writes
 // black text inline (Outlook: color: rgb(0, 0, 0) on most lines), which is
 // unreadable on the dark editor. On a dark theme the quote is drawn light and
-// then inverted, its pictures inverted back. Only the editor's style sheet
+// then inverted, its pictures inverted back (not `picture` itself: its `img`
+// would be inverted twice). Only the editor's style sheet
 // changes, so the quote is sent as it came (webmail #2232).
 function isDarkBackground(color: string): boolean {
   const hex = /^#([0-9a-f]{6})$/i.exec(color.trim());
@@ -31,7 +32,7 @@ function quoteDarkCss(c: ThemePalette): string {
   const q = '#editor [data-quoted-html]';
   return `@media not (forced-colors: active) {
     ${q} { color: #1a1a1a; color-scheme: light; filter: invert(1) hue-rotate(180deg); }
-    ${q} :is(img, video, picture, canvas, svg) { filter: invert(1) hue-rotate(180deg); }
+    ${q} :is(img, video, canvas, svg) { filter: invert(1) hue-rotate(180deg); }
     ${q} blockquote { color: ${LIGHT_COLORS.textSecondary}; border-left-color: ${LIGHT_COLORS.border}; }
     ${q} a { color: ${LIGHT_COLORS.primary}; }
     ${q} :is(pre, code) { background: ${LIGHT_COLORS.surfaceActive}; }
