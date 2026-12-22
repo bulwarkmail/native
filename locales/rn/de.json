@@ -1427,6 +1427,9 @@
     },
     "notifications": {
       "calendar": {
+        "exact_alarms": "Pünktliche Erinnerungen",
+        "exact_alarms_allow": "Erlauben",
+        "exact_alarms_desc": "Android stellt Erinnerungen sonst unter Umständen einige Minuten zu spät zu. Erlaube „Wecker & Erinnerungen“ für diese App, damit sie pünktlich kommen.",
         "invitation_parsing": "E-Mail-Einladungen erkennen",
         "invitation_parsing_desc": "Kalendereinladungen in E-Mail-Anhängen erkennen und Kalenderaktionen anzeigen"
       },

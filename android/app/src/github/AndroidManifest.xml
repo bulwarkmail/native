@@ -3,4 +3,11 @@
        installer (src/lib/install-update.ts). Only the sideloaded GitHub build
        updates itself; the Play build is updated by Play. -->
   <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES"/>
+  <!-- Calendar reminders on time (src/lib/exact-alarms.ts). USE_EXACT_ALARM
+       (Android 13+) is granted at install, but Google Play allows it only to
+       apps whose core function is an alarm clock or calendar, so the Play
+       build asks for SCHEDULE_EXACT_ALARM instead. Here that one is only
+       needed on Android 12, where it is granted at install as well. -->
+  <uses-permission android:name="android.permission.USE_EXACT_ALARM"/>
+  <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" android:maxSdkVersion="32"/>
 </manifest>
