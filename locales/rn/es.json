@@ -586,7 +586,8 @@
     "link_actions": {
       "share": "Compartir enlace",
       "copy_text": "Copiar texto"
-    }
+    },
+    "print_failed": "No se pudo imprimir este mensaje."
   },
   "files": {
     "delete_cascade_hint": "Las carpetas se eliminan junto con todo su contenido. Esta acción no se puede deshacer.",

@@ -579,7 +579,8 @@
     "link_actions": {
       "share": "分享連結",
       "copy_text": "複製文字"
-    }
+    },
+    "print_failed": "無法列印此郵件。"
   },
   "files": {
     "delete_cascade_hint": "資料夾會連同其中的所有內容一併刪除。此動作無法復原。",

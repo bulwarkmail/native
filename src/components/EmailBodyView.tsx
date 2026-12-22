@@ -10,7 +10,7 @@ import { messageBodyNavigation, WEBVIEW_ORIGIN_WHITELIST, type WebViewNavigation
 import { buildEmailDarkModeScript, emailDarkCanvas, emailDarkCanvasColor } from '../lib/email-dark-mode';
 import { hasTruncatedDisplayedBody, pickEmailBody, selectRenderableHtml } from '../lib/email-body';
 import { buildQuoteCollapseScript } from '../lib/quote-collapse';
-import { bodyDocument } from '../lib/email-body-document';
+import { bodyDocument, buildBodyDocument } from '../lib/email-body-document';
 import { estimateBodyHeight, lastBodyHeight, rememberBodyHeight } from '../lib/body-heights';
 import { parseMailtoUrl } from '../lib/unsubscribe';
 import { fetchInlineImageDataUri } from '../lib/email-export';
@@ -19,6 +19,7 @@ import { isSenderContentTrusted, isTrustedSendersSyncOn } from '../lib/trusted-s
 import { senderVerificationOf } from '../lib/email-headers';
 import { isPhishingMarked, turnOffLinks } from '../lib/phishing-links';
 import { LINK_HOLD_SCRIPT, mailLinkOf, type MailLink } from '../lib/mail-link';
+import { registerPrintableBody } from '../lib/print-message';
 import { LinkActionSheet } from './email/LinkActionSheet';
 import { plainTextReading } from '../lib/html-to-readable-text';
 import { buildMailTextSizeScript, mailTextFactor, type ReadingColumn } from '../lib/mail-reading';
@@ -40,6 +41,8 @@ type Nav = NativeStackNavigationProp<RootStackParamList>;
 let androidWebViewWarmed = false;
 
 interface EmailBodyViewProps {
+  /** The message's own body, which Print in its menu takes (lib/print-message). */
+  printable?: boolean;
   email: Email;
   senderEmail?: string;
   /** Owning account when the message lives in a shared/group mailbox. */
@@ -538,7 +541,7 @@ const PINCH_ZOOM = `
 
 export default function EmailBodyView({
   email, senderEmail, jmapAccountId, onSwipe, onZoomChange, themeOverride, bodyOverride, onSettled, fill, readingColumn,
-  plainView: plainViewOverride, onShowFormatted,
+  plainView: plainViewOverride, onShowFormatted, printable = false,
 }: EmailBodyViewProps) {
   const c = useColors();
   const styles = React.useMemo(() => makeStyles(c), [c]);
@@ -748,6 +751,29 @@ export default function EmailBodyView({
     return { html: phishingMarked ? turnOffLinks(html, linksOff) : html };
   }, [prepared.html, prepared.isHtml, reduceMotion, phishingMarked, linksOff]);
   const [heldLink, setHeldLink] = React.useState<MailLink | null>(null);
+
+  // Print (#248) takes this body as it is on show, on white and with quoted
+  // text unfolded: what is blocked here stays blocked there.
+  const printBody = React.useCallback(() => {
+    const html = buildBodyDocument({
+      key: '',
+      rawHtml,
+      text: text ?? email.preview ?? '',
+      emptyLabel,
+      blockRemoteImages: shouldBlock,
+      cidMap,
+      isDark: false,
+      messageSpacing,
+      plainTextFont,
+      quoteLabels: null,
+      appFont,
+    }).html;
+    return phishingMarked ? turnOffLinks(html, linksOff) : html;
+  }, [rawHtml, text, email.preview, emptyLabel, shouldBlock, cidMap, messageSpacing, plainTextFont, appFont, phishingMarked, linksOff]);
+  React.useEffect(
+    () => (printable ? registerPrintableBody(email.id, jmapAccountId, printBody) : undefined),
+    [printable, email.id, jmapAccountId, printBody],
+  );
 
   const [webviewGen, setWebviewGen] = React.useState(0);
   const retriedRenderRef = React.useRef<string | null>(null);

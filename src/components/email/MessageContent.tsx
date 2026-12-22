@@ -159,6 +159,7 @@ export function MessageContent({
           <View style={styles.loading}><ActivityIndicator color={c.primary} /></View>
         ) : (
           <EmailBodyView
+            printable
             email={email}
             senderEmail={from?.email}
             jmapAccountId={jmapAccountId}

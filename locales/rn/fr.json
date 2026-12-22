@@ -584,7 +584,8 @@
     "link_actions": {
       "share": "Partager le lien",
       "copy_text": "Copier le texte"
-    }
+    },
+    "print_failed": "Impossible d’imprimer ce message."
   },
   "files": {
     "delete_cascade_hint": "Les dossiers sont supprimés avec tout leur contenu. Cette action est irréversible.",

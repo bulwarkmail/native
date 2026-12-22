@@ -579,7 +579,8 @@
     "link_actions": {
       "share": "分享链接",
       "copy_text": "复制文字"
-    }
+    },
+    "print_failed": "无法打印此邮件。"
   },
   "files": {
     "delete_cascade_hint": "文件夹将连同其中的所有内容一起删除。此操作无法撤销。",

@@ -361,7 +361,8 @@
     "link_actions": {
       "share": "Jaga linki",
       "copy_text": "Kopeeri tekst"
-    }
+    },
+    "print_failed": "Seda kirja ei õnnestunud printida."
   },
   "files": {
     "batch_delete_confirm_message": "Kas oled kindel, et soovid kustutada {count, plural, one {# üksuse} other {# üksust}}? Seda ei saa tagasi võtta.",

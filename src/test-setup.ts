@@ -147,6 +147,7 @@ vi.mock('expo-notifications', () => ({
   AndroidImportance: { DEFAULT: 3, HIGH: 4 },
   SchedulableTriggerInputTypes: { DATE: 'date' },
 }));
+vi.mock('expo-print', () => ({ printAsync: vi.fn(async () => undefined) }));
 vi.mock('expo-sharing', () => ({
   isAvailableAsync: vi.fn(async () => false),
   shareAsync: vi.fn(async () => undefined),

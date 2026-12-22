@@ -576,7 +576,8 @@
     "link_actions": {
       "share": "Hivatkozás megosztása",
       "copy_text": "Szöveg másolása"
-    }
+    },
+    "print_failed": "Az üzenetet nem sikerült kinyomtatni."
   },
   "files": {
     "delete_cascade_hint": "A mappák a teljes tartalmukkal együtt törlődnek. Ez nem vonható vissza.",

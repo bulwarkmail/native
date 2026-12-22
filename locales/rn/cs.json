@@ -580,7 +580,8 @@
     "link_actions": {
       "share": "Sdílet odkaz",
       "copy_text": "Kopírovat text"
-    }
+    },
+    "print_failed": "Zprávu se nepodařilo vytisknout."
   },
   "files": {
     "delete_cascade_hint": "Složky se smažou včetně veškerého obsahu. Tuto akci nelze vrátit zpět.",

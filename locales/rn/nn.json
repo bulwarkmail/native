@@ -564,7 +564,8 @@
     "link_actions": {
       "share": "Del lenkje",
       "copy_text": "Kopier tekst"
-    }
+    },
+    "print_failed": "Kunne ikkje skriva ut denne meldinga."
   },
   "encryption": {
     "armored_key": "ASCII-armert nøkkel",

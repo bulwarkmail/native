@@ -577,7 +577,8 @@
     "link_actions": {
       "share": "Del link",
       "copy_text": "Kopiér tekst"
-    }
+    },
+    "print_failed": "Meddelelsen kunne ikke udskrives."
   },
   "files": {
     "delete_cascade_hint": "Mapper slettes sammen med alt deres indhold. Dette kan ikke fortrydes.",

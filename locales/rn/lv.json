@@ -579,7 +579,8 @@
     "link_actions": {
       "share": "Kopīgot saiti",
       "copy_text": "Kopēt tekstu"
-    }
+    },
+    "print_failed": "Šo ziņojumu neizdevās izdrukāt."
   },
   "files": {
     "delete_cascade_hint": "Mapes tiek dzēstas kopā ar visu to saturu. To nevar atsaukt.",

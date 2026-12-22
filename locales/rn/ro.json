@@ -580,7 +580,8 @@
     "link_actions": {
       "share": "Distribuie linkul",
       "copy_text": "Copiază textul"
-    }
+    },
+    "print_failed": "Mesajul nu a putut fi tipărit."
   },
   "files": {
     "delete_cascade_hint": "Folderele sunt șterse împreună cu tot conținutul lor. Această acțiune nu poate fi anulată.",

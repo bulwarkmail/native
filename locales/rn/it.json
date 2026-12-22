@@ -582,7 +582,8 @@
     "link_actions": {
       "share": "Condividi link",
       "copy_text": "Copia testo"
-    }
+    },
+    "print_failed": "Impossibile stampare questo messaggio."
   },
   "files": {
     "delete_cascade_hint": "Le cartelle vengono eliminate insieme a tutto il loro contenuto. L'operazione non può essere annullata.",

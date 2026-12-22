@@ -536,7 +536,8 @@
     "link_actions": {
       "share": "แชร์ลิงก์",
       "copy_text": "คัดลอกข้อความ"
-    }
+    },
+    "print_failed": "พิมพ์ข้อความนี้ไม่ได้"
   },
   "encryption": {
     "armored_key": "คีย์แบบ ASCII-armored",

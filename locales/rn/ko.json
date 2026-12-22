@@ -578,7 +578,8 @@
     "link_actions": {
       "share": "링크 공유",
       "copy_text": "텍스트 복사"
-    }
+    },
+    "print_failed": "이 메시지를 인쇄할 수 없습니다."
   },
   "files": {
     "delete_cascade_hint": "폴더를 삭제하면 안에 있는 모든 항목도 함께 삭제돼요. 이 작업은 되돌릴 수 없어요.",

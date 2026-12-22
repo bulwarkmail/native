@@ -580,7 +580,8 @@
     "link_actions": {
       "share": "Link delen",
       "copy_text": "Tekst kopiëren"
-    }
+    },
+    "print_failed": "Dit bericht kon niet worden afgedrukt."
   },
   "files": {
     "delete_cascade_hint": "Mappen worden samen met alles erin verwijderd. Dit kan niet ongedaan worden gemaakt.",

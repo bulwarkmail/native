@@ -543,7 +543,8 @@
     "link_actions": {
       "share": "Chia sẻ liên kết",
       "copy_text": "Sao chép văn bản"
-    }
+    },
+    "print_failed": "Không thể in thư này."
   },
   "encryption": {
     "armored_key": "Khóa dạng văn bản (armored)",

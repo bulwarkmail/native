@@ -543,7 +543,8 @@
     "link_actions": {
       "share": "Κοινή χρήση συνδέσμου",
       "copy_text": "Αντιγραφή κειμένου"
-    }
+    },
+    "print_failed": "Δεν ήταν δυνατή η εκτύπωση αυτού του μηνύματος."
   },
   "encryption": {
     "armored_key": "Κλειδί σε μορφή ASCII armor",

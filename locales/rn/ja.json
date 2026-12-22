@@ -580,7 +580,8 @@
     "link_actions": {
       "share": "リンクを共有",
       "copy_text": "テキストをコピー"
-    }
+    },
+    "print_failed": "このメッセージを印刷できませんでした。"
   },
   "files": {
     "delete_cascade_hint": "フォルダーは中身ごと削除されます。この操作は元に戻せません。",

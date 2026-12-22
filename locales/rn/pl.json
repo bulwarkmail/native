@@ -580,7 +580,8 @@
     "link_actions": {
       "share": "Udostępnij link",
       "copy_text": "Kopiuj tekst"
-    }
+    },
+    "print_failed": "Nie udało się wydrukować tej wiadomości."
   },
   "files": {
     "delete_cascade_hint": "Foldery są usuwane wraz z całą zawartością. Tej operacji nie można cofnąć.",

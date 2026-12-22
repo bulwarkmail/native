@@ -598,7 +598,8 @@
     "link_actions": {
       "share": "Del lenke",
       "copy_text": "Kopier tekst"
-    }
+    },
+    "print_failed": "Kunne ikke skrive ut denne meldingen."
   },
   "files": {
     "delete_cascade_hint": "Mapper slettes sammen med alt innholdet. Dette kan ikke angres.",

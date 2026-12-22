@@ -580,7 +580,8 @@
     "link_actions": {
       "share": "Comparteix l’enllaç",
       "copy_text": "Copia el text"
-    }
+    },
+    "print_failed": "No s’ha pogut imprimir aquest missatge."
   },
   "files": {
     "delete_cascade_hint": "Les carpetes se suprimeixen amb tot el que contenen. Això no es pot desfer.",

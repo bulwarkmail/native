@@ -14,7 +14,7 @@ import {
   ChevronLeft, ChevronRight, ChevronDown, ChevronUp, Archive, Mail, MailOpen,
   FolderInput, ShieldAlert, ShieldCheck, X, Check,
   Code, Download, Tag, Sun, Moon, FileText, Type,
-  MailForward, FishHook, FilterCog, User, Restore,
+  MailForward, Printer, FishHook, FilterCog, User, Restore,
 } from '../components/icons';
 import { pickEmailBody } from '../lib/email-body';
 import { confirmMailRemoval } from '../lib/mail-removal-confirm';
@@ -65,6 +65,8 @@ import {
   EmailNotFoundError, type FlagsHint,
 } from '../lib/email-detail-cache';
 import { shareEmailEml } from '../lib/email-export';
+import { buildPrintDocument, isPrintingAllowed, printableBody, printDocument } from '../lib/print-message';
+import { formatFullDateTime } from '../lib/email-date';
 import { useKeywordsStore, useAccountKeywordDefs, keywordToken, type KeywordDef } from '../stores/keywords-store';
 import { useSheetDrag } from '../lib/use-sheet-drag';
 import { useKeyboardObstruction } from '../lib/use-keyboard-obstruction';
@@ -956,6 +958,30 @@ function EmailViewer({ route, navigation, embedded = false, onActiveChange }: Pr
   });
 
   // Forward the raw message as a message/rfc822 attachment (webmail 1.8.1).
+  const printingAllowed = isPrintingAllowed(policy);
+  const printMessage = (message: Email) => {
+    const failed = () => Alert.alert(t('common.error', 'Error'), t('email_viewer.print_failed', 'Could not print this message.'));
+    const body = printableBody(message.id, ownerAccountId);
+    if (body === null) {
+      failed();
+      return;
+    }
+    const html = buildPrintDocument(
+      body,
+      message,
+      formatFullDateTime(message.receivedAt, useSettingsStore.getState().timeFormat, useLocaleStore.getState().locale),
+      {
+        from: t('email_viewer.from', 'From'),
+        to: t('email_viewer.to', 'To'),
+        cc: t('email_viewer.cc', 'CC'),
+        date: t('email_viewer.date', 'Date'),
+        noSubject: t('email_viewer.no_subject', '(No Subject)'),
+      },
+    );
+    // iOS shows its print sheet only once the menu is gone.
+    setTimeout(() => { void printDocument(html).catch(failed); }, Platform.OS === 'ios' ? 350 : 0);
+  };
+
   const onForwardAsAttachment = () => {
     setMoreMenuOpen(false);
     if (!email) return;
@@ -1397,6 +1423,7 @@ function EmailViewer({ route, navigation, embedded = false, onActiveChange }: Pr
             });
           }
         }}
+        onPrint={printingAllowed && email ? () => { setMoreMenuOpen(false); printMessage(email); } : undefined}
         onExport={async () => {
           setMoreMenuOpen(false);
           if (!email?.blobId) return;
@@ -2015,6 +2042,8 @@ interface MoreMenuSheetProps {
   /** Make a filter rule from the message; absent where none can be made. */
   onRules?: () => void;
   onViewSource: () => void;
+  /** Absent while the organisation doesn't allow printing. */
+  onPrint?: () => void;
   onExport: () => void;
 }
 
@@ -2022,7 +2051,7 @@ function MoreMenuSheet({
   visible, onClose, unread, canArchive, canMarkUnread, canMove, canTag,
   showSpam, isInJunk, canViewSource, canExport, renderDark, plainView, onTogglePlainView, hasSender,
   onArchive, onToggleUnread, onMove, onMoveConversation, onDeleteConversation, onTag, onToggleSpam, onReportPhishing, onRestore, onToggleTheme, onSenderActions,
-  onForwardAsAttachment, onRules, onViewSource, onExport,
+  onForwardAsAttachment, onRules, onViewSource, onPrint, onExport,
 }: MoreMenuSheetProps) {
   const c = useColors();
   const scaledType = useTypography();
@@ -2196,6 +2225,13 @@ function MoreMenuSheet({
               icon={<Code size={18} color={c.textSecondary} />}
               label={t('email_viewer.view_source', 'View source')}
               onPress={onViewSource}
+            />
+          )}
+          {onPrint && (
+            <MoreMenuItem
+              icon={<Printer size={18} color={c.textSecondary} />}
+              label={t('email_viewer.print', 'Print')}
+              onPress={onPrint}
             />
           )}
           {canExport && (

@@ -579,7 +579,8 @@
     "link_actions": {
       "share": "Zdieľať odkaz",
       "copy_text": "Kopírovať text"
-    }
+    },
+    "print_failed": "Správu sa nepodarilo vytlačiť."
   },
   "files": {
     "delete_cascade_hint": "Priečinky sa odstránia spolu so všetkým obsahom. Túto akciu nie je možné vrátiť späť.",

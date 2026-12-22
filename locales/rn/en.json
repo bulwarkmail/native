@@ -748,7 +748,8 @@
     "link_actions": {
       "share": "Share link",
       "copy_text": "Copy text"
-    }
+    },
+    "print_failed": "Could not print this message."
   },
   "encryption": {
     "armored_key": "Armored key",

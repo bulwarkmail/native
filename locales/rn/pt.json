@@ -583,7 +583,8 @@
     "link_actions": {
       "share": "Partilhar ligação",
       "copy_text": "Copiar texto"
-    }
+    },
+    "print_failed": "Não foi possível imprimir esta mensagem."
   },
   "files": {
     "delete_cascade_hint": "As pastas são excluídas junto com tudo o que há dentro delas. Esta ação não pode ser desfeita.",

@@ -601,7 +601,8 @@
     "link_actions": {
       "share": "Link teilen",
       "copy_text": "Text kopieren"
-    }
+    },
+    "print_failed": "Diese Nachricht konnte nicht gedruckt werden."
   },
   "encryption": {
     "armored_key": "Schlüssel im ASCII-Format",
