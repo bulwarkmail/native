@@ -68,8 +68,9 @@ describe('unified views in the Mail tab (wiring)', () => {
     const src = read('screens/UnifiedInboxScreen.tsx');
     expect(src).not.toMatch(/navigation\.goBack\(\)/);
     expect(src).not.toMatch(/ArrowLeft/);
-    expect(src).toMatch(/\{!sidebarDocked && \(\s+<Pressable\s+onPress=\{\(\) => setDrawerOpen\(true\)\}/);
-    expect(src).toMatch(/\{!sidebarDocked && <SidebarDrawer visible=\{drawerOpen\} onClose=\{\(\) => setDrawerOpen\(false\)\} \/>\}/);
+    expect(src).toMatch(/<MailPhoneHeader\s+sidebarDocked=\{sidebarDocked\}\s+onOpenDrawer=\{openDrawer\}/);
+    expect(src).toMatch(/\{!sidebarDocked && \(\s+<HeaderMenuButton\s+onPress=\{\(\) => openDrawer\(false\)\}/);
+    expect(src).toMatch(/\{!sidebarDocked && \(\s+<SidebarDrawer\s+visible=\{drawerOpen\}/);
   });
 
   it('open from the drawer without leaving the tab, and give way to a folder, a tag or an account', () => {
