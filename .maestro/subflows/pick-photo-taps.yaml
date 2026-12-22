@@ -5,12 +5,13 @@ appId: org.bulwarkmail.mobile
     when:
       true: ${DEVICE == 'tablet'}
     commands:
+      # iOS 27 shows the picker full screen on the iPad.
       - tapOn:
-          point: "44%,33%"
+          point: "10%,15%"
       - waitForAnimationToEnd:
           timeout: 2000
       - tapOn:
-          point: "90%,26%"
+          point: "96%,5%"
 - runFlow:
     when:
       true: ${DEVICE != 'tablet'}

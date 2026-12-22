@@ -18,7 +18,21 @@ appId: org.bulwarkmail.mobile
     env:
       HINT: "you@example.com"
       TEXT: ${LOGIN}
-- tapOn: "••••••••"
+# The password field has no placeholder since 1.3, only its label. On the
+# iPhone, Safari's keyboard toolbar sits over it; its Next moves the focus
+# there (as in webmail-login-page.yaml).
+- runFlow:
+    when:
+      visible: "Next"
+    commands:
+      - tapOn: "Next"
+- runFlow:
+    when:
+      notVisible: "Next"
+    commands:
+      - tapOn: "Password"
+- waitForAnimationToEnd:
+    timeout: 2000
 - inputText: ${PASSWORD}
 - runFlow:
     when:

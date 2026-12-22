@@ -22,6 +22,9 @@ tags:
     timeout: 30000
 - takeScreenshot: search-02-miss
 - tapOn: "Clear"
-- extendedWaitUntil:
-    visible: ".*Weekly digest.*"
-    timeout: 30000
+# Earlier runs leave their mail in the account, so the seeded message can be
+# below the first screen.
+- scrollUntilVisible:
+    element: ".*Weekly digest.*"
+    direction: DOWN
+    timeout: 60000
