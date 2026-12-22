@@ -62,4 +62,9 @@ appId: org.bulwarkmail.mobile
           element: "Allow"
           direction: DOWN
           timeout: 20000
+      # On the iPhone it counts as visible while Safari's toolbar covers it,
+      # and the tap opened the share sheet: on to the end of the page.
+      - scroll
+      - waitForAnimationToEnd:
+          timeout: 2000
       - tapOn: "Allow"
