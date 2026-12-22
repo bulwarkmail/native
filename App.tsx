@@ -65,6 +65,7 @@ import { useSettingsStore } from './src/stores/settings-store';
 import { startPolicySync, usePolicyFeature } from './src/stores/policy-store';
 import { resolveVisibleTabs } from './src/lib/visible-tabs';
 import { resolveStartTab } from './src/lib/start-tab';
+import { loadStartSettings, useStartSettingsLoaded } from './src/lib/start-ready';
 import { setPendingCalendarDate } from './src/navigation/pending-calendar-date';
 import { startScreenPrivacySync } from './src/lib/screen-privacy';
 import { useLocaleStore } from './src/stores/locale-store';
@@ -314,7 +315,9 @@ function MainTabsNavigator({ navigation }: NativeStackScreenProps<RootStackParam
     hasContacts,
     enableCalendarTasks,
   });
-  const initialRouteRef = React.useRef(startTabTarget.tab);
+  // Always Mail first: whether a link or a notification opened the app is not
+  // known yet, and Open at start must not take over from those (below).
+  const initialRouteRef = React.useRef('Mail' as const);
   const [activeTab, setActiveTab] = React.useState<string>(initialRouteRef.current);
   const appliedStartTabRef = React.useRef(false);
   React.useEffect(() => {
@@ -562,7 +565,11 @@ function TabIcon({
   );
 }
 
+// Before the first render, so the wait for them (useStartSettingsLoaded) is short.
+loadStartSettings();
+
 export default function App() {
+  const startSettingsLoaded = useStartSettingsLoaded();
   const bindNavigationRef = React.useMemo(() => createGuardedNavRefBinder(navigationRef), []);
   const hasRestoredSession = useAuthStore((state) => state.hasRestoredSession);
   const isAuthenticated = useAuthStore((state) => state.isAuthenticated);
@@ -599,8 +606,6 @@ export default function App() {
   }, [hasRestoredSession, restoreSession]);
 
   React.useEffect(() => {
-    void useSettingsStore.getState().hydrate();
-    void useLocaleStore.getState().hydrate();
     // Calendar reminders are kept scheduled from launch, not only once the
     // Calendar tab has been opened.
     startCalendarNotificationSync();
@@ -1099,6 +1104,16 @@ export default function App() {
       handle = null;
     };
   }, [client, isAuthenticated, haveLiveSession, activeAccountId]);
+
+  // Nothing is drawn from the default settings (#258), only the background.
+  if (!startSettingsLoaded) {
+    return (
+      <>
+        <StatusBar style={statusBarStyle} />
+        <View style={{ flex: 1, backgroundColor: background }} />
+      </>
+    );
+  }
 
   // Skip the "Restoring session" flash for returning users: if we already
   // have a persisted active account, render the main UI immediately with
