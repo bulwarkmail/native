@@ -5,6 +5,7 @@ import { spacing, radius, typography, type ThemePalette } from '../../theme/toke
 import { useColors } from '../../theme/colors';
 import { Button, Input } from '../../components';
 import LoginNotice from './LoginNotice';
+import { DEFAULT_CLIENT_ID } from '../../lib/totp-login';
 import { useLocaleStore } from '../../stores/locale-store';
 
 interface ConfirmStepProps {
@@ -86,7 +87,7 @@ export default function ConfirmStep({
         <View style={styles.clientId}>
           <Input
             label={t('login.mobile.client_id_label', 'OAuth client ID')}
-            placeholder="bulwark-webmail"
+            placeholder={DEFAULT_CLIENT_ID}
             testID="login-client-id-input"
             value={clientId}
             onChangeText={onChangeClientId}
