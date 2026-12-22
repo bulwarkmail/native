@@ -12,6 +12,8 @@ enum NewMail {
   static let firstWindow: TimeInterval = 60 * 60
   static let arrivalSlack: TimeInterval = 10 * 60
   static let keyPrefix = "bulwark.notifiedMail."
+  static let shownAtPrefix = "bulwark.notifiedMailAt."
+  static let repeatWindow: TimeInterval = 2 * 60
 
   static func mayCarryMail(_ push: [String: Any]) -> Bool {
     guard push["kind"] as? String == "jmap-state-change",
@@ -47,12 +49,36 @@ enum NewMail {
   static let lock = NSLock()
 
   static func claim(_ emails: [PushedEmail], key: String, lookUp: Bool, now: Date, defaults: UserDefaults = .standard) -> [PushedEmail] {
+    claimed(emails, key: key, lookUp: lookUp, now: now, defaults: defaults).shown
+  }
+
+  /// What a push shows, and whether an earlier push already did (#261).
+  struct Claim {
+    var shown: [PushedEmail]
+    /// The message an earlier push showed, when this one brings nothing new:
+    /// iOS shows every push, so this one shows it again, silently, in place
+    /// of the notification that is there.
+    var repeated: PushedEmail?
+  }
+
+  static func claimed(_ emails: [PushedEmail], key: String, lookUp: Bool, now: Date, defaults: UserDefaults = .standard) -> Claim {
     lock.lock()
     defer { lock.unlock() }
     let notified = read(key, defaults: defaults)
+    // Only right after the push that showed it: later, a push that finds
+    // nothing new in the Inbox can be for mail filed into another folder.
+    let shownAt = defaults.double(forKey: shownAtPrefix + key)
+    let known = Set(notified?.ids ?? [])
+    if let first = emails.first, emails.allSatisfy({ known.contains($0.id) }),
+       abs(now.timeIntervalSince1970 - shownAt) < repeatWindow {
+      return Claim(shown: [], repeated: first)
+    }
     let shown = lookUp ? fresh(emails, notified: notified, now: now) : emails
-    if !shown.isEmpty { write(noting(shown, in: notified), for: key, defaults: defaults) }
-    return shown
+    if !shown.isEmpty {
+      write(noting(shown, in: notified), for: key, defaults: defaults)
+      defaults.set(now.timeIntervalSince1970, forKey: shownAtPrefix + key)
+    }
+    return Claim(shown: shown, repeated: nil)
   }
 
   static func read(_ accountId: String, defaults: UserDefaults = .standard) -> NotifiedMail? {

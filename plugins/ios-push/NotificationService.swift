@@ -124,10 +124,22 @@ final class NotificationService: UNNotificationServiceExtension {
       let result = lookUp
         ? try await Jmap.fetchNewestUnread(apiUrl: apiUrl, accountId: accountId, authorization: authorization, limit: NewMail.queryLimit)
         : try await Jmap.fetch(apiUrl: apiUrl, accountId: accountId, emailIds: emailIds, authorization: authorization)
-      let shown = NewMail.claim(result.emails, key: "\(credentialsKey)/\(accountId)", lookUp: lookUp, now: Date())
+      let claim = NewMail.claimed(result.emails, key: "\(credentialsKey)/\(accountId)", lookUp: lookUp, now: Date())
+      let shown = claim.shown
       pushLog.info("fetched \(result.emails.count, privacy: .public) of \(emailIds.count, privacy: .public) messages, \(shown.count, privacy: .public) new, lookup \(lookUp, privacy: .public)")
 
-      if let first = shown.first {
+      // The server's second push for a message an earlier one has just shown
+      // (#261). iOS shows every push, so this one takes that notification's
+      // place without ringing or a banner.
+      if let repeated = claim.repeated {
+        content.sound = nil
+        if #available(iOS 15.0, *) {
+          content.interruptionLevel = .passive
+        }
+        await removeDelivered(emailId: repeated.id, accountId: accountId)
+      }
+
+      if let first = shown.first ?? claim.repeated {
         content.title = first.sender
         content.subtitle = first.subject.isEmpty ? (strings["noSubject"] ?? "(no subject)") : first.subject
         content.body = first.preview
@@ -196,6 +208,20 @@ final class NotificationService: UNNotificationServiceExtension {
           let h = Int(parts[0]), let m = Int(parts[1]),
           (0...23).contains(h), (0...59).contains(m) else { return nil }
     return h * 60 + m
+  }
+
+  /// Removes the delivered notifications that show one message.
+  static func removeDelivered(emailId: String, accountId: String) async {
+    let center = UNUserNotificationCenter.current()
+    let ids = await center.deliveredNotifications()
+      .filter {
+        let body = $0.request.content.userInfo["body"] as? [String: Any]
+        return body?["emailId"] as? String == emailId && body?["accountId"] as? String == accountId
+      }
+      .map { $0.request.identifier }
+    if !ids.isEmpty {
+      center.removeDeliveredNotifications(withIdentifiers: ids)
+    }
   }
 
   /// Removes the delivered notifications of one thread (an account's mail).

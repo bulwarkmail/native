@@ -98,6 +98,12 @@ check(firstPush.map(\.id) == ["e3", "e2"] && secondPush.isEmpty, "a second push 
 check(NewMail.claim(newest, key: "creds-b/acc", lookUp: true, now: now, defaults: defaults).map(\.id) == ["e3", "e2"], "another login with the same account id keeps its own record")
 let byIdPush = NewMail.claim(later, key: "creds-c/acc", lookUp: false, now: now, defaults: defaults)
 check(byIdPush.map(\.id) == ["e4", "e3", "e2"] && NewMail.claim(later, key: "creds-c/acc", lookUp: true, now: date("2026-11-24T15:00:05Z"), defaults: defaults).isEmpty, "mail shown from a push with ids is not shown again by a push without")
+let again = NewMail.claimed(later, key: "creds-c/acc", lookUp: false, now: now, defaults: defaults)
+check(again.shown.isEmpty && again.repeated?.id == "e4", "a second push with the same ids is a repeat of the newest one")
+let muchLater = NewMail.claimed(later, key: "creds-c/acc", lookUp: true, now: now.addingTimeInterval(600), defaults: defaults)
+check(muchLater.shown.isEmpty && muchLater.repeated == nil, "ten minutes later the push is for something else")
+let nothing = NewMail.claimed([], key: "creds-c/acc", lookUp: true, now: now, defaults: defaults)
+check(nothing.shown.isEmpty && nothing.repeated == nil, "a push that finds no unread mail repeats nothing")
 defaults.removePersistentDomain(forName: suite)
 
 let refreshRequest = Jmap.refreshTokenRequest(
