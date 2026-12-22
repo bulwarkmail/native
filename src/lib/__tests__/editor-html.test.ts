@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import fs from 'node:fs';
 import path from 'node:path';
 import {
-  buildEditorCsp, buildEditorHtml, CHANGE_THROTTLE_MS, isEditorNavigationAllowed, quoteDarkCss, shouldBlockEditorRemoteImages,
+  buildEditorCsp, buildEditorHtml, CHANGE_THROTTLE_MS, isEditorNavigationAllowed, shouldBlockEditorRemoteImages,
 } from '../editor-html';
 import { LIGHT_COLORS, DARK_COLORS } from '../../theme/tokens';
 
@@ -83,6 +83,17 @@ describe('buildEditorHtml', () => {
     const script = extractScript(buildEditorHtml(base));
     expect(script).toContain('getHtml: function (id)');
     expect(script).toContain("post('htmlSnapshot', { id: id, html: editor.innerHTML })");
+  });
+
+  // Outlook writes color: rgb(0, 0, 0) on most lines; quoted in a reply it was
+  // black on the dark editor. The quote is inverted by the style sheet only,
+  // so the sent HTML (editor.innerHTML) keeps the sender's colours.
+  it('inverts the quoted original on a dark theme only', () => {
+    const quote = '<p><br></p><div data-quoted-html="true"><div style="color: rgb(0, 0, 0)">Hi</div></div>';
+    const style = (c: typeof DARK_COLORS) => buildEditorHtml({ ...base, initialHtml: quote, c }).match(/<style>([\s\S]*?)<\/style>/)![1];
+    expect(style(DARK_COLORS)).toMatch(/#editor \[data-quoted-html\] \{ color: #1a1a1a; color-scheme: light; filter: invert\(1\) hue-rotate\(180deg\); \}/);
+    expect(style(DARK_COLORS)).toMatch(/#editor \[data-quoted-html\] :is\(img, video, picture, canvas, svg\) \{ filter: invert\(1\) hue-rotate\(180deg\); \}/);
+    expect(style(LIGHT_COLORS)).not.toContain('invert(');
   });
 });
 
@@ -634,19 +645,5 @@ describe('a quoted mail that names its elements like the page', () => {
     // The helpers are pasted once, at the top.
     expect(script.match(/function pageCall\(/g)).toHaveLength(1);
     expect(script.indexOf('function pageCall(')).toBeLessThan(script.indexOf('var editor ='));
-  });
-});
-
-describe('quoteDarkCss', () => {
-  it('emits display-only readable quote styles for dark palettes and nothing for light palettes', () => {
-    expect(quoteDarkCss(LIGHT_COLORS)).toBe('');
-    const darkCss = quoteDarkCss(DARK_COLORS);
-    expect(darkCss).toContain('#editor [data-quoted-html]');
-    expect(darkCss).toContain(`color: ${DARK_COLORS.textSecondary} !important`);
-    expect(darkCss).toContain('background-color: transparent !important');
-    expect(darkCss).toContain(`color: ${DARK_COLORS.textLink} !important`);
-    const html = buildEditorHtml({ initialHtml: '<div data-quoted-html=""><p style="color:#000">hi</p></div>', placeholder: '', c: DARK_COLORS });
-    expect(html).toContain(darkCss);
-    expect(html).toContain('color:#000');
   });
 });
