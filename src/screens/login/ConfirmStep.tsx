@@ -3,7 +3,7 @@ import { View, Text, Pressable, StyleSheet } from 'react-native';
 import { Lock, LockOpen } from '../../components/icons';
 import { spacing, radius, typography, type ThemePalette } from '../../theme/tokens';
 import { useColors } from '../../theme/colors';
-import { Button } from '../../components';
+import { Button, Input } from '../../components';
 import LoginNotice from './LoginNotice';
 import { useLocaleStore } from '../../stores/locale-store';
 
@@ -14,6 +14,12 @@ interface ConfirmStepProps {
   onContinue: () => void;
   onChangeServer: () => void;
   onUsePassword: () => void;
+  /**
+   * OAuth client id for the browser sign-in, for an identity provider that
+   * only knows the client its admin set up (#195). Empty: the app picks one.
+   */
+  clientId?: string;
+  onChangeClientId?: (value: string) => void;
   notice?: { title: string; detail?: string } | null;
 }
 
@@ -32,11 +38,15 @@ export default function ConfirmStep({
   onContinue,
   onChangeServer,
   onUsePassword,
+  clientId = '',
+  onChangeClientId,
   notice,
 }: ConfirmStepProps) {
   const c = useColors();
   const styles = React.useMemo(() => makeStyles(c), [c]);
   const t = useLocaleStore((s) => s.t);
+  // Folded away: almost nobody needs it. Open when a value is already set.
+  const [showClientId, setShowClientId] = React.useState(!!clientId);
 
   return (
     <View style={styles.root}>
@@ -72,6 +82,25 @@ export default function ConfirmStep({
 
       {notice ? <LoginNotice title={notice.title} detail={notice.detail} /> : null}
 
+      {onChangeClientId && showClientId ? (
+        <View style={styles.clientId}>
+          <Input
+            label={t('login.mobile.client_id_label', 'OAuth client ID')}
+            placeholder="bulwark-webmail"
+            testID="login-client-id-input"
+            value={clientId}
+            onChangeText={onChangeClientId}
+            autoCapitalize="none"
+            autoCorrect={false}
+            returnKeyType="go"
+            onSubmitEditing={onContinue}
+          />
+          <Text style={styles.hint}>
+            {t('login.mobile.client_id_hint', 'Only if your admin gave you one. Leave it empty and Bulwark picks it for you.')}
+          </Text>
+        </View>
+      ) : null}
+
       <Button variant="default" size="md" onPress={onContinue}>
         {t('login.mobile.continue', 'Continue')}
       </Button>
@@ -83,6 +112,11 @@ export default function ConfirmStep({
         <Pressable onPress={onChangeServer} hitSlop={8}>
           <Text style={styles.linkMuted}>{t('login.mobile.different_server', 'Use a different server')}</Text>
         </Pressable>
+        {onChangeClientId && !showClientId ? (
+          <Pressable onPress={() => setShowClientId(true)} hitSlop={8} testID="login-client-id-show">
+            <Text style={styles.linkMuted}>{t('login.mobile.client_id_show', 'Use a specific OAuth client ID')}</Text>
+          </Pressable>
+        ) : null}
       </View>
     </View>
   );
@@ -111,6 +145,9 @@ function makeStyles(c: ThemePalette) {
     cardMetaRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
     dot: { width: 5, height: 5, borderRadius: radius.full, backgroundColor: c.warning },
     cardMeta: { ...typography.caption, color: c.textSecondary },
+
+    clientId: { gap: spacing.sm },
+    hint: { ...typography.caption, color: c.textMuted },
 
     links: { alignItems: 'center', gap: spacing.md, paddingVertical: spacing.xs },
     link: { ...typography.body, color: c.textLink },
