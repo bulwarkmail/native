@@ -576,6 +576,10 @@
       "title": "App-pakket uit een e-mail",
       "message": "'{name}' is een Android-app-pakket. Een app die vanuit een e-mail wordt geïnstalleerd, kan dit apparaat overnemen. Ga alleen door als je dit bestand verwachtte.",
       "continue": "Doorgaan"
+    },
+    "link_actions": {
+      "share": "Link delen",
+      "copy_text": "Tekst kopiëren"
     }
   },
   "files": {

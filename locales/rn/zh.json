@@ -575,6 +575,10 @@
       "title": "来自邮件的应用安装包",
       "message": "“{name}”是 Android 应用安装包。从邮件安装的应用可能会控制此设备。只有在你预期收到此文件时才继续。",
       "continue": "继续"
+    },
+    "link_actions": {
+      "share": "分享链接",
+      "copy_text": "复制文字"
     }
   },
   "files": {

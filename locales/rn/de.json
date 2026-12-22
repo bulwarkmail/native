@@ -597,7 +597,11 @@
       "no_identity": "Keine Absenderidentität verfügbar"
     },
     "view_dark_mode": "Im dunklen Modus anzeigen",
-    "view_light_mode": "Im hellen Modus anzeigen"
+    "view_light_mode": "Im hellen Modus anzeigen",
+    "link_actions": {
+      "share": "Link teilen",
+      "copy_text": "Text kopieren"
+    }
   },
   "encryption": {
     "armored_key": "Schlüssel im ASCII-Format",

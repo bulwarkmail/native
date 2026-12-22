@@ -576,6 +576,10 @@
       "title": "Paquet d'aplicació d'un correu",
       "message": "«{name}» és un paquet d'aplicació d'Android. Una aplicació instal·lada des d'un correu pot prendre el control d'aquest dispositiu. Continueu només si esperàveu aquest fitxer.",
       "continue": "Continua"
+    },
+    "link_actions": {
+      "share": "Comparteix l’enllaç",
+      "copy_text": "Copia el text"
     }
   },
   "files": {

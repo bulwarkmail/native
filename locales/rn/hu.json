@@ -572,6 +572,10 @@
       "title": "Alkalmazáscsomag egy levélből",
       "message": "A(z) „{name}” egy Android-alkalmazáscsomag. Egy levélből telepített alkalmazás átveheti az irányítást az eszköz felett. Csak akkor folytasd, ha vártad ezt a fájlt.",
       "continue": "Folytatás"
+    },
+    "link_actions": {
+      "share": "Hivatkozás megosztása",
+      "copy_text": "Szöveg másolása"
     }
   },
   "files": {

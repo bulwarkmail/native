@@ -575,6 +575,10 @@
       "title": "來自郵件的應用程式套件",
       "message": "「{name}」是 Android 應用程式套件。從郵件安裝的應用程式可能會控制此裝置。只有在你預期收到這個檔案時才繼續。",
       "continue": "繼續"
+    },
+    "link_actions": {
+      "share": "分享連結",
+      "copy_text": "複製文字"
     }
   },
   "files": {

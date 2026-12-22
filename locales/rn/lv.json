@@ -575,6 +575,10 @@
       "title": "Lietotnes pakotne no e-pasta",
       "message": "“{name}” ir Android lietotnes pakotne. No e-pasta instalēta lietotne var pārņemt šo ierīci. Turpiniet tikai tad, ja gaidījāt šo failu.",
       "continue": "Turpināt"
+    },
+    "link_actions": {
+      "share": "Kopīgot saiti",
+      "copy_text": "Kopēt tekstu"
     }
   },
   "files": {

@@ -580,6 +580,10 @@
       "title": "Paquet d'application provenant d'un e-mail",
       "message": "« {name} » est un paquet d'application Android. Une application installée depuis un e-mail peut prendre le contrôle de cet appareil. Ne continuez que si vous attendiez ce fichier.",
       "continue": "Continuer"
+    },
+    "link_actions": {
+      "share": "Partager le lien",
+      "copy_text": "Copier le texte"
     }
   },
   "files": {

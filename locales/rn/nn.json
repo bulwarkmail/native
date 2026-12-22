@@ -560,6 +560,10 @@
     "offline_uncached": "Du er fråkopla. Denne meldinga er ikkje lasta ned enno. Kople til igjen og prøv på nytt.",
     "verification_code": {
       "copy_short": "Kopier kode"
+    },
+    "link_actions": {
+      "share": "Del lenkje",
+      "copy_text": "Kopier tekst"
     }
   },
   "encryption": {

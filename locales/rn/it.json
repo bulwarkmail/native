@@ -578,6 +578,10 @@
       "title": "Pacchetto app da un'email",
       "message": "\"{name}\" è un pacchetto app Android. Un'app installata da un'email può prendere il controllo di questo dispositivo. Continua solo se aspettavi questo file.",
       "continue": "Continua"
+    },
+    "link_actions": {
+      "share": "Condividi link",
+      "copy_text": "Copia testo"
     }
   },
   "files": {

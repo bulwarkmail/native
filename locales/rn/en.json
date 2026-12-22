@@ -744,7 +744,11 @@
       "copy_short": "Copy code"
     },
     "view_dark_mode": "View in dark mode",
-    "view_light_mode": "View in light mode"
+    "view_light_mode": "View in light mode",
+    "link_actions": {
+      "share": "Share link",
+      "copy_text": "Copy text"
+    }
   },
   "encryption": {
     "armored_key": "Armored key",

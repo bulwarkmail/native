@@ -594,6 +594,10 @@
     "offline_uncached": "Du er frakoblet. Denne meldingen er ikke lastet ned ennå. Koble til igjen og prøv på nytt.",
     "verification_code": {
       "copy_short": "Kopier kode"
+    },
+    "link_actions": {
+      "share": "Del lenke",
+      "copy_text": "Kopier tekst"
     }
   },
   "files": {

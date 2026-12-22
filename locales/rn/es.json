@@ -582,6 +582,10 @@
       "title": "Paquete de aplicación de un correo",
       "message": "«{name}» es un paquete de aplicación de Android. Una aplicación instalada desde un correo puede tomar el control de este dispositivo. Continúa solo si esperabas este archivo.",
       "continue": "Continuar"
+    },
+    "link_actions": {
+      "share": "Compartir enlace",
+      "copy_text": "Copiar texto"
     }
   },
   "files": {

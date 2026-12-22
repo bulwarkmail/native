@@ -576,6 +576,10 @@
       "title": "Balíček aplikace z e-mailu",
       "message": "„{name}“ je balíček aplikace pro Android. Aplikace nainstalovaná z e-mailu může převzít kontrolu nad tímto zařízením. Pokračujte, jen pokud jste tento soubor očekávali.",
       "continue": "Pokračovat"
+    },
+    "link_actions": {
+      "share": "Sdílet odkaz",
+      "copy_text": "Kopírovat text"
     }
   },
   "files": {

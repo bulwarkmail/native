@@ -6,7 +6,7 @@ import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { Image as ImageIcon, FishHook, UserCheck } from './icons';
 import type { Email } from '../api/types';
 import { extractCidRefs } from '../lib/email-html';
-import { messageBodyNavigation, WEBVIEW_ORIGIN_WHITELIST } from '../lib/webview-navigation';
+import { messageBodyNavigation, WEBVIEW_ORIGIN_WHITELIST, type WebViewNavigationDecision } from '../lib/webview-navigation';
 import { buildEmailDarkModeScript, emailDarkCanvas, emailDarkCanvasColor } from '../lib/email-dark-mode';
 import { hasTruncatedDisplayedBody, pickEmailBody, selectRenderableHtml } from '../lib/email-body';
 import { buildQuoteCollapseScript } from '../lib/quote-collapse';
@@ -18,6 +18,8 @@ import { fetchInlineWithRetry, INLINE_IMAGE_CONCURRENCY, runWithConcurrency } fr
 import { isSenderContentTrusted, isTrustedSendersSyncOn } from '../lib/trusted-senders';
 import { senderVerificationOf } from '../lib/email-headers';
 import { isPhishingMarked, turnOffLinks } from '../lib/phishing-links';
+import { LINK_HOLD_SCRIPT, mailLinkOf, type MailLink } from '../lib/mail-link';
+import { LinkActionSheet } from './email/LinkActionSheet';
 import { plainTextReading } from '../lib/html-to-readable-text';
 import { buildMailTextSizeScript, mailTextFactor, type ReadingColumn } from '../lib/mail-reading';
 import { buildPauseAnimatedImagesScript, withReducedMotion } from '../lib/mail-motion';
@@ -745,6 +747,8 @@ export default function EmailBodyView({
     const html = reduceMotion && prepared.isHtml ? withReducedMotion(prepared.html) : prepared.html;
     return { html: phishingMarked ? turnOffLinks(html, linksOff) : html };
   }, [prepared.html, prepared.isHtml, reduceMotion, phishingMarked, linksOff]);
+  const [heldLink, setHeldLink] = React.useState<MailLink | null>(null);
+
   const [webviewGen, setWebviewGen] = React.useState(0);
   const retriedRenderRef = React.useRef<string | null>(null);
   const renderKey = `${email.id}:${source.html.length}:${source.html.slice(0, 64)}`;
@@ -788,7 +792,7 @@ export default function EmailBodyView({
       + (prepared.isHtml ? IMG_FIXUP_SCRIPT : '')
       + (prepared.isHtml && reduceMotion ? buildPauseAnimatedImagesScript(pauseLabels) : '')
       + (prepared.recolorDark ? buildEmailDarkModeScript({ remoteContentAllowed: !shouldBlock, canvas: emailDarkCanvas(darkCanvas) }) : '')
-      + buildHeightReporterScript(baseZoom) + SWIPE_DETECTOR + PINCH_ZOOM,
+      + buildHeightReporterScript(baseZoom) + SWIPE_DETECTOR + PINCH_ZOOM + LINK_HOLD_SCRIPT,
     [prepared.isHtml, prepared.recolorDark, shouldBlock, darkCanvas, quoteLabels, textFactor, reduceMotion, pauseLabels, baseZoom],
   );
 
@@ -812,6 +816,8 @@ export default function EmailBodyView({
         const msg = JSON.parse(data);
         if (msg.type === 'swipe' && (msg.dir === 'prev' || msg.dir === 'next')) {
           onSwipe?.(msg.dir, typeof msg.ms === 'number' ? msg.ms : undefined);
+        } else if (msg.type === 'link') {
+          setHeldLink(mailLinkOf(msg, Platform.OS, { phishingMarked }));
         } else if (msg.type === 'zoom') {
           zoomedRef.current = !!msg.pinching || (typeof msg.scale === 'number' && msg.scale > 1.01);
           onZoomChange?.({
@@ -868,6 +874,12 @@ export default function EmailBodyView({
       prefillSubject: fields.subject,
       prefillBody: fields.body,
     });
+  };
+
+  // A link that was tapped, or opened from its sheet, once it passed the checks.
+  const follow = (nav: WebViewNavigationDecision) => {
+    if (nav.kind === 'compose') openMailto(nav.url);
+    else if (nav.kind === 'open') void Linking.openURL(nav.url).catch(() => undefined);
   };
 
   return (
@@ -972,17 +984,25 @@ export default function EmailBodyView({
           onRenderProcessGone={handleRenderProcessGone}
           style={[styles.webview, Platform.OS === 'android' && { opacity: 0.99 }]}
           containerStyle={styles.webviewContainer}
+          // A long press on a link opens the app's sheet, not iOS's preview.
+          allowsLinkPreview={false}
           onShouldStartLoadWithRequest={(request) => {
             // Every navigation reaches this handler (WEBVIEW_ORIGIN_WHITELIST):
             // only the initial document loads, and a tapped link opens
             // through the app's own checks.
             const nav = messageBodyNavigation(request, Platform.OS, { phishingMarked });
-            if (nav.kind === 'compose') openMailto(nav.url);
-            else if (nav.kind === 'open') void Linking.openURL(nav.url).catch(() => undefined);
+            follow(nav);
             return nav.kind === 'load';
           }}
         />
       </View>
+      <LinkActionSheet
+        link={heldLink}
+        onClose={() => setHeldLink(null)}
+        onOpen={(url) => follow(messageBodyNavigation(
+          { url, navigationType: 'click', isTopFrame: true }, Platform.OS, { phishingMarked },
+        ))}
+      />
     </View>
   );
 }

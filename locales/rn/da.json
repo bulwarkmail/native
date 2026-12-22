@@ -573,6 +573,10 @@
       "title": "Apppakke fra en mail",
       "message": "\"{name}\" er en Android-apppakke. En app, der installeres fra en mail, kan overtage denne enhed. Fortsæt kun, hvis du ventede denne fil.",
       "continue": "Fortsæt"
+    },
+    "link_actions": {
+      "share": "Del link",
+      "copy_text": "Kopiér tekst"
     }
   },
   "files": {

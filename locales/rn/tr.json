@@ -577,6 +577,10 @@
       "title": "E-postadan gelen uygulama paketi",
       "message": "\"{name}\" bir Android uygulama paketidir. Bir e-postadan yüklenen uygulama bu cihazın kontrolünü ele geçirebilir. Yalnızca bu dosyayı bekliyorsanız devam edin.",
       "continue": "Devam et"
+    },
+    "link_actions": {
+      "share": "Bağlantıyı paylaş",
+      "copy_text": "Metni kopyala"
     }
   },
   "files": {

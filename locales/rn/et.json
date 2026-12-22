@@ -357,6 +357,10 @@
       "title": "Rakenduse pakett e-kirjast",
       "message": "„{name}“ on Androidi rakenduse pakett. E-kirjast paigaldatud rakendus võib selle seadme üle võtta. Jätka ainult siis, kui ootasid seda faili.",
       "continue": "Jätka"
+    },
+    "link_actions": {
+      "share": "Jaga linki",
+      "copy_text": "Kopeeri tekst"
     }
   },
   "files": {

@@ -539,7 +539,11 @@
       "no_identity": "Không có danh tính gửi thư nào"
     },
     "view_dark_mode": "Xem ở chế độ tối",
-    "view_light_mode": "Xem ở chế độ sáng"
+    "view_light_mode": "Xem ở chế độ sáng",
+    "link_actions": {
+      "share": "Chia sẻ liên kết",
+      "copy_text": "Sao chép văn bản"
+    }
   },
   "encryption": {
     "armored_key": "Khóa dạng văn bản (armored)",

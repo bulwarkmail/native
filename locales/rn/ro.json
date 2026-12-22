@@ -576,6 +576,10 @@
       "title": "Pachet de aplicație dintr-un e-mail",
       "message": "„{name}” este un pachet de aplicație Android. O aplicație instalată dintr-un e-mail poate prelua controlul acestui dispozitiv. Continuați doar dacă vă așteptați la acest fișier.",
       "continue": "Continuați"
+    },
+    "link_actions": {
+      "share": "Distribuie linkul",
+      "copy_text": "Copiază textul"
     }
   },
   "files": {

@@ -576,6 +576,10 @@
       "title": "Pakiet aplikacji z e-maila",
       "message": "„{name}” to pakiet aplikacji na Androida. Aplikacja zainstalowana z e-maila może przejąć kontrolę nad tym urządzeniem. Kontynuuj tylko wtedy, gdy spodziewasz się tego pliku.",
       "continue": "Kontynuuj"
+    },
+    "link_actions": {
+      "share": "Udostępnij link",
+      "copy_text": "Kopiuj tekst"
     }
   },
   "files": {

@@ -579,6 +579,10 @@
       "title": "Pacote de app de um e-mail",
       "message": "\"{name}\" é um pacote de app Android. Um app instalado a partir de um e-mail pode assumir o controle deste dispositivo. Só continue se você estava esperando este arquivo.",
       "continue": "Continuar"
+    },
+    "link_actions": {
+      "share": "Partilhar ligação",
+      "copy_text": "Copiar texto"
     }
   },
   "files": {
