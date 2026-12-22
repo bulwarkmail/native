@@ -26,7 +26,7 @@ import {
   type CalendarReminderTarget,
 } from './src/navigation/pending-calendar-open';
 import { sweepStaleExportFiles } from './src/lib/email-export';
-import { tabBarBadgeMetrics } from './src/lib/tab-bar-badge';
+import { iconOnlyTabBarStyle, tabBarBadgeMetrics } from './src/lib/tab-bar-badge';
 import { useFilterStore } from './src/stores/filter-store';
 import { useVacationStore } from './src/stores/vacation-store';
 import {
@@ -408,6 +408,7 @@ function MainTabsNavigator({ navigation }: NativeStackScreenProps<RootStackParam
           shadowOpacity: 0,
           shadowColor: 'transparent',
           ...(fontScale > 1.15 ? { height: 54 + bottomInset } : null),
+          ...(showTabLabels ? null : iconOnlyTabBarStyle(Platform.OS, bottomInset)),
         },
         tabBarLabelStyle: {
           fontSize: 10,

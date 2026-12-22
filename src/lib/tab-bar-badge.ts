@@ -17,3 +17,16 @@ export function tabBarBadgeMetrics(fontScale: number) {
     end: -8,
   };
 }
+
+/**
+ * The bottom tab bar on iOS with Show Toolbar Labels off. The navigator's
+ * height has room for the names, and the whole home indicator area below;
+ * icons alone looked lost over that gap (#257). The bar gets lower and reaches
+ * a little into that area, still clear of the indicator itself. Android's
+ * inset can be the navigation buttons, so it stays as it is.
+ */
+export function iconOnlyTabBarStyle(os: string, bottomInset: number): { height: number; paddingBottom: number } | null {
+  if (os !== 'ios' || bottomInset <= 0) return null;
+  const paddingBottom = Math.max(bottomInset - 12, 0);
+  return { height: 44 + paddingBottom, paddingBottom };
+}
