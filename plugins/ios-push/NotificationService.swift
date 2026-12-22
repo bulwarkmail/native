@@ -36,7 +36,7 @@ final class NotificationService: UNNotificationServiceExtension {
     placeholder = content
     let push = request.content.userInfo["body"] as? [String: Any]
     work = Task { [weak self] in
-      let enriched = await NotificationService.enrich(content, push: push)
+      let enriched = await NotificationService.enrich(content, push: push, identifier: request.identifier)
       // A timeout from here on shows what was fetched.
       self?.placeholder = enriched
       // Keep the account's subscription alive (PushRenewal.swift). Does
@@ -65,7 +65,7 @@ final class NotificationService: UNNotificationServiceExtension {
     SharedKeychain.keyPart(id)
   }
 
-  static func enrich(_ content: UNMutableNotificationContent, push: [String: Any]?) async -> UNMutableNotificationContent {
+  static func enrich(_ content: UNMutableNotificationContent, push: [String: Any]?, identifier: String) async -> UNMutableNotificationContent {
     guard let push, let accountId = push["accountId"] as? String, !accountId.isEmpty else {
       pushLog.error("push without an account id")
       return content
@@ -136,7 +136,7 @@ final class NotificationService: UNNotificationServiceExtension {
         if #available(iOS 15.0, *) {
           content.interruptionLevel = .passive
         }
-        await removeDelivered(emailId: repeated.id, accountId: accountId)
+        await removeDelivered(emailId: repeated.id, accountId: accountId, except: identifier)
       }
 
       if let first = shown.first ?? claim.repeated {
@@ -210,13 +210,15 @@ final class NotificationService: UNNotificationServiceExtension {
     return h * 60 + m
   }
 
-  /// Removes the delivered notifications that show one message.
-  static func removeDelivered(emailId: String, accountId: String) async {
+  /// Removes the delivered notifications that show one message. Not the one
+  /// with this push's own identifier (the relay's apns-collapse-id): iOS
+  /// replaces that itself, and removing it could take the new one along.
+  static func removeDelivered(emailId: String, accountId: String, except identifier: String) async {
     let center = UNUserNotificationCenter.current()
     let ids = await center.deliveredNotifications()
       .filter {
         let body = $0.request.content.userInfo["body"] as? [String: Any]
-        return body?["emailId"] as? String == emailId && body?["accountId"] as? String == accountId
+        return $0.request.identifier != identifier && body?["emailId"] as? String == emailId && body?["accountId"] as? String == accountId
       }
       .map { $0.request.identifier }
     if !ids.isEmpty {
