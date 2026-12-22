@@ -375,6 +375,61 @@ export function NotificationSettings() {
 
   return (
     <View style={styles.container}>
+      {/* Pausing covers mail and calendar alike, so it has its own section on
+          top, as in the webmail (#253). */}
+      <SettingsSection title={t('ux_p3_words.dnd_title', 'Do not disturb')}>
+        {!doNotDisturbHidden && (
+          <SettingItem
+            label={t('settings.notifications.email.do_not_disturb', 'Pause notifications')}
+            description={t(
+              'settings.notifications.email.do_not_disturb_desc',
+              'Silence mail notifications and calendar reminders until you turn this off',
+            )}
+            locked={doNotDisturbLocked}
+          >
+            <ToggleSwitch
+              checked={doNotDisturb}
+              onChange={(v) => update('doNotDisturb', v)}
+              accessibilityLabel={t('settings.notifications.email.do_not_disturb', 'Pause notifications')}
+            />
+          </SettingItem>
+        )}
+        <SettingItem
+          label={t('settings.notifications.email.quiet_hours', 'Quiet hours')}
+          description={t(
+            'settings.notifications.email.quiet_hours_desc',
+            'Silence mail notifications on this device during a daily window',
+          )}
+          noBorder={quietHoursEnabled}
+        >
+          <ToggleSwitch
+            checked={quietHoursEnabled}
+            onChange={(v) => update('quietHoursEnabled', v)}
+            accessibilityLabel={t('settings.notifications.email.quiet_hours', 'Quiet hours')}
+          />
+        </SettingItem>
+        {quietHoursEnabled && (
+          <View style={styles.quietHoursRow}>
+            <View style={styles.quietHoursField}>
+              <Text style={styles.fieldDescription}>{t('settings.notifications.email.quiet_hours_start', 'Start')}</Text>
+              <Select
+                value={quietHoursStart}
+                onChange={(v) => update('quietHoursStart', v)}
+                options={hourOptions(timeFormat)}
+              />
+            </View>
+            <View style={styles.quietHoursField}>
+              <Text style={styles.fieldDescription}>{t('settings.notifications.email.quiet_hours_end', 'End')}</Text>
+              <Select
+                value={quietHoursEnd}
+                onChange={(v) => update('quietHoursEnd', v)}
+                options={hourOptions(timeFormat)}
+              />
+            </View>
+          </View>
+        )}
+      </SettingsSection>
+
       <SettingsSection
         title={t('settings.notifications.push.title', 'Notifications when {appName} is closed', { appName: APP_NAME })}
         description={t(
@@ -613,56 +668,6 @@ export function NotificationSettings() {
         title={t('settings.notifications.email.title', 'Email Notifications')}
         description={t('settings.notifications.email.description', 'Configure notifications for incoming emails')}
       >
-        {!doNotDisturbHidden && (
-          <SettingItem
-            label={t('settings.notifications.email.do_not_disturb', 'Pause notifications')}
-            description={t(
-              'settings.notifications.email.do_not_disturb_desc',
-              'Silence mail notifications and calendar reminders until you turn this off',
-            )}
-            locked={doNotDisturbLocked}
-          >
-            <ToggleSwitch
-              checked={doNotDisturb}
-              onChange={(v) => update('doNotDisturb', v)}
-              accessibilityLabel={t('settings.notifications.email.do_not_disturb', 'Pause notifications')}
-            />
-          </SettingItem>
-        )}
-        <SettingItem
-          label={t('settings.notifications.email.quiet_hours', 'Quiet hours')}
-          description={t(
-            'settings.notifications.email.quiet_hours_desc',
-            'Silence mail notifications on this device during a daily window',
-          )}
-          noBorder={quietHoursEnabled}
-        >
-          <ToggleSwitch
-            checked={quietHoursEnabled}
-            onChange={(v) => update('quietHoursEnabled', v)}
-            accessibilityLabel={t('settings.notifications.email.quiet_hours', 'Quiet hours')}
-          />
-        </SettingItem>
-        {quietHoursEnabled && (
-          <View style={styles.quietHoursRow}>
-            <View style={styles.quietHoursField}>
-              <Text style={styles.fieldDescription}>{t('settings.notifications.email.quiet_hours_start', 'Start')}</Text>
-              <Select
-                value={quietHoursStart}
-                onChange={(v) => update('quietHoursStart', v)}
-                options={hourOptions(timeFormat)}
-              />
-            </View>
-            <View style={styles.quietHoursField}>
-              <Text style={styles.fieldDescription}>{t('settings.notifications.email.quiet_hours_end', 'End')}</Text>
-              <Select
-                value={quietHoursEnd}
-                onChange={(v) => update('quietHoursEnd', v)}
-                options={hourOptions(timeFormat)}
-              />
-            </View>
-          </View>
-        )}
         {!emailEnabledHidden && (
           <SettingItem
             label={t('settings.notifications.email.enabled', 'Email notifications')}

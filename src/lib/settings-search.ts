@@ -47,6 +47,9 @@ export const SETTINGS_SEARCH_PATHS: Record<SettingsTabId, string[]> = {
     'settings.language_region.time_format',
   ],
   notifications: [
+    'ux_p3_words.dnd_title',
+    'settings.notifications.email.do_not_disturb',
+    'settings.notifications.email.quiet_hours',
     'settings.notifications.push.title',
     'settings.notifications.push.enable',
     'settings.notifications.push.transport_label',
@@ -54,8 +57,6 @@ export const SETTINGS_SEARCH_PATHS: Record<SettingsTabId, string[]> = {
     'settings.notifications.push.relay_label',
     'settings.notifications.push.devices_title',
     'settings.notifications.email.title',
-    'settings.notifications.email.do_not_disturb',
-    'settings.notifications.email.quiet_hours',
     'settings.notifications.email.enabled',
     'settings.notifications.email.app_icon_badge',
     'settings.notifications.calendar.title',
