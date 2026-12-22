@@ -786,7 +786,10 @@
       "server_cert_active": "\"{alias}\" istemci sertifikasıyla giriş yapılıyor. Başka birini seçmek için dokunun.",
       "server_cert_clear": "Sertifika olmadan giriş yap",
       "server_cert_failed": "Sertifika seçilemedi",
-      "server_cert_hint": "Sunucunuz istemci sertifikası mı istiyor? Bu cihazda yüklü olan birini seçin."
+      "server_cert_hint": "Sunucunuz istemci sertifikası mı istiyor? Bu cihazda yüklü olan birini seçin.",
+      "client_id_label": "OAuth istemci kimliği",
+      "client_id_show": "Belirli bir OAuth istemci kimliği kullan",
+      "client_id_hint": "Yalnızca yöneticiniz verdiyse girin. Boş bırakırsanız Bulwark sizin için seçer."
     }
   },
   "offline": {
@@ -1244,7 +1247,10 @@
       },
       "calendar": {
         "invitation_parsing": "E-posta davetlerini ayrıştır",
-        "invitation_parsing_desc": "E-posta eklerindeki takvim davetlerini algıla ve takvim işlemlerini göster"
+        "invitation_parsing_desc": "E-posta eklerindeki takvim davetlerini algıla ve takvim işlemlerini göster",
+        "exact_alarms": "Zamanında anımsatıcılar",
+        "exact_alarms_allow": "İzin ver",
+        "exact_alarms_desc": "Android anımsatıcıları birkaç dakika geç iletebilir. Zamanında gelmeleri için bu uygulamaya \"Alarmlar ve anımsatıcılar\" izni verin."
       }
     },
     "offline": {

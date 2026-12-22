@@ -783,7 +783,10 @@
       "server_cert_active": "클라이언트 인증서 \"{alias}\"(으)로 로그인해요. 다른 인증서를 선택하려면 탭하세요.",
       "server_cert_clear": "인증서 없이 로그인",
       "server_cert_failed": "인증서를 선택하지 못했어요",
-      "server_cert_hint": "서버에서 클라이언트 인증서를 요구하나요? 이 기기에 설치된 인증서를 선택해 주세요."
+      "server_cert_hint": "서버에서 클라이언트 인증서를 요구하나요? 이 기기에 설치된 인증서를 선택해 주세요.",
+      "client_id_label": "OAuth 클라이언트 ID",
+      "client_id_show": "특정 OAuth 클라이언트 ID 사용",
+      "client_id_hint": "관리자에게 받은 경우에만 입력하세요. 비워 두면 Bulwark가 선택합니다."
     }
   },
   "offline": {
@@ -1241,7 +1244,10 @@
       },
       "calendar": {
         "invitation_parsing": "이메일 초대장 분석",
-        "invitation_parsing_desc": "이메일 첨부파일에서 캘린더 초대장을 감지하고 캘린더에 표시해요"
+        "invitation_parsing_desc": "이메일 첨부파일에서 캘린더 초대장을 감지하고 캘린더에 표시해요",
+        "exact_alarms": "제시간에 알림 받기",
+        "exact_alarms_allow": "허용",
+        "exact_alarms_desc": "Android에서 알림이 몇 분 늦게 올 수 있습니다. 제시간에 받으려면 이 앱에 \"알람 및 리마인더\"를 허용하세요."
       }
     },
     "offline": {

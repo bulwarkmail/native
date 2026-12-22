@@ -785,7 +785,10 @@
       "server_cert_active": "クライアント証明書「{alias}」でサインインします。タップして別の証明書を選択します。",
       "server_cert_clear": "証明書なしでサインイン",
       "server_cert_failed": "証明書を選択できませんでした",
-      "server_cert_hint": "サーバーがクライアント証明書を要求しますか？このデバイスにインストールされている証明書を選択してください。"
+      "server_cert_hint": "サーバーがクライアント証明書を要求しますか？このデバイスにインストールされている証明書を選択してください。",
+      "client_id_label": "OAuth クライアント ID",
+      "client_id_show": "特定の OAuth クライアント ID を使用",
+      "client_id_hint": "管理者から受け取った場合のみ入力してください。空欄のままにすると Bulwark が選びます。"
     }
   },
   "offline": {
@@ -1243,7 +1246,10 @@
       },
       "calendar": {
         "invitation_parsing": "メール招待を解析",
-        "invitation_parsing_desc": "メール添付ファイルのカレンダー招待を検出し、カレンダーアクションを表示"
+        "invitation_parsing_desc": "メール添付ファイルのカレンダー招待を検出し、カレンダーアクションを表示",
+        "exact_alarms": "時間どおりのリマインダー",
+        "exact_alarms_allow": "許可",
+        "exact_alarms_desc": "Android ではリマインダーが数分遅れることがあります。時間どおりに届くように、このアプリに「アラームとリマインダー」を許可してください。"
       }
     },
     "offline": {

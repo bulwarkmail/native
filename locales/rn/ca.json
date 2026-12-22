@@ -785,7 +785,10 @@
       "server_cert_active": "S'inicia la sessió amb el certificat de client «{alias}». Toqueu per triar-ne un altre.",
       "server_cert_clear": "Inicia la sessió sense el certificat",
       "server_cert_failed": "No s'ha pogut triar cap certificat",
-      "server_cert_hint": "El vostre servidor demana un certificat de client? Trieu-ne un d'instal·lat en aquest dispositiu."
+      "server_cert_hint": "El vostre servidor demana un certificat de client? Trieu-ne un d'instal·lat en aquest dispositiu.",
+      "client_id_label": "ID de client OAuth",
+      "client_id_show": "Utilitza un ID de client OAuth concret",
+      "client_id_hint": "Només si l’administrador te n’ha donat un. Deixa-ho buit i Bulwark el triarà."
     }
   },
   "offline": {
@@ -1243,7 +1246,10 @@
       },
       "calendar": {
         "invitation_parsing": "Analitza les invitacions per correu",
-        "invitation_parsing_desc": "Detecta les invitacions de calendari als fitxers adjunts del correu i mostra les accions del calendari"
+        "invitation_parsing_desc": "Detecta les invitacions de calendari als fitxers adjunts del correu i mostra les accions del calendari",
+        "exact_alarms": "Recordatoris a l’hora",
+        "exact_alarms_allow": "Permet",
+        "exact_alarms_desc": "Android pot lliurar els recordatoris amb uns minuts de retard. Permet «Alarmes i recordatoris» per a aquesta aplicació perquè arribin a l’hora."
       }
     },
     "offline": {

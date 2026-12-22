@@ -833,7 +833,10 @@
       "unencrypted": "Ukryptert tilkopling",
       "use_password": "Logg inn med passord i staden",
       "username_label": "E-post eller brukarnamn",
-      "your_server": "serveren din"
+      "your_server": "serveren din",
+      "client_id_label": "OAuth-klient-ID",
+      "client_id_show": "Bruk ein bestemt OAuth-klient-ID",
+      "client_id_hint": "Berre om administratoren har gitt deg ein. Lat feltet stå tomt, så vel Bulwark for deg."
     }
   },
   "notifications": {
@@ -1392,7 +1395,10 @@
     "notifications": {
       "calendar": {
         "invitation_parsing": "Les e-postinvitasjonar",
-        "invitation_parsing_desc": "Finn kalenderinvitasjonar i e-postvedlegg og vis kalenderhandlingar"
+        "invitation_parsing_desc": "Finn kalenderinvitasjonar i e-postvedlegg og vis kalenderhandlingar",
+        "exact_alarms": "Påminningar i tide",
+        "exact_alarms_allow": "Tillat",
+        "exact_alarms_desc": "Android kan levera påminningar nokre minutt for seint. Tillat «Alarmar og påminningar» for denne appen, så kjem dei i tide."
       },
       "email": {
         "app_icon_badge": "Tal på ulesne på appikonet",

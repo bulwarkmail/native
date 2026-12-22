@@ -784,7 +784,10 @@
       "server_cert_active": "Pierakstīšanās ar klienta sertifikātu “{alias}”. Pieskarieties, lai izvēlētos citu.",
       "server_cert_clear": "Pierakstīties bez sertifikāta",
       "server_cert_failed": "Neizdevās izvēlēties sertifikātu",
-      "server_cert_hint": "Vai jūsu serveris pieprasa klienta sertifikātu? Izvēlieties kādu, kas instalēts šajā ierīcē."
+      "server_cert_hint": "Vai jūsu serveris pieprasa klienta sertifikātu? Izvēlieties kādu, kas instalēts šajā ierīcē.",
+      "client_id_label": "OAuth klienta ID",
+      "client_id_show": "Izmantot noteiktu OAuth klienta ID",
+      "client_id_hint": "Tikai tad, ja to iedeva administrators. Atstājiet tukšu, un Bulwark to izvēlēsies."
     }
   },
   "offline": {
@@ -1242,7 +1245,10 @@
       },
       "calendar": {
         "invitation_parsing": "Atpazīt uzaicinājumus e-pastā",
-        "invitation_parsing_desc": "Noteikt kalendāra uzaicinājumus pielikumos un rādīt kalendāra darbības"
+        "invitation_parsing_desc": "Noteikt kalendāra uzaicinājumus pielikumos un rādīt kalendāra darbības",
+        "exact_alarms": "Savlaicīgi atgādinājumi",
+        "exact_alarms_allow": "Atļaut",
+        "exact_alarms_desc": "Android var piegādāt atgādinājumus dažas minūtes vēlāk. Atļaujiet šai lietotnei “Signāli un atgādinājumi”, lai tie pienāktu laikā."
       }
     },
     "offline": {

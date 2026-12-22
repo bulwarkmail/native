@@ -784,7 +784,10 @@
       "server_cert_active": "正在使用客户端证书“{alias}”登录。点按可选择其他证书。",
       "server_cert_clear": "不使用证书登录",
       "server_cert_failed": "无法选择证书",
-      "server_cert_hint": "您的服务器要求客户端证书吗？请选择此设备上已安装的证书。"
+      "server_cert_hint": "您的服务器要求客户端证书吗？请选择此设备上已安装的证书。",
+      "client_id_label": "OAuth 客户端 ID",
+      "client_id_show": "使用指定的 OAuth 客户端 ID",
+      "client_id_hint": "仅在管理员提供时填写。留空则由 Bulwark 自动选择。"
     }
   },
   "offline": {
@@ -1242,7 +1245,10 @@
       },
       "calendar": {
         "invitation_parsing": "解析邮件邀请",
-        "invitation_parsing_desc": "检测邮件附件中的日历邀请并显示日历操作"
+        "invitation_parsing_desc": "检测邮件附件中的日历邀请并显示日历操作",
+        "exact_alarms": "准时提醒",
+        "exact_alarms_allow": "允许",
+        "exact_alarms_desc": "Android 可能会晚几分钟才显示提醒。请允许此应用使用“闹钟和提醒”，以便准时收到提醒。"
       }
     },
     "offline": {

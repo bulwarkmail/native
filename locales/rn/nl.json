@@ -785,7 +785,10 @@
       "server_cert_active": "Inloggen met het clientcertificaat \"{alias}\". Tik om een ander te kiezen.",
       "server_cert_clear": "Inloggen zonder het certificaat",
       "server_cert_failed": "Kan geen certificaat kiezen",
-      "server_cert_hint": "Vraagt je server om een clientcertificaat? Kies er een dat op dit apparaat is geïnstalleerd."
+      "server_cert_hint": "Vraagt je server om een clientcertificaat? Kies er een dat op dit apparaat is geïnstalleerd.",
+      "client_id_label": "OAuth-client-ID",
+      "client_id_show": "Een specifieke OAuth-client-ID gebruiken",
+      "client_id_hint": "Alleen als je beheerder je er een heeft gegeven. Laat het leeg en Bulwark kiest er een voor je."
     }
   },
   "offline": {
@@ -1243,7 +1246,10 @@
       },
       "calendar": {
         "invitation_parsing": "E-mailuitnodigingen herkennen",
-        "invitation_parsing_desc": "Agenda-uitnodigingen in e-mailbijlagen detecteren en agendaacties tonen"
+        "invitation_parsing_desc": "Agenda-uitnodigingen in e-mailbijlagen detecteren en agendaacties tonen",
+        "exact_alarms": "Herinneringen op tijd",
+        "exact_alarms_allow": "Toestaan",
+        "exact_alarms_desc": "Android kan herinneringen een paar minuten te laat tonen. Sta \"Wekkers en herinneringen\" toe voor deze app zodat ze op tijd komen."
       }
     },
     "offline": {

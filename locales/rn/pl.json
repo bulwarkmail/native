@@ -785,7 +785,10 @@
       "server_cert_active": "Logowanie z certyfikatem klienta „{alias}”. Stuknij, aby wybrać inny.",
       "server_cert_clear": "Zaloguj się bez certyfikatu",
       "server_cert_failed": "Nie udało się wybrać certyfikatu",
-      "server_cert_hint": "Czy Twój serwer wymaga certyfikatu klienta? Wybierz jeden z zainstalowanych na tym urządzeniu."
+      "server_cert_hint": "Czy Twój serwer wymaga certyfikatu klienta? Wybierz jeden z zainstalowanych na tym urządzeniu.",
+      "client_id_label": "Identyfikator klienta OAuth",
+      "client_id_show": "Użyj konkretnego identyfikatora klienta OAuth",
+      "client_id_hint": "Tylko jeśli podał go administrator. Zostaw puste, a Bulwark wybierze go za Ciebie."
     }
   },
   "offline": {
@@ -1243,7 +1246,10 @@
       },
       "calendar": {
         "invitation_parsing": "Rozpoznawaj zaproszenia e-mail",
-        "invitation_parsing_desc": "Wykrywaj zaproszenia kalendarzowe w załącznikach wiadomości e-mail i pokazuj akcje kalendarza"
+        "invitation_parsing_desc": "Wykrywaj zaproszenia kalendarzowe w załącznikach wiadomości e-mail i pokazuj akcje kalendarza",
+        "exact_alarms": "Przypomnienia na czas",
+        "exact_alarms_allow": "Zezwól",
+        "exact_alarms_desc": "Android może dostarczać przypomnienia z kilkuminutowym opóźnieniem. Zezwól tej aplikacji na „Alarmy i przypomnienia”, aby przychodziły na czas."
       }
     },
     "offline": {

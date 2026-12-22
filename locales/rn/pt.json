@@ -788,7 +788,10 @@
       "server_cert_active": "Entrando com o certificado de cliente “{alias}”. Toque para escolher outro.",
       "server_cert_clear": "Entrar sem o certificado",
       "server_cert_failed": "Não foi possível escolher um certificado",
-      "server_cert_hint": "Seu servidor pede um certificado de cliente? Escolha um instalado neste dispositivo."
+      "server_cert_hint": "Seu servidor pede um certificado de cliente? Escolha um instalado neste dispositivo.",
+      "client_id_label": "ID de cliente OAuth",
+      "client_id_show": "Usar um ID de cliente OAuth específico",
+      "client_id_hint": "Apenas se o administrador lhe tiver dado um. Deixe vazio e o Bulwark escolhe por si."
     }
   },
   "offline": {
@@ -1246,7 +1249,10 @@
       },
       "calendar": {
         "invitation_parsing": "Analisar convites por e-mail",
-        "invitation_parsing_desc": "Detectar convites de calendário em anexos de e-mail e mostrar ações de calendário"
+        "invitation_parsing_desc": "Detectar convites de calendário em anexos de e-mail e mostrar ações de calendário",
+        "exact_alarms": "Lembretes a horas",
+        "exact_alarms_allow": "Permitir",
+        "exact_alarms_desc": "O Android pode entregar os lembretes com alguns minutos de atraso. Permita «Alarmes e lembretes» para esta aplicação para que cheguem a horas."
       }
     },
     "offline": {

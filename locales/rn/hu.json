@@ -781,7 +781,10 @@
       "server_cert_active": "Bejelentkezés a(z) „{alias}” klienstanúsítvánnyal. Koppints, ha másikat választanál.",
       "server_cert_clear": "Bejelentkezés tanúsítvány nélkül",
       "server_cert_failed": "Nem sikerült tanúsítványt választani",
-      "server_cert_hint": "A szervered klienstanúsítványt kér? Válassz egyet az eszközre telepítettek közül."
+      "server_cert_hint": "A szervered klienstanúsítványt kér? Válassz egyet az eszközre telepítettek közül.",
+      "client_id_label": "OAuth-kliensazonosító",
+      "client_id_show": "Adott OAuth-kliensazonosító használata",
+      "client_id_hint": "Csak akkor, ha a rendszergazda adott egyet. Hagyja üresen, és a Bulwark kiválasztja."
     }
   },
   "offline": {
@@ -1239,7 +1242,10 @@
       },
       "calendar": {
         "invitation_parsing": "E-mail meghívók feldolgozása",
-        "invitation_parsing_desc": "Naptármeghívók észlelése az e-mail csatolmányokban és naptár műveletek megjelenítése"
+        "invitation_parsing_desc": "Naptármeghívók észlelése az e-mail csatolmányokban és naptár műveletek megjelenítése",
+        "exact_alarms": "Pontos emlékeztetők",
+        "exact_alarms_allow": "Engedélyezés",
+        "exact_alarms_desc": "Az Android néhány perccel később is kézbesítheti az emlékeztetőket. Engedélyezze az „Ébresztések és emlékeztetők” lehetőséget ennek az alkalmazásnak, hogy időben megérkezzenek."
       }
     },
     "offline": {

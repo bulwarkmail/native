@@ -879,7 +879,10 @@
       "unencrypted": "Unverschlüsselte Verbindung",
       "use_password": "Stattdessen mit Passwort anmelden",
       "username_label": "E-Mail oder Benutzername",
-      "your_server": "Ihrem Server"
+      "your_server": "Ihrem Server",
+      "client_id_label": "OAuth-Client-ID",
+      "client_id_show": "Bestimmte OAuth-Client-ID verwenden",
+      "client_id_hint": "Nur wenn Sie eine von Ihrem Administrator bekommen haben. Lassen Sie das Feld leer, dann wählt Bulwark sie aus."
     }
   },
   "mail_p2_folders": {
@@ -1429,7 +1432,7 @@
       "calendar": {
         "exact_alarms": "Pünktliche Erinnerungen",
         "exact_alarms_allow": "Erlauben",
-        "exact_alarms_desc": "Android stellt Erinnerungen sonst unter Umständen einige Minuten zu spät zu. Erlaube „Wecker & Erinnerungen“ für diese App, damit sie pünktlich kommen.",
+        "exact_alarms_desc": "Android stellt Erinnerungen sonst unter Umständen einige Minuten zu spät zu. Erlauben Sie „Wecker & Erinnerungen“ für diese App, damit sie pünktlich kommen.",
         "invitation_parsing": "E-Mail-Einladungen erkennen",
         "invitation_parsing_desc": "Kalendereinladungen in E-Mail-Anhängen erkennen und Kalenderaktionen anzeigen"
       },

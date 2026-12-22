@@ -785,7 +785,10 @@
       "server_cert_active": "Přihlášení pomocí klientského certifikátu „{alias}“. Klepnutím zvolíte jiný.",
       "server_cert_clear": "Přihlásit se bez certifikátu",
       "server_cert_failed": "Certifikát se nepodařilo vybrat",
-      "server_cert_hint": "Vyžaduje váš server klientský certifikát? Vyberte jeden z nainstalovaných v tomto zařízení."
+      "server_cert_hint": "Vyžaduje váš server klientský certifikát? Vyberte jeden z nainstalovaných v tomto zařízení.",
+      "client_id_label": "ID klienta OAuth",
+      "client_id_show": "Použít konkrétní ID klienta OAuth",
+      "client_id_hint": "Jen pokud vám ho dal správce. Nechte pole prázdné a Bulwark ho vybere za vás."
     }
   },
   "offline": {
@@ -1243,7 +1246,10 @@
       },
       "calendar": {
         "invitation_parsing": "Rozpoznávat e-mailové pozvánky",
-        "invitation_parsing_desc": "Rozpoznávat pozvánky kalendáře v přílohách e-mailů a zobrazovat akce kalendáře"
+        "invitation_parsing_desc": "Rozpoznávat pozvánky kalendáře v přílohách e-mailů a zobrazovat akce kalendáře",
+        "exact_alarms": "Připomenutí včas",
+        "exact_alarms_allow": "Povolit",
+        "exact_alarms_desc": "Android může připomenutí doručit o několik minut později. Povolte této aplikaci „Budíky a připomenutí“, aby přicházela včas."
       }
     },
     "offline": {

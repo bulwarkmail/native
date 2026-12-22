@@ -803,7 +803,10 @@
       "server_cert_active": "Logger på med klientsertifikatet «{alias}». Trykk for å velge et annet.",
       "server_cert_clear": "Logg på uten sertifikatet",
       "server_cert_failed": "Kunne ikke velge et sertifikat",
-      "server_cert_hint": "Ber serveren din om et klientsertifikat? Velg et som er installert på denne enheten."
+      "server_cert_hint": "Ber serveren din om et klientsertifikat? Velg et som er installert på denne enheten.",
+      "client_id_label": "OAuth-klient-ID",
+      "client_id_show": "Bruk en bestemt OAuth-klient-ID",
+      "client_id_hint": "Bare hvis administratoren har gitt deg en. La feltet stå tomt, så velger Bulwark for deg."
     }
   },
   "offline": {
@@ -1305,7 +1308,10 @@
       },
       "calendar": {
         "invitation_parsing": "Les kalenderinvitasjoner i e-post",
-        "invitation_parsing_desc": "Finn kalenderinvitasjoner i e-postvedlegg og vis tilgjengelige kalenderhandlinger"
+        "invitation_parsing_desc": "Finn kalenderinvitasjoner i e-postvedlegg og vis tilgjengelige kalenderhandlinger",
+        "exact_alarms": "Påminnelser i tide",
+        "exact_alarms_allow": "Tillat",
+        "exact_alarms_desc": "Android kan levere påminnelser noen minutter for sent. Tillat «Alarmer og påminnelser» for denne appen, så kommer de i tide."
       }
     },
     "offline": {

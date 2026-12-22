@@ -784,7 +784,10 @@
       "server_cert_active": "正在使用用戶端憑證「{alias}」登入。點一下可選擇其他憑證。",
       "server_cert_clear": "不使用憑證登入",
       "server_cert_failed": "無法選擇憑證",
-      "server_cert_hint": "您的伺服器要求用戶端憑證嗎？請選擇此裝置上已安裝的憑證。"
+      "server_cert_hint": "您的伺服器要求用戶端憑證嗎？請選擇此裝置上已安裝的憑證。",
+      "client_id_label": "OAuth 用戶端 ID",
+      "client_id_show": "使用指定的 OAuth 用戶端 ID",
+      "client_id_hint": "僅在管理員提供時填寫。留空則由 Bulwark 自動選擇。"
     }
   },
   "offline": {
@@ -1242,7 +1245,10 @@
       },
       "calendar": {
         "invitation_parsing": "解析郵件邀請",
-        "invitation_parsing_desc": "偵測郵件附件中的行事曆邀請，並顯示行事曆動作"
+        "invitation_parsing_desc": "偵測郵件附件中的行事曆邀請，並顯示行事曆動作",
+        "exact_alarms": "準時提醒",
+        "exact_alarms_allow": "允許",
+        "exact_alarms_desc": "Android 可能會晚幾分鐘才顯示提醒。請允許此應用程式使用「鬧鐘和提醒」，以便準時收到提醒。"
       }
     },
     "offline": {

@@ -791,7 +791,10 @@
       "server_cert_active": "Iniciando sesión con el certificado de cliente «{alias}». Toca para elegir otro.",
       "server_cert_clear": "Iniciar sesión sin el certificado",
       "server_cert_failed": "No se pudo elegir un certificado",
-      "server_cert_hint": "¿Tu servidor pide un certificado de cliente? Elige uno instalado en este dispositivo."
+      "server_cert_hint": "¿Tu servidor pide un certificado de cliente? Elige uno instalado en este dispositivo.",
+      "client_id_label": "ID de cliente OAuth",
+      "client_id_show": "Usar un ID de cliente OAuth concreto",
+      "client_id_hint": "Solo si tu administrador te ha dado uno. Déjalo vacío y Bulwark lo elegirá por ti."
     }
   },
   "offline": {
@@ -1249,7 +1252,10 @@
       },
       "calendar": {
         "invitation_parsing": "Analizar invitaciones por correo",
-        "invitation_parsing_desc": "Detectar invitaciones de calendario en archivos adjuntos y mostrar acciones de calendario"
+        "invitation_parsing_desc": "Detectar invitaciones de calendario en archivos adjuntos y mostrar acciones de calendario",
+        "exact_alarms": "Recordatorios a tiempo",
+        "exact_alarms_allow": "Permitir",
+        "exact_alarms_desc": "Android puede entregar los recordatorios con unos minutos de retraso. Permite «Alarmas y recordatorios» para esta aplicación para que lleguen a tiempo."
       }
     },
     "offline": {

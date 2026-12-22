@@ -787,7 +787,10 @@
       "server_cert_active": "Accesso con il certificato client “{alias}”. Tocca per sceglierne un altro.",
       "server_cert_clear": "Accedi senza il certificato",
       "server_cert_failed": "Impossibile scegliere un certificato",
-      "server_cert_hint": "Il tuo server richiede un certificato client? Scegline uno installato su questo dispositivo."
+      "server_cert_hint": "Il tuo server richiede un certificato client? Scegline uno installato su questo dispositivo.",
+      "client_id_label": "ID client OAuth",
+      "client_id_show": "Usa un ID client OAuth specifico",
+      "client_id_hint": "Solo se te ne ha dato uno l’amministratore. Lascialo vuoto e Bulwark lo sceglie per te."
     }
   },
   "offline": {
@@ -1245,7 +1248,10 @@
       },
       "calendar": {
         "invitation_parsing": "Analizza inviti via e-mail",
-        "invitation_parsing_desc": "Rileva inviti calendario negli allegati e mostra azioni calendario"
+        "invitation_parsing_desc": "Rileva inviti calendario negli allegati e mostra azioni calendario",
+        "exact_alarms": "Promemoria puntuali",
+        "exact_alarms_allow": "Consenti",
+        "exact_alarms_desc": "Android può consegnare i promemoria con qualche minuto di ritardo. Consenti «Sveglie e promemoria» per questa app per riceverli in orario."
       }
     },
     "offline": {
