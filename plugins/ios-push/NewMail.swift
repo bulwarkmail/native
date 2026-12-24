@@ -69,11 +69,14 @@ enum NewMail {
     // nothing new in the Inbox can be for mail filed into another folder.
     let shownAt = defaults.double(forKey: shownAtPrefix + key)
     let known = Set(notified?.ids ?? [])
-    if let first = emails.first, emails.allSatisfy({ known.contains($0.id) }),
-       abs(now.timeIntervalSince1970 - shownAt) < repeatWindow {
+    let withinRepeat = abs(now.timeIntervalSince1970 - shownAt) < repeatWindow
+    if !lookUp, let first = emails.first, emails.allSatisfy({ known.contains($0.id) }), withinRepeat {
       return Claim(shown: [], repeated: first)
     }
     let shown = lookUp ? fresh(emails, notified: notified, now: now) : emails
+    if shown.isEmpty, lookUp, let first = emails.first, known.contains(first.id), withinRepeat {
+      return Claim(shown: [], repeated: first)
+    }
     if !shown.isEmpty {
       write(noting(shown, in: notified), for: key, defaults: defaults)
       defaults.set(now.timeIntervalSince1970, forKey: shownAtPrefix + key)

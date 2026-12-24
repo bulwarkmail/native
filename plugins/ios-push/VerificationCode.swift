@@ -63,7 +63,7 @@ enum VerificationCode {
   private static let ownLineBefore = regex("(?:^|\\n)[\\t ]*$")
   private static let ownLineAfter = regex("^[\\t ]*(?:\\n|$)")
 
-  private static let invisible = regex("[\\u{00ad}\\u{200b}-\\u{200f}\\u{2060}\\u{feff}\\u{034f}]")
+  private static let invisible = regex("[\\x{00ad}\\x{200b}-\\x{200f}\\x{2060}\\x{feff}\\x{034f}]")
   private static let links = regex("https?://\\S+|www\\.\\S+", .caseInsensitive)
   private static let addresses = regex("(?<!\\S)\\S*@\\S+")
   private static let horizontalSpaces = regex("[^\\S\\n]+")
