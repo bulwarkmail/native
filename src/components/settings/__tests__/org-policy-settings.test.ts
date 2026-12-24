@@ -56,7 +56,7 @@ describe('organisation policy on the settings pages', () => {
     expect(layout).toContain('withoutArchive(swipeOptions(t), archiveEnabled)');
     expect(layout).toContain('value={swipeActionShown(swipeRightAction, archiveEnabled)}');
     expect(layout).toContain('value={swipeActionShown(swipeLeftAction, archiveEnabled)}');
-    expect(layout).toMatch(/withoutArchive\(ALL_QUICK_ACTIONS\.map\([\s\S]*?\), archiveEnabled\)/);
+    expect(layout).toMatch(/withoutArchive\(READER_BAR_CHOICES\.map\([\s\S]*?\), archiveEnabled\)/);
     expect(layout).toContain('const bottomActions = bottomQuickActionsFor(bottomQuickActionsRaw, archiveEnabled);');
 
     const reading = settings('ReadingSettings');
