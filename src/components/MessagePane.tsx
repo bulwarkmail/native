@@ -15,13 +15,15 @@ interface Props {
   /** The screen's stack navigation; the viewer gets a copy that keeps it in the pane. */
   navigation: Pick<NativeStackNavigationProp<RootStackParamList>, 'navigate'>;
   /** The message left the list (deleted, archived, moved, marked spam). */
-  onRemoved: (emailId?: string) => void;
+  onRemoved: (emailId?: string, alsoRemoved?: string[]) => void;
   /** The viewer opened another message (`useMessagePane().replace`). */
   onReplace: (params: ThreadParams) => void;
   /** The pager moved to another message. */
   onActiveChange: (emailId: string, threadId?: string) => void;
   onFollow: (page: PanePage) => void;
   onCompose: () => void;
+  onClose: () => void;
+  onMarkedUnread?: (emailId: string) => (() => void) | undefined;
 }
 
 /**
@@ -30,7 +32,7 @@ interface Props {
  * navigation that keeps it in the pane: `goBack` means "this message is
  * done", another message replaces it, and other routes go to the stack.
  */
-export default function MessagePane({ message, navigation, onRemoved, onReplace, onActiveChange, onFollow, onCompose }: Props) {
+export default function MessagePane({ message, navigation, onRemoved, onReplace, onActiveChange, onFollow, onCompose, onClose, onMarkedUnread }: Props) {
   const c = useColors();
   const styles = React.useMemo(() => makeStyles(c), [c]);
   const t = useLocaleStore((s) => s.t);
@@ -56,6 +58,9 @@ export default function MessagePane({ message, navigation, onRemoved, onReplace,
     onFollowRef.current({ emailId, threadId });
     onActiveChangeRef.current(emailId, threadId);
   }, []);
+  const handleRemovedMessages = React.useCallback((emailIds: string[]) => {
+    onRemovedRef.current(emailIds[0], emailIds.slice(1));
+  }, []);
   const paneNavigation = React.useMemo(() => ({
     ...navigation,
     goBack: () => onRemovedRef.current(activeEmailIdRef.current),
@@ -77,6 +82,9 @@ export default function MessagePane({ message, navigation, onRemoved, onReplace,
         navigation={paneNavigation as unknown as React.ComponentProps<typeof EmailThreadScreen>['navigation']}
         embedded
         onActiveChange={handleActiveChange}
+        onLeaveToList={onClose}
+        onMarkedUnread={onMarkedUnread}
+        onRemovedMessages={handleRemovedMessages}
       />
     );
   }

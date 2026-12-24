@@ -142,6 +142,27 @@ describe('removeUnifiedPaneRow', () => {
     expect(result.next).toEqual(list[3]);
   });
 
+  it('opens the next row of the account after a whole conversation leaves the unified list', () => {
+    const list: UnifiedRowRef[] = [
+      { id: 'A', sourceAccountId: 'app-1', jmapAccountId: 'own', isShared: false },
+      { id: 'B2', sourceAccountId: 'app-1', jmapAccountId: 'own', isShared: false },
+      { id: 'B1', sourceAccountId: 'app-1', jmapAccountId: 'own', isShared: false },
+      { id: 'B1', sourceAccountId: 'app-1', jmapAccountId: 'team', isShared: true },
+      { id: 'C', sourceAccountId: 'app-1', jmapAccountId: 'own', isShared: false },
+    ];
+    const result = removeUnifiedPaneRow(
+      list,
+      { rowKey: keyOf(list[1]), index: 1, params: { emailId: 'B2' } },
+      'app-1',
+      keyOf,
+      'B2',
+      null,
+      ['B2', 'B1'],
+    );
+    expect(result.rows.map(keyOf)).toEqual([keyOf(list[0]), keyOf(list[3]), keyOf(list[4])]);
+    expect(result.next).toEqual(list[4]);
+  });
+
   it('closes the pane when the only row in the inbox is removed', () => {
     const list: UnifiedRowRef[] = [
       { id: 'M1', sourceAccountId: 'app-1', jmapAccountId: 'own', isShared: false },
