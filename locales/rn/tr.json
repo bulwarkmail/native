@@ -1154,7 +1154,6 @@
     "layout": {
       "description": "Mobil için e-posta listesi etkileşimlerini ayarlayın.",
       "quick_actions": {
-        "description": "Açık bir e-postanın altında Önceki/Sonraki arasında gösterilen üç düğme. Varsayılan olarak Yanıtla, Tümünü Yanıtla ve İlet.",
         "label": "Okuyucu hızlı işlemleri",
         "mark_unread": "Okundu/Okunmadı olarak işaretle",
         "relocated": "{count, plural, one {{actions} üst araç çubuğuna taşınır, böylece kullanmaya devam edebilirsiniz.} other {{actions} üst araç çubuğuna taşınır, böylece kullanmaya devam edebilirsiniz.}}",

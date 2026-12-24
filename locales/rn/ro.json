@@ -1153,7 +1153,6 @@
     "layout": {
       "description": "Ajustați interacțiunile listei de e-mailuri pentru mobil.",
       "quick_actions": {
-        "description": "Cele trei butoane afișate între Anterior/Următorul în partea de jos a unui e-mail deschis. Implicit: Răspunde, Răspunde tuturor și Redirecționează.",
         "label": "Acțiuni rapide în cititor",
         "mark_unread": "Marcați ca citit/necitit",
         "relocated": "{count, plural, one {{actions} a fost mutată în bara de sus, ca să o puteți folosi în continuare.} few {{actions} au fost mutate în bara de sus, ca să le puteți folosi în continuare.} other {{actions} au fost mutate în bara de sus, ca să le puteți folosi în continuare.}}",

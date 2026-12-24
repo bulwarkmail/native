@@ -1153,7 +1153,6 @@
     "layout": {
       "description": "モバイル向けにメール一覧の操作を調整します。",
       "quick_actions": {
-        "description": "開いたメールの下部で「前へ」と「次へ」の間に表示される3つのボタンです。デフォルトは「返信」「全員に返信」「転送」です。",
         "label": "閲覧画面のクイックアクション",
         "mark_unread": "既読／未読にする",
         "relocated": "{count, plural, other {{actions}は引き続き使用できるよう、上部のツールバーに移動されます。}}",

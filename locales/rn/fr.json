@@ -1157,7 +1157,6 @@
     "layout": {
       "description": "Ajustez les interactions de la liste des e-mails pour le mobile.",
       "quick_actions": {
-        "description": "Les trois boutons entre Précédent/Suivant en bas d'un e-mail ouvert. Par défaut : Répondre, Répondre à tous et Transférer.",
         "label": "Actions rapides de lecture",
         "mark_unread": "Marquer lu/non lu",
         "relocated": "{count, plural, one {{actions} passe dans la barre d'outils supérieure pour rester accessible.} other {{actions} passent dans la barre d'outils supérieure pour rester accessibles.}}",

@@ -1151,7 +1151,6 @@
     "layout": {
       "description": "모바일에 맞게 메일 목록 동작을 조정해요.",
       "quick_actions": {
-        "description": "열린 메일 하단의 이전/다음 사이에 표시되는 버튼 3개예요. 기본값은 답장, 전체 답장, 전달이에요.",
         "label": "읽기 화면 빠른 작업",
         "mark_unread": "읽음/읽지 않음 표시",
         "relocated": "{count, plural, other {{actions}은(는) 계속 사용할 수 있도록 상단 도구 모음으로 이동돼요.}}",

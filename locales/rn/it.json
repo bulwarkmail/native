@@ -1155,7 +1155,6 @@
     "layout": {
       "description": "Regola le interazioni dell'elenco email per il mobile.",
       "quick_actions": {
-        "description": "I tre pulsanti mostrati tra Precedente/Successivo in fondo a un'email aperta. Predefiniti: Rispondi, Rispondi a tutti e Inoltra.",
         "label": "Azioni rapide del lettore",
         "mark_unread": "Segna come letto/non letto",
         "relocated": "{count, plural, one {{actions} è stata spostata nella barra superiore, così puoi ancora usarla.} other {{actions} sono state spostate nella barra superiore, così puoi ancora usarle.}}",

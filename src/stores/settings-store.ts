@@ -13,6 +13,7 @@ import { WIDGET_OPACITIES, type WidgetOpacity } from '../widgets/theme';
 import { APP_LOCK_GRACE_OPTIONS, type AppLockGraceSeconds } from '../lib/app-lock';
 import { MAPS_PROVIDERS, type MapsProvider } from '../lib/event-links';
 import { EMPTY_NOTIFICATION_MUTES, normalizeNotificationMutes, type NotificationMutes } from '../lib/notification-mutes';
+import { DEFAULT_READER_BAR, normalizeReaderBar, type ReaderBarSlot } from '../lib/reader-bar';
 import {
   EMPTY_SETTINGS_RULES,
   isLockedSetting,
@@ -66,55 +67,8 @@ export type SignaturePosition = 'above_quote' | 'below_quote';
 export type ReplyIdentityMatch = 'exact' | 'domain';
 /** Where an "@" mention puts a picked contact who isn't a recipient yet; 'off' offers the recipients only. */
 export type MentionAddsRecipientTo = 'to' | 'cc' | 'off';
-// Actions that can be placed in the email reader's bottom quick-action bar.
-// The first three are the reply family (the default bar); any reply-family
-// action the user removes from the bar is relocated to the top toolbar so it
-// stays reachable.
-export type QuickAction =
-  | 'reply'
-  | 'replyAll'
-  | 'forward'
-  | 'delete'
-  | 'archive'
-  | 'markUnread'
-  | 'star'
-  | 'move'
-  | 'spam'
-  | 'tag';
-
-export const REPLY_QUICK_ACTIONS: QuickAction[] = ['reply', 'replyAll', 'forward'];
-
-export const ALL_QUICK_ACTIONS: QuickAction[] = [
-  'reply',
-  'replyAll',
-  'forward',
-  'delete',
-  'archive',
-  'markUnread',
-  'star',
-  'move',
-  'spam',
-  'tag',
-];
-
-// The reader bottom bar always shows exactly three quick actions (between the
-// prev/next nav buttons). Coerce any persisted value into three unique, valid
-// ids, backfilling from the reply-family default when entries are missing.
-export function normalizeBottomQuickActions(value: unknown): QuickAction[] {
-  const out: QuickAction[] = [];
-  if (Array.isArray(value)) {
-    for (const a of value) {
-      if (ALL_QUICK_ACTIONS.includes(a as QuickAction) && !out.includes(a as QuickAction)) {
-        out.push(a as QuickAction);
-      }
-    }
-  }
-  for (const d of REPLY_QUICK_ACTIONS) {
-    if (out.length >= 3) break;
-    if (!out.includes(d)) out.push(d);
-  }
-  return out.slice(0, 3);
-}
+export type { QuickAction } from '../lib/reader-bar';
+export { REPLY_QUICK_ACTIONS } from '../lib/reader-bar';
 export type ArchiveMode = 'single' | 'year' | 'month';
 export type CalendarView = 'month' | 'week' | 'day' | 'agenda';
 // 0 = Sunday, 1 = Monday, 6 = Saturday (same values as the webmail).
@@ -324,9 +278,7 @@ export interface PersistedSettings {
   // Mail list and reading pane side by side on a wide window (#93).
   readingPane: ReadingPane;
 
-  // Email reader's bottom quick-action bar (3 slots). Defaults to the reply
-  // family; reply-family actions removed from here move to the top toolbar.
-  bottomQuickActions: QuickAction[];
+  bottomQuickActions: ReaderBarSlot[];
 
   // Archive
   archiveMode: ArchiveMode;
@@ -572,7 +524,7 @@ export const DEFAULT_PERSISTED: PersistedSettings = {
   swipeMode: 'instant',
   readingPane: 'auto',
 
-  bottomQuickActions: ['reply', 'replyAll', 'forward'],
+  bottomQuickActions: [...DEFAULT_READER_BAR],
 
   archiveMode: 'single',
 
@@ -876,7 +828,7 @@ function adoptValue(k: keyof PersistedSettings, v: unknown): unknown {
   const def = DEFAULT_PERSISTED[k];
   const validator = VALIDATORS[k];
   if (validator && !validator(v)) return undefined;
-  if (k === 'bottomQuickActions') return normalizeBottomQuickActions(v);
+  if (k === 'bottomQuickActions') return normalizeReaderBar(v);
   if (k === 'notificationMutes') return normalizeNotificationMutes(v);
   // No default to compare the shape with: the validator has decided.
   if (def === null) return validator ? v : undefined;

@@ -1153,7 +1153,6 @@
     "layout": {
       "description": "Stem de interacties van de e-maillijst af op mobiel.",
       "quick_actions": {
-        "description": "De drie knoppen tussen Vorige/Volgende onderaan een geopende e-mail. Standaard Beantwoorden, Allen beantwoorden en Doorsturen.",
         "label": "Snelle acties bij lezen",
         "mark_unread": "Gelezen/ongelezen markeren",
         "relocated": "{count, plural, one {{actions} wordt naar de bovenste werkbalk verplaatst, zodat je het nog kunt gebruiken.} other {{actions} worden naar de bovenste werkbalk verplaatst, zodat je ze nog kunt gebruiken.}}",

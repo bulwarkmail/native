@@ -1153,7 +1153,6 @@
     "layout": {
       "description": "Dostosuj interakcje z listą wiadomości na urządzeniu mobilnym.",
       "quick_actions": {
-        "description": "Trzy przyciski między Poprz./Nast. na dole otwartej wiadomości. Domyślnie: Odpowiedz, Odpowiedz wszystkim i Przekaż dalej.",
         "label": "Szybkie akcje czytnika",
         "mark_unread": "Oznacz jako przeczytane/nieprzeczytane",
         "relocated": "{count, plural, one {Akcja {actions} trafia na górny pasek narzędzi, więc nadal możesz z niej korzystać.} few {Akcje {actions} trafiają na górny pasek narzędzi, więc nadal możesz z nich korzystać.} many {Akcje {actions} trafiają na górny pasek narzędzi, więc nadal możesz z nich korzystać.} other {Akcje {actions} trafiają na górny pasek narzędzi, więc nadal możesz z nich korzystać.}}",

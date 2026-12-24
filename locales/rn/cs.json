@@ -1153,7 +1153,6 @@
     "layout": {
       "description": "Přizpůsobte si ovládání seznamu e-mailů na mobilu.",
       "quick_actions": {
-        "description": "Tři tlačítka mezi Předchozí/Další v dolní části otevřeného e-mailu. Výchozí jsou Odpovědět, Odpovědět všem a Přeposlat.",
         "label": "Rychlé akce čtečky",
         "mark_unread": "Označit jako přečtené/nepřečtené",
         "relocated": "{count, plural, one {Akce {actions} se přesune na horní panel nástrojů, takže ji můžete dál používat.} few {Akce {actions} se přesunou na horní panel nástrojů, takže je můžete dál používat.} many {Akce {actions} se přesunou na horní panel nástrojů, takže je můžete dál používat.} other {Akce {actions} se přesunou na horní panel nástrojů, takže je můžete dál používat.}}",

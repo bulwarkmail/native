@@ -60,6 +60,7 @@ import {
   restoreEmailMailboxes,
   undoSpam as apiUndoSpam,
 } from '../api/email';
+import { readerBarShown, readerToolbarOptions, toolbarActionMaxWidth, TOOLBAR_ACTION_MIN, type ReaderToolbarOption } from '../lib/reader-bar';
 import {
   loadDetail, loadDetails, loadThread, patchDetail, peekDetail, peekRow, peekThread, subscribeEmailCache,
   EmailNotFoundError, type FlagsHint,
@@ -97,7 +98,6 @@ import { useSheetBottomInset } from '../lib/sheet-bottom-inset';
 import { Watermark } from '../components/Watermark';
 import { createPaneSwipeGuard } from '../lib/body-swipe';
 
-const TOOLBAR_ACTION_MIN = 48;
 
 type Props = NativeStackScreenProps<RootStackParamList, 'EmailThread'> & {
   /** Shown in a split view's detail pane: no back button. */
@@ -447,11 +447,13 @@ function EmailViewer({ route, navigation, embedded = false, onActiveChange }: Pr
     () => bottomQuickActionsFor(bottomQuickActionsRaw, archiveEnabled),
     [bottomQuickActionsRaw, archiveEnabled],
   );
+  const barSlots = React.useMemo(() => readerBarShown(bottomActions, paged), [bottomActions, paged]);
+  const barVisible = barSlots.length > 0;
   // Any reply-family action the user pulled out of the bottom bar is surfaced
   // in the top toolbar so it stays reachable.
   const relocatedActions = React.useMemo(
-    () => REPLY_QUICK_ACTIONS.filter((a) => !bottomActions.includes(a)),
-    [bottomActions],
+    () => REPLY_QUICK_ACTIONS.filter((a) => !barSlots.includes(a)),
+    [barSlots],
   );
 
   // A group account's messages are tagged with its shared tags (#1310).
@@ -1075,7 +1077,7 @@ function EmailViewer({ route, navigation, embedded = false, onActiveChange }: Pr
     },
   };
 
-  const bottomBarHeight = 60 + Math.max(insets.bottom, 4);
+  const bottomBarHeight = barVisible ? 60 + Math.max(insets.bottom, 4) : insets.bottom;
 
   // Track the visible keyboard obstruction so quick reply stays visible and
   // the bottom bar hides while typing.
@@ -1083,10 +1085,21 @@ function EmailViewer({ route, navigation, embedded = false, onActiveChange }: Pr
 
   // Drop optional toolbar buttons on narrow screens.
   const toolbarWidth = windowWidth - headerLeading;
-  const toolbarFits = (optional: number) => headerLeading === 0
-    || spacing.sm * 2 + (embedded ? 0 : componentSizes.buttonLg) + (relocatedActions.length + 3 + optional) * TOOLBAR_ACTION_MIN <= toolbarWidth;
+  const toolbarSpace = (embedded ? pageWidth : windowWidth) - headerLeading - insets.left - insets.right
+    - spacing.sm * 2 - (embedded ? 0 : componentSizes.buttonLg);
+  const toolbarFits = (optional: number) => (headerLeading === 0 && relocatedActions.length === 0)
+    || (relocatedActions.length + 3 + optional) * TOOLBAR_ACTION_MIN <= toolbarSpace;
   const showMarkUnread = toolbarWidth >= 340 && toolbarFits(1);
   const showArchive = toolbarWidth >= 400 && canArchive && toolbarFits(showMarkUnread ? 2 : 1);
+  const phoneToolbarAvailable: ReaderToolbarOption[] = [
+    ...(canArchive ? ['archive' as const] : []),
+    ...(sourceMailbox ? ['move' as const] : []),
+    ...(canToggleSpam ? ['spam' as const] : []),
+    'markUnread',
+  ];
+  const phoneToolbar = readerToolbarOptions(phoneToolbarAvailable, relocatedActions.length, toolbarSpace);
+  const toolbarButtons = relocatedActions.length
+    + (wideWindow ? 3 + Number(showMarkUnread) + Number(showArchive) : 2 + phoneToolbar.length);
 
   // The active message read as plain text, and whether it has HTML to switch from.
   const activePlainView = email ? plainOverrides[email.id] ?? plainTextMode : false;
@@ -1112,10 +1125,22 @@ function EmailViewer({ route, navigation, embedded = false, onActiveChange }: Pr
             <ArrowLeft size={22} color={c.text} />
           </Pressable>
         )}
+        <ToolbarActionMax.Provider value={toolbarActionMaxWidth(relocatedActions.length, toolbarButtons, toolbarSpace)}>
         <View style={styles.toolbarActions}>
+          {relocatedActions.map((id) => {
+            const def = quickActionRegistry[id];
+            return (
+              <ToolbarButton
+                key={id}
+                icon={def.icon(18, c.textSecondary)}
+                label={def.label}
+                onPress={def.onPress}
+              />
+            );
+          })}
           {!wideWindow ? (
             <>
-              {canArchive && (
+              {phoneToolbar.includes('archive') && (
                 <ToolbarButton
                   icon={<Archive size={18} color={c.textSecondary} />}
                   label={t('email_viewer.archive', 'Archive')}
@@ -1127,31 +1152,33 @@ function EmailViewer({ route, navigation, embedded = false, onActiveChange }: Pr
                 label={t('email_viewer.delete', 'Delete')}
                 onPress={onDelete}
               />
-              {!!sourceMailbox && (
+              {phoneToolbar.includes('move') && (
                 <ToolbarButton
                   icon={<FolderInput size={18} color={c.textSecondary} />}
                   label={t('email_viewer.move', 'Move')}
                   onPress={() => setMoveMenuOpen(true)}
                 />
               )}
-              {canToggleSpam && (
+              {phoneToolbar.includes('spam') && (
                 <ToolbarButton
                   icon={isInJunk ? <ShieldCheck size={18} color={c.success} /> : <ShieldAlert size={18} color={c.error} />}
                   label={isInJunk ? t('email_viewer.not_spam_short', 'Not spam') : t('email_viewer.spam.button_title', 'Report spam')}
                   onPress={onToggleSpam}
                 />
               )}
-              <ToolbarButton
-                icon={
-                  unread ? (
-                    <MailOpen size={18} color={c.textSecondary} />
-                  ) : (
-                    <Mail size={18} color={c.textSecondary} />
-                  )
-                }
-                label={unread ? t('email_viewer.read', 'Read') : t('email_viewer.unread', 'Unread')}
-                onPress={onToggleUnread}
-              />
+              {phoneToolbar.includes('markUnread') && (
+                <ToolbarButton
+                  icon={
+                    unread ? (
+                      <MailOpen size={18} color={c.textSecondary} />
+                    ) : (
+                      <Mail size={18} color={c.textSecondary} />
+                    )
+                  }
+                  label={unread ? t('email_viewer.read', 'Read') : t('email_viewer.unread', 'Unread')}
+                  onPress={onToggleUnread}
+                />
+              )}
               <ToolbarButton
                 icon={<MoreVertical size={18} color={c.textSecondary} />}
                 label={t('email_viewer.more', 'More')}
@@ -1160,17 +1187,6 @@ function EmailViewer({ route, navigation, embedded = false, onActiveChange }: Pr
             </>
           ) : (
             <>
-              {relocatedActions.map((id) => {
-                const def = quickActionRegistry[id];
-                return (
-                  <ToolbarButton
-                    key={id}
-                    icon={def.icon(18, c.textSecondary)}
-                    label={def.label}
-                    onPress={def.onPress}
-                  />
-                );
-              })}
               <ToolbarButton
                 icon={<Trash2 size={18} color={c.textSecondary} />}
                 label={t('email_viewer.delete', 'Delete')}
@@ -1215,6 +1231,7 @@ function EmailViewer({ route, navigation, embedded = false, onActiveChange }: Pr
             </>
           )}
         </View>
+        </ToolbarActionMax.Provider>
       </View>
 
       {error && !email ? (() => {
@@ -1335,21 +1352,36 @@ function EmailViewer({ route, navigation, embedded = false, onActiveChange }: Pr
           </View>
 
           {/* Bottom action bar (hidden while keyboard is up so quick reply stays visible) */}
-          {kbObstruction === 0 && (
+          {barVisible && kbObstruction === 0 && (
             <View style={[styles.bottomBar, { paddingBottom: Math.max(insets.bottom, 4), paddingLeft: insets.left, paddingRight: insets.right }]}>
-              {paged && (
-                <BottomBarButton
-                  icon={<ChevronLeft size={20} color={c.textMuted} />}
-                  label={t('email_viewer.previous', 'Prev')}
-                  onPress={prevEmail ? () => goToIndex(currentIndex - 1) : undefined}
-                  disabled={!prevEmail}
-                />
-              )}
-              {bottomActions.map((id) => {
-                const def = quickActionRegistry[id];
+              {barSlots.map((slot, index) => {
+                if (slot === 'none') return <View key={`none-${index}`} style={styles.bottomBarBtn} />;
+                if (slot === 'prev') {
+                  return (
+                    <BottomBarButton
+                      key={slot}
+                      icon={<ChevronLeft size={20} color={c.textMuted} />}
+                      label={t('email_viewer.previous', 'Prev')}
+                      onPress={prevEmail ? () => goToIndex(currentIndex - 1) : undefined}
+                      disabled={!prevEmail}
+                    />
+                  );
+                }
+                if (slot === 'next') {
+                  return (
+                    <BottomBarButton
+                      key={slot}
+                      icon={<ChevronRight size={20} color={c.textMuted} />}
+                      label={t('email_viewer.next', 'Next')}
+                      onPress={nextEmail ? () => goToIndex(currentIndex + 1) : undefined}
+                      disabled={!nextEmail}
+                    />
+                  );
+                }
+                const def = quickActionRegistry[slot];
                 return (
                   <BottomBarButton
-                    key={id}
+                    key={slot}
                     icon={def.icon(20, c.textSecondary)}
                     label={def.label}
                     onPress={def.available ? def.onPress : undefined}
@@ -1357,14 +1389,6 @@ function EmailViewer({ route, navigation, embedded = false, onActiveChange }: Pr
                   />
                 );
               })}
-              {paged && (
-                <BottomBarButton
-                  icon={<ChevronRight size={20} color={c.textMuted} />}
-                  label={t('email_viewer.next', 'Next')}
-                  onPress={nextEmail ? () => goToIndex(currentIndex + 1) : undefined}
-                  disabled={!nextEmail}
-                />
-              )}
             </View>
           )}
         </>
@@ -2360,6 +2384,8 @@ function MoreMenuItem({
   );
 }
 
+const ToolbarActionMax = React.createContext<number | undefined>(undefined);
+
 function ToolbarButton({
   icon, label, onPress,
 }: { icon: React.ReactNode; label: string; onPress?: () => void }) {
@@ -2370,10 +2396,11 @@ function ToolbarButton({
   const labelsSetting = useSettingsStore((s) => s.showToolbarLabels);
   const { shortHeight } = useLayout();
   const showLabels = labelsSetting && !shortHeight;
+  const maxWidth = React.useContext(ToolbarActionMax);
   return (
     <Pressable
       onPress={onPress}
-      style={styles.toolbarAction}
+      style={[styles.toolbarAction, { maxWidth }]}
       hitSlop={6}
       accessibilityLabel={label}
     >
