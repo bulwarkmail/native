@@ -2065,6 +2065,16 @@
         "delay_5s": "5 másodperc után",
         "never": "Soha"
       },
+      "return_to_list_after_action": {
+        "label": "Visszatérés a listához törlés, archiválás, áthelyezés vagy olvasatlanként jelölés után"
+      },
+      "after_action": {
+        "label": "Törlés, archiválás, áthelyezés vagy olvasatlanként jelölés után",
+        "automatic": "Automatikus",
+        "automatic_description": "Következő üzenet, ha a lista látható marad, egyébként vissza a listához.",
+        "list": "Visszatérés a listához",
+        "next": "Következő üzenet megnyitása"
+      },
       "delete_action": {
         "label": "Törlés művelet",
         "description": "Mi történjen az e-mail törlésekor",
@@ -2300,10 +2310,6 @@
         "off": "Kikapcsolva",
         "seconds": "{seconds} másodperc",
         "unsupported": "A jelenlegi fiók nem támogatja a késleltetett küldést. A beállítás más fiókokhoz elmentésre kerül."
-      },
-      "return_to_list_after_action": {
-        "label": "Visszatérés a listához törlés, archiválás, áthelyezés vagy olvasatlanként jelölés után",
-        "description": "A megnyitott üzenet törlése, archiválása, áthelyezése, spamként jelentése vagy olvasatlanként való megjelölése után visszatérés az üzenetlistához a következő üzenet megnyitása helyett."
       },
       "swipe_right_action": {
         "label": "Jobbra húzás művelete (mobil)",
@@ -4203,8 +4209,7 @@
     "collapse_named": "Beszélgetés összecsukása: {subject}"
   },
   "conversation_pane": {
-    "show_older": "{count, plural, one {# régebbi üzenet megjelenítése} other {# régebbi üzenet megjelenítése}}",
-    "return_to_list_follows_layout": "Amíg nem módosítja, az elrendezést követi: ki van kapcsolva, ha a lista és az üzenet egymás mellett van, egyébként be."
+    "show_older": "{count, plural, one {# régebbi üzenet megjelenítése} other {# régebbi üzenet megjelenítése}}"
   },
   "mail_p3_conv": {
     "sidebar_account_switcher_description": "Megjeleníti a fiókváltót a mappák fölött. Kikapcsolva a navigációs sávon lévő avatárral válthat fiókot."

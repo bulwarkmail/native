@@ -2,6 +2,8 @@ import React from 'react';
 import { useAuthStore } from '../stores/auth-store';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import type { RootStackParamList } from '../navigation/types';
+import type { Email } from '../api/types';
+import { collapseThreads } from './thread-utils';
 
 export type ThreadParams = RootStackParamList['EmailThread'];
 
@@ -32,6 +34,37 @@ export function rowAfterRemoval<T>(
   for (let i = start; i < rows.length && next === undefined; i++) if (eligible(rows[i])) next = rows[i];
   for (let i = start - 1; i >= 0 && next === undefined; i--) if (eligible(rows[i])) next = rows[i];
   return next !== undefined && keyOf(next) !== open.rowKey ? next : null;
+}
+
+export function pendingStillListed(
+  pending: ReadonlySet<string>,
+  emails: readonly Email[],
+  keyOf: (email: Email) => string,
+): ReadonlySet<string> {
+  if (pending.size === 0) return pending;
+  const listed = new Set(emails.map(keyOf));
+  const kept = [...pending].filter((key) => listed.has(key));
+  return kept.length === pending.size ? pending : new Set(kept);
+}
+
+export function paneRows(emails: readonly Email[], removed: ReadonlySet<string>, keyOf: (email: Email) => string, disableThreading: boolean): Email[] {
+  return collapseThreads(removed.size === 0 ? [...emails] : emails.filter((email) => !removed.has(keyOf(email))), disableThreading);
+}
+
+export function paneNextAfterRemoval(
+  emails: readonly Email[],
+  pending: ReadonlySet<string>,
+  open: Pick<PaneMessage, 'rowKey' | 'index'>,
+  gone: readonly string[],
+  keyOf: (email: Email) => string,
+  disableThreading: boolean,
+): { pending: ReadonlySet<string>; rows: Email[]; next: Email | null } {
+  const leaving = new Set(gone);
+  const earlier = new Set([...pendingStillListed(pending, emails, keyOf)].filter((key) => !leaving.has(key)));
+  const at = paneRows(emails, earlier, keyOf, disableThreading).findIndex((row) => keyOf(row) === open.rowKey);
+  const removed = new Set([...earlier, ...leaving]);
+  const rows = paneRows(emails, removed, keyOf, disableThreading);
+  return { pending: removed, rows, next: rowAfterRemoval(rows, { rowKey: open.rowKey, index: at >= 0 ? at : open.index }, keyOf) };
 }
 
 export interface PanePage {

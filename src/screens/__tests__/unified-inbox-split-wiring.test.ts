@@ -52,6 +52,6 @@ describe('unified inbox split view wiring', () => {
   });
 
   it('moves on within the same account after a removal', () => {
-    expect(src).toMatch(/const \{ rows, next \} = removeUnifiedPaneRow\(emailsRef\.current, current, active, rowKey, removedEmailId, activePageRef\.current\);/);
+    expect(src).toMatch(/const \{ rows, next \} = removeUnifiedPaneRow\(emailsRef\.current, current, active, rowKey, removedEmailId, activePageRef\.current, alsoRemoved\);/);
   });
 });
