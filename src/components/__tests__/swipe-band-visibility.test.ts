@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import { createRequire } from 'node:module';
 import * as swipeGesture from '../swipe-gesture';
 import * as swipePressGuard from '../swipe-press-guard';
+import * as sideDrawer from '../../lib/side-drawer';
 
 const requireFromRoot = createRequire(path.resolve(__dirname, '..', '..', '..', 'package.json'));
 
@@ -84,6 +85,7 @@ function mountSwipeableRow(initialProps: {
   rightAction: string;
   mode?: 'instant' | 'reveal';
   context: { unread: boolean; starred: boolean; pinned: boolean; inJunk?: boolean; inArchive?: boolean };
+  edgePull?: boolean;
 }) {
   const states: unknown[] = [];
   const refs: Array<{ current: unknown }> = [];
@@ -104,6 +106,8 @@ function mountSwipeableRow(initialProps: {
 
   const scrollLockContext = {};
   const scrollGestureContext = {};
+  const sideDrawerPullContext = {};
+  const { edgePull = false, ...rowProps } = initialProps;
   const reactMock = {
     __esModule: true,
     default: null as unknown,
@@ -131,7 +135,10 @@ function mountSwipeableRow(initialProps: {
       return prev.value as T;
     },
     useEffect: () => undefined,
-    useContext: (ctx: unknown) => (ctx === scrollGestureContext ? [] : { hold: () => () => undefined }),
+    useContext: (ctx: unknown) => {
+      if (ctx === sideDrawerPullContext) return edgePull ? {} : null;
+      return ctx === scrollGestureContext ? [] : { hold: () => () => undefined };
+    },
     memo: <T,>(component: T) => component,
   };
   reactMock.default = reactMock;
@@ -231,6 +238,7 @@ function mountSwipeableRow(initialProps: {
       enabled: () => api,
       manualActivation: () => api,
       blocksExternalGesture: () => api,
+      hitSlop: (slop: unknown) => { callbacks.__hitSlop = () => slop; return api; },
       activeOffsetX: () => api,
       failOffsetY: () => api,
       onTouchesDown: (cb: (...args: unknown[]) => unknown) => { callbacks.onTouchesDown = cb; return api; },
@@ -257,6 +265,7 @@ function mountSwipeableRow(initialProps: {
         Pressable: 'Pressable',
         StyleSheet: { create: <T,>(s: T) => s, absoluteFill: { position: 'absolute', left: 0, right: 0, top: 0, bottom: 0 } },
         Dimensions: { get: () => ({ width: 390, height: 844 }) },
+        I18nManager: { isRTL: false },
       };
     }
     if (id === 'react-native-gesture-handler') {
@@ -292,6 +301,8 @@ function mountSwipeableRow(initialProps: {
     if (id === '../lib/haptics') return { haptic: () => undefined };
     if (id === './swipe-gesture') return swipeGesture;
     if (id === './swipe-press-guard') return swipePressGuard;
+    if (id === './side-drawer-edge') return { SideDrawerPullGestureContext: sideDrawerPullContext };
+    if (id === '../lib/side-drawer') return sideDrawer;
     if (id === './SwipeLockedFlatList') {
       return { SwipeScrollLockContext: scrollLockContext, SwipeScrollGestureContext: scrollGestureContext };
     }
@@ -305,7 +316,7 @@ function mountSwipeableRow(initialProps: {
 
   const firedActions: string[] = [];
   let props: Record<string, unknown> = {
-    ...initialProps,
+    ...rowProps,
     onAction: (action: string) => firedActions.push(action),
     children: makeElement('RowContent', {}),
   };
@@ -697,5 +708,20 @@ describe('swipe action band visibility', () => {
     gesture.onUpdate?.({ translationX: -30, translationY: 0 });
     expect(armedProgress.value).toBe(0);
     expect(fillHandle!.current.backgroundColor).toBe(mutedArchiveColor);
+  });
+
+  it('leaves a swipe that starts at the screen edge to the side drawer on a screen that has one', () => {
+    const slopFor = (edgePull: boolean) => {
+      const row = mountSwipeableRow({
+        leftAction: 'archive',
+        rightAction: 'read',
+        mode: 'instant',
+        context: { unread: true, starred: false, pinned: false },
+        edgePull,
+      });
+      return row.getGesture().__hitSlop?.();
+    };
+    expect(slopFor(true)).toEqual({ left: -sideDrawer.SIDE_DRAWER_EDGE_WIDTH });
+    expect(slopFor(false)).toBeUndefined();
   });
 });

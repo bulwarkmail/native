@@ -54,7 +54,7 @@ export function listPaneWidth(windowWidth: number): number {
  */
 export const TAB_RAIL_WIDTH = 86;
 /** Width of the permanent folder sidebar (SidebarDrawer; the webmail's default sidebar is 256 px). */
-export const DOCKED_WIDTH = 272;
+export const DOCKED_WIDTH = 256;
 /**
  * Narrowest reading pane beside the list: a 360 dp phone, the narrowest
  * screen the reader is laid out for. Below it the message (or the contact

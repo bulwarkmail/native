@@ -5,7 +5,7 @@ import {
   I18nManager,
   View,
   Text,
-  StyleSheet,
+  Platform, StyleSheet,
   Pressable,
   ActivityIndicator,
   useWindowDimensions,
@@ -65,6 +65,8 @@ import {
   type RecurrenceEditScope,
 } from '../components/calendar/RecurrenceScopeDialog';
 import { CalendarSidebarDrawer, type DrawerViewOption } from '../components/calendar/CalendarSidebarDrawer';
+import { createAfterDismissQueue } from '../lib/after-modal-dismiss';
+import { SideDrawerPullArea, useSideDrawerPull } from '../components/SideDrawerModal';
 import { CalendarFab } from '../components/calendar/CalendarFab';
 import { MonthDropdown } from '../components/calendar/MonthDropdown';
 import { TasksSheet } from '../components/calendar/TasksSheet';
@@ -271,6 +273,12 @@ export default function CalendarScreen() {
   );
   const [pendingAction, setPendingAction] = React.useState<PendingAction>(null);
   const [sidebarVisible, setSidebarVisible] = React.useState(false);
+  const drawerPull = useSideDrawerPull({ onOpen: () => setSidebarVisible(true), onClose: () => setSidebarVisible(false) });
+  const afterSidebar = React.useRef(createAfterDismissQueue(Platform.OS)).current;
+  const openAfterSidebar = (open: () => void) => {
+    setSidebarVisible(false);
+    afterSidebar.run(open);
+  };
   const [tasksVisible, setTasksVisible] = React.useState(false);
   const [importVisible, setImportVisible] = React.useState(false);
   const [subscriptionsVisible, setSubscriptionsVisible] = React.useState(false);
@@ -1141,7 +1149,7 @@ export default function CalendarScreen() {
     [jumpTo, visibleDate, focus.date],
   );
 
-  return (
+  const screen = (
     <SafeAreaView style={styles.container} edges={['top', 'left', 'right']}>
       <View style={besideControls(styles.header)}>
         {showBackToMonth ? (
@@ -1449,6 +1457,7 @@ export default function CalendarScreen() {
 
       <CalendarSidebarDrawer
         visible={sidebarVisible}
+        pull={drawerPull}
         views={viewOptions}
         activeView={viewMode}
         onSelectView={(key) => {
@@ -1466,9 +1475,10 @@ export default function CalendarScreen() {
         chosenDefaultId={chosenDefaultId}
         onToggle={toggleCalendarVisibility}
         onClose={() => setSidebarVisible(false)}
-        onImport={() => { setSidebarVisible(false); setImportVisible(true); }}
-        onManageSubscriptions={() => { setSidebarVisible(false); setSubscriptionsVisible(true); }}
-        onCreate={() => { setSidebarVisible(false); setCalendarEditTarget({ mode: 'create' }); }}
+        onDismiss={afterSidebar.flush}
+        onImport={() => openAfterSidebar(() => setImportVisible(true))}
+        onManageSubscriptions={() => openAfterSidebar(() => setSubscriptionsVisible(true))}
+        onCreate={() => openAfterSidebar(() => setCalendarEditTarget({ mode: 'create' }))}
         onSetDefault={(cal) => {
           rememberSharedDefault('calendar', cal, useAuthStore.getState().activeAccountId);
           if (!cal.isShared) setDefaultCalendar(cal.id).catch(reportError);
@@ -1479,8 +1489,8 @@ export default function CalendarScreen() {
           // unused color (so it never reverts to a collision).
           removeSharedCalendarColor(sharedCalendarColorKey(cal));
         }}
-        onRename={(cal) => { setSidebarVisible(false); setCalendarEditTarget({ mode: 'edit', calendar: cal }); }}
-        onShare={(cal) => { setSidebarVisible(false); setShareTarget(cal); }}
+        onRename={(cal) => openAfterSidebar(() => setCalendarEditTarget({ mode: 'edit', calendar: cal }))}
+        onShare={(cal) => openAfterSidebar(() => setShareTarget(cal))}
         onClear={handleClearCalendar}
         onDelete={handleDeleteCalendar}
         onMove={handleMoveCalendar}
@@ -1541,6 +1551,7 @@ export default function CalendarScreen() {
       />
     </SafeAreaView>
   );
+  return <SideDrawerPullArea pull={drawerPull}>{screen}</SideDrawerPullArea>;
 }
 
 function makeStyles(c: ThemePalette) {

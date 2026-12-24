@@ -1,8 +1,5 @@
 import React from 'react';
 import {
-  Animated,
-  Dimensions,
-  Easing,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -18,13 +15,11 @@ import {
 import type { Calendar } from '../../api/types';
 import { radius, spacing, typography, type ThemePalette } from '../../theme/tokens';
 import { useColors, useCvdColor } from '../../theme/colors';
-import { useAnimDuration } from '../../theme/dynamic';
 import { CALENDAR_COLOR_PALETTE, calendarColorName, getCalendarColor } from '../../lib/calendar-utils';
 import { BIRTHDAY_CALENDAR_ID } from '../../lib/birthday-calendar';
 import { isWritableCalendar } from '../../lib/calendar-editability';
 import { useLocaleStore } from '../../stores/locale-store';
-import { MODAL_ORIENTATIONS } from '../../lib/modal-orientations';
-import { SafeAreaModal } from '../SafeAreaModal';
+import { SideDrawerModal, type SideDrawerPull } from '../SideDrawerModal';
 import { useCollectionNames } from '../../lib/use-collection-names';
 import { DrawerPanel } from '../DrawerPanel';
 
@@ -37,6 +32,8 @@ export interface DrawerViewOption {
 
 interface CalendarSidebarDrawerProps {
   visible: boolean;
+  pull?: SideDrawerPull;
+  onDismiss?: () => void;
   views?: DrawerViewOption[];
   activeView?: string;
   onSelectView?: (key: string) => void;
@@ -74,6 +71,8 @@ interface CalendarSidebarDrawerProps {
 
 export function CalendarSidebarDrawer({
   visible,
+  pull,
+  onDismiss,
   views,
   activeView,
   onSelectView,
@@ -99,52 +98,12 @@ export function CalendarSidebarDrawer({
 }: CalendarSidebarDrawerProps) {
   const c = useColors();
   const styles = React.useMemo(() => makeStyles(c), [c]);
-  const slideX = React.useRef(new Animated.Value(-Dimensions.get('window').width)).current;
-  const overlayOpacity = React.useRef(new Animated.Value(0)).current;
-  const openDuration = useAnimDuration(240);
-  const closeDuration = useAnimDuration(200);
   const t = useLocaleStore((s) => s.t);
   const [expandedId, setExpandedId] = React.useState<string | null>(null);
 
-  // Also kicked from the Modal's onShow — the first open fires this effect
-  // before the modal's native view exists, so that animation is dropped and
-  // the drawer stays parked off-screen until the second open.
-  const runOpen = React.useCallback(() => {
-    Animated.parallel([
-      Animated.timing(slideX, {
-        toValue: 0,
-        duration: openDuration,
-        easing: Easing.out(Easing.cubic),
-        useNativeDriver: true,
-      }),
-      Animated.timing(overlayOpacity, {
-        toValue: 1,
-        duration: openDuration,
-        useNativeDriver: true,
-      }),
-    ]).start();
-  }, [slideX, overlayOpacity, openDuration]);
-
   React.useEffect(() => {
-    if (visible) {
-      runOpen();
-    } else {
-      setExpandedId(null);
-      Animated.parallel([
-        Animated.timing(slideX, {
-          toValue: -Dimensions.get('window').width,
-          duration: closeDuration,
-          easing: Easing.in(Easing.cubic),
-          useNativeDriver: true,
-        }),
-        Animated.timing(overlayOpacity, {
-          toValue: 0,
-          duration: closeDuration,
-          useNativeDriver: true,
-        }),
-      ]).start();
-    }
-  }, [visible, runOpen, slideX, overlayOpacity, closeDuration]);
+    if (visible) setExpandedId(null);
+  }, [visible]);
 
   const hiddenSet = React.useMemo(() => new Set(hiddenCalendarIds), [hiddenCalendarIds]);
 
@@ -170,130 +129,115 @@ export function CalendarSidebarDrawer({
   };
 
   return (
-    <SafeAreaModal supportedOrientations={MODAL_ORIENTATIONS}
-      visible={visible}
-      transparent
-      animationType="none"
-      statusBarTranslucent
-      onRequestClose={onClose}
-      onShow={runOpen}
-    >
-      <Animated.View style={[styles.overlay, { opacity: overlayOpacity }]}>
-        <Pressable style={styles.overlayPress} onPress={onClose} />
-      </Animated.View>
+    <SideDrawerModal visible={visible} onClose={onClose} pull={pull} onDismiss={onDismiss}>
+      <DrawerPanel style={styles.drawerSafe}>
+        <View style={styles.header}>
+          <Pressable
+            onPress={onClose}
+            style={styles.headerClose}
+            hitSlop={8}
+            accessibilityRole="button"
+            accessibilityLabel={t('common.close', 'Close')}
+          >
+            <X size={20} color={c.text} />
+          </Pressable>
+          <Text style={styles.headerTitle}>{t('calendar.title', 'Calendar')}</Text>
+        </View>
 
-      <Animated.View
-        style={[styles.drawer, { transform: [{ translateX: slideX }] }]}
-      >
-        <DrawerPanel style={styles.drawerSafe}>
-          <View style={styles.header}>
-            <Pressable
-              onPress={onClose}
-              style={styles.headerClose}
-              hitSlop={8}
-              accessibilityRole="button"
-              accessibilityLabel={t('common.close', 'Close')}
-            >
-              <X size={20} color={c.text} />
-            </Pressable>
-            <Text style={styles.headerTitle}>{t('calendar.title', 'Calendar')}</Text>
-          </View>
-
-          <ScrollView style={styles.scroll} contentContainerStyle={styles.scrollContent} keyboardShouldPersistTaps="handled">
-            {views && views.length > 0 && (
-              <View style={styles.viewsSection}>
-                {views.map(({ key, label, Icon }) => {
-                  const active = key === activeView;
-                  return (
-                    <Pressable
-                      key={key}
-                      onPress={() => onSelectView?.(key)}
-                      style={({ pressed }) => [
-                        styles.viewRow,
-                        active && styles.viewRowActive,
-                        pressed && !active && styles.rowPressed,
-                      ]}
-                      accessibilityRole="button"
-                      accessibilityState={{ selected: active }}
-                    >
-                      <Icon size={16} color={active ? c.text : c.textSecondary} />
-                      <Text style={[styles.viewText, active && styles.viewTextActive]}>{label}</Text>
-                    </Pressable>
-                  );
-                })}
-                {onRefresh && (
+        <ScrollView style={styles.scroll} contentContainerStyle={styles.scrollContent} keyboardShouldPersistTaps="handled">
+          {views && views.length > 0 && (
+            <View style={styles.viewsSection}>
+              {views.map(({ key, label, Icon }) => {
+                const active = key === activeView;
+                return (
                   <Pressable
-                    onPress={onRefresh}
-                    style={({ pressed }) => [styles.viewRow, styles.refreshRow, pressed && styles.rowPressed]}
+                    key={key}
+                    onPress={() => onSelectView?.(key)}
+                    style={({ pressed }) => [
+                      styles.viewRow,
+                      active && styles.viewRowActive,
+                      pressed && !active && styles.rowPressed,
+                    ]}
                     accessibilityRole="button"
+                    accessibilityState={{ selected: active }}
                   >
-                    <RefreshCw size={16} color={c.textSecondary} />
-                    <Text style={styles.viewText}>{t('common.refresh', 'Refresh')}</Text>
+                    <Icon size={16} color={active ? c.text : c.textSecondary} />
+                    <Text style={[styles.viewText, active && styles.viewTextActive]}>{label}</Text>
                   </Pressable>
-                )}
-              </View>
-            )}
+                );
+              })}
+              {onRefresh && (
+                <Pressable
+                  onPress={onRefresh}
+                  style={({ pressed }) => [styles.viewRow, styles.refreshRow, pressed && styles.rowPressed]}
+                  accessibilityRole="button"
+                >
+                  <RefreshCw size={16} color={c.textSecondary} />
+                  <Text style={styles.viewText}>{t('common.refresh', 'Refresh')}</Text>
+                </Pressable>
+              )}
+            </View>
+          )}
 
-            {calendars.length === 0 && (
-              <Text style={styles.empty}>{t('calendar.drawer.no_calendars', 'No calendars yet.')}</Text>
-            )}
+          {calendars.length === 0 && (
+            <Text style={styles.empty}>{t('calendar.drawer.no_calendars', 'No calendars yet.')}</Text>
+          )}
 
-            {myCalendars.length > 0 && (
-              <Section title={t('calendar.drawer.my_calendars', 'My calendars')} calendars={myCalendars} {...sectionProps} />
-            )}
+          {myCalendars.length > 0 && (
+            <Section title={t('calendar.drawer.my_calendars', 'My calendars')} calendars={myCalendars} {...sectionProps} />
+          )}
 
-            {sharedCalendars.length > 0 && (
-              <Section title={t('calendar.drawer.shared_with_me', 'Shared with me')} calendars={sharedCalendars} {...sectionProps} />
-            )}
+          {sharedCalendars.length > 0 && (
+            <Section title={t('calendar.drawer.shared_with_me', 'Shared with me')} calendars={sharedCalendars} {...sectionProps} />
+          )}
 
-            {subscribed.length > 0 && (
-              <Section title={t('calendar.drawer.subscribed', 'Subscribed')} calendars={subscribed} {...sectionProps} />
-            )}
+          {subscribed.length > 0 && (
+            <Section title={t('calendar.drawer.subscribed', 'Subscribed')} calendars={subscribed} {...sectionProps} />
+          )}
 
-            {taskLists.length > 0 && (
-              <Section
-                title={t('ux_pim_calendar.task_lists', 'Task lists')}
-                calendars={taskLists}
-                {...sectionProps}
-                onSetDefault={undefined}
-              />
-            )}
+          {taskLists.length > 0 && (
+            <Section
+              title={t('ux_pim_calendar.task_lists', 'Task lists')}
+              calendars={taskLists}
+              {...sectionProps}
+              onSetDefault={undefined}
+            />
+          )}
 
-            {(onImport || onManageSubscriptions || onCreate) && (
-              <View style={styles.actionsSection}>
-                {onCreate && (
-                  <Pressable
-                    onPress={onCreate}
-                    style={({ pressed }) => [styles.actionRow, pressed && styles.rowPressed]}
-                  >
-                    <Plus size={18} color={c.textSecondary} />
-                    <Text style={styles.actionText}>{t('calendar.management.new_calendar', 'New calendar')}</Text>
-                  </Pressable>
-                )}
-                {onManageSubscriptions && (
-                  <Pressable
-                    onPress={onManageSubscriptions}
-                    style={({ pressed }) => [styles.actionRow, pressed && styles.rowPressed]}
-                  >
-                    <Rss size={18} color={c.textSecondary} />
-                    <Text style={styles.actionText}>{t('calendar.subscription.section_title', 'iCal Subscriptions')}</Text>
-                  </Pressable>
-                )}
-                {onImport && (
-                  <Pressable
-                    onPress={onImport}
-                    style={({ pressed }) => [styles.actionRow, pressed && styles.rowPressed]}
-                  >
-                    <Upload size={18} color={c.textSecondary} />
-                    <Text style={styles.actionText}>{t('calendar.import.title', 'Import Calendar')}</Text>
-                  </Pressable>
-                )}
-              </View>
-            )}
-          </ScrollView>
-        </DrawerPanel>
-      </Animated.View>
-    </SafeAreaModal>
+          {(onImport || onManageSubscriptions || onCreate) && (
+            <View style={styles.actionsSection}>
+              {onCreate && (
+                <Pressable
+                  onPress={onCreate}
+                  style={({ pressed }) => [styles.actionRow, pressed && styles.rowPressed]}
+                >
+                  <Plus size={18} color={c.textSecondary} />
+                  <Text style={styles.actionText}>{t('calendar.management.new_calendar', 'New calendar')}</Text>
+                </Pressable>
+              )}
+              {onManageSubscriptions && (
+                <Pressable
+                  onPress={onManageSubscriptions}
+                  style={({ pressed }) => [styles.actionRow, pressed && styles.rowPressed]}
+                >
+                  <Rss size={18} color={c.textSecondary} />
+                  <Text style={styles.actionText}>{t('calendar.subscription.section_title', 'iCal Subscriptions')}</Text>
+                </Pressable>
+              )}
+              {onImport && (
+                <Pressable
+                  onPress={onImport}
+                  style={({ pressed }) => [styles.actionRow, pressed && styles.rowPressed]}
+                >
+                  <Upload size={18} color={c.textSecondary} />
+                  <Text style={styles.actionText}>{t('calendar.import.title', 'Import Calendar')}</Text>
+                </Pressable>
+              )}
+            </View>
+          )}
+        </ScrollView>
+      </DrawerPanel>
+    </SideDrawerModal>
   );
 }
 
@@ -508,22 +452,6 @@ function Section({
 
 function makeStyles(c: ThemePalette) {
   return StyleSheet.create({
-  overlay: {
-    ...StyleSheet.absoluteFillObject,
-    backgroundColor: 'rgba(0,0,0,0.5)',
-  },
-  overlayPress: { flex: 1 },
-  drawer: {
-    position: 'absolute',
-    top: 0,
-    bottom: 0,
-    left: 0,
-    width: '85%',
-    maxWidth: 340,
-    backgroundColor: c.secondary,
-    borderRightWidth: 1,
-    borderRightColor: c.border,
-  },
   drawerSafe: { flex: 1 },
 
   header: {

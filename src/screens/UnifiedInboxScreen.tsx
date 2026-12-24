@@ -17,6 +17,7 @@ import MessagePane from '../components/MessagePane';
 import SidebarDrawer from '../components/SidebarDrawer';
 import { MailListSubheader, MailPhoneHeader, MailSearchPill } from '../components/MailListHeader';
 import { HeaderMenuButton, screenHeaderRow } from '../components/ScreenHeader';
+import { SideDrawerPullArea, useSideDrawerPull } from '../components/SideDrawerModal';
 import { ComposeFab, LIST_BOTTOM_CLEARANCE } from '../components/ComposeFab';
 import { SwipeableRow } from '../components/SwipeableRow';
 import { SwipeLockedFlatList } from '../components/SwipeLockedFlatList';
@@ -151,6 +152,7 @@ export default function UnifiedInboxScreen({ navigation, role = 'inbox', view, w
   const [selected, setSelected] = React.useState<Set<string>>(new Set());
   const [drawerOpen, setDrawerOpen] = React.useState(false);
   const [drawerOpenAccountMenu, setDrawerOpenAccountMenu] = React.useState(false);
+  const drawerPull = useSideDrawerPull({ onOpen: () => setDrawerOpen(true), onClose: () => setDrawerOpen(false) });
   const positionsRef = React.useRef<Record<string, number>>({});
   const hasMoreRef = React.useRef(false);
   // The view the rows on screen were read for.
@@ -926,6 +928,7 @@ export default function UnifiedInboxScreen({ navigation, role = 'inbox', view, w
       {!sidebarDocked && (
         <SidebarDrawer
           visible={drawerOpen}
+          pull={drawerPull}
           openAccountMenu={drawerOpenAccountMenu}
           onClose={() => {
             setDrawerOpen(false);
@@ -938,13 +941,15 @@ export default function UnifiedInboxScreen({ navigation, role = 'inbox', view, w
 
   if (!layout.isSplit) {
     return (
-      <SafeAreaView style={styles.container} edges={['top', 'left', 'right']}>
-        {listColumn}
-      </SafeAreaView>
+      <SideDrawerPullArea pull={drawerPull}>
+        <SafeAreaView style={styles.container} edges={['top', 'left', 'right']}>
+          {listColumn}
+        </SafeAreaView>
+      </SideDrawerPullArea>
     );
   }
   // The viewer keeps clear of the top and right edges itself.
-  return (
+  const screen = (
     <View style={[styles.container, styles.split]}>
       <SafeAreaView style={[styles.listPane, { width: layout.listWidth }]} edges={['top', 'left']}>
         {listColumn}
@@ -962,6 +967,7 @@ export default function UnifiedInboxScreen({ navigation, role = 'inbox', view, w
       </View>
     </View>
   );
+  return <SideDrawerPullArea pull={drawerPull}>{screen}</SideDrawerPullArea>;
 }
 
 function makeStyles(c: ThemePalette) {

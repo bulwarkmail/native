@@ -1,6 +1,6 @@
 import React from 'react';
 import {
-  View, Text, StyleSheet, Pressable, ScrollView, Animated, Dimensions, Easing, TextInput, Alert,
+  View, Text, StyleSheet, Pressable, ScrollView, TextInput, Alert,
 } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
@@ -25,8 +25,7 @@ import { getContactDisplayName, getContactKeywords, isGroup } from '../../lib/co
 import { spacing, radius, typography, componentSizes, type ThemePalette } from '../../theme/tokens';
 import { useColors } from '../../theme/colors';
 import { useLocaleStore } from '../../stores/locale-store';
-import { MODAL_ORIENTATIONS } from '../../lib/modal-orientations';
-import { SafeAreaModal } from '../SafeAreaModal';
+import { SideDrawerModal, type SideDrawerPull } from '../SideDrawerModal';
 import { useCollectionNames } from '../../lib/use-collection-names';
 import { DrawerPanel } from '../DrawerPanel';
 
@@ -35,6 +34,7 @@ type Nav = NativeStackNavigationProp<RootStackParamList>;
 interface Props {
   visible: boolean;
   onClose: () => void;
+  pull?: SideDrawerPull;
 }
 
 function isSameCategory(a: ContactCategory, b: ContactCategory): boolean {
@@ -45,7 +45,7 @@ function isSameCategory(a: ContactCategory, b: ContactCategory): boolean {
   return true;
 }
 
-export default function ContactsSidebarDrawer({ visible, onClose }: Props) {
+export default function ContactsSidebarDrawer({ visible, onClose, pull }: Props) {
   const c = useColors();
   const collectionNames = useCollectionNames();
   const styles = React.useMemo(() => makeStyles(c), [c]);
@@ -123,30 +123,6 @@ export default function ContactsSidebarDrawer({ visible, onClose }: Props) {
   const [renameValue, setRenameValue] = React.useState('');
   const [renameBusy, setRenameBusy] = React.useState(false);
 
-  const slideX = React.useRef(new Animated.Value(-Dimensions.get('window').width)).current;
-  const overlay = React.useRef(new Animated.Value(0)).current;
-
-  // Also kicked from the Modal's onShow — the first open fires this effect
-  // before the modal's native view exists, so that animation is dropped and
-  // the drawer stays parked off-screen until the second open.
-  const runOpen = React.useCallback(() => {
-    Animated.parallel([
-      Animated.timing(slideX, { toValue: 0, duration: 240, easing: Easing.out(Easing.cubic), useNativeDriver: true }),
-      Animated.timing(overlay, { toValue: 1, duration: 240, useNativeDriver: true }),
-    ]).start();
-  }, [slideX, overlay]);
-
-  React.useEffect(() => {
-    if (visible) {
-      runOpen();
-    } else {
-      Animated.parallel([
-        Animated.timing(slideX, { toValue: -Dimensions.get('window').width, duration: 200, easing: Easing.in(Easing.cubic), useNativeDriver: true }),
-        Animated.timing(overlay, { toValue: 0, duration: 200, useNativeDriver: true }),
-      ]).start();
-    }
-  }, [visible, runOpen, slideX, overlay]);
-
   const select = (cat: ContactCategory) => {
     setSelectedCategory(cat);
     onClose();
@@ -214,165 +190,159 @@ export default function ContactsSidebarDrawer({ visible, onClose }: Props) {
   );
 
   return (
-    <SafeAreaModal supportedOrientations={MODAL_ORIENTATIONS} visible={visible} transparent animationType="none" statusBarTranslucent onRequestClose={onClose} onShow={runOpen}>
-      <Animated.View style={[styles.overlay, { opacity: overlay }]}>
-        <Pressable style={styles.overlayPress} onPress={onClose} />
-      </Animated.View>
+    <SideDrawerModal visible={visible} onClose={onClose} pull={pull}>
+      <DrawerPanel style={styles.drawerSafe}>
+        <View style={styles.header}>
+          <Pressable
+            onPress={onClose}
+            style={styles.headerClose}
+            hitSlop={8}
+            accessibilityRole="button"
+            accessibilityLabel={t('common.close', 'Close')}
+          >
+            <X size={20} color={c.text} />
+          </Pressable>
+          <Text style={styles.headerTitle}>{t('contacts.title', 'Contacts')}</Text>
+        </View>
 
-      <Animated.View style={[styles.drawer, { transform: [{ translateX: slideX }] }]}>
-        <DrawerPanel style={styles.drawerSafe}>
-          <View style={styles.header}>
-            <Pressable
-              onPress={onClose}
-              style={styles.headerClose}
-              hitSlop={8}
-              accessibilityRole="button"
-              accessibilityLabel={t('common.close', 'Close')}
-            >
-              <X size={20} color={c.text} />
-            </Pressable>
-            <Text style={styles.headerTitle}>{t('contacts.title', 'Contacts')}</Text>
-          </View>
+        <ScrollView style={styles.scroll} contentContainerStyle={styles.scrollContent} keyboardShouldPersistTaps="handled">
+          <CategoryRow
+            icon={<Users size={16} color={c.primary} />}
+            label={t('contacts.all_contacts', 'All Contacts')}
+            count={totalCount}
+            active={selectedCategory.type === 'all'}
+            onPress={() => select({ type: 'all' })}
+          />
 
-          <ScrollView style={styles.scroll} contentContainerStyle={styles.scrollContent} keyboardShouldPersistTaps="handled">
-            <CategoryRow
-              icon={<Users size={16} color={c.primary} />}
-              label={t('contacts.all_contacts', 'All Contacts')}
-              count={totalCount}
-              active={selectedCategory.type === 'all'}
-              onPress={() => select({ type: 'all' })}
-            />
+          <SectionHeader
+            label={t('contacts.address_books.title', 'My Address Books')}
+            expanded={expanded.books}
+            onPress={() => setExpanded((e) => ({ ...e, books: !e.books }))}
+          />
+          {expanded.books && ownBooks.map(renderBook)}
 
-            <SectionHeader
-              label={t('contacts.address_books.title', 'My Address Books')}
-              expanded={expanded.books}
-              onPress={() => setExpanded((e) => ({ ...e, books: !e.books }))}
-            />
-            {expanded.books && ownBooks.map(renderBook)}
-
-            {sharedSections.map((section) => (
-              <React.Fragment key={section.accountId}>
-                <SectionHeader
-                  label={t('contacts.address_books.shared_prefix', 'Shared: {name}', { name: section.name })}
-                  icon={<Share size={12} color={c.textMuted} />}
-                  expanded={expanded.shared}
-                  onPress={() => setExpanded((e) => ({ ...e, shared: !e.shared }))}
-                />
-                {expanded.shared && section.books.map(renderBook)}
-              </React.Fragment>
-            ))}
-
-            <SectionHeader
-              label={t('contacts.tabs.groups', 'Groups')}
-              expanded={expanded.groups}
-              onPress={() => setExpanded((e) => ({ ...e, groups: !e.groups }))}
-            />
-            {expanded.groups && groups.map((g) => (
-              <CategoryRow
-                key={g.id}
-                icon={<UsersGroup size={16} color={c.textSecondary} />}
-                label={getContactDisplayName(g) || t('contacts.group', 'Group')}
-                count={memberCountByGroup.get(g.id) ?? 0}
-                active={isSameCategory(selectedCategory, { type: 'group', groupId: g.id })}
-                onPress={() => select({ type: 'group', groupId: g.id })}
+          {sharedSections.map((section) => (
+            <React.Fragment key={section.accountId}>
+              <SectionHeader
+                label={t('contacts.address_books.shared_prefix', 'Shared: {name}', { name: section.name })}
+                icon={<Share size={12} color={c.textMuted} />}
+                expanded={expanded.shared}
+                onPress={() => setExpanded((e) => ({ ...e, shared: !e.shared }))}
               />
-            ))}
-            {expanded.groups && (
+              {expanded.shared && section.books.map(renderBook)}
+            </React.Fragment>
+          ))}
+
+          <SectionHeader
+            label={t('contacts.tabs.groups', 'Groups')}
+            expanded={expanded.groups}
+            onPress={() => setExpanded((e) => ({ ...e, groups: !e.groups }))}
+          />
+          {expanded.groups && groups.map((g) => (
+            <CategoryRow
+              key={g.id}
+              icon={<UsersGroup size={16} color={c.textSecondary} />}
+              label={getContactDisplayName(g) || t('contacts.group', 'Group')}
+              count={memberCountByGroup.get(g.id) ?? 0}
+              active={isSameCategory(selectedCategory, { type: 'group', groupId: g.id })}
+              onPress={() => select({ type: 'group', groupId: g.id })}
+            />
+          ))}
+          {expanded.groups && (
+            <CategoryRow
+              icon={<UsersPlus size={16} color={c.primary} />}
+              label={t('contacts.groups.create', 'New Group')}
+              count={0}
+              active={false}
+              muted
+              onPress={() => {
+                onClose();
+                // Into the address book being viewed, like a new contact.
+                navigation.navigate('ContactForm', {
+                  asGroup: true,
+                  addressBookId: selectCreateTargetBookId(selectedCategory, addressBooks),
+                });
+              }}
+            />
+          )}
+
+          <SectionHeader
+            label={t('sidebar.tags', 'Tags')}
+            expanded={expanded.tags}
+            onPress={() => setExpanded((e) => ({ ...e, tags: !e.tags }))}
+          />
+          {expanded.tags && keywords.map((kw) => (
+            renaming === kw.keyword ? (
+              <View key={kw.keyword} style={styles.renameRow}>
+                <Tag size={16} color={c.textSecondary} />
+                <TextInput
+                  accessibilityLabel={t('contacts.rename_category', 'Rename category')}
+                  style={styles.renameInput}
+                  value={renameValue}
+                  onChangeText={setRenameValue}
+                  autoFocus
+                  returnKeyType="done"
+                  onSubmitEditing={() => { void commitRename(); }}
+                  placeholderTextColor={c.textMuted}
+                />
+                <Pressable
+                  onPress={() => { void commitRename(); }}
+                  hitSlop={6}
+                  style={styles.renameBtn}
+                  accessibilityRole="button"
+                  accessibilityLabel={t('common.save', 'Save')}
+                >
+                  <Check size={16} color={c.primary} />
+                </Pressable>
+                <Pressable
+                  onPress={() => { void deleteCategory(kw.keyword); }}
+                  hitSlop={6}
+                  style={styles.renameBtn}
+                  accessibilityRole="button"
+                  accessibilityLabel={t('contacts.delete_category', 'Delete category')}
+                >
+                  <Trash2 size={16} color={c.error} />
+                </Pressable>
+                <Pressable
+                  onPress={() => setRenaming(null)}
+                  hitSlop={6}
+                  style={styles.renameBtn}
+                  accessibilityRole="button"
+                  accessibilityLabel={t('common.cancel', 'Cancel')}
+                >
+                  <X size={16} color={c.textMuted} />
+                </Pressable>
+              </View>
+            ) : (
               <CategoryRow
-                icon={<UsersPlus size={16} color={c.primary} />}
-                label={t('contacts.groups.create', 'New Group')}
-                count={0}
-                active={false}
-                muted
-                onPress={() => {
-                  onClose();
-                  // Into the address book being viewed, like a new contact.
-                  navigation.navigate('ContactForm', {
-                    asGroup: true,
-                    addressBookId: selectCreateTargetBookId(selectedCategory, addressBooks),
-                  });
+                key={kw.keyword}
+                icon={<Tag size={16} color={c.textSecondary} />}
+                label={kw.keyword}
+                count={kw.count}
+                active={isSameCategory(selectedCategory, { type: 'keyword', keyword: kw.keyword })}
+                onPress={() => select({ type: 'keyword', keyword: kw.keyword })}
+                onLongPress={() => {
+                  setRenameValue(kw.keyword);
+                  setRenaming(kw.keyword);
                 }}
               />
-            )}
-
-            <SectionHeader
-              label={t('sidebar.tags', 'Tags')}
-              expanded={expanded.tags}
-              onPress={() => setExpanded((e) => ({ ...e, tags: !e.tags }))}
+            )
+          ))}
+          {expanded.tags && (
+            <CategoryRow
+              icon={<Tag size={16} color={c.textMuted} />}
+              label={t('contacts.no_category', 'No Category')}
+              count={uncategorizedCount}
+              active={selectedCategory.type === 'uncategorized'}
+              onPress={() => select({ type: 'uncategorized' })}
             />
-            {expanded.tags && keywords.map((kw) => (
-              renaming === kw.keyword ? (
-                <View key={kw.keyword} style={styles.renameRow}>
-                  <Tag size={16} color={c.textSecondary} />
-                  <TextInput
-                    accessibilityLabel={t('contacts.rename_category', 'Rename category')}
-                    style={styles.renameInput}
-                    value={renameValue}
-                    onChangeText={setRenameValue}
-                    autoFocus
-                    returnKeyType="done"
-                    onSubmitEditing={() => { void commitRename(); }}
-                    placeholderTextColor={c.textMuted}
-                  />
-                  <Pressable
-                    onPress={() => { void commitRename(); }}
-                    hitSlop={6}
-                    style={styles.renameBtn}
-                    accessibilityRole="button"
-                    accessibilityLabel={t('common.save', 'Save')}
-                  >
-                    <Check size={16} color={c.primary} />
-                  </Pressable>
-                  <Pressable
-                    onPress={() => { void deleteCategory(kw.keyword); }}
-                    hitSlop={6}
-                    style={styles.renameBtn}
-                    accessibilityRole="button"
-                    accessibilityLabel={t('contacts.delete_category', 'Delete category')}
-                  >
-                    <Trash2 size={16} color={c.error} />
-                  </Pressable>
-                  <Pressable
-                    onPress={() => setRenaming(null)}
-                    hitSlop={6}
-                    style={styles.renameBtn}
-                    accessibilityRole="button"
-                    accessibilityLabel={t('common.cancel', 'Cancel')}
-                  >
-                    <X size={16} color={c.textMuted} />
-                  </Pressable>
-                </View>
-              ) : (
-                <CategoryRow
-                  key={kw.keyword}
-                  icon={<Tag size={16} color={c.textSecondary} />}
-                  label={kw.keyword}
-                  count={kw.count}
-                  active={isSameCategory(selectedCategory, { type: 'keyword', keyword: kw.keyword })}
-                  onPress={() => select({ type: 'keyword', keyword: kw.keyword })}
-                  onLongPress={() => {
-                    setRenameValue(kw.keyword);
-                    setRenaming(kw.keyword);
-                  }}
-                />
-              )
-            ))}
-            {expanded.tags && (
-              <CategoryRow
-                icon={<Tag size={16} color={c.textMuted} />}
-                label={t('contacts.no_category', 'No Category')}
-                count={uncategorizedCount}
-                active={selectedCategory.type === 'uncategorized'}
-                onPress={() => select({ type: 'uncategorized' })}
-              />
-            )}
-            {expanded.tags && keywords.length > 0 && (
-              <Text style={styles.hint}>{t('contacts.rename_tag_hint_mobile', 'Long-press a tag to rename it')}</Text>
-            )}
-          </ScrollView>
-        </DrawerPanel>
-      </Animated.View>
-    </SafeAreaModal>
+          )}
+          {expanded.tags && keywords.length > 0 && (
+            <Text style={styles.hint}>{t('contacts.rename_tag_hint_mobile', 'Long-press a tag to rename it')}</Text>
+          )}
+        </ScrollView>
+      </DrawerPanel>
+    </SideDrawerModal>
   );
 }
 
@@ -445,17 +415,6 @@ function CategoryRow({
 
 function makeStyles(c: ThemePalette) {
   return StyleSheet.create({
-  overlay: { ...StyleSheet.absoluteFillObject, backgroundColor: 'rgba(0,0,0,0.5)' },
-  overlayPress: { flex: 1 },
-  drawer: {
-    position: 'absolute',
-    top: 0, bottom: 0, left: 0,
-    width: '85%',
-    maxWidth: 340,
-    backgroundColor: c.secondary,
-    borderRightWidth: 1,
-    borderRightColor: c.border,
-  },
   drawerSafe: { flex: 1 },
 
   header: {

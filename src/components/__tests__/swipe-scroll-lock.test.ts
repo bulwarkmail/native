@@ -95,6 +95,7 @@ describe('swipe scroll lock wiring', () => {
         useCallback: <T,>(fn: T) => fn,
         useMemo: <T,>(fn: () => T) => fn(),
         useRef: <T,>(current: T) => ({ current }),
+        useContext: () => null,
       };
       reactMock.default = reactMock;
       let nextGestureId = 0;
@@ -125,6 +126,7 @@ describe('swipe scroll lock wiring', () => {
           return { __esModule: true, default: { View: 'Animated.View' }, Easing: { bezier: () => ({}) }, LinearTransition: linear };
         }
         if (id === './swipe-scroll-lock') return { createScrollLock, NO_SCROLL_LOCK: { hold: () => () => undefined } };
+        if (id === './side-drawer-edge') return { SideDrawerPullGestureContext: {} };
         return requireFromRoot(id);
       };
       const mod: { exports: Record<string, unknown> } = { exports: {} };
