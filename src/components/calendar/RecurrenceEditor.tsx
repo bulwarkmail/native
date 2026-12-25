@@ -1,12 +1,12 @@
 import React from 'react';
-import { View, Text, TextInput, Pressable, StyleSheet, Platform } from 'react-native';
-import DateTimePicker from '@react-native-community/datetimepicker';
+import { View, Text, TextInput, Pressable, StyleSheet } from 'react-native';
 import { ChevronDown } from '../icons';
 import { format, parseISO } from 'date-fns';
 import type { RecurrenceRule } from '../../api/types';
 import { radius, spacing, typography, type ThemePalette } from '../../theme/tokens';
 import { useColors } from '../../theme/colors';
 import { Button } from '..';
+import { DateTimePickerDialog } from './DateTimePickerDialog';
 import { useCalendarLocale } from '../../lib/calendar-locale';
 import { formatCalendarDay } from '../../lib/calendar-system';
 import {
@@ -296,14 +296,11 @@ export function RecurrenceEditor({ rule, eventStart, onChange, onSave, onCancel 
       </View>
 
       {showUntilPicker && (
-        <DateTimePicker
+        <DateTimePickerDialog
           value={parseISO(value.untilDate)}
           mode="date"
-          display={Platform.OS === 'ios' ? 'spinner' : 'default'}
-          onChange={(_, d) => {
-            setShowUntilPicker(false);
-            if (d) update({ untilDate: format(d, 'yyyy-MM-dd') });
-          }}
+          onClose={() => setShowUntilPicker(false)}
+          onPick={(d) => update({ untilDate: format(d, 'yyyy-MM-dd') })}
         />
       )}
     </View>

@@ -12,7 +12,6 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { SafeAreaView } from '../../lib/window-controls';
-import DateTimePicker from '@react-native-community/datetimepicker';
 import {
   X,
   Calendar as CalendarIcon,
@@ -84,6 +83,7 @@ import { attendeesWithTyped } from '../../lib/calendar-participant-suggestions';
 import { ParticipantAvailability } from './ParticipantAvailability';
 import { editorAvailabilityWindow } from '../../lib/calendar-free-busy';
 import { useContactNameResolver } from '../../lib/contact-name-resolver';
+import { DateTimePickerDialog } from './DateTimePickerDialog';
 import { RecurrenceEditor } from './RecurrenceEditor';
 import { MODAL_ORIENTATIONS } from '../../lib/modal-orientations';
 import { SafeAreaModal } from '../SafeAreaModal';
@@ -1116,62 +1116,50 @@ export function EventModal({
         </ScrollView>
 
         {showStartDate && (
-          <DateTimePicker
+          <DateTimePickerDialog
             value={start}
             mode="date"
-            display={Platform.OS === 'ios' ? 'spinner' : 'default'}
-            onChange={(_, d) => {
-              setShowStartDate(false);
-              if (d) {
-                const next = new Date(start);
-                next.setFullYear(d.getFullYear(), d.getMonth(), d.getDate());
-                updateStart(next);
-              }
+            onClose={() => setShowStartDate(false)}
+            onPick={(d) => {
+              const next = new Date(start);
+              next.setFullYear(d.getFullYear(), d.getMonth(), d.getDate());
+              updateStart(next);
             }}
           />
         )}
         {showStartTime && (
-          <DateTimePicker
+          <DateTimePickerDialog
             value={start}
             mode="time"
-            display={Platform.OS === 'ios' ? 'spinner' : 'default'}
-            onChange={(_, d) => {
-              setShowStartTime(false);
-              if (d) {
-                const next = new Date(start);
-                next.setHours(d.getHours(), d.getMinutes(), 0, 0);
-                updateStart(next);
-              }
+            onClose={() => setShowStartTime(false)}
+            onPick={(d) => {
+              const next = new Date(start);
+              next.setHours(d.getHours(), d.getMinutes(), 0, 0);
+              updateStart(next);
             }}
           />
         )}
         {showEndDate && (
-          <DateTimePicker
+          <DateTimePickerDialog
             value={end}
             mode="date"
-            display={Platform.OS === 'ios' ? 'spinner' : 'default'}
-            onChange={(_, d) => {
-              setShowEndDate(false);
-              if (d) {
-                const next = new Date(end);
-                next.setFullYear(d.getFullYear(), d.getMonth(), d.getDate());
-                updateEnd(next);
-              }
+            onClose={() => setShowEndDate(false)}
+            onPick={(d) => {
+              const next = new Date(end);
+              next.setFullYear(d.getFullYear(), d.getMonth(), d.getDate());
+              updateEnd(next);
             }}
           />
         )}
         {showEndTime && (
-          <DateTimePicker
+          <DateTimePickerDialog
             value={end}
             mode="time"
-            display={Platform.OS === 'ios' ? 'spinner' : 'default'}
-            onChange={(_, d) => {
-              setShowEndTime(false);
-              if (d) {
-                const next = new Date(end);
-                next.setHours(d.getHours(), d.getMinutes(), 0, 0);
-                updateEnd(next);
-              }
+            onClose={() => setShowEndTime(false)}
+            onPick={(d) => {
+              const next = new Date(end);
+              next.setHours(d.getHours(), d.getMinutes(), 0, 0);
+              updateEnd(next);
             }}
           />
         )}
