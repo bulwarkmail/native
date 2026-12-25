@@ -1,0 +1,15 @@
+import { describe, expect, it } from 'vitest';
+import fs from 'node:fs';
+import path from 'node:path';
+
+// What the mail list's selection and move sheet act on. No React Native
+// renderer in the test env, so this checks the wiring.
+
+const src = fs.readFileSync(path.resolve(__dirname, '..', 'EmailListScreen.tsx'), 'utf8').replace(/\r\n/g, '\n');
+
+describe('mail list selection', () => {
+  it('ends with the account as well as with the folder', () => {
+    // Stalwart gives every account's Inbox the same id.
+    expect(src).toMatch(/setSelectedIds\(new Set\(\)\);\n\s+setPendingMoveId\(null\);\n\s+\}, \[listAccountId, currentMailboxId\]\);/);
+  });
+});

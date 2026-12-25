@@ -1171,10 +1171,12 @@ export default function EmailListScreen({
     });
   }, [visibleEmails]);
 
-  // Clear selection when mailbox changes
+  // Clear selection when mailbox changes. The account counts on its own:
+  // folder and message ids repeat across the accounts of a server.
   React.useEffect(() => {
     setSelectedIds(new Set());
-  }, [currentMailboxId]);
+    setPendingMoveId(null);
+  }, [listAccountId, currentMailboxId]);
 
   // `selectedIds` holds the representative rows' keys (`rowKeyOf`, unique
   // across the accounts of a list spanning accounts); every action expands to
