@@ -29,7 +29,7 @@ vi.mock('../jmap-client', () => ({
 import { jmapClient } from '../jmap-client';
 import { cancelBccCopies, groupBccCopies, type HeldSubmission } from '../bcc-copies';
 import { listScheduledEmails, sendEmail } from '../email';
-import { rescheduleWithCopies } from '../../lib/bcc-copy-actions';
+import { rescheduleWithCopies, restoredBcc } from '../../lib/bcc-copy-actions';
 import { cancelScheduledToDrafts } from '../../lib/compose-scheduled';
 import { resetSubmissionPrune } from '../submissions';
 import { createFakeSubmissionServer, RELAY_DENIED } from './fake-submission-server';
@@ -152,6 +152,25 @@ describe('while held', () => {
     expect(await listScheduledEmails()).toEqual([item]);
   });
 
+  it('moves nothing when a copy is refused, and names a copy that could not be cancelled', async () => {
+    const result = await sendEmail(OUTGOING, 'id-1', 'sent', HOUR, OPTS);
+    const [item] = await listScheduledEmails();
+    const real = fake.server.request;
+    vi.mocked(jmapClient.request).mockImplementation((async (batch: any, using?: string[]) => {
+      if (batch[0][0] === 'Email/import') return { methodResponses: [['Email/import', { notCreated: { c0: { type: 'overQuota' }, c1: { type: 'overQuota' } } }, '0']] };
+      return real(batch, using);
+    }) as never);
+    const withUploads = { ...item, bccCopies: result.bccCopies };
+    await expect(rescheduleWithCopies(withUploads, 5 * HOUR, 'drafts')).rejects.toThrow('overQuota');
+    expect(await listScheduledEmails()).toEqual([item]);
+    vi.mocked(jmapClient.request).mockImplementation(((batch: never, using?: string[]) => fake.server.request(batch, using)) as never);
+
+    const [first, second] = result.bccCopies!;
+    const moved = await rescheduleWithCopies({ ...item, bccCopies: [first, { ...second, emailSubmissionId: 'gone' }] }, 5 * HOUR, 'drafts');
+    expect(moved.missedBcc).toEqual([{ recipient: second.recipient, unconfirmed: true }]);
+    expect(submitted().filter((to) => to === second.recipient)).toHaveLength(1);
+  });
+
   it('finds the copies by conversation, Bcc list and time without the DSN extension', () => {
     const at = (s: number) => new Date(1_800_000_000_000 + s * 1000).toISOString();
     const sub = (id: string, emailId: string, to: string, s: number, threadId = 't1'): HeldSubmission => ({
@@ -163,5 +182,14 @@ describe('while held', () => {
       emails,
     );
     expect(groups.map((g) => [g.submission.id, g.copies.map((c) => c.emailSubmissionId)])).toEqual([['s1', ['s2']], ['s3', ['s4']], ['s5', []]]);
+  });
+});
+
+describe('taken back for editing', () => {
+  it('has every Bcc recipient again, without those who get it all the same', () => {
+    const sentTo = [address('to@example.com'), address('b1@example.com'), address('b2@example.com')];
+    const encrypted = { kind: 'message' as const, mode: 'pgp' as const };
+    expect(restoredBcc({ to: [address('To@example.com')], encrypted }, sentTo, ['b2@example.com'])).toEqual([address('b1@example.com')]);
+    expect(restoredBcc({ to: [address('to@example.com')], bcc: [address('b1@example.com')] }, sentTo, [])).toEqual([address('b1@example.com')]);
   });
 });

@@ -267,8 +267,9 @@ export async function cancelBccCopies(copies: readonly HeldBccCopy[], accountId:
 
 /**
  * Move held copies to another time, once `moveLead` has moved the message
- * itself. A copy that can't be made again or can't be cancelled any more
- * keeps its old time.
+ * itself. Rejects before anything moved when a copy can't be made again. One
+ * that can't be cancelled any more keeps its old time and counts as
+ * unconfirmed: a second one might reach the recipient twice.
  */
 export async function moveBccCopies<T>(
   copies: Array<HeldBccCopy & { blobId: string }>,
@@ -276,23 +277,23 @@ export async function moveBccCopies<T>(
   moveLead: () => Promise<T>,
 ): Promise<{ lead: T } & BccCopyResult> {
   const stay = send.stay ?? stayInLogin(jmapClient);
-  const { imported } = await importCopies(copies, send, stay);
+  const { imported, missed: notMade } = await importCopies(copies, send, stay);
   let lead: T;
   try {
+    if (notMade.length > 0) throw new Error(notMade[0].reason ?? 'The copies for the Bcc recipients could not be made');
     lead = await moveLead();
   } catch (err) {
     await destroyCopies(imported.map((c) => c.emailId), send.accountId, stay);
     throw err;
   }
-  const ready = new Set(imported.map((c) => c.recipient));
-  const kept = await cancelBccCopies(copies.filter((c) => ready.has(c.recipient)), send.accountId);
+  const kept = await cancelBccCopies(copies, send.accountId);
   const keptFor = new Set(kept.map((c) => c.recipient));
   await destroyCopies(imported.filter((c) => keptFor.has(c.recipient)).map((c) => c.emailId), send.accountId, stay);
   const moved = await submitImported(imported.filter((c) => !keptFor.has(c.recipient)), send, stay);
   return {
     lead,
-    held: [...copies.filter((c) => !ready.has(c.recipient)), ...kept, ...moved.held],
-    missed: moved.missed,
+    held: [...kept, ...moved.held],
+    missed: [...kept.map((c) => ({ recipient: c.recipient, unconfirmed: true })), ...moved.missed],
   };
 }
 
