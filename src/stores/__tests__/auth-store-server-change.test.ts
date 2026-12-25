@@ -107,6 +107,10 @@ import { useOfflineCacheStore } from '../offline-cache-store';
 import { useOutboxStore } from '../outbox-store';
 import { readServerFingerprint, sessionFingerprint, writeServerFingerprint } from '../../lib/server-fingerprint';
 import type { JMAPSession } from '../../api/types';
+import { jmapClient as mockedClient } from '../../api/jmap-client';
+
+// What the auth store registered for a sign-in refused later on.
+const signInRefused = vi.mocked(mockedClient.onAuthFailure).mock.calls[0][0] as unknown as () => void;
 
 const ACCOUNT = 'user@mail.example.com';
 const session = (version: string) => client.session(version) as unknown as JMAPSession;
@@ -226,6 +230,25 @@ describe('restoring the session on a replaced server', () => {
     expect(await AsyncStorage.getItem(OUTBOX_KEY)).toBeNull();
     expect(forgetPushSubscriptionExpiry).toHaveBeenCalledWith(ACCOUNT);
     expect(await readServerFingerprint(ACCOUNT)).toBe(sessionFingerprint(session('1.0')));
+  });
+});
+
+describe('reading the session again after a refused sign-in', () => {
+  it('holds the outbox until the server was checked', async () => {
+    await writeServerFingerprint(ACCOUNT, sessionFingerprint(session('1.0')));
+    expect(await useAuthStore.getState().restoreSession()).toBe(true);
+    await vi.waitFor(() => expect(useOutboxStore.getState().resumed).toBe(true));
+    let load!: () => void;
+    vi.mocked(mockedClient.loadAccount).mockReturnValueOnce(new Promise((resolve) => { load = () => resolve(true); }));
+
+    signInRefused();
+    useOutboxStore.getState().enqueue({ kind: 'destroy', emailId: 'b' });
+    await useOutboxStore.getState().flush();
+    expect(emailSets()).toEqual([]);
+
+    load();
+    await vi.waitFor(() => expect(emailSets()).toHaveLength(1));
+    expect(useOutboxStore.getState()).toMatchObject({ resumed: true, entries: [] });
   });
 });
 
