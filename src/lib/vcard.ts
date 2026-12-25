@@ -11,7 +11,7 @@ import { parseBase64DataUri } from './data-uri';
 
 // Convert RFC 9553 AnniversaryDate (PartialDate|Timestamp|string) to a vCard
 // 4.0 date, which uses the ISO 8601 basic format (RFC 6350 §4.3.1): 19850412,
-// --0412, 1985-04, 1985.
+// --0412, 1985-04, 1985, --04, ---12. Empty when there is nothing to write.
 function anniversaryDateToVcardString(date: AnniversaryDate): string {
   if (typeof date === 'string') return date;
   if (date && typeof date === 'object') {
@@ -28,9 +28,11 @@ function anniversaryDateToVcardString(date: AnniversaryDate): string {
     if (pd.year && pd.month) {
       return `${String(pd.year).padStart(4, '0')}-${String(pd.month).padStart(2, '0')}`;
     }
-    if (pd.year) return String(pd.year);
+    if (pd.year) return String(pd.year).padStart(4, '0');
+    if (pd.month) return `--${String(pd.month).padStart(2, '0')}`;
+    if (pd.day) return `---${String(pd.day).padStart(2, '0')}`;
   }
-  return String(date);
+  return '';
 }
 
 const VCARD_SEX_TO_GENDER: Record<string, string> = {
