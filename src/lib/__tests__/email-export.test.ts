@@ -201,6 +201,7 @@ describe('shareAttachment (preview)', () => {
 
     expect(jmapClientMock.ensureFreshToken).toHaveBeenCalledTimes(1);
     expect(jmapClientMock.forceRefreshToken).toHaveBeenCalledTimes(1);
+    expect(jmapClientMock.forceRefreshToken).toHaveBeenCalledWith(jmapClientMock.login);
     expect(File.downloadFileAsync).toHaveBeenCalledTimes(2);
     expect(IntentLauncher.startActivityAsync).toHaveBeenCalledTimes(1);
   });
