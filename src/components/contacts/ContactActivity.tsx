@@ -3,15 +3,16 @@ import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-nati
 import { useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { Mail as MailIcon, CalendarEvent as CalendarEventIcon } from '../icons';
-import { format, isAfter, parseISO, type Locale } from 'date-fns';
+import { format, parseISO, type Locale } from 'date-fns';
 import type { ContactCard, Email, CalendarEvent } from '../../api/types';
 import type { RootStackParamList } from '../../navigation/types';
 import { getEmails, queryEmailsByFilter } from '../../api/email';
 import { getEvents, queryEvents } from '../../api/calendar';
 import { useCalendarStore } from '../../stores/calendar-store';
 import { useLocaleStore } from '../../stores/locale-store';
-import { getEventColor } from '../../lib/calendar-utils';
-import { formatContactEventTime } from '../../lib/contact-utils';
+import { getEventColor, getEventStartDate } from '../../lib/calendar-utils';
+import { displayNow } from '../../lib/calendar-timezone';
+import { EVENT_LOOKAHEAD_DAYS, formatContactEventTime, pickUpcomingEvents } from '../../lib/contact-events';
 import { useSettingsStore } from '../../stores/settings-store';
 import { getDateFnsLocale } from '../../lib/calendar-locale';
 import { hasCalendarCapability } from '../../lib/capabilities';
@@ -22,8 +23,6 @@ import { radius, spacing, typography, componentSizes, type ThemePalette } from '
 import { useColors, useCvdColor } from '../../theme/colors';
 
 const EMAIL_LIMIT = 5;
-const EVENT_LIMIT = 5;
-const EVENT_LOOKAHEAD_DAYS = 365;
 
 type Nav = NativeStackNavigationProp<RootStackParamList>;
 
@@ -51,25 +50,8 @@ function buildEmailFilter(addresses: string[]): Record<string, unknown> {
   return { operator: 'OR', conditions };
 }
 
-function eventInvolvesContact(event: CalendarEvent, addresses: Set<string>): boolean {
-  if (event.participants) {
-    for (const p of Object.values(event.participants)) {
-      const addr = p.email?.trim().toLowerCase();
-      if (addr && addresses.has(addr)) return true;
-      if (p.sendTo) {
-        for (const target of Object.values(p.sendTo)) {
-          const m = typeof target === 'string' ? target.match(/mailto:(.+)/i) : null;
-          if (m && addresses.has(m[1].trim().toLowerCase())) return true;
-        }
-      }
-    }
-  }
-  return false;
-}
-
-function formatRelativeDate(iso: string, locale: Locale): string {
+function formatRelativeDate(d: Date, locale: Locale): string {
   try {
-    const d = parseISO(iso);
     const now = new Date();
     return d.getFullYear() === now.getFullYear()
       ? format(d, 'MMM d', { locale })
@@ -128,24 +110,6 @@ export function ContactActivity({ contact }: Props) {
     };
   }, [addressKey]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const pickUpcoming = React.useCallback((events: CalendarEvent[]): CalendarEvent[] => {
-    const addrSet = new Set(addresses);
-    const now = new Date();
-    const horizon = new Date(now.getTime() + EVENT_LOOKAHEAD_DAYS * 24 * 60 * 60 * 1000);
-    return events
-      .filter((e) => eventInvolvesContact(e, addrSet))
-      .filter((e) => {
-        try {
-          const start = parseISO(e.utcStart || e.start);
-          return isAfter(start, now) && !isAfter(start, horizon);
-        } catch {
-          return false;
-        }
-      })
-      .sort((a, b) => (a.utcStart || a.start).localeCompare(b.utcStart || b.start))
-      .slice(0, EVENT_LIMIT);
-  }, [addresses]);
-
   // Ask the server for the next year instead of relying on whatever range the
   // calendar tab happened to load (empty on a fresh start). The cached events
   // render immediately while the query is in flight.
@@ -174,8 +138,8 @@ export function ContactActivity({ contact }: Props) {
 
   const upcomingEvents = React.useMemo(() => {
     if (addresses.length === 0) return [];
-    return pickUpcoming(serverEvents ?? calendarEvents);
-  }, [serverEvents, calendarEvents, addresses, pickUpcoming]);
+    return pickUpcomingEvents(serverEvents ?? calendarEvents, addresses, displayNow());
+  }, [serverEvents, calendarEvents, addresses]);
 
   if (addresses.length === 0) return null;
 
@@ -219,7 +183,7 @@ export function ContactActivity({ contact }: Props) {
                   <View style={styles.rowContent}>
                     <View style={styles.rowTop}>
                       <Text style={styles.rowSender} numberOfLines={1}>{senderName}</Text>
-                      <Text style={styles.rowDate}>{formatRelativeDate(email.receivedAt, dateLocale)}</Text>
+                      <Text style={styles.rowDate}>{formatRelativeDate(parseISO(email.receivedAt), dateLocale)}</Text>
                     </View>
                     <Text style={styles.rowSubject} numberOfLines={1}>
                       {singleLine(email.subject) || t('contacts.activity.no_subject', '(No subject)')}
@@ -257,7 +221,7 @@ export function ContactActivity({ contact }: Props) {
                     {event.title || t('contacts.activity.no_title', '(No title)')}
                   </Text>
                   <Text style={styles.eventDate}>
-                    {formatRelativeDate(event.utcStart || event.start, dateLocale)}
+                    {formatRelativeDate(getEventStartDate(event), dateLocale)}
                   </Text>
                 </View>
               </View>

@@ -1,5 +1,4 @@
 import type {
-  CalendarEvent,
   ContactCard,
   ContactMedia,
   AnniversaryDate,
@@ -7,9 +6,7 @@ import type {
   PartialDate,
   Timestamp,
 } from '../api/types';
-import { format, parseISO } from 'date-fns';
 import { getEmailInitials } from './avatar-utils';
-import { timePattern, type TimeFormat } from './time-pattern';
 
 export function getContactDisplayName(contact: ContactCard): string {
   if (contact.name) {
@@ -303,17 +300,6 @@ export function formatPartialDate(dateInput: AnniversaryDate | string | undefine
     if (year) return String(year);
   } catch { /* an unknown locale: below */ }
   return typeof dateInput === 'string' ? dateInput : JSON.stringify(dateInput);
-}
-
-/** A contact's event time in the 12- or 24-hour setting (#1616); an all-day event says so. */
-export function formatContactEventTime(
-  event: Pick<CalendarEvent, 'start' | 'showWithoutTime'>,
-  timeFormat: TimeFormat,
-  allDayLabel: string,
-): string {
-  if (event.showWithoutTime) return allDayLabel;
-  const d = parseISO(event.start);
-  return isNaN(d.getTime()) ? '' : format(d, timePattern(timeFormat));
 }
 
 export function getBirthday(contact: ContactCard): AnniversaryDate | undefined {
