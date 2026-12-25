@@ -16,7 +16,7 @@ import {
 } from '../../stores/settings-store';
 import { useEmailStore } from '../../stores/email-store';
 import { archiveEmails, queryEmails, getEmails } from '../../api/email';
-import { ownMailboxes } from '../../lib/mailbox-tree';
+import { findArchiveMailbox, ownMailboxes } from '../../lib/mailbox-tree';
 import { useLocaleStore } from '../../stores/locale-store';
 import { usePolicyFeature, useSettingHidden, useSettingLocked } from '../../stores/policy-store';
 import { MESSAGE_ZOOM_LEVELS, type MessageZoom } from '../../lib/mail-reading';
@@ -86,9 +86,7 @@ export function ReadingSettings() {
   const handleReorganizeArchive = async () => {
     const { mailboxes, fetchMailboxes } = useEmailStore.getState();
     // Reorganising runs against the user's own archive only.
-    const archiveMailbox = ownMailboxes(mailboxes).find(
-      (m) => m.role === 'archive' || m.name.toLowerCase() === 'archive',
-    );
+    const archiveMailbox = findArchiveMailbox(ownMailboxes(mailboxes));
     if (!archiveMailbox) {
       setReorganizeResult(t('settings.email_behavior.archive_mode.no_archive', "No archive folder found."));
       return;
