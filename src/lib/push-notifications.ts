@@ -200,9 +200,10 @@ const ACCOUNT_REGISTRY_KEY = 'account-registry';
  *    or never answered by its webmail): off.
  *  - A policy cache that can't be read or parsed: on, unless the login
  *    signed in to the mail server directly.
- *  - An answer that doesn't say what the rule is (the public subset for no
- *    token or a refused one, or anything else) keeps the rule a full policy
- *    turned on (CachedPolicy.pushWithoutContent).
+ *  - The public subset (no token, such as a password login, or a refused
+ *    one) says what the rule for everyone is, on webmails that tell.
+ *  - An answer that doesn't say what the rule is keeps the one known before
+ *    (CachedPolicy.pushWithoutContent).
  */
 export async function pushWithoutContentFor(
   accountId: string,
@@ -233,7 +234,7 @@ export async function pushWithoutContentFor(
   const cached = entry as { policy?: unknown; webmailUrl?: unknown; pushWithoutContent?: unknown };
   // Only a policy from the webmail the login signs in through (policy-store activate).
   if (typeof account?.webmailUrl === 'string' && cached.webmailUrl !== account.webmailUrl) return false;
-  if (cached.pushWithoutContent === true) return true;
+  if (cached.pushWithoutContent === true || cached.pushWithoutContent === 'everyone') return true;
   const policy = sanitizePolicy(cached.policy);
   if (!policy) return true;
   if (!sessionAccounts) return pushWithoutContent(policy, null);

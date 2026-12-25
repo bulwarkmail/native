@@ -58,11 +58,13 @@ export interface CachedPolicy {
   /** Only in policies cached before configByAccount; the config now has its own entry. */
   links?: WebmailLinks;
   /**
-   * The rule pushWithoutContent, kept from the last full policy for the
-   * account while the webmail answers without saying what the rule is (the
-   * public subset, or anything else): only a full policy turns it off again.
+   * The rule pushWithoutContent, kept while the webmail answers without
+   * saying what the rule is. `true` is from a full policy for the account,
+   * and only a full policy turns it off again. 'everyone' is from the public
+   * subset, which knows only the rule for everyone (password logins get no
+   * other answer), and any answer that says the rule is off ends it.
    */
-  pushWithoutContent?: true;
+  pushWithoutContent?: true | 'everyone';
 }
 
 /** The last answer of the webmail's /api/config, kept apart from the policy (an older webmail has no policy route). */
@@ -182,10 +184,31 @@ export function pushSubjectsFor(account: AccountEntry): PolicySubject[] {
  * rule is a boolean there; an answer without it says nothing about it.
  */
 function isFullAnswer(answer: { policy: OrgPolicy; partial: boolean }): boolean {
-  if (answer.partial) return false;
-  const devices = answer.policy.organisation?.devices;
-  return !!devices && typeof devices === 'object'
-    && typeof (devices as Record<string, unknown>).pushWithoutContent === 'boolean';
+  return !answer.partial && statedPushRule(answer.policy) !== undefined;
+}
+
+/** What an answer says the rule pushWithoutContent is for everyone; undefined when it doesn't say. */
+function statedPushRule(policy: OrgPolicy): boolean | undefined {
+  const devices = policy.organisation?.devices;
+  const rule = devices && typeof devices === 'object'
+    ? (devices as Record<string, unknown>).pushWithoutContent
+    : undefined;
+  return typeof rule === 'boolean' ? rule : undefined;
+}
+
+/** The rule to keep beside `fetched` from what was cached before (CachedPolicy.pushWithoutContent). */
+function keptPushRule(
+  fetched: { policy: OrgPolicy; partial: boolean },
+  previous: CachedPolicy,
+  account: AccountEntry,
+): CachedPolicy['pushWithoutContent'] {
+  if (isFullAnswer(fetched)) return undefined;
+  if (previous.pushWithoutContent === true) return true;
+  if (isFullAnswer(previous)) {
+    return pushSubjectsFor(account).some((subject) => pushWithoutContent(previous.policy, subject)) ? true : undefined;
+  }
+  if (statedPushRule(fetched.policy) !== undefined) return undefined;
+  return previous.pushWithoutContent ?? (statedPushRule(previous.policy) ? 'everyone' : undefined);
 }
 
 function isSecureUrl(url: string): boolean {
@@ -340,13 +363,9 @@ export const usePolicyStore = create<PolicyState>()(
           if (!useAccountStore.getState().getAccountById(accountId)) return true;
           const previous = get().byAccount[accountId];
           const legacyLinks = previous?.webmailUrl === webmailUrl ? previous.links : undefined;
-          // Only a full answer, one that says what the rule is, decides it;
-          // the public subset, or any other answer without it, leaves the
-          // stored rule as it is.
-          const holdsPushRule = !!fetched && !isFullAnswer(fetched) && previous?.webmailUrl === webmailUrl && (
-            previous.pushWithoutContent === true
-            || (isFullAnswer(previous) && pushSubjectsFor(account).some((subject) => pushWithoutContent(previous.policy, subject)))
-          );
+          const pushRule = fetched && previous?.webmailUrl === webmailUrl
+            ? keptPushRule(fetched, previous, account)
+            : undefined;
           set({
             ...(fetched ? {
               byAccount: {
@@ -356,7 +375,7 @@ export const usePolicyStore = create<PolicyState>()(
                   partial: fetched.partial,
                   fetchedAt: Date.now(),
                   webmailUrl,
-                  ...(holdsPushRule ? { pushWithoutContent: true as const } : {}),
+                  ...(pushRule ? { pushWithoutContent: pushRule } : {}),
                 },
               },
             } : {}),
