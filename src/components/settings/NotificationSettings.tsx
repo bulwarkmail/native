@@ -51,6 +51,7 @@ import {
   saveUnifiedPushDistributor,
 } from '../../lib/unified-push';
 import { canBadgeAppIcon } from '../../lib/app-badge';
+import { intlLocale } from '../../lib/intl-locale';
 import { isAccountMuted, setAccountMuted } from '../../lib/notification-mutes';
 import { jmapClient } from '../../api/jmap-client';
 import { APP_NAME } from './AboutSettings';
@@ -95,6 +96,7 @@ export function NotificationSettings() {
   const c = useColors();
   const styles = React.useMemo(() => makeStyles(c), [c]);
   const t = useLocaleStore((s) => s.t);
+  const locale = useLocaleStore((s) => s.locale);
   const username = useAuthStore((s) => s.username);
   const activeAccountId = useAuthStore((s) => s.activeAccountId);
   const client = useAuthStore((s) => s.client);
@@ -615,7 +617,7 @@ export function NotificationSettings() {
                       {relayStatusLabel(device.relayStatus)}
                       {device.expires
                         ? ` · ${t('settings.notifications.push.device_expires', 'Expires {date}', {
-                          date: new Date(device.expires).toLocaleDateString(),
+                          date: new Date(device.expires).toLocaleDateString(intlLocale(locale)),
                         })}`
                         : ''}
                     </Text>

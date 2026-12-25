@@ -33,6 +33,7 @@ import { useAuthStore } from '../../stores/auth-store';
 import { useSettingsStore } from '../../stores/settings-store';
 import { passwordChangeOutcome } from './password-change';
 import { clientCertCopy } from './client-cert-copy';
+import { intlLocale } from '../../lib/intl-locale';
 import {
   AccountSecurityForbiddenError,
   isLimitedStalwartSignIn,
@@ -550,6 +551,7 @@ function CredentialSection({ icon: Icon, title, description, nameLabel, namePlac
   const c = useColors();
   const styles = React.useMemo(() => makeStyles(c), [c]);
   const t = useLocaleStore((s) => s.t);
+  const locale = useLocaleStore((s) => s.locale);
   const [showAdd, setShowAdd] = useState(false);
   const [name, setName] = useState('');
   const [expiry, setExpiry] = useState<Date | null>(null);
@@ -634,7 +636,7 @@ function CredentialSection({ icon: Icon, title, description, nameLabel, namePlac
             <Text style={styles.pwLabel}>{t('settings.security.credentials.expires', "Expires (optional)")}</Text>
             <View style={styles.rowGap}>
               <Button variant="outline" size="sm" icon={<Calendar size={14} color={c.text} />} onPress={() => setShowPicker(true)}>
-                {expiry ? expiry.toLocaleDateString() : t('settings.security.credentials.no_expiry', "No expiry")}
+                {expiry ? expiry.toLocaleDateString(intlLocale(locale)) : t('settings.security.credentials.no_expiry', "No expiry")}
               </Button>
               {expiry && (
                 <Pressable style={styles.clearExpiry} onPress={() => setExpiry(null)} accessibilityRole="button" accessibilityLabel={t('settings.security.credentials.clear_expiry', "Clear expiry")}>
@@ -666,8 +668,8 @@ function CredentialSection({ icon: Icon, title, description, nameLabel, namePlac
                 <Text style={styles.credName} numberOfLines={1}>{entry.description || entry.id}</Text>
                 {entry.createdAt && (
                   <Text style={styles.credMeta}>
-                    {new Date(entry.createdAt).toLocaleDateString()}
-                    {entry.expiresAt ? ` · ${t('settings.security.credentials.expires_on', 'expires {date}', { date: new Date(entry.expiresAt).toLocaleDateString() })}` : ''}
+                    {new Date(entry.createdAt).toLocaleDateString(intlLocale(locale))}
+                    {entry.expiresAt ? ` · ${t('settings.security.credentials.expires_on', 'expires {date}', { date: new Date(entry.expiresAt).toLocaleDateString(intlLocale(locale)) })}` : ''}
                   </Text>
                 )}
                 {entry.allowedIps.length > 0 && (
@@ -810,6 +812,7 @@ function PublicKeysSection({
   const c = useColors();
   const styles = React.useMemo(() => makeStyles(c), [c]);
   const t = useLocaleStore((s) => s.t);
+  const locale = useLocaleStore((s) => s.locale);
   const [showAdd, setShowAdd] = useState(false);
   const [name, setName] = useState('');
   const [keyText, setKeyText] = useState('');
@@ -915,7 +918,7 @@ function PublicKeysSection({
                   {[
                     key.emailAddresses.join(', '),
                     key.expiresAt
-                      ? t('settings.security.public_keys.expires', 'expires {date}', { date: new Date(key.expiresAt).toLocaleDateString() })
+                      ? t('settings.security.public_keys.expires', 'expires {date}', { date: new Date(key.expiresAt).toLocaleDateString(intlLocale(locale)) })
                       : null,
                   ].filter(Boolean).join(' · ')}
                 </Text>
