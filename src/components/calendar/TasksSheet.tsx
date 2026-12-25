@@ -4,7 +4,6 @@ import {
   Animated,
   Dimensions,
   Easing,
-  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -13,7 +12,6 @@ import {
   View,
 } from 'react-native';
 import { SafeAreaView } from '../../lib/window-controls';
-import DateTimePicker from '@react-native-community/datetimepicker';
 import {
   Check,
   Clock,
@@ -50,6 +48,7 @@ import { useSheetDrag } from '../../lib/use-sheet-drag';
 import { MODAL_ORIENTATIONS } from '../../lib/modal-orientations';
 import { useSheetInsets } from '../../lib/use-layout';
 import { SafeAreaModal } from '../SafeAreaModal';
+import { DateTimePickerDialog } from './DateTimePickerDialog';
 import { useCollectionNames } from '../../lib/use-collection-names';
 
 type TaskFilter = 'all' | 'pending' | 'completed' | 'overdue';
@@ -494,37 +493,31 @@ export function TasksSheet({
       </Animated.View>
 
       {showDatePicker && (
-        <DateTimePicker
+        <DateTimePickerDialog
           value={editor.due ?? displayNow()}
           mode="date"
-          display={Platform.OS === 'ios' ? 'spinner' : 'default'}
-          onChange={(_, d) => {
-            setShowDatePicker(false);
-            if (d) {
-              setEditor((e) => {
-                const next = new Date(e.due ?? d);
-                next.setFullYear(d.getFullYear(), d.getMonth(), d.getDate());
-                if (!e.withTime) next.setHours(0, 0, 0, 0);
-                return { ...e, due: next };
-              });
-            }
+          onClose={() => setShowDatePicker(false)}
+          onPick={(d) => {
+            setEditor((e) => {
+              const next = new Date(e.due ?? d);
+              next.setFullYear(d.getFullYear(), d.getMonth(), d.getDate());
+              if (!e.withTime) next.setHours(0, 0, 0, 0);
+              return { ...e, due: next };
+            });
           }}
         />
       )}
       {showTimePicker && (
-        <DateTimePicker
+        <DateTimePickerDialog
           value={editor.due ?? displayNow()}
           mode="time"
-          display={Platform.OS === 'ios' ? 'spinner' : 'default'}
-          onChange={(_, d) => {
-            setShowTimePicker(false);
-            if (d) {
-              setEditor((e) => {
-                const next = new Date(e.due ?? d);
-                next.setHours(d.getHours(), d.getMinutes(), 0, 0);
-                return { ...e, due: next, withTime: true };
-              });
-            }
+          onClose={() => setShowTimePicker(false)}
+          onPick={(d) => {
+            setEditor((e) => {
+              const next = new Date(e.due ?? d);
+              next.setHours(d.getHours(), d.getMinutes(), 0, 0);
+              return { ...e, due: next, withTime: true };
+            });
           }}
         />
       )}

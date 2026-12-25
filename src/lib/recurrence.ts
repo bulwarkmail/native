@@ -266,6 +266,28 @@ export function editorValueFromRule(
   };
 }
 
+/**
+ * The rule an open editor stands for: `rule`, the one it was opened with,
+ * while nothing was changed in it since - the editor can't show every part of
+ * a rule made elsewhere - and what it shows otherwise.
+ */
+export function ruleInOpenEditor(
+  rule: RecurrenceRule | null,
+  opened: RecurrenceEditorValue,
+  value: RecurrenceEditorValue,
+  eventStart: Date,
+): RecurrenceRule {
+  const built = buildRuleFromEditorValue(value, eventStart);
+  const untouched = recurrenceRulesEqual([built], [buildRuleFromEditorValue(opened, eventStart)]);
+  return rule && untouched ? rule : built;
+}
+
+/** The number a field of the editor holds as typed, kept within its range; an empty one counts as `min`. */
+export function numberFromField(text: string, min: number, max: number): number {
+  const n = parseInt(text, 10);
+  return Number.isFinite(n) ? Math.min(max, Math.max(min, n)) : min;
+}
+
 /** Build the JSCalendar rule the editor state describes. */
 export function buildRuleFromEditorValue(
   value: RecurrenceEditorValue,

@@ -1,5 +1,22 @@
 import type { EmailAddress } from '../api/types';
 import type { RecipientSuggestion } from '../stores/contacts-store';
+import { withAttendee, type Attendee } from './calendar-participants';
+
+/** Whether a typed text can be invited as it is. */
+export function isParticipantAddress(text: string): boolean {
+  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(text.trim());
+}
+
+/**
+ * The attendees with the address still in the participant field, which
+ * counts as entered when the event is saved. Null when that text is no
+ * address.
+ */
+export function attendeesWithTyped(attendees: Attendee[], typed: string): Attendee[] | null {
+  const email = typed.trim();
+  if (!email) return attendees;
+  return isParticipantAddress(email) ? withAttendee(attendees, { name: '', email }) : null;
+}
 
 /**
  * What the event's participant field suggests for `query`: the composer's

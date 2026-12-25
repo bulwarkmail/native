@@ -257,6 +257,17 @@ describe('subscriptions of a server that was replaced (0.16.23 to 1.0)', () => {
     expect(calendarApi.deleteCalendar).toHaveBeenCalledWith('c', 'acc-1');
   });
 
+  it('leaves the subscription of another account alone', async () => {
+    const theirs = mine({ localAccountId: OTHER });
+    useCalendarSubscriptionsStore.setState({ subscriptions: [theirs] });
+
+    await useCalendarSubscriptionsStore.getState().updateSubscription('mine', { url: 'https://feeds.example/other.ics' });
+    await useCalendarSubscriptionsStore.getState().removeSubscription('mine');
+
+    expect(useCalendarSubscriptionsStore.getState().subscriptions).toEqual([theirs]);
+    expect(calendarApi.deleteCalendar).not.toHaveBeenCalled();
+  });
+
   it('renames only a calendar that carries the subscription name', async () => {
     vi.mocked(calendarApi.getCalendarName).mockResolvedValue('Personal');
     useCalendarSubscriptionsStore.setState({ subscriptions: [mine()] });

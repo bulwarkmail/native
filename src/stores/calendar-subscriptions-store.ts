@@ -126,6 +126,12 @@ export function currentLocalAccountId(): string | null {
   return generateAccountId(username, serverUrl);
 }
 
+/** Whether `sub` was made in another account than the one the client serves: its mirror is there. */
+function ofAnotherAccount(sub: CalendarSubscription): boolean {
+  const current = currentLocalAccountId();
+  return !!sub.localAccountId && !!current && sub.localAccountId !== current;
+}
+
 // The mirror calendar is recognised by the name the subscription gave it.
 // A calendar under the recorded id with another name is not the mirror: the
 // id may be reused by a replaced server, or the user renamed the calendar.
@@ -436,7 +442,7 @@ export const useCalendarSubscriptionsStore = create<SubscriptionsState>()(
 
       updateSubscription: async (id, updates) => {
         const sub = get().subscriptions.find((s) => s.id === id);
-        if (!sub) return;
+        if (!sub || ofAnotherAccount(sub)) return;
         const changes: Partial<CalendarSubscription> = {
           ...(updates.name !== undefined ? { name: updates.name.trim() } : {}),
           ...(updates.url !== undefined ? { url: updates.url.trim() } : {}),
@@ -473,6 +479,7 @@ export const useCalendarSubscriptionsStore = create<SubscriptionsState>()(
 
       removeSubscription: async (id) => {
         const sub = get().subscriptions.find((s) => s.id === id);
+        if (sub && ofAnotherAccount(sub)) return;
         set({ subscriptions: get().subscriptions.filter((s) => s.id !== id) });
         // Only a calendar recognisably the mirror is destroyed, with its
         // events: under a replaced server the recorded id can name another.
