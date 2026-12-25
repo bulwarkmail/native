@@ -28,8 +28,9 @@ object ShareIntentStore {
         val action = intent?.action ?: return null
         if (action != Intent.ACTION_SEND && action != Intent.ACTION_SEND_MULTIPLE) return null
 
-        val text = intent.getStringExtra(Intent.EXTRA_TEXT)?.take(MAX_TEXT)
-        val subject = intent.getStringExtra(Intent.EXTRA_SUBJECT)?.take(512)
+        // CharSequence: text with formatting isn't a String.
+        val text = intent.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString()?.take(MAX_TEXT)
+        val subject = intent.getCharSequenceExtra(Intent.EXTRA_SUBJECT)?.toString()?.take(512)
         val uris = mutableListOf<Uri>()
         if (action == Intent.ACTION_SEND) {
             streamExtra(intent)?.let { uris.add(it) }
