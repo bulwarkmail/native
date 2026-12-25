@@ -440,7 +440,7 @@ describe('setupPushNotifications subscription shape', () => {
     expect(err).toBeInstanceOf(PushSetupError);
     expect(await AsyncStorage.getItem('push:relayBaseUrl:v1')).toBe(RELAY);
     expect(await AsyncStorage.getItem(SUB_KEY)).toBe('existing');
-    expect(destroyMock).not.toHaveBeenCalledWith('existing');
+    expect(destroyMock.mock.calls.map((c) => c[0])).not.toContain('existing');
     const relayCalls = fetchMock.mock.calls
       .filter((c) => String(c[0]).includes('/api/push/register'))
       .map((c) => `${(c[1] as RequestInit | undefined)?.method ?? 'GET'} ${String(c[0])}`);
@@ -485,6 +485,50 @@ describe('setupPushNotifications subscription shape', () => {
     // A run that works shows the relay it registered with.
     expect(await enablePushFromSettings({ relayBaseUrl: 'https://relay.example.com/' }))
       .toEqual({ error: null, relayBaseUrl: RELAY, enabled: true });
+  });
+
+  describe('when another account is opened meanwhile', () => {
+    const client = jmapClient as unknown as { serverUrl: string };
+    /** Hands the client to another account once the relay is asked for `path`. */
+    const switchAt = (path: string) => {
+      const relay = global.fetch;
+      global.fetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        if (String(input).includes(path)) client.serverUrl = 'https://mail.example.com:8443';
+        return relay(input, init);
+      }) as typeof fetch;
+    };
+
+    beforeEach(() => {
+      Object.assign(DETACHED, { loaded: true, log: [] });
+      installFetch({ deaddeaddeaddeaddeaddeaddeaddead: 'dead' });
+    });
+
+    afterEach(() => {
+      client.serverUrl = 'https://mail.example.com';
+    });
+
+    it('writes nothing to that account before the subscription is made', async () => {
+      listMock.mockResolvedValue([sub('b', 'deaddeaddeaddeaddeaddeaddeaddead')]);
+      switchAt('/api/push/active/');
+
+      await expect(setupPushNotifications({ relayBaseUrl: RELAY })).rejects.toMatchObject({ phase: 'account' });
+
+      expect(destroyMock).not.toHaveBeenCalled();
+      expect(createMock).not.toHaveBeenCalled();
+      expect(await AsyncStorage.getItem(SUB_KEY)).toBeNull();
+    });
+
+    it('finishes for its own account once the subscription is made', async () => {
+      const verifyMock = verifyPushSubscription as ReturnType<typeof vi.fn>;
+      switchAt('/api/push/verify/');
+
+      expect((await setupPushNotifications({ relayBaseUrl: RELAY })).verified).toBe(true);
+
+      expect(verifyMock.mock.calls.map(([id, code, by]) => [id, code, ownClient(by)])).toEqual([['new-server-id', 'CODE', true]]);
+      expect(loads()[0]).toEqual(['load', ACCOUNT_ID]);
+      expect(await AsyncStorage.getItem(SUB_KEY)).toBe('new-server-id');
+      expect(await readPushAccountIds()).toEqual([ACCOUNT_ID]);
+    });
   });
 
   it('rejects plain-http relay URLs', async () => {
@@ -924,7 +968,7 @@ describe('push types with a delivery filter (#169)', () => {
 
     expect(replaced.subscriptionId).toBe('new-server-id');
     expect(createMock.mock.calls[0][0].types).toEqual([]);
-    expect(destroyMock).toHaveBeenCalledWith('existing');
+    expect(destroyMock.mock.calls.map((c) => c[0])).toContain('existing');
 
     // A server before 1.0.3 gave the replacement EmailDelivery back: kept.
     vi.clearAllMocks();
@@ -1530,7 +1574,7 @@ describe('setupPushNotifications at the server\'s subscription limit', () => {
     expect(oldDestroys).toHaveLength(1);
     expect(oldDestroys[0]).toBeGreaterThan(createMock.mock.invocationCallOrder[0]);
     expect(oldDestroys[0]).toBeLessThan(createMock.mock.invocationCallOrder[1]);
-    expect(verifyMock).toHaveBeenCalledWith('new-server-id', 'CODE');
+    expect(verifyMock).toHaveBeenCalledWith('new-server-id', 'CODE', expect.anything());
     expect(await AsyncStorage.getItem(SUB_KEY)).toBe('new-server-id');
   });
 
