@@ -6,6 +6,7 @@ import {
   deputyFieldsNeeded,
   fillVacationTemplate,
   sortedVacationTemplates,
+  vacationBodyFrom,
   vacationValues,
 } from '../vacation-templates';
 import { organisationFor, type OrgVacationTemplate } from '../org-organisation';
@@ -67,6 +68,13 @@ describe('vacation templates', () => {
     );
     expect(filled.html).toBe('<p>Ask &lt;b&gt;Bob&lt;/b&gt;</p>');
     expect(filled.text).toBe('');
+  });
+
+  it('replaces the formatted reply too, also with a text-only template', () => {
+    expect(vacationBodyFrom({ subject: '', text: 'Away.', html: '' })).toEqual({ text: 'Away.', html: '' });
+    expect(vacationBodyFrom({ subject: '', text: '', html: '<p>Away.</p>' })).toEqual({ text: 'Away.', html: '<p>Away.</p>' });
+    const page = readFileSync(join(__dirname, '../../components/settings/VacationSettings.tsx'), 'utf8');
+    expect(page).toMatch(/setHtmlEnabled\(!!message\.html\);\s+setHtmlBody\(message\.html\);\s+setEditorSeed\(message\.html\);/);
   });
 
   it('reads the library from the policy, adding up across scopes, sorted by category and name', () => {
