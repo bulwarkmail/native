@@ -309,9 +309,9 @@ export function EventModal({
   // before they drop changes (webmail 13f9f27c4).
   const formSnapshot = React.useMemo(() => editorFormSnapshot({
     title, description, times: editorTimesSnapshot({ allDay, start, end }), calendarId, attendees, recurrence, customRule,
-    reminders, useDefaults, preserved, sendInvitations, location, videoUrl,
+    reminders, useDefaults, preserved, sendInvitations, location, videoUrl, freeBusyStatus, privacy, eventStatus,
   }), [title, description, allDay, start, end, calendarId, attendees, recurrence, customRule,
-    reminders, useDefaults, preserved, sendInvitations, location, videoUrl]);
+    reminders, useDefaults, preserved, sendInvitations, location, videoUrl, freeBusyStatus, privacy, eventStatus]);
   const [baseline, setBaseline] = React.useState<string | null>(null);
   // The form as it was before any edit, for when the editor opens on them again.
   const openedForm = React.useRef<string | null>(null);
