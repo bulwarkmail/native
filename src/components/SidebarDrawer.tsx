@@ -1085,7 +1085,16 @@ export default function SidebarDrawer({ visible, onClose, docked = false, openAc
                         void requestReauth(acc.id);
                         return;
                       }
-                      if (isActive) return;
+                      if (isActive) {
+                        // While a switch is under way this is the account it
+                        // leaves: the tap calls it off. Otherwise nothing happens.
+                        if (useAuthStore.getState().isLoading) {
+                          setAccountMenuOpen(false);
+                          onClose();
+                        }
+                        void switchAccount(acc.id);
+                        return;
+                      }
                       setAccountMenuOpen(false);
                       onClose();
                       // The account's own mail, not a unified view left open.

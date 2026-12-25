@@ -203,7 +203,8 @@ export function AccountSettings() {
                   onPress={() => {
                     // The server refused its stored sign-in: sign in again.
                     if (a.needsSignIn) void requestReauth(a.id);
-                    else if (!isActive) void switchAccount(a.id);
+                    // The active one too: it calls off a switch away from it.
+                    else void switchAccount(a.id);
                   }}
                   accessibilityRole="button"
                   accessibilityLabel={isActive
