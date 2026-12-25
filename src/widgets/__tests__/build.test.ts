@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { CalendarEvent } from '../../api/types';
-import { toTaskItem, widgetTasks } from '../build';
+import { toEventItem, toTaskItem, widgetTasks } from '../build';
+import { blockingEvents } from '../derive';
 
 const task = (extra: Partial<CalendarEvent>) =>
   ({ id: 't1', uid: 'u1', title: 'Report', start: '', calendarIds: {}, ...extra }) as CalendarEvent;
@@ -24,5 +25,14 @@ describe('widgetTasks', () => {
     expect(items[0].id).toBe('late');
     expect(more).toEqual({ open: 0, done: 6 });
     expect(widgetTasks([overdue], now)).toEqual({ items: [overdue] });
+  });
+});
+
+describe('toEventItem', () => {
+  it('says which events are shown as free, and those are not busy time', () => {
+    const item = (id: string, freeBusyStatus?: string) => toEventItem(
+      { ...task({}), id, start: '2026-09-28T10:00:00', duration: 'PT1H', freeBusyStatus } as CalendarEvent, new Map(), [], 'login',
+    );
+    expect(blockingEvents([item('a', 'free'), item('b', 'busy'), item('c')]).map((e) => e.id)).toEqual(['b', 'c']);
   });
 });

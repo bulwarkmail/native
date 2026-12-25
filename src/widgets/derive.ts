@@ -127,6 +127,11 @@ export function busyBlocks(events: EventItem[], dayStart: number, startHour = 8,
     }));
 }
 
+/** The events that take time out of the day: not the declined ones, nor those shown as free. */
+export function blockingEvents(events: EventItem[]): EventItem[] {
+  return events.filter((e) => e.myStatus !== 'declined' && !e.free);
+}
+
 export interface FreeTime {
   /** The next timed event today, if any. */
   next: EventItem | null;
