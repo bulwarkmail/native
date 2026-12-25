@@ -501,6 +501,26 @@ describe('refreshing a subscription', () => {
       expect(only().lastError).toMatch(/6 of the 10/);
     });
 
+    it('drops them when the subscription was given another address', async () => {
+      const others = [{ uid: 'n1', title: 'Other feed', start: '2027-01-02T10:00:00' }];
+      vi.mocked(calendarApi.parseCalendarBlob).mockResolvedValue(others as never);
+
+      // The first try fails: the next one still drops them.
+      vi.mocked(globalThis.fetch).mockResolvedValueOnce({ ok: false, status: 503, headers: { get: () => null } } as unknown as Response);
+      await useCalendarSubscriptionsStore.getState().updateSubscription('feed', { url: 'https://feeds.example/other.ics' });
+      expect(calendarApi.deleteEvents).not.toHaveBeenCalled();
+
+      await useCalendarSubscriptionsStore.getState().syncSubscription('feed');
+      expect(calendarApi.deleteEvents).toHaveBeenCalledWith(mirror.map((e) => e.id), undefined, 'acc-1');
+      expect(only().lastError).toBeNull();
+
+      // From then on the new feed is watched as any other.
+      vi.mocked(calendarApi.deleteEvents).mockClear();
+      await useCalendarSubscriptionsStore.getState().syncSubscription('feed');
+      expect(calendarApi.deleteEvents).not.toHaveBeenCalled();
+      expect(only().lastError).toMatch(/10 of the 10/);
+    });
+
     it('drops them when half of them left', async () => {
       vi.mocked(calendarApi.parseCalendarBlob).mockResolvedValue(feedOf(5) as never);
 
