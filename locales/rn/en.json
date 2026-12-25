@@ -759,6 +759,7 @@
   "encryption": {
     "armored_key": "Armored key",
     "banner": {
+      "cert_expired": "The certificate has expired since the message arrived.",
       "checking": "Checking encryption and signature…",
       "decrypted": "Decrypted ({kind})",
       "failed": "Could not decrypt: {reason}",
@@ -768,13 +769,19 @@
       "locked": "Encrypted ({kind}). Unlock your key to read it.",
       "no_key": "Encrypted ({kind}) to a key that is not on this device.",
       "not_downloaded": "The message could not be downloaded, so its encryption and signature were not checked.",
+      "partly_signed": "Part of this message is signed; the signature does not cover the whole message",
       "save_key": "Save key for {email}",
       "save_key_failed": "Could not save the key",
       "self_signed": "The certificate is self-signed, not issued by a known authority.",
       "signed": "Valid signature ({kind})",
       "signed_by": "Valid signature ({kind}) from {signer}",
       "signer_mismatch": "The signer is not the sender shown in From.",
+      "signer_unnamed": "The signer’s key or certificate has no email address, so it can’t be matched to the sender shown in From.",
+      "signer_unverified": "Signature matches, signer not verified",
       "too_large": "The message is over {size}, so the app does not decrypt it or check its signature.",
+      "trust": "Trust",
+      "trust_message": "Messages signed with this certificate will show as verified when they come from {emails}. The app also encrypts mail to these addresses with it. Compare the fingerprint with the sender first.\n\nSHA-256: {fingerprint}",
+      "trust_title": "Trust this certificate?",
       "unknown_key": "Signed ({kind}) with a key you have not imported.",
       "unsupported": "Encrypted with {algorithm}, which the app cannot decrypt."
     },

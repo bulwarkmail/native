@@ -54,6 +54,13 @@ describe.skipIf(!HAVE)('decrypting what OpenSSL writes', () => {
     expect(res?.body?.text).toContain(PLAINTEXT);
   });
 
+  it('ECDH to an elliptic-curve certificate', async () => {
+    const ec = await makeSmimeCert('ec@example.org', { curve: 'P-256' });
+    const cms = openssl(['cms', '-encrypt', '-binary', '-outform', 'DER', '-aes256', '-in', 'plain.eml', '-out', 'out.p7m', 'ec.pem'], { 'plain.eml': CRLF_MESSAGE, 'ec.pem': ec.certPem }, 'out.p7m');
+    const res = await smimeDecrypt(cms, [{ id: 'ec', certificate: ec.certificate, pkcs8: ec.pkcs8 }]);
+    expect(decode(res.mimeBytes)).toContain(PLAINTEXT);
+  }, 30_000);
+
   it('says the key is locked rather than failing', async () => {
     const cms = encryptWithOpenssl(['-aes256', 'cert.pem']);
     await expect(smimeDecrypt(cms, material(false))).rejects.toBeInstanceOf(SmimeKeyLockedError);
@@ -75,7 +82,7 @@ describe.skipIf(!HAVE)('opening .p12 files', () => {
 
   it('reads an OpenSSL 3 default export (PBES2 / AES-256-CBC)', async () => {
     const p12 = openssl(['pkcs12', '-export', '-in', 'cert.pem', '-inkey', 'key.pem', '-out', 'out.p12', '-passout', 'pass:fixture'], files(), 'out.p12');
-    const opened = await openPkcs12(p12, 'fixture');
+    const [opened] = await openPkcs12(p12, 'fixture');
     expect(opened.info.emailAddresses).toEqual(['smime-test@example.org']);
     expect(opened.info.capabilities).toEqual({ canSign: true, canEncrypt: true });
     expect(Buffer.from(opened.certificate).equals(Buffer.from(cert.certificate))).toBe(true);
@@ -88,9 +95,16 @@ describe.skipIf(!HAVE)('opening .p12 files', () => {
   it('reads a legacy SHA-1 + 3DES export (Windows, macOS, OpenSSL 1.x)', async () => {
     const p12 = openssl(['pkcs12', '-export', '-in', 'cert.pem', '-inkey', 'key.pem', '-out', 'out.p12', '-passout', 'pass:fixture',
       '-keypbe', 'PBE-SHA1-3DES', '-certpbe', 'PBE-SHA1-3DES', '-macalg', 'sha1'], files(), 'out.p12');
-    const opened = await openPkcs12(p12, 'fixture');
+    const [opened] = await openPkcs12(p12, 'fixture');
     expect(opened.info.emailAddresses).toEqual(['smime-test@example.org']);
     expect(opened.pkcs8.byteLength).toBeGreaterThan(1000);
+  }, 30_000);
+
+  it('reads a SHA-1 + 3DES export whose password has an umlaut', async () => {
+    const p12 = openssl(['pkcs12', '-export', '-in', 'cert.pem', '-inkey', 'key.pem', '-out', 'out.p12', '-passout', 'file:pass.txt',
+      '-keypbe', 'PBE-SHA1-3DES', '-certpbe', 'PBE-SHA1-3DES', '-macalg', 'sha1'], { ...files(), 'pass.txt': 'Schlüssel1' }, 'out.p12');
+    const [opened] = await openPkcs12(p12, 'Schlüssel1');
+    expect(Buffer.from(opened.pkcs8).equals(Buffer.from(cert.pkcs8))).toBe(true);
   }, 30_000);
 
   it('refuses a wrong password', async () => {

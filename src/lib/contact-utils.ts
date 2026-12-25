@@ -400,12 +400,14 @@ export function formatAddress(address: {
       byKind[c.kind].push(c.value);
     }
     const street = [byKind.name, byKind.number].flat().filter(Boolean).join(' ').trim();
+    const box = (byKind.postOfficeBox || []).join(' ');
+    const apartment = (byKind.apartment || []).join(' ');
     const locality = (byKind.locality || []).join(' ');
     const region = (byKind.region || []).join(' ');
     const postcode = (byKind.postcode || []).join(' ');
     const country = (byKind.country || []).join(' ');
     const cityRegion = [locality, region, postcode].filter(Boolean).join(' ');
-    return [street, cityRegion, country].filter(Boolean).join(', ');
+    return [box, street, apartment, cityRegion, country].filter(Boolean).join(', ');
   }
   return [
     address.street,

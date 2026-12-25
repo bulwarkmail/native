@@ -1721,7 +1721,14 @@
       "unsupported": "Zašifrované algoritmom {algorithm}, ktorý aplikácia nedokáže dešifrovať.",
       "key_offered": "Správa obsahuje verejný kľúč pre {email}. Odtlačok: {fingerprint}",
       "save_key": "Uložiť kľúč pre {email}",
-      "save_key_failed": "Kľúč sa nepodarilo uložiť"
+      "save_key_failed": "Kľúč sa nepodarilo uložiť",
+      "signer_unverified": "Podpis sedí, podpisovateľ neoverený",
+      "trust_title": "Dôverovať tomuto certifikátu?",
+      "trust_message": "Správy podpísané týmto certifikátom sa zobrazia ako overené, keď prídu z {emails}. Aplikácia ním tiež šifruje správy na tieto adresy. Najprv porovnajte odtlačok s odosielateľom.\n\nSHA-256: {fingerprint}",
+      "trust": "Dôverovať",
+      "signer_unnamed": "Kľúč alebo certifikát podpisovateľa neobsahuje e-mailovú adresu, preto ho nemožno priradiť k odosielateľovi uvedenému v poli Od.",
+      "partly_signed": "Podpísaná je iba časť tejto správy; podpis sa nevzťahuje na celú správu",
+      "cert_expired": "Platnosť certifikátu vypršala až po doručení správy."
     },
     "check_description": "Spustí v tomto zariadení všetky algoritmy, ktoré používajú PGP a S/MIME.",
     "check_run": "Spustiť kontrolu",

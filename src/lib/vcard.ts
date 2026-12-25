@@ -477,11 +477,14 @@ export function parseVcardDate(value: string, params: Record<string, string>): P
   const datePart = value.trim().split(/[T ]/)[0];
   if (!datePart) return undefined;
 
+  // Apple writes a date without a year with a placeholder and names it here.
+  const placeholderYear = parseInt(params['X-APPLE-OMIT-YEAR'], 10);
+
   const mk = (year?: number, month?: number, day?: number): PartialDate | undefined => {
     if (month !== undefined && (month < 1 || month > 12)) return undefined;
     if (day !== undefined && (day < 1 || day > 31)) return undefined;
     const pd: PartialDate = {};
-    if (year !== undefined) pd.year = year;
+    if (year !== undefined && year !== placeholderYear) pd.year = year;
     if (month !== undefined) pd.month = month;
     if (day !== undefined) pd.day = day;
     return Object.keys(pd).length > 0 ? pd : undefined;
@@ -729,7 +732,20 @@ function buildContact(raw: Record<string, string[]>): ContactCard | null {
           if (!card.addresses) card.addresses = {};
           const adrParts = splitValue(escaped, ';');
           const idx = Object.keys(card.addresses).length;
+          // The flat fields have no place for a P.O. box or an apartment, so
+          // an address with one is held as components as well.
+          const [postOfficeBox, apartment, name, locality, region, postcode, country] = adrParts;
+          const components = [
+            { kind: 'postOfficeBox', value: postOfficeBox },
+            { kind: 'name', value: name },
+            { kind: 'apartment', value: apartment },
+            { kind: 'locality', value: locality },
+            { kind: 'region', value: region },
+            { kind: 'postcode', value: postcode },
+            { kind: 'country', value: country },
+          ].filter((c) => c.value?.trim());
           card.addresses[`a${idx}`] = {
+            ...(postOfficeBox?.trim() || apartment?.trim() ? { components, isOrdered: true, defaultSeparator: ', ' } : {}),
             street: adrParts[2] || undefined,
             locality: adrParts[3] || undefined,
             region: adrParts[4] || undefined,
@@ -1314,6 +1330,18 @@ export function generateVCard(contacts: ContactCard[]): string {
 function generateSingleVCard(contact: ContactCard): string {
   const lines: string[] = ['BEGIN:VCARD', 'VERSION:4.0', `PRODID:${VCARD_PRODID}`];
 
+  // A property with its own label is grouped with an X-ABLabel line, as Apple
+  // writes it.
+  let labelled = 0;
+  const pushLabelled = (line: string, label: string | undefined) => {
+    if (!label) {
+      lines.push(line);
+      return;
+    }
+    labelled++;
+    lines.push(`item${labelled}.${line}`, `item${labelled}.X-ABLabel:${encodeValue(label)}`);
+  };
+
   if (contact.uid) {
     // UID is a URI in vCard 4.0; anything else is marked as text.
     lines.push(hasUriScheme(contact.uid) ? `UID:${contact.uid}` : `UID;VALUE=text:${contact.uid}`);
@@ -1370,7 +1398,7 @@ function generateSingleVCard(contact: ContactCard): string {
       if (type) params.push(`TYPE=${type}`);
       if (email.pref) params.push(`PREF=${email.pref}`);
       const paramStr = params.length > 0 ? `;${params.join(';')}` : '';
-      lines.push(`EMAIL${paramStr}:${email.address}`);
+      pushLabelled(`EMAIL${paramStr}:${email.address}`, email.label);
     }
   }
 
@@ -1385,7 +1413,7 @@ function generateSingleVCard(contact: ContactCard): string {
       if (typeParts.length > 0) params.push(`TYPE=${typeParts.join(',')}`);
       if (phone.pref) params.push(`PREF=${phone.pref}`);
       const paramStr = params.length > 0 ? `;${params.join(';')}` : '';
-      lines.push(`TEL${paramStr}:${phone.number}`);
+      pushLabelled(`TEL${paramStr}:${phone.number}`, phone.label);
     }
   }
 
@@ -1416,25 +1444,35 @@ function generateSingleVCard(contact: ContactCard): string {
       if (type) adrParams.push(`TYPE=${type}`);
       if (addr.countryCode) adrParams.push(`CC=${addr.countryCode}`);
       if (addr.pref) adrParams.push(`PREF=${addr.pref}`);
+      const full = (addr.full || addr.fullAddress)?.replace(/\r\n?/g, '\n').trim();
+      if (full) adrParams.push(`LABEL="${encodeParamValue(full)}"`);
       const paramStr = adrParams.length > 0 ? `;${adrParams.join(';')}` : '';
       let street = addr.street || '';
       let locality = addr.locality || '';
       let region = addr.region || '';
       let postcode = addr.postcode || '';
       let country = addr.country || '';
+      let postOfficeBox = '';
+      let apartment = '';
       // RFC 9553 components-based address: extract flat fields for vCard ADR
       if (addr.components && addr.components.length > 0) {
         const findComp = (kind: string) => addr.components!.filter((c) => c.kind === kind).map((c) => c.value).join(' ');
         const number = findComp('number');
         const name = findComp('name');
         street = street || [number, name].filter(Boolean).join(' ');
+        // ADR has no field for the other parts of the street line.
+        street = [street, ...['building', 'block', 'floor', 'room', 'direction', 'landmark', 'subdistrict', 'district'].map(findComp)]
+          .filter(Boolean).join(', ');
+        postOfficeBox = findComp('postOfficeBox');
+        apartment = findComp('apartment');
         locality = locality || findComp('locality');
         region = region || findComp('region');
         postcode = postcode || findComp('postcode');
         country = country || findComp('country');
       }
-      const parts = ['', '', street, locality, region, postcode, country];
-      lines.push(`ADR${paramStr}:${parts.map(encodeValue).join(';')}`);
+      const parts = [postOfficeBox, apartment, street, locality, region, postcode, country];
+      if (!full && !parts.some(Boolean)) continue;
+      pushLabelled(`ADR${paramStr}:${parts.map(encodeValue).join(';')}`, addr.label);
     }
   }
 
@@ -1472,7 +1510,7 @@ function generateSingleVCard(contact: ContactCard): string {
         if (ctxType) params.push(`TYPE=${ctxType}`);
         if (svc.pref) params.push(`PREF=${svc.pref}`);
         const paramStr = params.length > 0 ? `;${params.join(';')}` : '';
-        lines.push(`IMPP${paramStr}:${svc.uri}`);
+        pushLabelled(`IMPP${paramStr}:${svc.uri}`, svc.label);
       } else {
         // Output as URL for plain web links
         const type = contextToType(svc.contexts);
@@ -1480,7 +1518,7 @@ function generateSingleVCard(contact: ContactCard): string {
         if (type) params.push(`TYPE=${type}`);
         if (svc.pref) params.push(`PREF=${svc.pref}`);
         const paramStr = params.length > 0 ? `;${params.join(';')}` : '';
-        lines.push(`URL${paramStr}:${svc.uri}`);
+        pushLabelled(`URL${paramStr}:${svc.uri}`, svc.label);
       }
     }
   }

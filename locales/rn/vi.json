@@ -554,6 +554,7 @@
   "encryption": {
     "armored_key": "Khóa dạng văn bản (armored)",
     "banner": {
+      "cert_expired": "Chứng chỉ đã hết hạn sau khi thư được nhận.",
       "checking": "Đang kiểm tra mã hóa và chữ ký…",
       "decrypted": "Đã giải mã ({kind})",
       "failed": "Không thể giải mã: {reason}",
@@ -563,13 +564,19 @@
       "locked": "Đã mã hóa ({kind}). Hãy mở khóa của bạn để đọc.",
       "no_key": "Đã mã hóa ({kind}) bằng một khóa không có trên thiết bị này.",
       "not_downloaded": "Không thể tải thư xuống nên chưa kiểm tra mã hóa và chữ ký của thư.",
+      "partly_signed": "Chỉ một phần của thư này được ký; chữ ký không bao gồm toàn bộ thư",
       "save_key": "Lưu khóa cho {email}",
       "save_key_failed": "Không thể lưu khóa",
       "self_signed": "Chứng chỉ tự ký, không do tổ chức cấp chứng chỉ đã biết phát hành.",
       "signed": "Chữ ký hợp lệ ({kind})",
       "signed_by": "Chữ ký hợp lệ ({kind}) của {signer}",
       "signer_mismatch": "Người ký không phải là người gửi hiển thị ở mục Từ.",
+      "signer_unnamed": "Khóa hoặc chứng chỉ của người ký không có địa chỉ email nên không thể đối chiếu với người gửi hiển thị ở mục “Từ”.",
+      "signer_unverified": "Chữ ký khớp, người ký chưa được xác minh",
       "too_large": "Thư lớn hơn {size} nên ứng dụng không giải mã và không kiểm tra chữ ký của thư.",
+      "trust": "Tin cậy",
+      "trust_message": "Thư được ký bằng chứng chỉ này sẽ hiển thị là đã xác minh khi đến từ {emails}. Ứng dụng cũng dùng chứng chỉ này để mã hóa thư gửi đến các địa chỉ này. Hãy so sánh dấu vân tay với người gửi trước.\n\nSHA-256: {fingerprint}",
+      "trust_title": "Tin cậy chứng chỉ này?",
       "unknown_key": "Đã ký ({kind}) bằng một khóa bạn chưa nhập.",
       "unsupported": "Được mã hóa bằng {algorithm}, ứng dụng không thể giải mã."
     },

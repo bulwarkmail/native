@@ -29,8 +29,10 @@ type RestoredEmail = Pick<Email, 'id'> & Partial<Pick<Email, 'keywords' | 'from'
 let origins = new Map<string, string>();
 let loaded: Promise<void> | null = null;
 
-// Email ids repeat across accounts; the Trash folder's list id doesn't.
-const keyOf = (emailId: string, trashMailboxId: string) => `${trashMailboxId}|${emailId}`;
+// Email and folder ids repeat between logins. A note of an app version that
+// left the login out has only the last two parts.
+const oldKeyOf = (emailId: string, trashMailboxId: string) => `${trashMailboxId}|${emailId}`;
+const keyOf = (emailId: string, trashMailboxId: string, login: string | null) => `${login ?? ''}|${oldKeyOf(emailId, trashMailboxId)}`;
 
 /** Reads what an earlier run noted; later notes of this run win. */
 export function loadTrashOrigins(): Promise<void> {
@@ -69,13 +71,14 @@ function trim(): void {
 
 /**
  * Notes the folder (its list id) each message left for the Trash folder
- * `trashMailboxId`. Restore sees it at once; it is saved once what earlier
- * runs noted has been read, which a save before that replaced on a cold start.
+ * `trashMailboxId` of `login` (its registry id). Restore sees it at once; it
+ * is saved once what earlier runs noted has been read, which a save before
+ * that replaced on a cold start.
  */
-export function rememberTrashOrigins(emailIds: readonly string[], fromMailboxId: string, trashMailboxId: string): Promise<void> {
+export function rememberTrashOrigins(emailIds: readonly string[], fromMailboxId: string, trashMailboxId: string, login: string | null): Promise<void> {
   if (emailIds.length === 0) return Promise.resolve();
   for (const id of emailIds) {
-    const key = keyOf(id, trashMailboxId);
+    const key = keyOf(id, trashMailboxId, login);
     origins.delete(key);
     origins.set(key, fromMailboxId);
   }
@@ -107,16 +110,18 @@ function isSentByUser(email: RestoredEmail, ownAddresses: readonly string[]): bo
 /**
  * Where Restore puts a message of the Trash folder `trashMailboxId`: the
  * folder it was in, if that still exists and takes mail, else its account's
- * Drafts, Sent or Inbox by what it is. `ownAddresses` are the user's.
+ * Drafts, Sent or Inbox by what it is. `ownAddresses` are the user's, `login`
+ * is the login the message is in.
  */
 export function restoreTarget(
   email: RestoredEmail,
   trashMailboxId: string,
   mailboxes: readonly OriginMailbox[],
   ownAddresses: readonly string[],
+  login: string | null,
 ): string | undefined {
   const trash = mailboxes.find((m) => m.id === trashMailboxId);
-  const origin = origins.get(keyOf(email.id, trashMailboxId));
+  const origin = origins.get(keyOf(email.id, trashMailboxId, login)) ?? origins.get(oldKeyOf(email.id, trashMailboxId));
   const mailbox = origin ? mailboxes.find((m) => m.id === origin) : undefined;
   if (mailbox && mailbox.role !== 'trash' && mailbox.myRights?.mayAddItems !== false
     && !!mailbox.isShared === !!trash?.isShared && (!trash?.isShared || mailbox.accountId === trash.accountId)) {
@@ -133,9 +138,10 @@ export function restoreTargetForAll(
   trashMailboxId: string,
   mailboxes: readonly OriginMailbox[],
   ownAddresses: readonly string[],
+  login: string | null,
 ): string | undefined {
   if (emails.length === 0) return undefined;
-  const targets = new Set(emails.map((email) => restoreTarget(email, trashMailboxId, mailboxes, ownAddresses)));
+  const targets = new Set(emails.map((email) => restoreTarget(email, trashMailboxId, mailboxes, ownAddresses, login)));
   if (targets.size === 1) return [...targets][0];
   return folderFor('inbox', mailboxes.find((m) => m.id === trashMailboxId), mailboxes)?.id;
 }

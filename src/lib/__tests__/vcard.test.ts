@@ -5,7 +5,9 @@ import {
   contactToVCard,
   detectDuplicates,
 } from '../vcard';
-import type { ContactCard } from '../../api/types';
+import { formatAddress } from '../contact-utils';
+import { contactToWire } from '../contact-wire';
+import type { ContactAddress, ContactCard } from '../../api/types';
 
 describe('parseVCard', () => {
   it('keeps FN as name.full so the written card carries the mandatory FN (#430)', () => {
@@ -234,6 +236,36 @@ describe('escaped separators inside a value', () => {
   });
 });
 
+describe('the P.O. box and apartment of an address', () => {
+  it('are imported with the other parts', () => {
+    const [card] = parseVCard('BEGIN:VCARD\r\nVERSION:3.0\r\nFN:Max\r\nADR:Postfach 1234;Apt 5;Hauptstr. 1;Berlin;;10115;Germany\r\nEND:VCARD');
+    const address = Object.values(contactToWire(card, 'create').addresses as Record<string, { components: unknown }>)[0];
+    expect(address.components).toEqual([
+      { kind: 'postOfficeBox', value: 'Postfach 1234' },
+      { kind: 'name', value: 'Hauptstr. 1' },
+      { kind: 'apartment', value: 'Apt 5' },
+      { kind: 'locality', value: 'Berlin' },
+      { kind: 'postcode', value: '10115' },
+      { kind: 'country', value: 'Germany' },
+    ]);
+    expect(formatAddress(card.addresses!.a0)).toBe('Postfach 1234, Hauptstr. 1, Apt 5, Berlin 10115, Germany');
+  });
+
+  it('are exported, as are the floor and an address held as text', () => {
+    const address = (a: ContactAddress) => contactToVCard({
+      id: 'c', addressBookIds: {}, name: { components: [{ kind: 'given', value: 'Max' }], isOrdered: true }, addresses: { a0: a },
+    });
+    expect(address({
+      components: [
+        { kind: 'name', value: 'Hauptstr.' }, { kind: 'number', value: '1' }, { kind: 'floor', value: '3. OG' }, { kind: 'apartment', value: 'Apt 5' },
+        { kind: 'postOfficeBox', value: 'Postfach 1234' }, { kind: 'locality', value: 'Berlin' },
+      ],
+    })).toContain('\r\nADR:Postfach 1234;Apt 5;1 Hauptstr.\\, 3. OG;Berlin;;;\r\n');
+    const full = 'c/o "Muster": Hauptstr. 1;\n10115 Berlin';
+    expect(parseVCard(address({ full }))[0].addresses?.a0.fullAddress).toBe(full);
+  });
+});
+
 describe('detectDuplicates', () => {
   const existing: ContactCard[] = [
     { id: 'x1', addressBookIds: {}, emails: { e0: { address: 'dupe@x.com' } } },
@@ -291,6 +323,11 @@ describe('anniversary dates (issue #224)', () => {
     'BDAY:',
   ])('drops the unrepresentable date in %s', (prop) => {
     expect(parseOne(prop).anniversaries).toBeUndefined();
+  });
+
+  it('leaves out the placeholder year of a birthday from an iPhone', () => {
+    const [card] = parseVCard('BEGIN:VCARD\r\nVERSION:3.0\r\nFN:Max\r\nBDAY;X-APPLE-OMIT-YEAR=1604:1604-03-12\r\nEND:VCARD');
+    expect(Object.values(card.anniversaries!)[0].date).toEqual({ month: 3, day: 12 });
   });
 
   it('keeps BDAY and ANNIVERSARY side by side instead of overwriting', () => {
@@ -454,6 +491,24 @@ describe('vendor extensions (issue #224)', () => {
     const card = parseOne('X-SOMETHING-ELSE:whatever');
     expect(card.onlineServices).toBeUndefined();
     expect(card.notes).toBeUndefined();
+  });
+});
+
+describe('own labels', () => {
+  it('stay with their e-mail address, number, address and link after export and import', () => {
+    const card: ContactCard = {
+      id: 'c', addressBookIds: {},
+      name: { components: [{ kind: 'given', value: 'Max' }], isOrdered: true },
+      emails: { e0: { address: 'a@example.org', label: 'Verein, alt' }, e1: { address: 'b@example.org' } },
+      phones: { p0: { number: '+49301', label: 'Ferienhaus' } },
+      addresses: { a0: { street: 'Seestr. 1', label: 'Ferienhaus' } },
+      onlineServices: { u0: { uri: 'https://example.org', label: 'Blog' }, u1: { uri: 'xmpp:a@example.org', service: 'Jabber', label: 'Spiele' } },
+    };
+    const [read] = parseVCard(generateVCard([card]));
+    expect(Object.values(read.emails!).map((e) => e.label)).toEqual(['Verein, alt', undefined]);
+    expect(read.phones?.p0).toMatchObject({ number: '+49301', label: 'Ferienhaus' });
+    expect(read.addresses?.a0).toMatchObject({ street: 'Seestr. 1', label: 'Ferienhaus' });
+    expect(Object.values(read.onlineServices!).map((s) => s.label)).toEqual(['Blog', 'Spiele']);
   });
 });
 

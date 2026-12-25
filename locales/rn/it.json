@@ -1724,7 +1724,14 @@
       "unsupported": "Cifrato con {algorithm}, che l'app non riesce a decifrare.",
       "key_offered": "Il messaggio contiene una chiave pubblica per {email}. Impronta: {fingerprint}",
       "save_key": "Salva la chiave per {email}",
-      "save_key_failed": "Impossibile salvare la chiave"
+      "save_key_failed": "Impossibile salvare la chiave",
+      "signer_unverified": "La firma corrisponde, firmatario non verificato",
+      "trust_title": "Considerare attendibile questo certificato?",
+      "trust_message": "I messaggi firmati con questo certificato risulteranno verificati quando provengono da {emails}. L’app lo usa anche per cifrare i messaggi a questi indirizzi. Confronta prima l’impronta digitale con il mittente.\n\nSHA-256: {fingerprint}",
+      "trust": "Considera attendibile",
+      "signer_unnamed": "La chiave o il certificato del firmatario non contiene un indirizzo email, quindi non può essere associato al mittente mostrato in «Da».",
+      "partly_signed": "Solo una parte di questo messaggio è firmata; la firma non copre l’intero messaggio",
+      "cert_expired": "Il certificato è scaduto dopo l’arrivo del messaggio."
     },
     "check_description": "Esegue su questo dispositivo tutti gli algoritmi usati da PGP e S/MIME.",
     "check_run": "Avvia verifica",

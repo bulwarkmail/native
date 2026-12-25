@@ -1723,7 +1723,14 @@
       "unsupported": "Uygulamanın çözemediği {algorithm} ile şifrelenmiş.",
       "key_offered": "İleti, {email} için bir ortak anahtar içeriyor. Parmak izi: {fingerprint}",
       "save_key": "{email} için anahtarı kaydet",
-      "save_key_failed": "Anahtar kaydedilemedi"
+      "save_key_failed": "Anahtar kaydedilemedi",
+      "signer_unverified": "İmza eşleşiyor, imzalayan doğrulanmadı",
+      "trust_title": "Bu sertifikaya güvenilsin mi?",
+      "trust_message": "Bu sertifikayla imzalanan iletiler {emails} adresinden geldiğinde doğrulanmış olarak gösterilir. Uygulama bu adreslere gönderilen iletileri de bu sertifikayla şifreler. Önce parmak izini gönderenle karşılaştırın.\n\nSHA-256: {fingerprint}",
+      "trust": "Güven",
+      "signer_unnamed": "İmzalayanın anahtarında veya sertifikasında e-posta adresi yok; bu nedenle Kimden alanında gösterilen gönderenle eşleştirilemiyor.",
+      "partly_signed": "Bu iletinin yalnızca bir kısmı imzalı; imza iletinin tamamını kapsamıyor",
+      "cert_expired": "Sertifikanın süresi, ileti geldikten sonra doldu."
     },
     "check_description": "PGP ve S/MIME'ın kullandığı tüm algoritmaları bu cihazda çalıştırır.",
     "check_run": "Kontrolü çalıştır",

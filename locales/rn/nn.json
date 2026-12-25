@@ -575,6 +575,7 @@
   "encryption": {
     "armored_key": "ASCII-armert nøkkel",
     "banner": {
+      "cert_expired": "Sertifikatet har gått ut etter at meldinga vart motteken.",
       "checking": "Sjekkar kryptering og signatur …",
       "decrypted": "Dekryptert ({kind})",
       "failed": "Klarte ikkje dekryptere: {reason}",
@@ -584,13 +585,19 @@
       "locked": "Kryptert ({kind}). Lås opp nøkkelen din for å lese ho.",
       "no_key": "Kryptert ({kind}) til ein nøkkel som ikkje er på denne eininga.",
       "not_downloaded": "Meldinga kunne ikkje lastast ned, så krypteringa og signaturen er ikkje sjekka.",
+      "partly_signed": "Berre ein del av denne meldinga er signert; signaturen dekkjer ikkje heile meldinga",
       "save_key": "Lagre nøkkel for {email}",
       "save_key_failed": "Klarte ikkje lagre nøkkelen",
       "self_signed": "Sertifikatet er sjølvsignert, ikkje utferda av ein kjend instans.",
       "signed": "Gyldig signatur ({kind})",
       "signed_by": "Gyldig signatur ({kind}) frå {signer}",
       "signer_mismatch": "Den som har signert, er ikkje avsendaren som står i Frå.",
+      "signer_unnamed": "Nøkkelen eller sertifikatet til underskrivaren har inga e-postadresse og kan difor ikkje knytast til avsendaren som er vist under Frå.",
+      "signer_unverified": "Signaturen stemmer, underskrivaren er ikkje stadfesta",
       "too_large": "Meldinga er større enn {size}, så appen dekrypterer ho ikkje og sjekkar ikkje signaturen.",
+      "trust": "Stol på",
+      "trust_message": "Meldingar som er signerte med dette sertifikatet, blir viste som stadfesta når dei kjem frå {emails}. Appen bruker det òg til å kryptere meldingar til desse adressene. Samanlikn fingeravtrykket med avsendaren først.\n\nSHA-256: {fingerprint}",
+      "trust_title": "Stole på dette sertifikatet?",
       "unknown_key": "Signert ({kind}) med ein nøkkel du ikkje har importert.",
       "unsupported": "Kryptert med {algorithm}, som appen ikkje kan dekryptere."
     },

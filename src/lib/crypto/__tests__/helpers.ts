@@ -42,27 +42,29 @@ export interface TestCert {
 
 const engine = () => new pkijs.CryptoEngine({ name: 'test', crypto: globalThis.crypto });
 
-/** A self-signed RSA-2048 S/MIME certificate for `email`. */
-export async function makeSmimeCert(email: string, opts: { notAfter?: Date; extraEmails?: string[] } = {}): Promise<TestCert> {
+/** An RSA-2048 (or, with `curve`, ECDSA) S/MIME certificate for `email`, signed with its own key; `issuer` puts another name into the issuer field. */
+export async function makeSmimeCert(email: string, opts: { notAfter?: Date; extraEmails?: string[]; issuer?: string; serial?: number; curve?: 'P-256' | 'P-384'; keyId?: Uint8Array } = {}): Promise<TestCert> {
   const subtle = globalThis.crypto.subtle;
   const keys = await subtle.generateKey(
-    { name: 'RSASSA-PKCS1-v1_5', modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: 'SHA-256' },
+    opts.curve
+      ? { name: 'ECDSA', namedCurve: opts.curve }
+      : { name: 'RSASSA-PKCS1-v1_5', modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: 'SHA-256' },
     true,
     ['sign', 'verify'],
   ) as CryptoKeyPair;
   const cert = new pkijs.Certificate();
   cert.version = 2;
-  cert.serialNumber = new asn1js.Integer({ value: Math.floor(Math.random() * 1e9) + 1 });
-  const name = () => [
-    new pkijs.AttributeTypeAndValue({ type: '2.5.4.3', value: new asn1js.Utf8String({ value: `Test ${email}` }) }),
-    new pkijs.AttributeTypeAndValue({ type: '1.2.840.113549.1.9.1', value: new asn1js.IA5String({ value: email }) }),
+  cert.serialNumber = new asn1js.Integer({ value: opts.serial ?? Math.floor(Math.random() * 1e9) + 1 });
+  const name = (address: string) => [
+    new pkijs.AttributeTypeAndValue({ type: '2.5.4.3', value: new asn1js.Utf8String({ value: `Test ${address}` }) }),
+    new pkijs.AttributeTypeAndValue({ type: '1.2.840.113549.1.9.1', value: new asn1js.IA5String({ value: address }) }),
   ];
-  cert.subject.typesAndValues.push(...name());
-  cert.issuer.typesAndValues.push(...name());
+  cert.subject.typesAndValues.push(...name(email));
+  cert.issuer.typesAndValues.push(...name(opts.issuer ?? email));
   cert.notBefore.value = new Date(Date.now() - 86400_000);
   cert.notAfter.value = opts.notAfter ?? new Date(Date.now() + 365 * 86400_000);
-  // keyUsage: digitalSignature + keyEncipherment; SAN rfc822Name.
-  const ku = new asn1js.BitString({ valueHex: new Uint8Array([0xa0]).buffer, unusedBits: 5 });
+  // keyUsage: digitalSignature + keyEncipherment (keyAgreement for a curve); SAN rfc822Name.
+  const ku = new asn1js.BitString({ valueHex: new Uint8Array([opts.curve ? 0x88 : 0xa0]).buffer, unusedBits: opts.curve ? 3 : 5 });
   cert.extensions = [
     new pkijs.Extension({ extnID: '2.5.29.15', critical: true, extnValue: ku.toBER(false), parsedValue: ku }),
     new pkijs.Extension({
@@ -71,6 +73,7 @@ export async function makeSmimeCert(email: string, opts: { notAfter?: Date; extr
         names: [email, ...(opts.extraEmails ?? [])].map((value) => new pkijs.GeneralName({ type: 1, value })),
       }).toSchema().toBER(false),
     }),
+    ...(opts.keyId ? [new pkijs.Extension({ extnID: '2.5.29.14', extnValue: new asn1js.OctetString({ valueHex: opts.keyId.slice().buffer }).toBER(false) })] : []),
   ];
   await cert.subjectPublicKeyInfo.importKey(keys.publicKey, engine());
   await cert.sign(keys.privateKey, 'SHA-256', engine());
@@ -79,6 +82,39 @@ export async function makeSmimeCert(email: string, opts: { notAfter?: Date; extr
   const pem = (label: string, bytes: Uint8Array) =>
     `-----BEGIN ${label}-----\n${Buffer.from(bytes).toString('base64').replace(/(.{64})/g, '$1\n').trim()}\n-----END ${label}-----\n`;
   return { email, certificate: der, pkcs8, keyPem: pem('PRIVATE KEY', pkcs8), certPem: pem('CERTIFICATE', der) };
+}
+
+/** A .p12 with these certificates and the private keys of `keys`, in this order. */
+export async function makePkcs12(certificates: TestCert[], keys: TestCert[], password: string): Promise<Uint8Array> {
+  const pass = new TextEncoder().encode(password).slice().buffer;
+  const parse = (der: Uint8Array) => asn1js.fromBER(der.slice().buffer).result;
+  const pfx = new pkijs.PFX({
+    parsedValue: {
+      integrityMode: 0,
+      authenticatedSafe: new pkijs.AuthenticatedSafe({
+        parsedValue: {
+          safeContents: [{
+            privacyMode: 0,
+            value: new pkijs.SafeContents({
+              safeBags: [
+                ...keys.map((k) => new pkijs.SafeBag({
+                  bagId: '1.2.840.113549.1.12.10.1.1',
+                  bagValue: new pkijs.PrivateKeyInfo({ schema: parse(k.pkcs8) }),
+                })),
+                ...certificates.map((c) => new pkijs.SafeBag({
+                  bagId: '1.2.840.113549.1.12.10.1.3',
+                  bagValue: new pkijs.CertBag({ parsedValue: new pkijs.Certificate({ schema: parse(c.certificate) }) }),
+                })),
+              ],
+            }),
+          }],
+        },
+      }),
+    },
+  });
+  await pfx.parsedValue!.authenticatedSafe!.makeInternalValues({ safeContents: [{}] }, engine());
+  await pfx.makeInternalValues({ password: pass, iterations: 1000, pbkdf2HashAlgorithm: 'SHA-256', hmacHashAlgorithm: 'SHA-256' }, engine());
+  return new Uint8Array(pfx.toSchema().toBER(false));
 }
 
 /** A fresh curve25519 PGP key pair for `email`, protected with `passphrase`. */

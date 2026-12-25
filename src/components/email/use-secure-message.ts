@@ -3,7 +3,7 @@ import type { Email } from '../../api/types';
 import { fetchBlobBytes } from '../../lib/email-export';
 import { secureKindHint, openSecureMessage, type SecureKeyAccess, type SecureResult } from '../../lib/crypto/secure-message';
 import {
-  unlockedPgpKeys, ownKeys, allPgpPublicKeys, isUnlocked, unlockedSmimeKey, onUnlockChange, rememberSignerCertificate,
+  unlockedPgpKeys, ownKeys, allPgpPublicKeys, isUnlocked, unlockedSmimeKey, onUnlockChange, trustsCertificate,
   unlockIfUnprotected,
 } from '../../lib/crypto/keyring';
 import { base64Decode } from '../../lib/crypto/mime';
@@ -17,7 +17,7 @@ export function keyringAccess(): SecureKeyAccess {
     pgpOwnKeys: () => (ownKeys('pgp') as PgpKeyRecord[]).map((k) => ({ id: k.id, publicKeyArmored: k.publicKeyArmored, unlocked: isUnlocked(k) })),
     pgpPublicKeys: allPgpPublicKeys,
     smimeKeys: () => (ownKeys('smime') as SmimeCertRecord[]).map((k) => ({ id: k.id, certificate: base64Decode(k.certificate), pkcs8: unlockedSmimeKey(k.id)?.pkcs8 })),
-    rememberCertificate: rememberSignerCertificate,
+    trustsCertificate,
   };
 }
 
@@ -82,7 +82,9 @@ export function useSecureMessage(email: Email, jmapAccountId?: string): SecureMe
   const wanted = !!hint && !!email.blobId && (hint === 'pgp' || smimeAllowed);
   const tooLarge = wanted && (email.size ?? 0) > MAX_RAW_BYTES;
   const enabled = wanted && !tooLarge;
-  const cacheKey = `${jmapAccountId ?? ''}:${email.id}:${email.blobId}`;
+  // A message from the list cache comes without its structure, which the
+  // status depends on.
+  const cacheKey = `${jmapAccountId ?? ''}:${email.id}:${email.blobId}${email.bodyStructure ? '' : ':listed'}`;
   const [state, setState] = React.useState<SecureMessageState>(() => (enabled && cache.has(cacheKey) ? { loading: false, result: cache.get(cacheKey)! } : enabled ? { loading: true, result: null } : tooLarge ? TOO_LARGE : IDLE));
   const [generation, setGeneration] = React.useState(0);
 
@@ -114,7 +116,7 @@ export function useSecureMessage(email: Email, jmapAccountId?: string): SecureMe
       try {
         // A key without a passphrase unlocks without asking.
         for (const k of ownKeys('pgp')) await unlockIfUnprotected(k).catch(() => false);
-        let result = await openSecureMessage(raw, email.from?.[0]?.email, keyringAccess());
+        let result = await openSecureMessage(raw, email.from?.[0]?.email, keyringAccess(), email.receivedAt, email.bodyStructure);
         if (result?.status.kind === 'smime' && !smimeAllowed) result = null;
         if (cancelled) return;
         cache.set(cacheKey, result);
@@ -125,7 +127,7 @@ export function useSecureMessage(email: Email, jmapAccountId?: string): SecureMe
       }
     })();
     return () => { cancelled = true; };
-  }, [enabled, tooLarge, cacheKey, email.blobId, email.from, jmapAccountId, smimeAllowed, generation]);
+  }, [enabled, tooLarge, cacheKey, email.blobId, email.from, email.bodyStructure, jmapAccountId, smimeAllowed, generation]);
 
   return state;
 }

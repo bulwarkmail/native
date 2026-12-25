@@ -10,14 +10,16 @@ import { UnlockKeyDialog } from '../crypto/UnlockKeyDialog';
 import { spacing, radius, typography, type ThemePalette } from '../../theme/tokens';
 import { useColors } from '../../theme/colors';
 import { useLocaleStore } from '../../stores/locale-store';
-import { useCryptoKeysStore, isRecordCurrent, type CryptoKeyRecord } from '../../stores/crypto-keys-store';
+import { useCryptoKeysStore, isChosenCertificate, isRecordCurrent, type CryptoKeyRecord, type SmimeCertRecord } from '../../stores/crypto-keys-store';
 import { toast } from '../../stores/toast-store';
 import { MODAL_ORIENTATIONS } from '../../lib/modal-orientations';
 import { useSheetBottomInset } from '../../lib/sheet-bottom-inset';
 import {
-  importPgpKey, importPkcs12File, importCertificate, deleteKey, exportPublic, isUnlocked, lockAll, onUnlockChange, needsPassphrase, unlock,
+  importPgpKey, importPkcs12File, importCertificate, deleteKey, exportPublic, isUnlocked, lockAll, onUnlockChange, needsPassphrase,
+  trustSignerCertificate, unlock,
 } from '../../lib/crypto/keyring';
 import { formatFingerprint, keyLabel, shortDate, shortFingerprint } from '../../lib/crypto/key-labels';
+import { base64Decode } from '../../lib/crypto/mime';
 import { lookupKey, type KeyLookupResult } from '../../lib/crypto/keyserver';
 import { PgpWrongPassphraseError } from '../../lib/crypto/pgp';
 import type { SelfTestResult } from '../../lib/crypto/self-test';
@@ -65,6 +67,7 @@ export function EncryptionSettings() {
   const [busy, setBusy] = React.useState(false);
   const [unlockRecord, setUnlockRecord] = React.useState<CryptoKeyRecord | null>(null);
   const [deleteRecord, setDeleteRecord] = React.useState<CryptoKeyRecord | null>(null);
+  const [trustRecord, setTrustRecord] = React.useState<SmimeCertRecord | null>(null);
   const [pasteMode, setPasteMode] = React.useState<'private' | 'public' | null>(null);
   const [pendingPrivate, setPendingPrivate] = React.useState<string | null>(null);
   const [pendingP12, setPendingP12] = React.useState<Uint8Array | null>(null);
@@ -133,11 +136,11 @@ export function EncryptionSettings() {
     setBusy(true);
     setSecretError(null);
     try {
-      const record = pendingPrivate ? await importPgpKey(pendingPrivate, secret) : await importPkcs12File(pendingP12!, secret);
+      const imported = pendingPrivate ? [await importPgpKey(pendingPrivate, secret)] : await importPkcs12File(pendingP12!, secret);
       setPendingPrivate(null);
       setPendingP12(null);
       setSecret('');
-      toast.success(t('encryption.imported', 'Imported {key}', { key: keyLabel(record) }));
+      toast.success(t('encryption.imported', 'Imported {key}', { key: imported.map(keyLabel).join(', ') }));
     } catch (err) {
       setSecretError(errorText(err, t));
     } finally {
@@ -179,6 +182,9 @@ export function EncryptionSettings() {
         <View style={styles.rowActions}>
           {mine && !isUnlocked(record) && (
             <Button size="sm" variant="outline" onPress={() => onUnlockPress(record)}>{t('encryption.unlock', 'Unlock')}</Button>
+          )}
+          {record.kind === 'smime' && !isChosenCertificate(record) && (
+            <Button size="sm" variant="outline" onPress={() => setTrustRecord(record)}>{t('encryption.banner.trust', 'Trust')}</Button>
           )}
           <Button size="sm" variant="outline" onPress={() => share(record)}>
             {record.kind === 'pgp' ? t('encryption.share_key', 'Share public key') : t('encryption.share_cert', 'Share certificate')}
@@ -268,6 +274,18 @@ export function EncryptionSettings() {
         confirmText={t('common.delete', 'Delete')}
         onConfirm={() => { const r = deleteRecord; setDeleteRecord(null); if (r) void run(() => deleteKey(r)); }}
         onCancel={() => setDeleteRecord(null)}
+      />
+
+      <Dialog
+        visible={!!trustRecord}
+        title={t('encryption.banner.trust_title', 'Trust this certificate?')}
+        message={trustRecord ? t('encryption.banner.trust_message', 'Messages signed with this certificate will show as verified when they come from {emails}. The app also encrypts mail to these addresses with it. Compare the fingerprint with the sender first.\n\nSHA-256: {fingerprint}', {
+          emails: trustRecord.emails.join(', '),
+          fingerprint: formatFingerprint(trustRecord.fingerprint),
+        }) : undefined}
+        confirmText={t('encryption.banner.trust', 'Trust')}
+        onConfirm={() => { const r = trustRecord; setTrustRecord(null); if (r) void run(() => trustSignerCertificate(base64Decode(r.certificate), r.emails[0])); }}
+        onCancel={() => setTrustRecord(null)}
       />
 
       <PasteKeySheet

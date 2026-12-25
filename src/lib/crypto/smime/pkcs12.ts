@@ -5,6 +5,7 @@
 
 import * as asn1js from 'asn1js';
 import * as pkijs from 'pkijs';
+import { toArrayBuffer } from '../provider';
 import { smimeEngine } from './engine';
 import { extractCertificateInfo, type CertificateInfo } from './certificate';
 
@@ -33,8 +34,57 @@ async function withEngine<T>(fn: () => Promise<T>): Promise<T> {
   return fn();
 }
 
-/** Open a .p12 with its password: the private key, leaf certificate and chain. */
-export async function openPkcs12(p12: Uint8Array, password: string): Promise<Pkcs12Contents> {
+interface CertificateBag {
+  cert: pkijs.Certificate;
+  der: Uint8Array;
+  localKeyId?: string;
+}
+
+interface KeyBag {
+  info: pkijs.PrivateKeyInfo;
+  localKeyId?: string;
+}
+
+const hex = (bytes: ArrayBuffer | Uint8Array): string => Array.from(new Uint8Array(bytes), (b) => b.toString(16).padStart(2, '0')).join('');
+
+const nameOf = (name: pkijs.RelativeDistinguishedNames): string => hex(name.toSchema().toBER(false));
+
+/** The localKeyId a bag carries: a certificate and its key have the same one. */
+function localKeyIdOf(bag: pkijs.SafeBag): string | undefined {
+  const value: unknown = bag.bagAttributes?.find((a) => a.type === '1.2.840.113549.1.9.21')?.values[0];
+  return value instanceof asn1js.OctetString ? hex(value.valueBlock.valueHexView) : undefined;
+}
+
+/** Whether the private key is the certificate's; undefined when the key doesn't carry its public half. */
+function hasPublicKeyOf(info: pkijs.PrivateKeyInfo, cert: pkijs.Certificate): boolean | undefined {
+  const spki = cert.subjectPublicKeyInfo;
+  // A certificate may limit its RSA key to PSS or OAEP by the algorithm it names.
+  const family = (oid: string) => oid.replace(/^(1\.2\.840\.113549\.1\.1)\.\d+$/, '$1');
+  if (family(info.privateKeyAlgorithm.algorithmId) !== family(spki.algorithm.algorithmId)) return false;
+  const publicKey = spki.subjectPublicKey.valueBlock.valueHexView;
+  const key = info.parsedKey;
+  if (key instanceof pkijs.RSAPrivateKey) {
+    const rsa = new pkijs.RSAPublicKey({ schema: asn1js.fromBER(toArrayBuffer(publicKey)).result });
+    const modulus = (n: asn1js.Integer) => hex(n.valueBlock.valueHexView).replace(/^(00)+/, '');
+    return modulus(key.modulus) === modulus(rsa.modulus);
+  }
+  if (key instanceof pkijs.ECPrivateKey && key.publicKey) return `04${hex(key.publicKey.x)}${hex(key.publicKey.y)}` === hex(publicKey);
+  return undefined;
+}
+
+function keyOf(certificate: CertificateBag, keys: KeyBag[]): KeyBag | undefined {
+  const match = keys.find((k) => hasPublicKeyOf(k.info, certificate.cert));
+  if (match) return match;
+  const unknown = keys.filter((k) => hasPublicKeyOf(k.info, certificate.cert) === undefined);
+  return unknown.find((k) => !!k.localKeyId && k.localKeyId === certificate.localKeyId);
+}
+
+/**
+ * Open a .p12 with its password: each certificate that has its private key in
+ * the file, with that key and the certificates that belong to nobody's key
+ * here (the chain).
+ */
+export async function openPkcs12(p12: Uint8Array, password: string): Promise<Pkcs12Contents[]> {
   const asn1 = asn1js.fromBER(p12.slice().buffer);
   if (asn1.offset === -1) throw new Error('Invalid PKCS#12 file');
   const pfx = new pkijs.PFX({ schema: asn1.result });
@@ -52,9 +102,8 @@ export async function openPkcs12(p12: Uint8Array, password: string): Promise<Pkc
   const safeContentsParams = authSafe.safeContents.map((ci) => (ci.contentType === '1.2.840.113549.1.7.6' ? { password: pass } : {}));
   await withEngine(() => authSafe.parseInternalValues({ safeContents: safeContentsParams }));
 
-  let leaf: { cert: pkijs.Certificate; der: Uint8Array } | null = null;
-  const chain: Uint8Array[] = [];
-  let keyInfo: pkijs.PrivateKeyInfo | null = null;
+  const certificates: CertificateBag[] = [];
+  const keys: KeyBag[] = [];
 
   for (const safeContent of authSafe.parsedValue?.safeContents ?? []) {
     const sc = (safeContent as { value?: pkijs.SafeContents }).value;
@@ -75,12 +124,9 @@ export async function openPkcs12(p12: Uint8Array, password: string): Promise<Pkc
             der = new Uint8Array(bytes);
           }
         }
-        if (cert && der) {
-          if (!leaf) leaf = { cert, der };
-          else chain.push(der);
-        }
+        if (cert && der) certificates.push({ cert, der, localKeyId: localKeyIdOf(bag) });
       } else if (bag.bagId === '1.2.840.113549.1.12.10.1.1') {
-        keyInfo = bag.bagValue as pkijs.PrivateKeyInfo;
+        keys.push({ info: bag.bagValue as pkijs.PrivateKeyInfo, localKeyId: localKeyIdOf(bag) });
       } else if (bag.bagId === '1.2.840.113549.1.12.10.1.2') {
         const shrouded = bag.bagValue as pkijs.PKCS8ShroudedKeyBag;
         if (!shrouded.parsedValue) {
@@ -88,31 +134,31 @@ export async function openPkcs12(p12: Uint8Array, password: string): Promise<Pkc
           const parse = shrouded as unknown as { parseInternalValues(p: { password: ArrayBuffer }): Promise<void> };
           await withEngine(() => parse.parseInternalValues({ password: pass }));
         }
-        if (shrouded.parsedValue) keyInfo = shrouded.parsedValue;
+        if (shrouded.parsedValue) keys.push({ info: shrouded.parsedValue, localKeyId: localKeyIdOf(bag) });
       }
     }
   }
 
-  if (!leaf) throw new Error('No certificate found in PKCS#12 file');
-  if (!keyInfo) throw new Error('No private key found in PKCS#12 file');
+  if (certificates.length === 0) throw new Error('No certificate found in PKCS#12 file');
+  if (keys.length === 0) throw new Error('No private key found in PKCS#12 file');
 
-  // With several certificates, the leaf is the one that isn't an issuer of
-  // the others (the plugin took the first; some exports list the CA first).
-  const all = [leaf.der, ...chain];
-  const certs = all.map((der) => new pkijs.Certificate({ schema: asn1js.fromBER(der.slice().buffer).result }));
-  const issuerDers = new Set(certs.map((c) => toKey(c.issuer)));
-  const leafIndex = Math.max(0, certs.findIndex((c) => !issuerDers.has(toKey(c.subject)) || certs.length === 1));
-  const leafDer = all[leafIndex];
-  const others = all.filter((_, i) => i !== leafIndex);
-
-  return {
-    pkcs8: new Uint8Array(keyInfo.toSchema().toBER(false)),
-    certificate: leafDer,
-    chain: others,
-    info: await extractCertificateInfo(certs[leafIndex], leafDer),
-  };
-}
-
-function toKey(name: pkijs.RelativeDistinguishedNames): string {
-  return Array.from(new Uint8Array(name.toSchema().toBER(false))).join(',');
+  const own = certificates.flatMap((certificate) => {
+    const key = keyOf(certificate, keys);
+    return key ? [{ certificate, key }] : [];
+  });
+  // One key that says nothing about the certificates: it belongs to the one
+  // that issued none of the others.
+  if (own.length === 0 && keys.length === 1) {
+    const isIssuer = ({ cert }: CertificateBag) => certificates.some((c) => c.cert !== cert && nameOf(c.cert.issuer) === nameOf(cert.subject));
+    const certificate = certificates.find((c) => hasPublicKeyOf(keys[0].info, c.cert) === undefined && !isIssuer(c));
+    if (certificate) own.push({ certificate, key: keys[0] });
+  }
+  if (own.length === 0) throw new Error('The private key in the PKCS#12 file belongs to none of its certificates');
+  const chain = certificates.filter((c) => !own.some((o) => o.certificate === c)).map((c) => c.der);
+  return Promise.all(own.map(async ({ certificate, key }) => ({
+    pkcs8: new Uint8Array(key.info.toSchema().toBER(false)),
+    certificate: certificate.der,
+    chain,
+    info: await extractCertificateInfo(certificate.cert, certificate.der),
+  })));
 }

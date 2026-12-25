@@ -1721,7 +1721,14 @@
       "unsupported": "以 {algorithm} 加密，應用程式無法解密。",
       "key_offered": "此郵件包含 {email} 的公開金鑰。指紋：{fingerprint}",
       "save_key": "儲存 {email} 的金鑰",
-      "save_key_failed": "無法儲存金鑰"
+      "save_key_failed": "無法儲存金鑰",
+      "signer_unverified": "簽章相符，但簽署者未經驗證",
+      "trust_title": "信任此憑證？",
+      "trust_message": "以此憑證簽署的郵件來自 {emails} 時會顯示為已驗證。應用程式也會用它加密寄往這些地址的郵件。請先與寄件者核對指紋。\n\nSHA-256：{fingerprint}",
+      "trust": "信任",
+      "signer_unnamed": "簽署者的金鑰或憑證沒有電子郵件地址，因此無法與「寄件者」中顯示的寄件者對應。",
+      "partly_signed": "此郵件僅部分內容已簽章；簽章並未涵蓋整封郵件",
+      "cert_expired": "此憑證在郵件送達之後已過期。"
     },
     "check_description": "在此裝置上執行 PGP 與 S/MIME 使用的所有演算法。",
     "check_run": "執行檢查",

@@ -1722,7 +1722,14 @@
       "unsupported": "Zaszyfrowano algorytmem {algorithm}, którego aplikacja nie potrafi odszyfrować.",
       "key_offered": "Wiadomość zawiera klucz publiczny dla {email}. Odcisk: {fingerprint}",
       "save_key": "Zapisz klucz dla {email}",
-      "save_key_failed": "Nie udało się zapisać klucza"
+      "save_key_failed": "Nie udało się zapisać klucza",
+      "signer_unverified": "Podpis się zgadza, podpisujący niezweryfikowany",
+      "trust_title": "Zaufać temu certyfikatowi?",
+      "trust_message": "Wiadomości podpisane tym certyfikatem będą pokazywane jako zweryfikowane, gdy przyjdą z {emails}. Aplikacja szyfruje nim także wiadomości na te adresy. Najpierw porównaj odcisk palca z nadawcą.\n\nSHA-256: {fingerprint}",
+      "trust": "Ufaj",
+      "signer_unnamed": "Klucz lub certyfikat podpisującego nie zawiera adresu e-mail, więc nie można go powiązać z nadawcą widocznym w polu Od.",
+      "partly_signed": "Podpisana jest tylko część tej wiadomości; podpis nie obejmuje całej wiadomości",
+      "cert_expired": "Certyfikat wygasł już po otrzymaniu wiadomości."
     },
     "check_description": "Uruchamia na tym urządzeniu wszystkie algorytmy używane przez PGP i S/MIME.",
     "check_run": "Uruchom test",

@@ -612,6 +612,7 @@
   "encryption": {
     "armored_key": "Schlüssel im ASCII-Format",
     "banner": {
+      "cert_expired": "Das Zertifikat ist seit dem Eingang der Nachricht abgelaufen.",
       "checking": "Verschlüsselung und Signatur werden geprüft…",
       "decrypted": "Entschlüsselt ({kind})",
       "failed": "Entschlüsseln fehlgeschlagen: {reason}",
@@ -621,13 +622,19 @@
       "locked": "Verschlüsselt ({kind}). Entsperren Sie Ihren Schlüssel, um die Nachricht zu lesen.",
       "no_key": "Verschlüsselt ({kind}) für einen Schlüssel, der nicht auf diesem Gerät ist.",
       "not_downloaded": "Die Nachricht konnte nicht heruntergeladen werden. Verschlüsselung und Signatur wurden daher nicht geprüft.",
+      "partly_signed": "Nur ein Teil dieser Nachricht ist signiert; die Signatur gilt nicht für die ganze Nachricht",
       "save_key": "Schlüssel für {email} speichern",
       "save_key_failed": "Der Schlüssel konnte nicht gespeichert werden",
       "self_signed": "Das Zertifikat ist selbstsigniert und nicht von einer bekannten Stelle ausgestellt.",
       "signed": "Gültige Signatur ({kind})",
       "signed_by": "Gültige Signatur ({kind}) von {signer}",
       "signer_mismatch": "Der Unterzeichner ist nicht der unter „Von“ angezeigte Absender.",
+      "signer_unnamed": "Der Schlüssel oder das Zertifikat des Unterzeichners enthält keine E-Mail-Adresse und lässt sich deshalb nicht dem unter „Von“ angezeigten Absender zuordnen.",
+      "signer_unverified": "Signatur stimmt, Unterzeichner nicht verifiziert",
       "too_large": "Die Nachricht ist größer als {size}. Die App entschlüsselt sie daher nicht und prüft ihre Signatur nicht.",
+      "trust": "Vertrauen",
+      "trust_message": "Nachrichten, die mit diesem Zertifikat signiert sind, werden als verifiziert angezeigt, wenn sie von {emails} kommen. Die App verschlüsselt damit auch E-Mails an diese Adressen. Vergleichen Sie vorher den Fingerabdruck mit dem Absender.\n\nSHA-256: {fingerprint}",
+      "trust_title": "Diesem Zertifikat vertrauen?",
       "unknown_key": "Signiert ({kind}) mit einem Schlüssel, den Sie nicht importiert haben.",
       "unsupported": "Verschlüsselt mit {algorithm}, das die App nicht entschlüsseln kann."
     },

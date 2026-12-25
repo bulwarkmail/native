@@ -83,10 +83,11 @@ export function MessageContent({
     ? secure.result.body ?? (secure.result.status.encrypted ? { html: null, text: '' } : null)
     : null;
   const bodyOverride = secureBody ?? unwrap.override;
-  // Only an encrypted message hides its attachments from the server; a
-  // signed one has them listed already.
+  // Only an encrypted message, or a signed one wrapped in its signature,
+  // hides its attachments from the server; other signed ones have them
+  // listed already.
   const extracted = React.useMemo(
-    () => (secure.result?.status.encrypted && secure.result.attachments.length ? [...secure.result.attachments, ...unwrap.extracted] : unwrap.extracted),
+    () => ((secure.result?.status.encrypted || secure.result?.status.wrapped) && secure.result.attachments.length ? [...secure.result.attachments, ...unwrap.extracted] : unwrap.extracted),
     [secure.result, unwrap.extracted],
   );
   // A PGP/MIME message's version part and encrypted payload are no

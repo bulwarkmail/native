@@ -2121,7 +2121,7 @@ export const useEmailStore = create<EmailState>()(
           : restoreEmailMailboxes([{ id: emailId, mailboxIds: target }], source.accountId),
       );
       // So Restore can put it back where it was (lib/trash-origin.ts).
-      rememberTrashOrigins([emailId], currentMailboxId, trashMailboxId);
+      rememberTrashOrigins([emailId], currentMailboxId, trashMailboxId, state.activeAccountId);
       // "Move to Trash and mark as read" (#323): when the user picked that
       // delete action, also clear unread state for messages moved to trash.
       if (settings.deleteAction === 'trash-and-read' && email && !email.keywords?.$seen) {
@@ -2441,7 +2441,7 @@ export const useEmailStore = create<EmailState>()(
     const left = toLeave.filter(({ email: e }) => !kept.has(e.id));
     const trashed = toTrash.filter((e) => !kept.has(e.id));
     // So Restore can put them back where they were (lib/trash-origin.ts).
-    rememberTrashOrigins(trashed.map((e) => e.id), currentMailboxId, trashMailboxId);
+    rememberTrashOrigins(trashed.map((e) => e.id), currentMailboxId, trashMailboxId, state.activeAccountId);
 
     if (!sameLogin(state)) {
       if (refusal) throw refusal;

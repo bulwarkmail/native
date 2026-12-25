@@ -22,14 +22,30 @@ export interface SecureStatus {
   kind: SecureKind;
   encrypted: boolean;
   decrypted: boolean;
+  /** S/MIME signed, with the whole content wrapped in the signature: the server lists only smime.p7m. */
+  wrapped?: boolean;
   /** Encrypted to a key of ours that is locked: ids of the keys to unlock. */
   lockedKeyIds?: string[];
   signature: SignatureState;
   signerEmail?: string;
   /** The signer's address differs from From. */
   signerMismatch?: boolean;
+  /** The signer's key or certificate names no address to compare with From. */
+  signerUnnamed?: boolean;
+  /** The message has parts or text the signature does not cover. */
+  partlySigned?: boolean;
+  /**
+   * S/MIME: the signature is valid and the user trusts the signer's
+   * certificate. The app checks no issuer, so without that trust a valid
+   * signature only says that the message was not changed.
+   */
+  signerVerified?: boolean;
+  /** S/MIME: a signer certificate for From the user can trust. */
+  offeredCertificate?: OfferedCertificate;
   /** S/MIME: self-signed signer certificate (not checked against a CA). */
   selfSigned?: boolean;
+  /** S/MIME: the signer's certificate has expired since the message arrived. */
+  certExpired?: boolean;
   /** Why the signature is invalid, or why decryption failed. */
   error?: string;
   /** Encrypted with an algorithm the app can't read (named). */
@@ -54,6 +70,20 @@ export interface OfferedPgpKey {
   armored: string;
   fingerprint: string;
   /** The From address, which one of the key's user ids names. */
+  email: string;
+}
+
+/**
+ * The certificate of a valid S/MIME signature by someone the user has not
+ * trusted yet. Never saved on its own (keyring trustSignerCertificate).
+ */
+export interface OfferedCertificate {
+  certificate: Uint8Array;
+  /** SHA-256, colon-separated hex. */
+  fingerprint: string;
+  /** Every address it names. */
+  emails: string[];
+  /** The From address, which is one of them. */
   email: string;
 }
 
@@ -91,8 +121,8 @@ export interface SecureKeyAccess {
   pgpPublicKeys(): string[];
   /** Own S/MIME keys; `pkcs8` set when unlocked. */
   smimeKeys(): SmimeKeyMaterial[];
-  /** Keep the certificate of a valid signature, if it names `fromEmail`. */
-  rememberCertificate?(der: Uint8Array, fromEmail: string): Promise<void>;
+  /** Did the user import or trust the certificate with this fingerprint? */
+  trustsCertificate?(fingerprint: string): boolean;
 }
 
 type PartLike = Pick<BodyPart, 'type'> & { subParts?: PartLike[] };
@@ -121,9 +151,12 @@ export function secureKindHint(email: Pick<Email, 'bodyStructure' | 'attachments
   return null;
 }
 
+/** Fields a MIME entity's or a message's header block has and a line of text hardly starts with. */
+const MIME_FIELD = /^(content-[a-z-]+|mime-version|message-id|hp-outer):/im;
+
 /**
- * Whether a payload starts with a MIME header block rather than plain text.
- * The whole block is checked, however long: with header protection
+ * Whether a payload starts with a MIME header block rather than plain text,
+ * whose first lines may read like header fields too ("Note: ..."). The whole block is checked, however long: with header protection
  * (RFC 9788, Stalwart's encryption at rest) the encrypted part carries every
  * protected header plus an HP-Outer copy of each, often well over 512 bytes.
  */
@@ -132,8 +165,8 @@ function looksLikeMime(bytes: Uint8Array): boolean {
   if (/^content-type:/i.test(head)) return true;
   const end = head.search(/\r?\n\r?\n/);
   if (end <= 0) return false;
-  return head
-    .slice(0, end)
+  const block = head.slice(0, end);
+  return MIME_FIELD.test(block) && block
     .split(/\r?\n/)
     .every((line, i) => /^[A-Za-z][A-Za-z0-9-]*:/.test(line) || (i > 0 && /^[ \t]/.test(line)));
 }
@@ -189,7 +222,10 @@ function protectedHeadersOf(payload: Uint8Array, outerSubject: string | undefine
 function withoutLegacyDisplay(body: { html: string | null; text: string | null }, payload: Uint8Array): { html: string | null; text: string | null } {
   if (!/hp-legacy-display\s*=\s*"?1/i.test(bytesToBinary(payload))) return body;
   const text = body.text?.replace(/^(?:[A-Za-z][A-Za-z0-9-]*:[^\r\n]*\r?\n)+\r?\n/, '') ?? null;
-  const html = body.html?.replace(/<div class="header-protection-legacy-display">[\s\S]*?<\/div>\s*/i, '') ?? null;
+  let { html } = body;
+  const from = html?.search(/<div class="header-protection-legacy-display">/i) ?? -1;
+  const to = html && from >= 0 ? html.slice(from).search(/<\/div>/i) : -1;
+  if (html && to >= 0) html = html.slice(0, from) + html.slice(from + to + '</div>'.length).trimStart();
   return { html, text };
 }
 
@@ -236,8 +272,12 @@ async function renderPayload(
 function applyPgpSignature(status: SecureStatus, sig: PgpSignatureSummary, fromEmail?: string): void {
   status.signature = sig.status;
   if (sig.signerEmail) {
-    status.signerEmail = sig.signerEmail;
-    if (fromEmail && sig.status === 'valid' && sig.signerEmails && !sig.signerEmails.includes(fromEmail.toLowerCase())) status.signerMismatch = true;
+    const from = fromEmail?.trim().toLowerCase();
+    const isSender = !!from && !!sig.signerEmails?.includes(from);
+    status.signerEmail = isSender ? from : sig.signerEmail;
+    if (sig.status === 'valid' && !isSender) status.signerMismatch = true;
+  } else if (sig.status === 'valid') {
+    status.signerUnnamed = true;
   }
   if (sig.status === 'invalid' && sig.error) status.error = sig.error;
 }
@@ -246,6 +286,7 @@ async function openPgp(raw: Uint8Array, fromEmail: string | undefined, keys: Sec
   const info = detectPgp(raw);
   if (info.kind === 'none') return null;
   const status: SecureStatus = { kind: 'pgp', encrypted: false, decrypted: false, signature: 'none' };
+  if (!info.whole) status.partlySigned = true;
   const verificationKeys = keys.pgpPublicKeys();
   try {
     if (info.kind === 'pgp-mime-encrypted' || info.kind === 'inline-encrypted') {
@@ -273,7 +314,8 @@ async function openPgp(raw: Uint8Array, fromEmail: string | undefined, keys: Sec
         const inner = detectPgp(dec.data);
         if (inner.kind === 'pgp-mime-signed') {
           sig = await verifySignedPart(inner.signedBytes, inner.signature, verificationKeys);
-          payload = inner.signedBytes;
+          if (inner.whole) payload = inner.signedBytes;
+          else status.partlySigned = true;
         }
       }
       applyPgpSignature(status, sig, fromEmail);
@@ -282,6 +324,8 @@ async function openPgp(raw: Uint8Array, fromEmail: string | undefined, keys: Sec
     }
     if (info.kind === 'pgp-mime-signed') {
       applyPgpSignature(status, await verifySignedPart(info.signedBytes, info.signature, verificationKeys), fromEmail);
+      // The message's own body also has what is beside the signed part.
+      if (!info.whole) return { status, body: null, attachments: [] };
       return { status, ...(await renderPayload(info.signedBytes, outerSubjectOf(raw))) };
     }
     // inline-signed
@@ -329,15 +373,26 @@ async function withOfferedKey(result: SecureResult, text: string | null | undefi
   }
 }
 
-function applySmimeSignature(status: SecureStatus, sig: SmimeSignatureStatus): void {
+/** An address that reads in the trust dialog as what it is: no spaces, line breaks or invisible characters. */
+const PLAIN_ADDRESS = /^[\x21-\x7e]+@[\x21-\x7e]+$/;
+
+function applySmimeSignature(status: SecureStatus, sig: SmimeSignatureStatus, fromEmail: string | undefined, keys: SecureKeyAccess): void {
   status.signature = sig.signatureValid ? 'valid' : 'invalid';
   status.signerEmail = sig.signerEmail;
   status.selfSigned = sig.selfSigned;
-  if (sig.signerEmailMatch === false) status.signerMismatch = true;
+  if (sig.certExpired) status.certExpired = true;
+  const { signerFingerprint: fingerprint, signerCertificate: certificate, signerEmails: emails = [] } = sig;
+  const from = fromEmail?.trim().toLowerCase();
+  if (sig.signatureValid && fingerprint && certificate) {
+    status.signerVerified = keys.trustsCertificate?.(fingerprint) ?? false;
+    if (!status.signerVerified && from && emails.includes(from) && emails.every((e) => PLAIN_ADDRESS.test(e))) status.offeredCertificate = { certificate, fingerprint, emails, email: from };
+  }
+  if (sig.signerEmailMatch === false || (sig.signatureValid && !from && emails.length > 0)) status.signerMismatch = true;
+  if (sig.signatureValid && emails.length === 0) status.signerUnnamed = true;
   if (!sig.signatureValid && sig.signatureError) status.error = sig.signatureError;
 }
 
-async function openSmime(raw: Uint8Array, fromEmail: string | undefined, keys: SecureKeyAccess): Promise<SecureResult | null> {
+async function openSmime(raw: Uint8Array, fromEmail: string | undefined, keys: SecureKeyAccess, receivedAt?: string): Promise<SecureResult | null> {
   const root = parseEntity(bytesToBinary(raw));
   const isDetached = (n: MimeNode) => n.type === 'multipart/signed' && /pkcs7-signature/i.test(n.params.protocol || '');
   const isOpaque = (n: MimeNode) => n.type === 'application/pkcs7-mime' || n.type === 'application/x-pkcs7-mime';
@@ -346,6 +401,7 @@ async function openSmime(raw: Uint8Array, fromEmail: string | undefined, keys: S
 
   const cms = await import('./smime/cms');
   const status: SecureStatus = { kind: 'smime', encrypted: false, decrypted: false, signature: 'none' };
+  if (node !== root || (isDetached(node) && node.children.length !== 2)) status.partlySigned = true;
   try {
     if (isDetached(node)) {
       const sigPart = node.children.find((c) => /^application\/(x-)?pkcs7-signature$/.test(c.type));
@@ -356,17 +412,18 @@ async function openSmime(raw: Uint8Array, fromEmail: string | undefined, keys: S
         return { status, body: null, attachments: [] };
       }
       const entity = binaryToBytes(signed.raw);
-      const sig = await cms.smimeVerifyDetached(decodeBody(sigPart), entity, fromEmail);
-      applySmimeSignature(status, sig);
-      if (sig.signatureValid && sig.signerCertificate && fromEmail) await keys.rememberCertificate?.(sig.signerCertificate, fromEmail);
+      const sig = await cms.smimeVerifyDetached(decodeBody(sigPart), entity, fromEmail, receivedAt);
+      applySmimeSignature(status, sig, fromEmail, keys);
+      // The message's own body also has what is beside the signed part.
+      if (status.partlySigned) return { status, body: null, attachments: [] };
       return { status, ...(await renderPayload(entity, outerSubjectOf(raw))) };
     }
 
     const der = decodeBody(node);
     if (cms.isSignedData(der)) {
-      const v = await cms.smimeVerifyOpaque(der, fromEmail);
-      applySmimeSignature(status, v.status);
-      if (v.status.signatureValid && v.status.signerCertificate && fromEmail) await keys.rememberCertificate?.(v.status.signerCertificate, fromEmail);
+      const v = await cms.smimeVerifyOpaque(der, fromEmail, receivedAt);
+      status.wrapped = true;
+      applySmimeSignature(status, v.status, fromEmail, keys);
       return { status, ...(await renderPayload(v.mimeBytes, outerSubjectOf(raw))) };
     }
 
@@ -402,9 +459,8 @@ async function openSmime(raw: Uint8Array, fromEmail: string | undefined, keys: S
       ? decodeBody(parseEntity(bytesToBinary(decrypted)))
       : decrypted[0] === 0x30 ? decrypted : null;
     if (innerSigned && cms.isSignedData(innerSigned)) {
-      const v = await cms.smimeVerifyOpaque(innerSigned, fromEmail);
-      applySmimeSignature(status, v.status);
-      if (v.status.signatureValid && v.status.signerCertificate && fromEmail) await keys.rememberCertificate?.(v.status.signerCertificate, fromEmail);
+      const v = await cms.smimeVerifyOpaque(innerSigned, fromEmail, receivedAt);
+      applySmimeSignature(status, v.status, fromEmail, keys);
       payload = v.mimeBytes;
     } else if (inner.type === 'multipart/signed' && /pkcs7-signature/i.test(inner.params.protocol || '')) {
       const full = parseEntity(bytesToBinary(decrypted));
@@ -412,9 +468,10 @@ async function openSmime(raw: Uint8Array, fromEmail: string | undefined, keys: S
       const signed = full.children[0];
       if (sigPart && signed) {
         const entity = binaryToBytes(signed.raw);
-        const sig = await cms.smimeVerifyDetached(decodeBody(sigPart), entity, fromEmail);
-        applySmimeSignature(status, sig);
-        payload = entity;
+        const sig = await cms.smimeVerifyDetached(decodeBody(sigPart), entity, fromEmail, receivedAt);
+        applySmimeSignature(status, sig, fromEmail, keys);
+        if (full.children.length === 2) payload = entity;
+        else status.partlySigned = true;
       }
     }
     return { status, ...(await renderPayload(payload, outerSubjectOf(raw))) };
@@ -425,7 +482,21 @@ async function openSmime(raw: Uint8Array, fromEmail: string | undefined, keys: S
   }
 }
 
-/** Open a raw message: PGP or S/MIME result, or null for an ordinary message. */
-export async function openSecureMessage(raw: Uint8Array, fromEmail: string | undefined, keys: SecureKeyAccess): Promise<SecureResult | null> {
-  return (await openPgp(raw, fromEmail, keys)) ?? (await openSmime(raw, fromEmail, keys));
+/** Whether the server lists parts beside the signed or encrypted one, whose files the reader shows. */
+function hasPartsBeside(structure: PartLike | undefined): boolean {
+  const parts = structure?.subParts?.length ?? 0;
+  return parts > 0 && !(parts === 2 && /^multipart\/(signed|encrypted)$/i.test(structure?.type ?? ''));
+}
+
+/**
+ * Open a raw message: PGP or S/MIME result, or null for an ordinary message.
+ * `receivedAt` is when it arrived, `structure` its parts as the server reads
+ * them.
+ */
+export async function openSecureMessage(
+  raw: Uint8Array, fromEmail: string | undefined, keys: SecureKeyAccess, receivedAt?: string, structure?: BodyPart,
+): Promise<SecureResult | null> {
+  const result = (await openPgp(raw, fromEmail, keys)) ?? (await openSmime(raw, fromEmail, keys, receivedAt));
+  if (result && result.status.signature !== 'none' && hasPartsBeside(structure as PartLike | undefined)) result.status.partlySigned = true;
+  return result;
 }

@@ -1719,7 +1719,14 @@
       "unsupported": "Krypteret med {algorithm}, som appen ikke kan dekryptere.",
       "key_offered": "Beskeden indeholder en offentlig nøgle til {email}. Fingeraftryk: {fingerprint}",
       "save_key": "Gem nøgle til {email}",
-      "save_key_failed": "Nøglen kunne ikke gemmes"
+      "save_key_failed": "Nøglen kunne ikke gemmes",
+      "signer_unverified": "Signaturen passer, underskriver ikke bekræftet",
+      "trust_title": "Stol på dette certifikat?",
+      "trust_message": "Beskeder, der er signeret med dette certifikat, vises som bekræftede, når de kommer fra {emails}. Appen bruger det også til at kryptere beskeder til disse adresser. Sammenlign først fingeraftrykket med afsenderen.\n\nSHA-256: {fingerprint}",
+      "trust": "Stol på",
+      "signer_unnamed": "Underskriverens nøgle eller certifikat har ingen e-mailadresse og kan derfor ikke knyttes til afsenderen vist under Fra.",
+      "partly_signed": "Kun en del af denne besked er signeret; signaturen dækker ikke hele beskeden",
+      "cert_expired": "Certifikatet er udløbet, efter at beskeden blev modtaget."
     },
     "check_description": "Kører alle de algoritmer, PGP og S/MIME bruger, på denne enhed.",
     "check_run": "Kør kontrol",

@@ -1723,7 +1723,14 @@
       "unsupported": "Versleuteld met {algorithm}, dat de app niet kan ontsleutelen.",
       "key_offered": "Het bericht bevat een openbare sleutel voor {email}. Vingerafdruk: {fingerprint}",
       "save_key": "Sleutel voor {email} opslaan",
-      "save_key_failed": "Kan de sleutel niet opslaan"
+      "save_key_failed": "Kan de sleutel niet opslaan",
+      "signer_unverified": "Handtekening klopt, ondertekenaar niet geverifieerd",
+      "trust_title": "Dit certificaat vertrouwen?",
+      "trust_message": "Berichten die met dit certificaat zijn ondertekend, worden als geverifieerd getoond als ze van {emails} komen. De app versleutelt er ook berichten aan deze adressen mee. Vergelijk eerst de vingerafdruk met de afzender.\n\nSHA-256: {fingerprint}",
+      "trust": "Vertrouwen",
+      "signer_unnamed": "De sleutel of het certificaat van de ondertekenaar heeft geen e-mailadres en is daarom niet te koppelen aan de afzender die bij ‘Van’ staat.",
+      "partly_signed": "Slechts een deel van dit bericht is ondertekend; de handtekening geldt niet voor het hele bericht",
+      "cert_expired": "Het certificaat is verlopen nadat het bericht is ontvangen."
     },
     "check_description": "Test op dit apparaat elk algoritme dat PGP en S/MIME gebruiken.",
     "check_run": "Controle starten",

@@ -5,7 +5,8 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import * as openpgp from 'openpgp';
 import { buildSecureMessage } from '../secure-send';
 import { openSecureMessage, secureKindHint, type SecureKeyAccess } from '../secure-message';
-import { wrapPgpEncrypted, type MimeMessageInput } from '../mime';
+import type { BodyPart } from '../../../api/types';
+import { parseEntity, wrapPgpEncrypted, type MimeMessageInput } from '../mime';
 import { makePgpKey, makeSmimeCert, useNodeCrypto, type TestCert } from './helpers';
 
 beforeAll(() => {
@@ -24,6 +25,16 @@ const input = (from: string, to: string): MimeMessageInput => ({
 const decode = (b: Uint8Array) => new TextDecoder().decode(b);
 const encode = (s: string) => new TextEncoder().encode(s);
 
+/** `raw` as one part of a multipart/mixed, with a file beside it. */
+function withFileBeside(raw: Uint8Array): Uint8Array {
+  const text = decode(raw);
+  const entity = text.slice(text.search(/^Content-Type:/m));
+  return encode([
+    'From: alice@example.org', 'MIME-Version: 1.0', 'Content-Type: multipart/mixed; boundary="outer"', '',
+    '--outer', entity, '--outer', 'Content-Type: application/pdf; name="other.pdf"', 'Content-Disposition: attachment; filename="other.pdf"', '', 'x', '--outer--', '',
+  ].join('\r\n'));
+}
+
 function pgpAccess(own: Array<{ id: string; publicKey: string; unlocked?: openpgp.PrivateKey }>, publics: string[]): SecureKeyAccess {
   return {
     pgpDecryptionKeys: () => own.flatMap((k) => (k.unlocked ? [k.unlocked] : [])),
@@ -32,6 +43,13 @@ function pgpAccess(own: Array<{ id: string; publicKey: string; unlocked?: openpg
     smimeKeys: () => [],
   };
 }
+
+it('stops splitting a multipart nested very deep', () => {
+  const open = Array.from({ length: 200 }, (_, i) => `Content-Type: multipart/mixed; boundary="b${i}"\r\n\r\n--b${i}\r\n`).join('');
+  let levels = 0;
+  for (let node = parseEntity(open); node.children.length; node = node.children[0]) levels++;
+  expect(levels).toBe(20);
+});
 
 describe('PGP/MIME', () => {
   let alice: Awaited<ReturnType<typeof makePgpKey>>;
@@ -103,6 +121,47 @@ describe('PGP/MIME', () => {
     });
     const res = await openSecureMessage(raw, 'mallory@example.org', pgpAccess([], [alice.publicKey]));
     expect(res?.status).toMatchObject({ signature: 'valid', signerMismatch: true });
+    // Nor when From has a name and no address.
+    expect((await openSecureMessage(raw, '', pgpAccess([], [alice.publicKey])))?.status.signerMismatch).toBe(true);
+  }, 30_000);
+
+  it('says when the message has more than its signature covers', async () => {
+    const raw = await buildSecureMessage(input(alice.email, bob.email), { mode: 'pgp', sign: true, encrypt: false }, {
+      pgp: { signingKey: alice.unlocked },
+    });
+    const access = pgpAccess([], [alice.publicKey]);
+    expect((await openSecureMessage(raw, alice.email, access))?.status.partlySigned).toBeUndefined();
+    const beside = await openSecureMessage(withFileBeside(raw), alice.email, access);
+    expect(beside?.status).toMatchObject({ signature: 'valid', partlySigned: true });
+    expect(beside?.body).toBeNull();
+    // A third part inside the multipart/signed is not covered either.
+    const boundary = /boundary="([^"]+)"/.exec(decode(raw))![1];
+    const third = encode(decode(raw).replace(`--${boundary}--`, `--${boundary}\r\nContent-Type: application/pdf\r\n\r\nx\r\n--${boundary}--`));
+    expect((await openSecureMessage(third, alice.email, access))?.status).toMatchObject({ signature: 'valid', partlySigned: true });
+    // Nor when the closing delimiter is missing.
+    const unclosed = encode(decode(third).replace(`--${boundary}--`, ''));
+    expect((await openSecureMessage(unclosed, alice.email, access))?.status).toMatchObject({ signature: 'valid', partlySigned: true });
+    // Nor when only the server reads the message as having one.
+    const part = (type: string, ...subParts: unknown[]) => ({ type, ...(subParts.length ? { subParts } : {}) }) as unknown as BodyPart;
+    const covered = [part('multipart/mixed', part('text/plain'), part('text/plain')), part('application/pgp-signature')];
+    const seen = async (structure: BodyPart) => (await openSecureMessage(raw, alice.email, access, undefined, structure))?.status.partlySigned;
+    expect(await seen(part('multipart/signed', ...covered))).toBeUndefined();
+    expect(await seen(part('multipart/signed', ...covered, part('application/pdf')))).toBe(true);
+    expect(await seen(part('multipart/mixed', part('text/plain'), part('application/pdf')))).toBe(true);
+
+    const signed = await openpgp.sign({ message: await openpgp.createCleartextMessage({ text: 'signed in the clear' }), signingKeys: alice.unlocked }) as string;
+    const inline = (after: string) => encode(`From: ${alice.email}\r\nContent-Type: text/plain\r\n\r\n${signed.replace(/\r?\n/g, '\r\n')}${after}`);
+    expect((await openSecureMessage(inline(''), alice.email, access))?.status.partlySigned).toBeUndefined();
+    expect((await openSecureMessage(inline('\r\nmore text\r\n'), alice.email, access))?.status).toMatchObject({ signature: 'valid', partlySigned: true });
+  }, 30_000);
+
+  it('says when the key that signed names no address', async () => {
+    const { privateKey, publicKey } = await openpgp.generateKey({ type: 'ecc', curve: 'curve25519Legacy', userIDs: [{ name: 'Alice' }], format: 'armored' });
+    const raw = await buildSecureMessage(input(alice.email, bob.email), { mode: 'pgp', sign: true, encrypt: false }, {
+      pgp: { signingKey: await openpgp.readPrivateKey({ armoredKey: privateKey }) },
+    });
+    const res = await openSecureMessage(raw, alice.email, pgpAccess([], [publicKey]));
+    expect(res?.status).toMatchObject({ signature: 'valid', signerUnnamed: true });
   }, 30_000);
 
   it('reads inline PGP: an encrypted body and a cleartext-signed one, even quoted-printable', async () => {
@@ -118,6 +177,14 @@ describe('PGP/MIME', () => {
     const sig = await openSecureMessage(inlineSigned, alice.email, pgpAccess([], [alice.publicKey]));
     expect(sig?.status).toMatchObject({ signature: 'valid', signerEmail: alice.email });
     expect(sig?.body?.text).toBe('signed in the clear');
+  }, 30_000);
+
+  it('shows a decrypted text whose first line looks like a header field in full', async () => {
+    const text = 'Achtung: Treffen verschoben\r\n\r\nZweiter Absatz';
+    const armored = await openpgp.encrypt({ message: await openpgp.createMessage({ binary: encode(text) }), encryptionKeys: await openpgp.readKey({ armoredKey: bob.publicKey }) });
+    const raw = encode(`From: ${alice.email}\r\nContent-Type: text/plain\r\n\r\n${armored}`);
+    const res = await openSecureMessage(raw, alice.email, pgpAccess([{ id: 'bob', publicKey: bob.publicKey, unlocked: bob.unlocked }], []));
+    expect(res?.body?.text).toBe(text);
   }, 30_000);
 
   it('renders a header-protected inner part (RFC 9788) instead of showing its source (#98)', async () => {
@@ -238,6 +305,11 @@ describe('PGP/MIME', () => {
     expect(res?.body?.text).toContain('Subject: not a legacy display');
   }, 30_000);
 
+  it('reads a long text of start lines without an end in one pass', async () => {
+    const lines = '-----BEGIN PGP MESSAGE-----\r\n-----BEGIN PGP SIGNED MESSAGE-----\r\n'.repeat(60_000);
+    expect(await openSecureMessage(encode(`From: a@example.org\r\nContent-Type: text/plain\r\n\r\n${lines}`), 'a@example.org', pgpAccess([], []))).toBeNull();
+  }, 10_000);
+
   it('leaves ordinary mail alone', async () => {
     const plain = encode('From: a@example.org\r\nContent-Type: text/plain\r\n\r\nnothing to see');
     expect(await openSecureMessage(plain, 'a@example.org', pgpAccess([], []))).toBeNull();
@@ -277,6 +349,85 @@ describe('S/MIME', () => {
     expect(bad?.status.error).toMatch(/digest|does not match/i);
   }, 30_000);
 
+  it('says when the message has more than its signature covers', async () => {
+    const raw = await buildSecureMessage(input(alice.email, bob.email), { mode: 'smime', sign: true, encrypt: false }, { smime: { signer: signer(alice) } });
+    expect((await openSecureMessage(raw, alice.email, smimeAccess([])))?.status.partlySigned).toBeUndefined();
+    const res = await openSecureMessage(withFileBeside(raw), alice.email, smimeAccess([]));
+    expect(res?.status).toMatchObject({ signature: 'valid', partlySigned: true });
+    expect(res?.body).toBeNull();
+  }, 30_000);
+
+  it('hands out the attachments of a message wrapped in its signature', async () => {
+    const { smimeSignOpaque } = await import('../smime/cms');
+    const { buildMimeMessage } = await import('../mime');
+    const { smimeMessage } = await import('./helpers');
+    const cms = await smimeSignOpaque(buildMimeMessage(input(alice.email, bob.email)), signer(alice));
+    const res = await openSecureMessage(smimeMessage(cms, 'signed-data', alice.email), alice.email, smimeAccess([]));
+    expect(res?.status).toMatchObject({ signature: 'valid', encrypted: false, wrapped: true });
+    expect(res?.attachments.map((a) => a.name)).toEqual(['notes.txt']);
+  }, 30_000);
+
+  it('takes every address of the certificate as the signer\'s', async () => {
+    const both = await makeSmimeCert('a.mueller@example.org', { extraEmails: ['info@example.org'] });
+    const raw = await buildSecureMessage(input('info@example.org', bob.email), { mode: 'smime', sign: true, encrypt: false }, { smime: { signer: signer(both) } });
+    const res = await openSecureMessage(raw, 'Info@example.org', smimeAccess([]));
+    expect(res?.status).toMatchObject({ signature: 'valid', signerEmail: 'info@example.org' });
+    expect(res?.status.signerMismatch).toBeUndefined();
+  }, 30_000);
+
+  it('checks the certificate dates against the day the message arrived', async () => {
+    const hoursAgo = (n: number) => new Date(Date.now() - n * 3600_000);
+    const old = await makeSmimeCert('old@example.org', { notAfter: hoursAgo(2) });
+    const raw = await buildSecureMessage(input(old.email, bob.email), { mode: 'smime', sign: true, encrypt: false }, { smime: { signer: signer(old) } });
+    const open = async (receivedAt?: string) => (await openSecureMessage(raw, old.email, smimeAccess([]), receivedAt))?.status;
+    expect(await open(hoursAgo(3).toISOString())).toMatchObject({ signature: 'valid', certExpired: true });
+    expect(await open(hoursAgo(1).toISOString())).toMatchObject({ signature: 'invalid', error: expect.stringMatching(/expired/) });
+    expect(await open()).toMatchObject({ signature: 'invalid' });
+  }, 30_000);
+
+  it('checks the signature against the certificate the signer info names, whichever comes first', async () => {
+    const asn1js = await import('asn1js');
+    const pkijs = await import('pkijs');
+    const { smimeSignOpaque, smimeVerifyOpaque } = await import('../smime/cms');
+    // The same issuer and serial number, but for the case of the name.
+    const named = await makeSmimeCert('carol@example.org', { serial: 7 });
+    const other = await makeSmimeCert('dave@example.org', { serial: 7, issuer: 'CAROL@example.org' });
+    const der = await smimeSignOpaque(encode('Content-Type: text/plain\r\n\r\nhello'), { ...signer(named), pkcs8: other.pkcs8, chain: [other.certificate] });
+    const sd = new pkijs.SignedData({ schema: new pkijs.ContentInfo({ schema: asn1js.fromBER(der.slice().buffer).result }).content });
+    sd.certificates!.reverse();
+    const cms = new Uint8Array(new pkijs.ContentInfo({ contentType: '1.2.840.113549.1.7.2', content: sd.toSchema(true) }).toSchema().toBER(false));
+    expect((await smimeVerifyOpaque(cms, named.email)).status).toMatchObject({ signatureValid: false, signerEmail: named.email });
+  }, 60_000);
+
+  it('finds the signer by key id among the certificates of the chain', async () => {
+    const asn1js = await import('asn1js');
+    const pkijs = await import('pkijs');
+    const { smimeSignOpaque, smimeVerifyOpaque } = await import('../smime/cms');
+    const der = await smimeSignOpaque(encode('Content-Type: text/plain\r\n\r\nhello'), { ...signer(alice), chain: [bob.certificate] });
+    const sd = new pkijs.SignedData({ schema: new pkijs.ContentInfo({ schema: asn1js.fromBER(der.slice().buffer).result }).content });
+    const cert = new pkijs.Certificate({ schema: asn1js.fromBER(alice.certificate.slice().buffer).result });
+    const keyId = await crypto.subtle.digest('SHA-1', cert.subjectPublicKeyInfo.subjectPublicKey.valueBlock.valueHexView.slice());
+    sd.signerInfos[0].sid = new asn1js.Primitive({ idBlock: { tagClass: 3, tagNumber: 0 }, valueHex: keyId });
+    const cms = new Uint8Array(new pkijs.ContentInfo({ contentType: '1.2.840.113549.1.7.2', content: sd.toSchema(true) }).toSchema().toBER(false));
+    expect((await smimeVerifyOpaque(cms, alice.email)).status).toMatchObject({ signatureValid: true, signerEmail: alice.email });
+
+    // A key id the certificate says itself, made another way.
+    const own = await makeSmimeCert('erin@example.org', { keyId: new Uint8Array([1, 2, 3, 4]) });
+    const signed = await smimeSignOpaque(encode('Content-Type: text/plain\r\n\r\nhello'), { ...signer(own), chain: [bob.certificate] });
+    const other = new pkijs.SignedData({ schema: new pkijs.ContentInfo({ schema: asn1js.fromBER(signed.slice().buffer).result }).content });
+    other.signerInfos[0].sid = new asn1js.Primitive({ idBlock: { tagClass: 3, tagNumber: 0 }, valueHex: new Uint8Array([1, 2, 3, 4]).buffer });
+    const named = new Uint8Array(new pkijs.ContentInfo({ contentType: '1.2.840.113549.1.7.2', content: other.toSchema(true) }).toSchema().toBER(false));
+    expect((await smimeVerifyOpaque(named, own.email)).status).toMatchObject({ signatureValid: true, signerEmail: own.email });
+  }, 30_000);
+
+  it('shows all of the signed content, also when it reads as ASN.1', async () => {
+    const { smimeSignOpaque, smimeVerifyOpaque } = await import('../smime/cms');
+    const content = new Uint8Array([0x04, 0x03, 0x61, 0x62, 0x63]);
+    const opened = await smimeVerifyOpaque(await smimeSignOpaque(content, signer(alice)), alice.email);
+    expect(opened.status.signatureValid).toBe(true);
+    expect(Array.from(opened.mimeBytes)).toEqual(Array.from(content));
+  }, 30_000);
+
   it('a signed and encrypted message decrypts for the recipient and verifies the inner signature', async () => {
     const raw = await buildSecureMessage(input(alice.email, bob.email), { mode: 'smime', sign: true, encrypt: true }, {
       smime: { signer: signer(alice), recipientCerts: [bob.certificate], senderCert: alice.certificate },
@@ -293,6 +444,21 @@ describe('S/MIME', () => {
     // The sender's own copy.
     const own = await openSecureMessage(raw, alice.email, smimeAccess([{ cert: alice, unlocked: true }]));
     expect(own?.status.decrypted).toBe(true);
+  }, 30_000);
+
+  it('opens a message encrypted to an elliptic-curve certificate, the sender\'s copy included', async () => {
+    const carol = await makeSmimeCert('carol@example.org', { curve: 'P-256' });
+    const dave = await makeSmimeCert('dave@example.org', { curve: 'P-384' });
+    const raw = await buildSecureMessage(input(carol.email, dave.email), { mode: 'smime', sign: false, encrypt: true }, {
+      smime: { recipientCerts: [dave.certificate], senderCert: carol.certificate },
+    });
+    for (const cert of [carol, dave]) {
+      const res = await openSecureMessage(raw, carol.email, smimeAccess([{ cert, unlocked: true }]));
+      expect(res?.status).toMatchObject({ encrypted: true, decrypted: true });
+      expect(res?.body?.text).toContain('Hallo Welt');
+    }
+    const locked = await openSecureMessage(raw, carol.email, smimeAccess([{ cert: dave, unlocked: false }]));
+    expect(locked?.status.lockedKeyIds).toEqual([dave.email]);
   }, 30_000);
 
   it('reports a locked key and a message no key of ours can open', async () => {
