@@ -34,7 +34,8 @@ export function rememberSharedDefault(
   const { sharedCollectionDefaults, updateSetting } = useSettingsStore.getState();
   const next = { ...sharedCollectionDefaults };
   if (item.isShared) {
-    next[key] = rawCollectionId(item);
+    // The store id names the account too: two accounts may use the same raw id.
+    next[key] = item.id;
   } else if (next[key]) {
     delete next[key];
   } else {
@@ -43,18 +44,27 @@ export function rememberSharedDefault(
   updateSetting('sharedCollectionDefaults', next);
 }
 
+/** The shared collection the user made their default, while they may write to it. */
+export function chosenSharedDefault<T extends CollectionItem>(
+  kind: CollectionKind,
+  items: readonly T[],
+  loginAccountId: string | null | undefined,
+  choices: Record<string, string>,
+): T | undefined {
+  const picked = choices[collectionDefaultKey(kind, loginAccountId)];
+  if (!picked) return undefined;
+  const shared = items.filter((item) => item.isShared && isWritableCollection(item));
+  // Earlier choices hold the raw id alone.
+  return shared.find((item) => item.id === picked) ?? shared.find((item) => rawCollectionId(item) === picked);
+}
+
 export function resolveDefaultCollection<T extends CollectionItem>(
   kind: CollectionKind,
   items: readonly T[],
   loginAccountId: string | null | undefined,
   choices: Record<string, string>,
 ): T | undefined {
-  const key = collectionDefaultKey(kind, loginAccountId);
-  const pickedRawId = choices[key];
-  if (pickedRawId) {
-    const shared = items.find((item) => item.isShared && isWritableCollection(item) && rawCollectionId(item) === pickedRawId);
-    if (shared) return shared;
-  }
-  return items.find((item) => !item.isShared && item.isDefault && isWritableCollection(item))
+  return chosenSharedDefault(kind, items, loginAccountId, choices)
+    ?? items.find((item) => !item.isShared && item.isDefault && isWritableCollection(item))
     ?? items.find((item) => isWritableCollection(item));
 }

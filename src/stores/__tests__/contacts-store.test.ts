@@ -60,6 +60,7 @@ vi.mock('../../api/blob', () => ({
 
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useAccountStore } from '../account-store';
+import { useSettingsStore } from '../settings-store';
 import * as contactsApi from '../../api/contacts';
 import * as blobApi from '../../api/blob';
 import * as filesApi from '../../api/files';
@@ -681,6 +682,24 @@ describe('contacts-store', () => {
         ],
       });
       expect(useContactsStore.getState().getDefaultAddressBookId()).toBe('ab-2');
+    });
+
+    it('getDefaultAddressBookId takes the shared book the user made their default', () => {
+      const rights = { mayRead: true, mayWrite: true, mayShare: false, mayDelete: false };
+      useAccountStore.setState({ activeAccountId: 'login-1' });
+      useSettingsStore.setState({ sharedCollectionDefaults: { 'book:login-1': 'acc-team:ab' } });
+      const books = [
+        { id: 'ab-1', name: 'P', isDefault: true },
+        { id: 'acc-team:ab', originalId: 'ab', accountId: 'acc-team', name: 'Team', isShared: true, myRights: rights },
+      ];
+      useContactsStore.setState({ addressBooks: books });
+      expect(useContactsStore.getState().getDefaultAddressBookId()).toBe('acc-team:ab');
+
+      // No longer writable: the own default.
+      useContactsStore.setState({ addressBooks: [books[0], { ...books[1], myRights: { ...rights, mayWrite: false } }] });
+      expect(useContactsStore.getState().getDefaultAddressBookId()).toBe('ab-1');
+      useAccountStore.setState({ activeAccountId: null });
+      useSettingsStore.setState({ sharedCollectionDefaults: {} });
     });
   });
 

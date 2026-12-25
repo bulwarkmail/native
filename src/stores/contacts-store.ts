@@ -3,8 +3,10 @@ import { persist } from 'zustand/middleware';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { createPersistStorage, memoizeSlice } from './persist-storage';
 import { accountsLoaded, useAccountStore } from './account-store';
+import { useSettingsStore } from './settings-store';
 import { t } from './locale-store';
 import { useNetworkStore } from './network-store';
+import { chosenSharedDefault } from '../lib/collection-defaults';
 import { friendlyLoadError } from '../lib/friendly-error';
 import type { ContactCard, AddressBook, AddressBookRights, StateChange, EmailAddress } from '../api/types';
 import {
@@ -1087,6 +1089,10 @@ export const useContactsStore = create<ContactsState>()(
 
         getDefaultAddressBookId: () => {
           const books = get().addressBooks;
+          const chosen = chosenSharedDefault(
+            'book', books, useAccountStore.getState().activeAccountId, useSettingsStore.getState().sharedCollectionDefaults,
+          );
+          if (chosen) return chosen.id;
           const own = books.filter((b) => !b.isShared && b.myRights?.mayWrite !== false);
           const candidates = own.length > 0 ? own : books.filter((b) => b.myRights?.mayWrite !== false);
           return (candidates.find((b) => b.isDefault) || candidates[0])?.id ?? null;

@@ -14,7 +14,7 @@ import { SafeAreaView, useHeaderBesideWindowControls } from '../lib/window-contr
 import { useFocusEffect } from '@react-navigation/native';
 import { monthButtonAccessibilityLabel } from '../lib/calendar-a11y';
 import { useBackWhileFocused } from '../lib/use-back-while-focused';
-import { rememberSharedDefault } from '../lib/collection-defaults';
+import { chosenSharedDefault, rememberSharedDefault } from '../lib/collection-defaults';
 import { useAuthStore } from '../stores/auth-store';
 import { TASK_CHIP_ID_PREFIX, multiDayCount } from '../lib/calendar-time-grid';
 import { taskChips, visibleTasks } from '../lib/calendar-tasks';
@@ -174,6 +174,8 @@ export default function CalendarScreen() {
   const resolveContactName = useContactNameResolver();
   const { locale, system } = useCalendarLocale();
   const calendarDefaultView = useSettingsStore((s) => s.calendarDefaultView);
+  const sharedCollectionDefaults = useSettingsStore((s) => s.sharedCollectionDefaults);
+  const loginAccountId = useAuthStore((s) => s.activeAccountId);
   const calendarShowTimeInMonth = useSettingsStore((s) => s.calendarShowTimeInMonth);
   const showTasksOnCalendar = useSettingsStore((s) => s.showTasksOnCalendar);
   const calendarFirstDayOfWeek = useSettingsStore((s) => s.calendarFirstDayOfWeek);
@@ -376,6 +378,10 @@ export default function CalendarScreen() {
     const taskOnly = new Set(taskOnlyCalendarIds);
     return allCalendars.filter((cal) => !taskOnly.has(cal.id));
   }, [allCalendars, taskOnlyCalendarIds]);
+  const chosenDefaultId = React.useMemo(
+    () => chosenSharedDefault('calendar', eventCalendars, loginAccountId, sharedCollectionDefaults)?.id,
+    [eventCalendars, loginAccountId, sharedCollectionDefaults],
+  );
 
   // Task lists go below the calendars in the drawer while their tasks are on
   // the grid (#1589).
@@ -1384,6 +1390,7 @@ export default function CalendarScreen() {
         event={modalEvent}
         calendars={eventCalendars}
         defaultDate={modalDate}
+        defaultCalendarId={chosenDefaultId}
         currentUserEmails={currentUserEmails}
         isSubscriptionCalendar={isSubscriptionCalendar}
         maxParticipants={maxParticipantsPerEvent(modalEvent?.accountId)}
@@ -1415,6 +1422,7 @@ export default function CalendarScreen() {
         calendars={eventCalendars}
         taskLists={drawerTaskLists}
         hiddenCalendarIds={hiddenCalendarIds}
+        chosenDefaultId={chosenDefaultId}
         onToggle={toggleCalendarVisibility}
         onClose={() => setSidebarVisible(false)}
         onImport={() => { setSidebarVisible(false); setImportVisible(true); }}

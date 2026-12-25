@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { isWritableCollection, resolveDefaultCollection } from '../collection-defaults';
+import { chosenSharedDefault, isWritableCollection, rememberSharedDefault, resolveDefaultCollection } from '../collection-defaults';
+import { useSettingsStore } from '../../stores/settings-store';
 import type { Calendar } from '../../api/types';
 
 describe('collection-defaults', () => {
@@ -17,5 +18,13 @@ describe('collection-defaults', () => {
     expect(resolveDefaultCollection('calendar', [ownDefault, sharedWritable], 'login-1', { 'calendar:login-1': 's1' })?.id).toBe('acct:s1');
     expect(resolveDefaultCollection('calendar', [ownDefault, sharedReadOnly], 'login-1', { 'calendar:login-1': 's2' })?.id).toBe('c1');
     expect(resolveDefaultCollection('calendar', [ownDefault, sharedWritable], 'login-1', {})?.id).toBe('c1');
+  });
+
+  it('tells apart the calendars of two accounts that share an id', () => {
+    const other = { ...sharedWritable, id: 'other:s1' } as Calendar;
+    rememberSharedDefault('calendar', other, 'login-1');
+    const { sharedCollectionDefaults } = useSettingsStore.getState();
+    expect(chosenSharedDefault('calendar', [ownDefault, sharedWritable, other], 'login-1', sharedCollectionDefaults)?.id).toBe('other:s1');
+    expect(chosenSharedDefault('calendar', [ownDefault, sharedWritable, other], 'login-2', sharedCollectionDefaults)).toBeUndefined();
   });
 });

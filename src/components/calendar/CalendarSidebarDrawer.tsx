@@ -57,6 +57,8 @@ interface CalendarSidebarDrawerProps {
   // to the user's own calendars; color change applies to own calendars
   // (server-side) and shared calendars (per-viewer recolor).
   onSetDefault?: (calendar: Calendar) => void;
+  /** The shared calendar the user made their default, in place of their own. */
+  chosenDefaultId?: string;
   onSetColor?: (calendar: Calendar, color: string) => void;
   onResetColor?: (calendar: Calendar) => void;
   onRename?: (calendar: Calendar) => void;
@@ -85,6 +87,7 @@ export function CalendarSidebarDrawer({
   onManageSubscriptions,
   onCreate,
   onSetDefault,
+  chosenDefaultId,
   onSetColor,
   onResetColor,
   onRename,
@@ -155,6 +158,7 @@ export function CalendarSidebarDrawer({
     expandedId,
     onExpand: setExpandedId,
     onSetDefault,
+    chosenDefaultId,
     onSetColor,
     onResetColor,
     onRename,
@@ -301,6 +305,7 @@ function Section({
   expandedId,
   onExpand,
   onSetDefault,
+  chosenDefaultId,
   onSetColor,
   onResetColor,
   onRename,
@@ -317,6 +322,7 @@ function Section({
   expandedId: string | null;
   onExpand: (id: string | null) => void;
   onSetDefault?: (calendar: Calendar) => void;
+  chosenDefaultId?: string;
   onSetColor?: (calendar: Calendar, color: string) => void;
   onResetColor?: (calendar: Calendar) => void;
   onRename?: (calendar: Calendar) => void;
@@ -341,7 +347,9 @@ function Section({
         const isBirthday = cal.id === BIRTHDAY_CALENDAR_ID;
         const isSubscription = !!isSubscriptionCalendar?.(cal.id);
         const isOwn = !cal.isShared && !isBirthday && !isSubscription;
-        const canSetDefault = !!onSetDefault && !isBirthday && !isSubscription && isWritableCalendar(cal) && !cal.isDefault;
+        // A shared calendar's own isDefault is its owner's.
+        const isDefault = chosenDefaultId ? cal.id === chosenDefaultId : !!cal.isDefault && !cal.isShared;
+        const canSetDefault = !!onSetDefault && !isBirthday && !isSubscription && isWritableCalendar(cal) && !isDefault;
         // Own calendars recolour server-side; shared ones and the birthdays
         // locally (#345).
         const canRecolor = !!onSetColor && (!!cal.isShared || isOwn || isBirthday);
@@ -382,7 +390,7 @@ function Section({
               <Text style={[styles.rowName, !visible && styles.rowNameMuted]} numberOfLines={1}>
                 {collectionNames.calendar(cal)}
               </Text>
-              {cal.isDefault && !cal.isShared && (
+              {isDefault && (
                 <Star size={14} color={c.textMuted} fill={c.textMuted} />
               )}
             </Pressable>

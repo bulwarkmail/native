@@ -156,6 +156,7 @@ export default function ContactsScreen({ onOpenContact, activeContactId = null }
   const getDefaultAddressBookId = useContactsStore((s) => s.getDefaultAddressBookId);
   const groupByLetter = useSettingsStore((s) => s.groupContactsByLetter);
   const sortByLastName = useSettingsStore((s) => s.sortContactsByLastName);
+  const sharedCollectionDefaults = useSettingsStore((s) => s.sharedCollectionDefaults);
 
   const [searchQuery, setSearchQuery] = React.useState('');
   const [filtersOpen, setFiltersOpen] = React.useState(false);
@@ -381,7 +382,7 @@ export default function ContactsScreen({ onOpenContact, activeContactId = null }
   const defaultBookId = React.useMemo(() => {
     if (selectedCategory.type === 'addressBook') return selectedCategory.addressBookId;
     return getDefaultAddressBookId();
-  }, [selectedCategory, addressBooks, getDefaultAddressBookId]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [selectedCategory, addressBooks, sharedCollectionDefaults, getDefaultAddressBookId]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const handleBulkMove = async (bookId: string) => {
     const ids = Array.from(selection);
