@@ -111,12 +111,16 @@ export function computeTaskFireTime(task: CalendarEvent, trigger: Alert['trigger
   return shiftInstant(due, offset.days, offset.seconds, zone).getTime();
 }
 
-/** The event's own alerts, or the calendar defaults when `useDefaultAlerts` is set. */
+/**
+ * The alerts an event reminds with: its own when it has any, else the
+ * calendar defaults when `useDefaultAlerts` is set. The server puts the
+ * defaults into the event, and the ones there are what the event shows.
+ */
 export function getEffectiveAlerts(
   event: CalendarEvent,
   calendars: Calendar[],
 ): Record<string, Alert> | null {
-  if (!event.useDefaultAlerts) return event.alerts ?? null;
+  if (!event.useDefaultAlerts || Object.keys(event.alerts ?? {}).length > 0) return event.alerts ?? null;
   const calendarId = Object.keys(event.calendarIds ?? {})[0];
   if (!calendarId) return null;
   const calendar = calendars.find((c) => c.id === calendarId);

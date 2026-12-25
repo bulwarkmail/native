@@ -106,8 +106,14 @@ describe('getEffectiveAlerts', () => {
 
   it('uses the calendar defaults for useDefaultAlerts events', () => {
     expect(Object.keys(getEffectiveAlerts({ ...event, useDefaultAlerts: true, alerts: undefined }, calendars) ?? {})).toEqual(['d1']);
-    expect(Object.keys(getEffectiveAlerts({ ...event, useDefaultAlerts: true, showWithoutTime: true }, calendars) ?? {})).toEqual(['d2']);
+    expect(Object.keys(getEffectiveAlerts({ ...event, useDefaultAlerts: true, showWithoutTime: true, alerts: {} }, calendars) ?? {})).toEqual(['d2']);
     expect(Object.keys(getEffectiveAlerts(event, calendars) ?? {})).toEqual(['a1', 'a2', 'a3']);
+  });
+
+  it('reminds as the event shows when the defaults copied into it changed since', () => {
+    const created = { ...event, useDefaultAlerts: true };
+    expect(getEffectiveAlerts(created, calendars)).toBe(event.alerts);
+    expect(getEffectiveAlerts(created, [{ id: 'cal-1', name: 'Personal' }])).toBe(event.alerts);
   });
 });
 
