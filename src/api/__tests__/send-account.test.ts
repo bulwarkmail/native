@@ -113,6 +113,33 @@ describe('sendTargetFor', () => {
     }
   });
 
+  it('says so instead for a queued message, which has to be looked for where it was sent', async () => {
+    const failing = (type: string) => client.request.mockResolvedValueOnce({
+      methodResponses: [['error', { type }, '0'], ['Identity/get', { list: [ME, MIRRORED] }, '1']],
+    });
+    failing('serverUnavailable');
+    await expect(sendTargetFor(MIRRORED, 'team@example.com', MAILBOXES, { strict: true }))
+      .rejects.toMatchObject({ type: 'serverUnavailable' });
+    // The next try reads them again.
+    await expect(sendTargetFor(MIRRORED, 'team@example.com', MAILBOXES, { strict: true }))
+      .resolves.toMatchObject({ accountId: 'team' });
+  });
+
+  it('sends a queued message from the own account when the other one keeps its identities to itself', async () => {
+    const accounts = client.currentSession.accounts as Record<string, { name: string }>;
+    accounts.team.name = 'team@example.com';
+    client.getSubmissionAccountIds.mockReturnValue(['me']);
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    client.request.mockResolvedValue({ methodResponses: [['error', { type: 'accountNotSupportedByMethod' }, '0']] });
+    try {
+      await expect(sendTargetFor(MIRRORED, 'team@example.com', MAILBOXES, { strict: true })).resolves.toEqual({
+        identityId: 'i-me-team', draftsMailboxId: 'own-drafts', sentMailboxId: 'own-sent',
+      });
+    } finally {
+      accounts.team.name = 'Team';
+    }
+  });
+
   it('keeps an own message in the own folders', async () => {
     await expect(sendTargetFor(ME, 'me@example.com', MAILBOXES)).resolves.toEqual({
       identityId: 'i-me', draftsMailboxId: 'own-drafts', sentMailboxId: 'own-sent',

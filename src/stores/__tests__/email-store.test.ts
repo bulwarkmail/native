@@ -107,6 +107,7 @@ vi.mock('../settings-store', () => {
 // offline-cache-store is touched by selectMailbox (cache-seed fallback) and
 // setActiveAccount (account switch). Stub it as an empty cache so tests don't need to set up
 // AsyncStorage.
+const deviceCache = vi.hoisted(() => ({ count: 0, inMailbox: async (): Promise<unknown[]> => [] }));
 vi.mock('../offline-cache-store', () => ({
   useOfflineCacheStore: {
     getState: () => ({
@@ -114,8 +115,8 @@ vi.mock('../offline-cache-store', () => ({
       hydrated: true,
       hydrate: vi.fn(),
       setAccount: vi.fn(async () => undefined),
-      totalCount: () => 0,
-      getEmailsInMailbox: vi.fn(async () => []),
+      totalCount: () => deviceCache.count,
+      getEmailsInMailbox: () => deviceCache.inMailbox(),
       has: () => false,
       get: vi.fn(async () => null),
       put: vi.fn(async () => undefined),
@@ -154,6 +155,7 @@ import { generateAccountId } from '../../lib/account-utils';
 const TEST_ACCOUNT_ID = generateAccountId('test@example.com', 'https://mail.example.com');
 
 import * as emailApi from '../../api/email';
+import { jmapClient } from '../../api/jmap-client';
 import { useEmailStore, pagingTotal } from '../email-store';
 import { useSettingsStore } from '../settings-store';
 
@@ -368,6 +370,26 @@ describe('email-store', () => {
       expect(mockGetEmails).not.toHaveBeenCalled();
     });
 
+    it('stays in the folder tapped last while the device cache is searched for the one before', async () => {
+      mockQueryEmails.mockResolvedValue({ ids: [], total: 0, queryState: 'q-empty' });
+      let found!: (emails: unknown[]) => void;
+      deviceCache.count = 1;
+      deviceCache.inMailbox = () => {
+        deviceCache.inMailbox = async () => [];
+        return new Promise((resolve) => { found = resolve; });
+      };
+      try {
+        const first = useEmailStore.getState().selectMailbox('mb-1');
+        await useEmailStore.getState().selectMailbox('mb-2');
+        found([{ id: 'old' }]);
+        await first;
+        expect(useEmailStore.getState().currentMailboxId).toBe('mb-2');
+        expect(useEmailStore.getState().emails).toEqual([]);
+      } finally {
+        deviceCache.count = 0;
+      }
+    });
+
     it('drops the search and browses the folder with "clear search when switching folders"', async () => {
       useSettingsStore.getState().updateSetting('clearSearchOnFolderChange', true);
       try {
@@ -440,6 +462,27 @@ describe('email-store', () => {
       expect(useEmailStore.getState().emails.map((e) => e.id)).toEqual(['hit']);
       expect(useEmailStore.getState().loading).toBe(false);
       useEmailStore.setState({ searchQuery: '' });
+    });
+
+    it('drops a page that no longer follows the list a refresh has cut back', async () => {
+      useEmailStore.setState({
+        currentMailboxId: 'mb-1',
+        filters: { isUnread: true },
+        emails: [{ id: 'e1' } as any, { id: 'e2' } as any],
+        totalEmails: 3,
+        loading: false,
+      });
+      let answer!: (page: unknown) => void;
+      mockQueryEmailPage.mockReturnValueOnce(new Promise((resolve) => { answer = resolve; }));
+      const more = useEmailStore.getState().loadMoreEmails();
+      await vi.waitFor(() => expect(mockQueryEmailPage).toHaveBeenCalledTimes(1));
+      mockQueryEmailPage.mockResolvedValueOnce({ ids: ['new'], total: 4, list: [{ id: 'new' }], threads: [] });
+      await useEmailStore.getState().refreshEmails();
+      answer({ ids: ['e3'], total: 4, list: [{ id: 'e3' }], threads: [] });
+      await more;
+
+      expect(useEmailStore.getState().emails.map((e) => e.id)).toEqual(['new']);
+      expect(useEmailStore.getState().loading).toBe(false);
     });
 
     it("leaves the loading flag to a list load that took it over", async () => {
@@ -651,6 +694,25 @@ describe('email-store', () => {
       expect(mockMoveEmail).toHaveBeenCalledWith('e1', 'inbox', 'archive', undefined);
       expect(useEmailStore.getState().emails).toHaveLength(1);
       expect(useEmailStore.getState().emails[0].id).toBe('e2');
+    });
+
+    it('takes a hit out of the folder picked in the search filter', async () => {
+      const mockMoveEmails = emailApi.moveEmails as ReturnType<typeof vi.fn>;
+      const hit = (id: string) => ({ id, keywords: {}, mailboxIds: { receipts: true } }) as any;
+      useEmailStore.setState({
+        mailboxes: ['inbox', 'receipts', 'taxes'].map((id) => ({ id, name: id, isShared: false }) as any),
+        currentMailboxId: 'inbox',
+        filters: { folder: 'receipts' },
+        emails: [hit('e1'), hit('e2'), hit('e3')],
+      });
+
+      await useEmailStore.getState().moveToMailbox('e1', 'inbox', 'taxes');
+      expect(mockMoveEmail).toHaveBeenCalledWith('e1', 'receipts', 'taxes', undefined);
+
+      // Into the open folder, which none of them is in.
+      await useEmailStore.getState().moveEmailsToMailbox(['e2', 'e3'], 'inbox');
+      expect(mockMoveEmails).toHaveBeenCalledWith(['e2', 'e3'], 'receipts', 'inbox', undefined);
+      expect(useEmailStore.getState().emails).toEqual([]);
     });
   });
 
@@ -1805,6 +1867,20 @@ describe('email-store', () => {
       expect(useEmailStore.getState().mailboxes).toEqual([ownInbox, sharedInbox]);
     });
 
+    it('keeps the folders of a shared account that fails while others answer', async () => {
+      const other = { ...sharedInbox, id: 'grp-2:s-inbox', accountId: 'grp-2' };
+      useEmailStore.setState({ mailboxes: [ownInbox, sharedInbox, other] });
+      mockGetMailboxesWithState.mockResolvedValue({ list: [ownInbox], state: 'mb-1' });
+      mockGetSharedMailboxes.mockImplementationOnce(async (onFailed: (id: string) => void) => {
+        onFailed('grp-1');
+        return [other];
+      });
+
+      await useEmailStore.getState().fetchMailboxes();
+
+      expect(useEmailStore.getState().mailboxes).toEqual([ownInbox, sharedInbox, other]);
+    });
+
     it('keeps the own folders when a shared account cannot be reached', async () => {
       mockGetMailboxesWithState.mockResolvedValue({ list: [ownInbox], state: 'mb-1' });
       mockGetSharedMailboxes.mockRejectedValue(new Error('Session expired'));
@@ -1852,17 +1928,41 @@ describe('email-store', () => {
       useEmailStore.setState({
         mailboxes: [ownInbox, sharedInbox],
         currentMailboxId: 'grp-1:s-inbox',
-        emails: [{ id: 'e1', blobId: 'blob-1', keywords: { $seen: true, $flagged: false }, mailboxIds: { 's-inbox': true } } as any],
+        emails: [{ id: 'e1', blobId: 'blob-1', receivedAt: '2024-03-01T08:00:00Z', keywords: { $seen: true, $flagged: false }, mailboxIds: { 's-inbox': true } } as any],
       });
 
       await useEmailStore.getState().moveToMailbox('e1', 'grp-1:s-inbox', 'mb-1');
 
       expect(mockMoveEmail).not.toHaveBeenCalled();
-      expect(mockImport).toHaveBeenCalledWith('blob-new', 'mb-1', { $seen: true }, undefined);
+      expect(mockImport).toHaveBeenCalledWith('blob-new', 'mb-1', { $seen: true }, undefined, '2024-03-01T08:00:00Z');
       expect(mockDestroy).toHaveBeenCalledWith(['e1'], 'grp-1');
       const state = useEmailStore.getState();
       expect(state.error).toBeNull();
       expect(state.emails).toHaveLength(0);
+    });
+
+    it('stops a move between accounts once another login is served', async () => {
+      const mockImport = emailApi.importEmailBlob as ReturnType<typeof vi.fn>;
+      const mockDestroy = emailApi.destroyEmails as ReturnType<typeof vi.fn>;
+      const message = (id: string) => ({ id, blobId: `blob-${id}`, keywords: {}, mailboxIds: { 'mb-1': true } }) as any;
+      useEmailStore.setState({
+        mailboxes: [ownInbox, sharedInbox],
+        currentMailboxId: 'mb-1',
+        emails: [message('e1'), message('e2')],
+      });
+      const client = jmapClient as unknown as { username: string };
+      mockImport.mockImplementationOnce(async () => {
+        client.username = 'other@example.com';
+        useEmailStore.getState().setActiveAccount('other@mail.example.com');
+        return 'imported-1';
+      });
+      try {
+        await expect(useEmailStore.getState().moveEmailsToMailbox(['e1', 'e2'], 'grp-1:s-inbox')).rejects.toThrow();
+        expect(mockImport).toHaveBeenCalledTimes(1);
+        expect(mockDestroy).not.toHaveBeenCalled();
+      } finally {
+        client.username = 'test@example.com';
+      }
     });
   });
 });

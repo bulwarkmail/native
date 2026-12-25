@@ -193,6 +193,15 @@ describe('role-folder deduplication (#771)', () => {
     expect(tree.map((n) => n.id)).toEqual(['sent', 'sent-mail']);
   });
 
+  it('keeps a folder named like a special folder that is inside another folder', () => {
+    const tree = buildMailboxTree([
+      own('old', 'Old mail'),
+      own('archive', 'Archive', { role: 'archive', parentId: 'old' }),
+      own('mine', 'Archive'),
+    ]);
+    expect(tree.map((n) => n.id).sort()).toEqual(['mine', 'old']);
+  });
+
   it('never drops a nested folder or a duplicate that has children', () => {
     const tree = buildMailboxTree([
       own('inbox', 'Inbox', { role: 'inbox' }),

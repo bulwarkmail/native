@@ -41,7 +41,8 @@ vi.mock('../jmap-client', () => {
   };
 });
 
-import { fetchUnifiedInbox, resetUnifiedCache } from '../unified-inbox';
+import { jmapClient } from '../jmap-client';
+import { emptyUnifiedRole, fetchUnifiedInbox, resetUnifiedCache } from '../unified-inbox';
 import { setKnownAccounts } from '../../lib/account-utils';
 
 const OLD_8120 = 'me@10.10.10.62';
@@ -68,6 +69,38 @@ describe('the live account in the unified views', () => {
     await fetchUnifiedInbox([OLD_8120], 25, {}).catch(() => undefined);
     expect(client.request).not.toHaveBeenCalled();
     expect(client.getStoredCredentials).toHaveBeenCalledWith(OLD_8120);
+  });
+
+  it('stops emptying its Trash once the client serves another account', async () => {
+    const served = jmapClient as unknown as { username: string };
+    client.request.mockImplementationOnce(async (calls: Array<[string, Record<string, unknown>, string]>) => {
+      served.username = 'someone-else';
+      return { methodResponses: [['Mailbox/get', { list: [{ id: 'c-trash', role: 'trash', name: 'Trash' }] }, calls[0][2]]] };
+    });
+    try {
+      // This account can't be read on its own here, so the emptying stops.
+      expect(await emptyUnifiedRole([LIVE_8016], 'trash')).toEqual({ destroyed: 0, failed: 1 });
+      expect(client.request).toHaveBeenCalledTimes(1);
+      expect(client.getStoredCredentials).toHaveBeenCalledWith(LIVE_8016);
+    } finally {
+      served.username = 'me';
+    }
+  });
+
+  it('goes on through its own sign-in when a request is overtaken by a switch', async () => {
+    const served = jmapClient as unknown as { username: string };
+    client.request.mockImplementationOnce(async () => {
+      served.username = 'someone-else';
+      throw Object.assign(new Error('Another account was opened'), { name: 'SessionSupersededError' });
+    });
+    try {
+      // No sign-in is stored for it here, which is what the view then says.
+      const { errors } = await fetchUnifiedInbox([LIVE_8016], 25, {});
+      expect(client.getStoredCredentials).toHaveBeenCalledWith(LIVE_8016);
+      expect(errors[LIVE_8016]).not.toBe('Another account was opened');
+    } finally {
+      served.username = 'me';
+    }
   });
 
   it('is the account with the port the client is signed in to', async () => {

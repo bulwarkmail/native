@@ -25,6 +25,7 @@ import {
   queryEmails,
   queryEmailPage,
   queryEmailPagesAcrossAccounts,
+  queryEmailsByFilter,
   getEmails,
   getFullEmail,
   getThread,
@@ -134,10 +135,26 @@ describe('email operations', () => {
         ],
       });
 
-      const result = await getSharedMailboxes();
+      const failed: string[] = [];
+      const result = await getSharedMailboxes((id) => failed.push(id));
 
       expect(result.map((m) => m.id)).toEqual(['grp-2:mb-9']);
       expect(result[0].accountName).toBe('Sales');
+      // It has no folders for this user, which is an answer.
+      expect(failed).toEqual([]);
+    });
+
+    it('names the account whose folders could not be read for the moment', async () => {
+      mockShared.mockReturnValue([{ id: 'grp-1', name: 'Support' }, { id: 'grp-2', name: 'Sales' }]);
+      mockRequest.mockResolvedValue({
+        methodResponses: [
+          ['error', { type: 'serverUnavailable' }, '0'],
+          ['Mailbox/get', { list: [{ id: 'mb-9', name: 'Inbox', role: 'inbox' }] }, '1'],
+        ],
+      });
+      const failed: string[] = [];
+      await getSharedMailboxes((id) => failed.push(id));
+      expect(failed).toEqual(['grp-1']);
     });
 
     it('chunks requests to maxCallsInRequest', async () => {
@@ -268,6 +285,24 @@ describe('email operations', () => {
       mockMaxGet.mockReturnValue(500);
       mockMaxCalls.mockReturnValue(16);
       mockRequest.mockReset();
+    });
+  });
+
+  describe('queryEmailsByFilter', () => {
+    it('asks on until it has everything when the server gives smaller pages', async () => {
+      const all = ['e1', 'e2', 'e3', 'e4', 'e5'];
+      mockRequest.mockImplementation(async ([[, args]]: Array<[string, { position: number; limit: number }]>) => ({
+        methodResponses: [['Email/query', {
+          ids: all.slice(args.position, args.position + Math.min(args.limit, 2)), total: all.length,
+        }, '0']],
+      }));
+      try {
+        expect(await queryEmailsByFilter({ after: '2026-01-01T00:00:00Z' }, 100)).toEqual(all);
+        expect(mockRequest).toHaveBeenCalledTimes(3);
+        expect(await queryEmailsByFilter({}, 3)).toEqual(['e1', 'e2', 'e3']);
+      } finally {
+        mockRequest.mockReset();
+      }
     });
   });
 
@@ -566,6 +601,22 @@ describe('email operations', () => {
           e2: { 'keywords/$seen': true, 'keywords/$flagged': null, 'keywords/$label:work~1clients': null },
         },
       }, '0']]);
+    });
+
+    it('sends the rest of a long selection only while the same login is served', async () => {
+      const served = jmapClient as unknown as Record<string, unknown>;
+      Object.assign(served, { isConnected: true, username: 'me', serverUrl: 'https://a.example.com' });
+      (jmapClient.getMaxObjectsInSet as ReturnType<typeof vi.fn>).mockReturnValueOnce(1);
+      mockRequest.mockImplementationOnce(async () => {
+        served.serverUrl = 'https://b.example.com';
+        return { methodResponses: [['Email/set', { updated: { e1: null } }, '0']] };
+      });
+      try {
+        await expect(patchKeywordsForEmails(['e1', 'e2'], { $seen: true })).rejects.toMatchObject({ name: 'LoginMovedError' });
+        expect(mockRequest).toHaveBeenCalledTimes(1);
+      } finally {
+        for (const key of ['isConnected', 'username', 'serverUrl']) delete served[key];
+      }
     });
 
     it('applies a separate patch to each message in one Email/set', async () => {

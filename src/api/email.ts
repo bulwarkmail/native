@@ -1,6 +1,6 @@
 import { jmapClient } from './jmap-client';
 import {
-  assertSetResult, batched, failedIdsOf, JMAPMethodError, JMAPSetError, NoLongerScheduledError, parseHoldLimit, RecipientsRefusedError,
+  assertSetResult, batched, failedIdsOf, isAccountAccessDenial, jmapErrorType, JMAPMethodError, JMAPSetError, NoLongerScheduledError, parseHoldLimit, RecipientsRefusedError,
   requireMethodResult, ScheduleTooLateError, type RefusedRecipient,
 } from './jmap-result';
 import { keywordPointer, mailboxPointer } from './patch-pointer';
@@ -20,6 +20,8 @@ import { hasTruncatedDisplayedBody } from '../lib/email-body';
 import { withInlineBodyParts } from '../lib/email-inline-parts';
 import { stalwartStateWentBack } from './stalwart-state';
 import { isTransientNetworkError } from '../lib/network-error';
+import { servedLoginOf } from '../lib/draft-login';
+import { stayInLogin } from '../lib/login-guard';
 import { LIST_AUTH_RESULTS_PROPERTY, LIST_RECEIVED_PROPERTY } from '../lib/email-headers';
 import { messagePriorityHeaders, type MessagePriority } from '../lib/message-priority';
 import { submissionEnvelopeParameters } from '../lib/submission-options';
@@ -109,6 +111,16 @@ function maxInSet(): number {
   return typeof jmapClient.getMaxObjectsInSet === 'function' ? jmapClient.getMaxObjectsInSet() : 500;
 }
 
+// `jmapClient.request` for a write that takes several requests: each one goes
+// out only while the client serves the login the write started in.
+function requestInLogin(): typeof jmapClient.request {
+  const stay = stayInLogin(jmapClient);
+  return (...args) => {
+    stay();
+    return jmapClient.request(...args);
+  };
+}
+
 // A /changes or /queryChanges answer whose state went back below the one it
 // was asked from (see stalwartStateWentBack). The server then skipped every
 // change since, so the caller takes it like cannotCalculateChanges and reads
@@ -136,6 +148,7 @@ async function emailSetBatched(
   args: { update?: Record<string, Record<string, unknown>>; destroy?: string[] },
   what = 'email',
 ): Promise<{ updated: string[]; destroyed: string[] }> {
+  const request = requestInLogin();
   const out = { updated: [] as string[], destroyed: [] as string[] };
   const size = maxInSet();
   let refusal: unknown = null;
@@ -151,7 +164,7 @@ async function emailSetBatched(
   };
   const updateEntries = Object.entries(args.update ?? {});
   for (const slice of batched(updateEntries, size)) {
-    const res = await jmapClient.request([
+    const res = await request([
       ['Email/set', { accountId, update: Object.fromEntries(slice) }, '0'],
     ]);
     const body = requireMethodResult(res, '0', 'Email/set');
@@ -159,7 +172,7 @@ async function emailSetBatched(
     out.updated.push(...Object.keys(body.updated ?? {}));
   }
   for (const slice of batched(args.destroy ?? [], size)) {
-    const res = await jmapClient.request([['Email/set', { accountId, destroy: slice }, '0']]);
+    const res = await request([['Email/set', { accountId, destroy: slice }, '0']]);
     const body = requireMethodResult(res, '0', 'Email/set');
     check(body, slice);
     out.destroyed.push(...((body.destroyed as string[] | undefined) ?? []));
@@ -300,11 +313,11 @@ export async function getMailboxesWithState(
  * Every folder of every shared/group account in this session, ready to merge
  * into the sidebar next to the user's own. One request carrying a Mailbox/get
  * per account, chunked to the server's maxCallsInRequest. An account that
- * errors (revoked access, server hiccup) is skipped rather than sinking the
- * whole list. An account whose get hit the server's limit is read again in
- * query pages.
+ * errors is skipped rather than sinking the whole list; `onFailed` names it
+ * unless it refused access, as its folders are then missing here, not gone.
+ * An account whose get hit the server's limit is read again in query pages.
  */
-export async function getSharedMailboxes(): Promise<Mailbox[]> {
+export async function getSharedMailboxes(onFailed?: (accountId: string) => void): Promise<Mailbox[]> {
   const accounts = jmapClient.getSharedMailAccounts();
   if (accounts.length === 0) return [];
 
@@ -319,23 +332,28 @@ export async function getSharedMailboxes(): Promise<Mailbox[]> {
         String(idx),
       ]),
     );
+    const unanswered = new Set(chunk.map((acc) => acc.id));
     for (const [name, response, callId] of res.methodResponses) {
       const acc = chunk[Number(callId)];
       if (!acc) continue;
+      unanswered.delete(acc.id);
       let body = response as Record<string, any>;
       if (mailboxListCapped([name, response], maxInGet())) {
         try {
           body = await fetchMailboxTree(acc.id);
-        } catch {
+        } catch (err) {
+          if (!isAccountAccessDenial(jmapErrorType(err))) onFailed?.(acc.id);
           continue;
         }
       } else if (name !== 'Mailbox/get') {
+        if (!isAccountAccessDenial(body.type)) onFailed?.(acc.id);
         continue;
       }
       for (const m of (body.list as Mailbox[]) ?? []) {
         out.push(tagMailbox(m, acc.id, acc.name, true));
       }
     }
+    for (const id of unanswered) onFailed?.(id);
   }
   return out;
 }
@@ -495,14 +513,16 @@ export async function deleteMailbox(
  * Destroy every message in a folder (Empty Trash / Empty Junk), in batches of
  * at most `maxObjectsInSet`. Never gates on `Email/query.total`: it is only
  * guaranteed with `calculateTotal`, and Stalwart omits it otherwise, which
- * used to stop after the first batch (#711). Returns the number destroyed.
+ * used to stop after the first batch (#711); nor on a short page, as a server
+ * may give fewer ids than asked for. Returns the number destroyed.
  */
 export async function emptyMailbox(mailboxId: string, accountIdOverride?: string): Promise<number> {
   const accountId = accountIdOverride ?? jmapClient.accountId;
+  const request = requestInLogin();
   const batchSize = Math.min(500, maxInSet());
   let totalDestroyed = 0;
   for (;;) {
-    const res = await jmapClient.request([
+    const res = await request([
       ['Email/query', { accountId, filter: { inMailbox: mailboxId }, limit: batchSize }, '0'],
       ['Email/set', { accountId, '#destroy': { resultOf: '0', name: 'Email/query', path: '/ids' } }, '1'],
     ]);
@@ -514,7 +534,6 @@ export async function emptyMailbox(mailboxId: string, accountIdOverride?: string
     // Nothing left, or the server refused everything in this batch (missing
     // permission, immutable mail) - stop instead of looping on the same ids.
     if (found.length === 0 || destroyed === 0) break;
-    if (found.length < batchSize) break;
   }
   return totalDestroyed;
 }
@@ -530,20 +549,21 @@ export async function moveMailboxEmailsToTrash(
   accountIdOverride?: string,
 ): Promise<number> {
   const accountId = accountIdOverride ?? jmapClient.accountId;
+  const request = requestInLogin();
   const batchSize = Math.min(500, maxInSet());
   let totalMoved = 0;
   for (;;) {
-    const queryRes = await jmapClient.request([
+    const queryRes = await request([
       ['Email/query', { accountId, filter: { inMailbox: mailboxId }, limit: batchSize }, '0'],
     ]);
     const found: string[] = (requireMethodResult(queryRes, '0', 'Email/query').ids as string[]) ?? [];
     if (found.length === 0) break;
     const update = Object.fromEntries(found.map((id) => [id, { mailboxIds: { [trashMailboxId]: true } }]));
-    const setRes = await jmapClient.request([['Email/set', { accountId, update }, '0']]);
+    const setRes = await request([['Email/set', { accountId, update }, '0']]);
     const set = requireMethodResult(setRes, '0', 'Email/set');
     const moved = Object.keys((set.updated as Record<string, unknown> | undefined) ?? {}).length;
     totalMoved += moved;
-    if (moved === 0 || found.length < batchSize) break;
+    if (moved === 0) break;
   }
   return totalMoved;
 }
@@ -556,11 +576,12 @@ export async function moveMailboxEmailsToTrash(
  */
 export async function markMailboxAsRead(mailboxId: string, accountIdOverride?: string): Promise<number> {
   const accountId = accountIdOverride ?? jmapClient.accountId;
+  const request = requestInLogin();
   const pageSize = Math.min(500, maxInSet());
   let total = 0;
   let refusal: unknown = null;
   for (;;) {
-    const res = await jmapClient.request([
+    const res = await request([
       ['Email/query', {
         accountId,
         filter: { operator: 'AND', conditions: [{ inMailbox: mailboxId }, { notKeyword: '$seen' }] },
@@ -570,7 +591,7 @@ export async function markMailboxAsRead(mailboxId: string, accountIdOverride?: s
     const ids = (requireMethodResult(res, '0', 'Email/query').ids as string[]) ?? [];
     if (ids.length === 0) break;
     const update = Object.fromEntries(ids.map((id) => [id, { [keywordPointer('$seen')]: true }]));
-    const setRes = await jmapClient.request([['Email/set', { accountId, update }, '0']]);
+    const setRes = await request([['Email/set', { accountId, update }, '0']]);
     const body = requireMethodResult(setRes, '0', 'Email/set');
     const marked = Object.keys(body.updated ?? {}).length;
     total += marked;
@@ -580,7 +601,7 @@ export async function markMailboxAsRead(mailboxId: string, accountIdOverride?: s
       refusal ??= err;
     }
     // Refused messages come back in every page; stop once only they are left.
-    if (marked === 0 || ids.length < pageSize) break;
+    if (marked === 0) break;
   }
   if (refusal) throw refusal;
   return total;
@@ -596,8 +617,10 @@ export async function markMailboxAsRead(mailboxId: string, accountIdOverride?: s
 export async function markMailboxesAsRead(mailboxes: Array<{ id: string; accountId?: string }>): Promise<number> {
   let total = 0;
   let refusal: unknown = null;
+  const stay = stayInLogin(jmapClient);
   for (const { id, accountId } of mailboxes) {
     try {
+      stay();
       total += await markMailboxAsRead(id, accountId);
     } catch (err) {
       if (isTransientNetworkError(err)) throw err;
@@ -1259,13 +1282,15 @@ export async function importEmailBlob(
   mailboxId: string,
   keywords: Record<string, boolean> = { $seen: true },
   accountIdOverride?: string,
+  /** The date it is listed under; without one the server takes a Received header or now. */
+  receivedAt?: string,
 ): Promise<string> {
   const accountId = accountIdOverride ?? jmapClient.accountId;
   const res = await jmapClient.request([
     ['Email/import', {
       accountId,
       emails: {
-        'import-0': { blobId, mailboxIds: { [mailboxId]: true }, keywords },
+        'import-0': { blobId, mailboxIds: { [mailboxId]: true }, keywords, ...(receivedAt ? { receivedAt } : {}) },
       },
     }, '0'],
   ]);
@@ -1467,6 +1492,7 @@ export async function setEmailMailboxes(
 export async function destroyEmails(ids: string[], accountIdOverride?: string): Promise<void> {
   if (ids.length === 0) return;
   const accountId = accountIdOverride ?? jmapClient.accountId;
+  const request = requestInLogin();
   // Every slice goes out before a refusal is thrown, and the error names the
   // ids that are still there (failedIds): the server destroyed the rest, and
   // the list must drop those rather than keep them until the next refresh
@@ -1474,7 +1500,7 @@ export async function destroyEmails(ids: string[], accountIdOverride?: string): 
   let refusal: JMAPSetError | null = null;
   const failed: string[] = [];
   for (const slice of batched(ids, maxInSet())) {
-    const res = await jmapClient.request([['Email/set', { accountId, destroy: slice }, '0']]);
+    const res = await request([['Email/set', { accountId, destroy: slice }, '0']]);
     try {
       assertEmailsDestroyed(requireMethodResult(res, '0', 'Email/set'));
     } catch (err) {
@@ -1516,6 +1542,7 @@ export async function archiveEmails(
 ): Promise<void> {
   if (emails.length === 0) return;
   const accountId = accountIdOverride ?? jmapClient.accountId;
+  const request = requestInLogin();
 
   if (mode === 'single') {
     const updates = Object.fromEntries(
@@ -1606,7 +1633,7 @@ export async function archiveEmails(
     }
     methodCalls.push(['Email/set', { accountId, update: Object.fromEntries(batch) }, String(methodCalls.length)]);
 
-    const response = await jmapClient.request(methodCalls);
+    const response = await request(methodCalls);
 
     if (withCreates) {
       const mailboxResult = requireMethodResult(response, '0', 'Mailbox/set');
@@ -1716,22 +1743,37 @@ export async function getSearchSnippets(
 }
 
 // Cross-mailbox query with an arbitrary JMAP filter (used by contact activity
-// to search "from OR to <addresses>" without picking a specific mailbox).
+// to search "from OR to <addresses>" without picking a specific mailbox, and
+// by the offline sync for all mail of its period). Newest first, up to
+// `limit`; a server may give fewer than asked for, so it is asked on until its
+// total or an empty page.
 export async function queryEmailsByFilter(
   filter: Record<string, unknown>,
   limit = 5,
   accountIdOverride?: string,
 ): Promise<string[]> {
   const accountId = accountIdOverride ?? jmapClient.accountId;
-  const res = await jmapClient.request([
-    ['Email/query', {
-      accountId,
-      filter,
-      sort: [{ property: 'receivedAt', isAscending: false }],
-      limit,
-    }, '0'],
-  ]);
-  return (requireMethodResult(res, '0', 'Email/query').ids as string[]) ?? [];
+  const request = requestInLogin();
+  const ids = new Set<string>();
+  let position = 0;
+  while (position < limit) {
+    const res = await request([
+      ['Email/query', {
+        accountId,
+        filter,
+        sort: [{ property: 'receivedAt', isAscending: false }],
+        position,
+        limit: limit - position,
+        calculateTotal: true,
+      }, '0'],
+    ]);
+    const query = requireMethodResult(res, '0', 'Email/query');
+    const page = (query.ids as string[]) ?? [];
+    for (const id of page) ids.add(id);
+    position += page.length;
+    if (page.length === 0 || (typeof query.total === 'number' && position >= query.total)) break;
+  }
+  return [...ids];
 }
 
 export interface OutgoingAttachment {
@@ -1964,6 +2006,10 @@ export async function sendEmail(
   opts?: SendEmailOptions,
 ): Promise<SendEmailResult> {
   const accountId = opts?.accountId ?? jmapClient.accountId;
+  // The ids below are this login's: what follows the send is left out once the
+  // app has gone to another account.
+  const login = servedLoginOf(jmapClient);
+  const stay = stayInLogin(jmapClient, login);
   const raw = !!opts?.rawBlobId;
   const emailCreate: Record<string, unknown> = raw ? { blobId: opts!.rawBlobId } : buildEmailCreate(email);
   const viaDrafts = !!opts?.draftsMailboxId;
@@ -2035,7 +2081,9 @@ export async function sendEmail(
   const copyCreated = res.methodResponses.find(([name, , callId]) => (name === 'Email/set' || name === 'Email/import') && callId === '0');
   const copyId = (copyCreated?.[1] as { created?: Record<string, { id?: string }> } | undefined)?.created?.draft?.id;
   if (copyCreated && copyId && submissionCreateError(res, 'sub-1')?.type === 'overQuota') {
+    stay();
     await makeRoomForSubmission(accountId);
+    stay();
     const retry = await jmapClient.request(
       [
         ['EmailSubmission/set', {
@@ -2121,6 +2169,7 @@ export async function sendEmail(
     // previous draft version is untouched.
     if (emailId) {
       try {
+        stay();
         await destroyEmails([emailId], accountId);
       } catch (err) {
         console.warn('[email] failed to remove the unsent copy:', err);
@@ -2139,12 +2188,15 @@ export async function sendEmail(
   if (delivery.all) {
     if (emailId) {
       try {
+        stay();
         await destroyEmails([emailId], accountId);
       } catch (err) {
         console.warn('[email] failed to remove the unsent copy:', err);
       }
     }
-    if (isStalwartAccount(accountId)) await destroyEmailSubmissions([emailSubmissionId!], accountId);
+    if (servedLoginOf(jmapClient) === login && isStalwartAccount(accountId)) {
+      await destroyEmailSubmissions([emailSubmissionId!], accountId);
+    }
     throw new RecipientsRefusedError(delivery.recipients);
   }
 
@@ -2156,7 +2208,8 @@ export async function sendEmail(
   // Other servers are left to the prune. Decided by the request, not by the
   // undoStatus the create returned, which 0.16.10-0.16.16 report as final
   // even for a held send.
-  const recordToDestroy = holdFor === 0 && emailSubmissionId && isStalwartAccount(accountId)
+  const recordToDestroy = holdFor === 0 && emailSubmissionId
+    && servedLoginOf(jmapClient) === login && isStalwartAccount(accountId)
     ? emailSubmissionId
     : undefined;
 
@@ -2167,6 +2220,7 @@ export async function sendEmail(
   if (opts?.draftId && emailSubmissionId) {
     const draftAccountId = opts.draftAccountId ?? accountId;
     try {
+      stay();
       if (recordToDestroy) {
         const cleanup = await jmapClient.request(
           [
@@ -2234,6 +2288,7 @@ export async function saveDraftVersion(
   previousDraftAccountId?: string,
 ): Promise<SavedDraftVersion> {
   const accountId = accountIdOverride ?? jmapClient.accountId;
+  const stay = stayInLogin(jmapClient);
   const emailCreate = buildEmailCreate(email);
   Object.assign(emailCreate, draftSignatureProperty(email.signatureAtEnd));
   emailCreate.mailboxIds = { [draftsMailboxId]: true };
@@ -2268,6 +2323,7 @@ export async function saveDraftVersion(
   const previousAccountId = previousDraftAccountId ?? accountId;
   if (previousDraftId && (previousDraftId !== id || previousAccountId !== accountId)) {
     try {
+      stay();
       await destroyEmails([previousDraftId], previousAccountId);
     } catch (err) {
       console.warn('[email] failed to destroy previous draft version:', err);
@@ -2419,6 +2475,7 @@ async function listScheduledEmailsIn(accountId: string): Promise<ScheduledEmail[
 // the submission (see `ScheduledEmail.accountId`).
 export async function cancelScheduledSend(emailSubmissionId: string, accountIdOverride?: string): Promise<void> {
   const accountId = accountIdOverride ?? jmapClient.accountId;
+  const login = servedLoginOf(jmapClient);
   const res = await jmapClient.request(
     [['EmailSubmission/set', {
       accountId,
@@ -2438,7 +2495,7 @@ export async function cancelScheduledSend(emailSubmissionId: string, accountIdOv
   // limit. It goes in a request of its own, and only once the cancel is
   // confirmed: had the two gone together and the cancel failed, the mail
   // would still be queued with no record left to cancel it through.
-  if (body.updated && emailSubmissionId in body.updated) {
+  if (body.updated && emailSubmissionId in body.updated && servedLoginOf(jmapClient) === login) {
     await destroyEmailSubmissions([emailSubmissionId], accountId);
   }
 }

@@ -27,12 +27,15 @@ export interface CancelledToDrafts {
 /**
  * Cancel the scheduled send and move the message back into Drafts. It stays
  * in Sent when the account has no Drafts folder or the move fails (see
- * CancelledToDrafts). A failed cancel throws and moves nothing.
+ * CancelledToDrafts). A failed cancel throws and moves nothing. `stay` (see
+ * lib/login-guard) throws once the app went to another account, where the
+ * message's id names another one; it then stays in Sent, too.
  */
 export async function cancelScheduledToDrafts(
   item: Pick<ScheduledEmail, 'accountId' | 'emailSubmissionId' | 'emailId'>,
   mailboxes: Mailbox[],
   ownAccountId: string,
+  stay: () => void = () => undefined,
 ): Promise<CancelledToDrafts> {
   await cancelScheduledSend(item.emailSubmissionId, item.accountId);
   const scope = mailboxesOfAccount(mailboxes, scheduledAccountOverride(item, ownAccountId));
@@ -40,6 +43,7 @@ export async function cancelScheduledToDrafts(
   const sent = scope.find((m) => m.role === 'sent');
   if (!drafts) return { inDrafts: false };
   try {
+    stay();
     await restoreEmailToDraft(
       item.emailId,
       drafts.originalId ?? drafts.id,

@@ -5,6 +5,7 @@ import {
   isConcurrentRequestRefusal, concurrentRequestBackOff, CONCURRENT_REQUEST_RETRY_DELAYS_MS,
   type StoredCredentials,
 } from './jmap-client';
+import { isAccountAccessDenial, jmapErrorType, JMAPMethodError } from './jmap-result';
 import { RequestSlots } from './request-slots';
 import { keywordPointer, mailboxPointer } from './patch-pointer';
 import { secureFetch } from '../lib/client-cert';
@@ -34,6 +35,8 @@ const EMAIL_LIST_PROPERTIES = [
   LIST_RECEIVED_PROPERTY,
 ];
 
+// What a server that names no limit is asked for at once.
+const DEFAULT_MAX_OBJECTS = 500;
 const SESSION_CACHE_TTL_MS = 10 * 60 * 1000;
 const MAILBOX_CACHE_TTL_MS = 60 * 1000;
 
@@ -69,7 +72,10 @@ export interface UnifiedEmail extends Email {
 
 export interface UnifiedInboxResult {
   emails: UnifiedEmail[];
-  /** accountId → error message for accounts that could not be fetched. */
+  /**
+   * accountId → error message for accounts that could not be fetched. A group
+   * account has an entry of its own, with its name in the message.
+   */
   errors: Record<string, string>;
   /** Per-target paging cursors to pass back as `positions` for the next page. */
   positions: Record<string, number>;
@@ -190,6 +196,11 @@ interface Transport {
   post: (methodCalls: JMAPMethodCall[]) => Promise<MethodResponses>;
 }
 
+// An error answer keeps its type: an account that refuses access is no failure.
+function methodError(body: Record<string, any> | undefined, fallback: string): JMAPMethodError {
+  return new JMAPMethodError(body?.type ?? 'serverFail', body?.description || body?.type || fallback);
+}
+
 async function jmapPost(
   apiUrl: string,
   authHeader: string,
@@ -234,10 +245,16 @@ function sharedMailAccountsOf(session: JMAPSession, primaryId: string): { id: st
 interface AccountEntry {
   accountId: string;
   transport: Transport;
+  /** What a detached entry signs its requests with. */
+  authHeader?: string;
   primaryJmapId: string;
   shared: { id: string; name: string }[];
   /** Registry account served by the live jmapClient right now. */
   live: boolean;
+  /** Most messages the server takes in one Email/get. */
+  maxObjectsInGet: number;
+  /** Most messages the server changes or destroys in one Email/set. */
+  maxObjectsInSet: number;
   discoveredAt: number;
   mailboxes: Map<string, { list: Mailbox[]; at: number }>;
 }
@@ -271,7 +288,25 @@ async function entryFor(accountId: string): Promise<AccountEntry> {
     const entry: AccountEntry = {
       accountId,
       live: true,
-      transport: { post: async (calls) => (await jmapClient.request(calls)).methodResponses as MethodResponses },
+      transport: {
+        post: async (calls) => {
+          // The client can go to another account while a list loads or a folder
+          // is emptied, and the ids in `calls` are this one's: from then on it
+          // is read like every other account of the view.
+          if (!isLiveAccount(accountId)) return (await entryFor(accountId)).transport.post(calls);
+          try {
+            return (await jmapClient.request(calls)).methodResponses as MethodResponses;
+          } catch (err) {
+            // It went there while the request waited to go out, so it is still
+            // to be made.
+            const overtaken = err instanceof Error && err.name === 'SessionSupersededError';
+            if (!overtaken || isLiveAccount(accountId)) throw err;
+            return (await entryFor(accountId)).transport.post(calls);
+          }
+        },
+      },
+      maxObjectsInGet: jmapClient.getMaxObjectsInGet?.() ?? DEFAULT_MAX_OBJECTS,
+      maxObjectsInSet: jmapClient.getMaxObjectsInSet?.() ?? DEFAULT_MAX_OBJECTS,
       primaryJmapId: jmapClient.accountId,
       shared: jmapClient.getSharedMailAccounts(),
       discoveredAt: Date.now(),
@@ -286,6 +321,7 @@ async function entryFor(accountId: string): Promise<AccountEntry> {
   creds = await freshStoredCredentials(accountId, creds);
   const baseUrl = creds.serverUrl.replace(/\/+$/, '');
   const authHeader = authHeaderFor(creds);
+  const renewable = !!creds.accessToken;
 
   const session = await fetchDetachedSession(baseUrl, authHeader);
   // Point the advertised apiUrl at the origin we actually connected to
@@ -295,21 +331,31 @@ async function entryFor(accountId: string): Promise<AccountEntry> {
   const primaryJmapId = resolveJmapAccountId(session);
   if (!primaryJmapId) throw new Error('No mail account in session');
   const slots = detachedRequestSlots(session);
+  const core = session.capabilities?.[CAPABILITIES.CORE] as { maxObjectsInGet?: number; maxObjectsInSet?: number } | undefined;
 
   const entry: AccountEntry = {
     accountId,
     live: false,
+    authHeader,
     transport: {
       post: async (calls) => {
         try {
           return await slots.run(() => jmapPost(apiUrl, authHeader, calls));
         } catch (err) {
+          if (!(err instanceof Error && err.message === 'Session expired')) throw err;
           // A dead session must not be reused for the next refresh.
-          if (err instanceof Error && err.message === 'Session expired') entries.delete(accountId);
-          throw err;
+          if (entries.get(accountId) === entry) entries.delete(accountId);
+          if (!renewable) throw err;
+          // The access token ran out while the entry was kept. The refused
+          // request ran nothing, so it goes out again with a fresh one.
+          const renewed = await entryFor(accountId);
+          if (renewed.authHeader === authHeader) throw err;
+          return renewed.transport.post(calls);
         }
       },
     },
+    maxObjectsInGet: core?.maxObjectsInGet || DEFAULT_MAX_OBJECTS,
+    maxObjectsInSet: core?.maxObjectsInSet || DEFAULT_MAX_OBJECTS,
     primaryJmapId,
     shared: sharedMailAccountsOf(session, primaryJmapId),
     discoveredAt: Date.now(),
@@ -336,7 +382,7 @@ function readMailboxes(entry: AccountEntry, jmapAccountId: string): Promise<Mail
       }, '0'],
     ]);
     const [name, body] = res[0] ?? [];
-    if (name !== 'Mailbox/get') throw new Error(body?.description || 'Mailbox/get failed');
+    if (name !== 'Mailbox/get') throw methodError(body, 'Mailbox/get failed');
     const list = ((body.list as Mailbox[]) ?? []).map((m) => ({ ...m, accountId: jmapAccountId }));
     entry.mailboxes.set(jmapAccountId, { list, at: Date.now() });
     return list;
@@ -460,30 +506,43 @@ async function fetchTarget(
   const filter = buildFilter(mailboxes, opts);
   if (!filter) return { emails: [], hasMore: false };
 
-  const res = await entry.transport.post([
-    ['Email/query', {
-      accountId: target.jmapId,
-      filter,
-      sort: [{ property: 'receivedAt', isAscending: false }],
-      position,
-      limit,
-      calculateTotal: true,
-    }, '0'],
-    ['Email/get', {
-      accountId: target.jmapId,
-      '#ids': { resultOf: '0', name: 'Email/query', path: '/ids' },
-      properties: EMAIL_LIST_PROPERTIES,
-    }, '1'],
-  ]);
-  const [qName, qBody] = res[0] ?? [];
-  if (qName !== 'Email/query') throw new Error(qBody?.description || 'Email/query failed');
-  const ids = (qBody.ids as string[]) ?? [];
-  const total = typeof qBody.total === 'number' ? qBody.total : undefined;
-  const list = ((res[1]?.[1]?.list as Email[]) ?? []);
+  // A refresh asks for as many rows as are on screen, which can be more than
+  // one Email/get takes, so a long page is read in parts.
+  const ids: string[] = [];
+  const list: Email[] = [];
+  let hasMore = true;
+  while (hasMore && ids.length < limit) {
+    const part = Math.min(limit - ids.length, entry.maxObjectsInGet);
+    const res = await entry.transport.post([
+      ['Email/query', {
+        accountId: target.jmapId,
+        filter,
+        sort: [{ property: 'receivedAt', isAscending: false }],
+        position: position + ids.length,
+        limit: part,
+        calculateTotal: true,
+      }, '0'],
+      ['Email/get', {
+        accountId: target.jmapId,
+        '#ids': { resultOf: '0', name: 'Email/query', path: '/ids' },
+        properties: EMAIL_LIST_PROPERTIES,
+      }, '1'],
+    ]);
+    const [qName, qBody] = res[0] ?? [];
+    if (qName !== 'Email/query') throw methodError(qBody, 'Email/query failed');
+    const [gName, gBody] = res[1] ?? [];
+    if (gName !== 'Email/get') throw methodError(gBody, 'Email/get failed');
+    const page = (qBody.ids as string[]) ?? [];
+    ids.push(...page);
+    list.push(...((gBody.list as Email[]) ?? []));
+    hasMore = page.length > 0
+      && (typeof qBody.total === 'number' ? position + ids.length < qBody.total : page.length === part);
+  }
   const byId = new Map(list.map((e) => [e.id, e]));
   const nameOf = (e: Email): string | undefined =>
     mailboxes.find((m) => e.mailboxIds?.[m.id])?.name;
-  const emails = ids.flatMap((id) => {
+  // Mail that arrives between two parts moves a message into both.
+  const emails = [...new Set(ids)].flatMap((id) => {
     const e = byId.get(id);
     if (!e) return [];
     return [{
@@ -495,7 +554,6 @@ async function fetchTarget(
       sourceFolder: opts.view ? nameOf(e) : undefined,
     } as UnifiedEmail];
   });
-  const hasMore = total !== undefined ? position + ids.length < total : ids.length === limit;
   // The highlights of a search, in a request of their own so the page
   // doesn't wait for the server to excerpt every hit.
   if (emails.length === 0 || !filterHasSnippetTerms(filter)) return { emails, hasMore };
@@ -553,9 +611,13 @@ export async function fetchUnifiedInbox(
             return page.emails;
           } catch (err) {
             // A single inaccessible shared account shouldn't sink the whole
-            // account's view; skip it and keep the others. Own-mail failures
-            // are the account's failure.
-            if (!target.isShared) throw err;
+            // account's view; keep the others and say it is missing, unless it
+            // keeps its mail from this user. Own-mail failures are the
+            // account's failure, but its group mail still shows: the cursors
+            // of those pages have moved on.
+            const message = err instanceof Error ? err.message : 'Failed to load';
+            if (!target.isShared) errors[accountId] = message;
+            else if (!isAccountAccessDenial(jmapErrorType(err))) errors[key] = `${target.label}: ${message}`;
             return [] as UnifiedEmail[];
           }
         }));
@@ -597,8 +659,14 @@ async function emailSet(
   if (first) throw new Error(`${first[1]?.type ?? 'error'}${first[1]?.description ? `: ${first[1].description}` : ''}`);
 }
 
-function groupByOwner(emails: UnifiedEmail[]): Map<string, { accountId: string; jmapAccountId: string; emails: UnifiedEmail[] }> {
-  const groups = new Map<string, { accountId: string; jmapAccountId: string; emails: UnifiedEmail[] }>();
+interface OwnerGroup {
+  accountId: string;
+  jmapAccountId: string;
+  emails: UnifiedEmail[];
+}
+
+function groupByOwner(emails: UnifiedEmail[]): Map<string, OwnerGroup> {
+  const groups = new Map<string, OwnerGroup>();
   for (const e of emails) {
     const key = targetKey(e.sourceAccountId, e.jmapAccountId);
     const g = groups.get(key);
@@ -608,6 +676,42 @@ function groupByOwner(emails: UnifiedEmail[]): Map<string, { accountId: string; 
   return groups;
 }
 
+export interface UnifiedActionFailure {
+  /** Registry account id. */
+  accountId: string;
+  /** Name of the group account, when the messages are one's. */
+  sharedLabel?: string;
+  message: string;
+}
+
+/** An action some of the accounts did not take; the others did it. */
+export class UnifiedActionError extends Error {
+  constructor(readonly failures: UnifiedActionFailure[]) {
+    super(failures.map((f) => `${f.sharedLabel ?? f.accountId}: ${f.message}`).join('\n'));
+    this.name = 'UnifiedActionError';
+  }
+}
+
+/** Run `act` for the messages of each owning account, also after one failed. */
+async function forEachOwner(emails: UnifiedEmail[], act: (group: OwnerGroup) => Promise<void>): Promise<void> {
+  const failures: UnifiedActionFailure[] = [];
+  for (const g of groupByOwner(emails).values()) {
+    try {
+      await act(g);
+    } catch (err) {
+      if (err instanceof UnifiedActionError) failures.push(...err.failures);
+      else {
+        failures.push({
+          accountId: g.accountId,
+          sharedLabel: g.emails[0].sharedLabel,
+          message: err instanceof Error ? err.message : String(err),
+        });
+      }
+    }
+  }
+  if (failures.length > 0) throw new UnifiedActionError(failures);
+}
+
 /** Patch keywords (`{ $seen: true, $flagged: null }`) on messages of any account. */
 export async function patchUnifiedKeywords(
   emails: UnifiedEmail[],
@@ -615,11 +719,11 @@ export async function patchUnifiedKeywords(
 ): Promise<void> {
   const pointer: Record<string, unknown> = {};
   for (const [k, v] of Object.entries(patch)) pointer[keywordPointer(k)] = v === false ? null : v;
-  for (const g of groupByOwner(emails).values()) {
+  await forEachOwner(emails, async (g) => {
     const update: Record<string, Record<string, unknown>> = {};
     for (const e of g.emails) update[e.id] = { ...pointer };
     await emailSet(g.accountId, g.jmapAccountId, update);
-  }
+  });
 }
 
 export type UnifiedMoveTarget = 'archive' | 'trash' | 'junk' | 'inbox';
@@ -627,14 +731,14 @@ export type UnifiedMoveTarget = 'archive' | 'trash' | 'junk' | 'inbox';
 /**
  * Move messages into the role folder of their *own* account (archive into
  * the owner's Archive, …). Spam/not-spam also flip `$junk`/`$notjunk` (#850).
- * Throws when an owning account lacks the target folder.
+ * Fails for an owning account that lacks the target folder.
  */
 export async function moveUnifiedEmails(
   emails: UnifiedEmail[],
   target: UnifiedMoveTarget,
   opts: { markRead?: boolean; from?: UnifiedRole } = {},
 ): Promise<void> {
-  for (const g of groupByOwner(emails).values()) {
+  await forEachOwner(emails, async (g) => {
     const entry = await entryFor(g.accountId);
     const mailboxes = await mailboxesFor(entry, g.jmapAccountId);
     const dest = findByRole(mailboxes, target);
@@ -658,7 +762,7 @@ export async function moveUnifiedEmails(
       update[e.id] = patch;
     }
     await emailSet(g.accountId, g.jmapAccountId, update);
-  }
+  });
 }
 
 /**
@@ -678,7 +782,7 @@ export async function deleteUnifiedEmails(
   let destroyed = 0;
   let trashed = 0;
   let left = 0;
-  for (const g of groupByOwner(emails).values()) {
+  await forEachOwner(emails, async (g) => {
     const entry = await entryFor(g.accountId);
     const mailboxes = await mailboxesFor(entry, g.jmapAccountId);
     const trash = findByRole(mailboxes, 'trash');
@@ -713,7 +817,7 @@ export async function deleteUnifiedEmails(
       await moveUnifiedEmails(toTrash, 'trash', { markRead: opts.markRead });
       trashed += toTrash.length;
     }
-  }
+  });
   return { destroyed, trashed, left };
 }
 
@@ -726,7 +830,9 @@ export async function deleteUnifiedEmails(
 /**
  * Destroys every message of one folder through `post`: a query of up to
  * `chunk` ids and an Email/set destroying them, in one request, until the
- * folder is empty. Resolves to how many went.
+ * folder is empty or the server refuses what is left. A short page doesn't
+ * end it: a server may give fewer ids than asked for. Resolves to how many
+ * went.
  */
 export async function destroyFolderContents(
   post: (calls: [string, Record<string, unknown>, string][]) => Promise<MethodResponses>,
@@ -745,10 +851,9 @@ export async function destroyFolderContents(
     if (query?.[0] !== 'Email/query' || set?.[0] !== 'Email/set') {
       throw new Error(set?.[1]?.description || query?.[1]?.description || 'Emptying failed');
     }
-    const ids = (query[1].ids as string[] | undefined) ?? [];
     const gone = ((set[1].destroyed as string[] | undefined) ?? []).length;
     destroyed += gone;
-    if (ids.length < chunk || gone === 0) return destroyed;
+    if (gone === 0) return destroyed;
   }
 }
 
@@ -772,7 +877,9 @@ export async function emptyUnifiedRole(
       try {
         const box = findByRole(await mailboxesFor(entry, jmapAccountId, true), role);
         if (!box) continue;
-        destroyed += await destroyFolderContents((calls) => entry.transport.post(calls), jmapAccountId, box.id);
+        destroyed += await destroyFolderContents(
+          (calls) => entry.transport.post(calls), jmapAccountId, box.id, Math.min(500, entry.maxObjectsInSet),
+        );
       } catch {
         failed += 1;
       }

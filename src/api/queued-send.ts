@@ -7,21 +7,27 @@ import { requireMethodResult } from './jmap-result';
 import { SUBMISSION_ONLY_USING } from './submissions';
 import type { Mailbox } from './types';
 import { sendTargetFor } from '../lib/compose-send-account';
+import { stayInLogin } from '../lib/login-guard';
+import { isTransientNetworkError } from '../lib/network-error';
 import { supportsSubmissionExtension } from '../lib/submission-options';
 import { stripMessageIdBrackets } from '../lib/email-threading';
-import { holdForScheduled, verdictFromCopies, type CopyVerdict, type FoundCopy, type QueuedSend } from '../lib/send-queue';
+import { classifySendFailure, holdForScheduled, verdictFromCopies, type CopyVerdict, type FoundCopy, type QueuedSend } from '../lib/send-queue';
 
 /** How far before the queueing a copy can be dated (the server's clock may differ). */
 const CLOCK_SKEW_MS = 10 * 60_000;
-/** Messages filed in Sent and Drafts since the queueing that are compared. */
-const LOOKUP_LIMIT = 200;
+/** Messages filed in Sent and Drafts since the queueing that are compared at a time. */
+const LOOKUP_PAGE = 200;
+/** Pages read before the lookup gives up without an answer. */
+const LOOKUP_MAX_PAGES = 25;
 
 /**
  * The messages in the given folders of `accountId` whose Message-ID is
  * `messageId`, filed since `since` (ms). Not a header search: Stalwart
  * answers `{ header: ['Message-ID', …] }` from its full-text index, which
  * lags behind (0.16.27 and 1.0.1 found nothing seconds after the send), so
- * the folders' recent messages are read and compared instead.
+ * the folders' recent messages are read and compared instead, page by page to
+ * the end: the copy is among the oldest, and a server may give fewer than asked
+ * for. Throws when there are too many to tell.
  */
 export async function findCopiesByMessageId(
   messageId: string,
@@ -38,23 +44,42 @@ export async function findCopiesByMessageId(
     operator: 'AND',
     conditions: [{ after: new Date(opts.since - CLOCK_SKEW_MS).toISOString() }, inFolders],
   };
-  const res = await jmapClient.request([
-    ['Email/query', {
-      accountId: account, filter, sort: [{ property: 'receivedAt', isAscending: false }], limit: LOOKUP_LIMIT,
-    }, '0'],
-    ['Email/get', {
-      accountId: account,
-      '#ids': { resultOf: '0', name: 'Email/query', path: '/ids' },
-      properties: ['id', 'keywords', 'messageId'],
-    }, '1'],
-  ]);
-  requireMethodResult(res, '0', 'Email/query');
-  const list = (requireMethodResult(res, '1', 'Email/get').list ?? []) as Array<{
-    id: string; keywords?: Record<string, boolean>; messageId?: string[] | null;
-  }>;
-  return list
-    .filter((e) => (e.messageId ?? []).some((m) => stripMessageIdBrackets(m) === id))
-    .map((e) => ({ id: e.id, keywords: e.keywords ?? {} }));
+  const stay = stayInLogin(jmapClient);
+  const limit = Math.min(LOOKUP_PAGE, jmapClient.getMaxObjectsInGet?.() ?? LOOKUP_PAGE);
+  const copies: FoundCopy[] = [];
+  let position = 0;
+  for (let page = 0; page < LOOKUP_MAX_PAGES; page++) {
+    stay();
+    const res = await jmapClient.request([
+      ['Email/query', {
+        accountId: account,
+        filter,
+        sort: [{ property: 'receivedAt', isAscending: false }],
+        position,
+        limit,
+        calculateTotal: true,
+      }, '0'],
+      ['Email/get', {
+        accountId: account,
+        '#ids': { resultOf: '0', name: 'Email/query', path: '/ids' },
+        properties: ['id', 'keywords', 'messageId'],
+      }, '1'],
+    ]);
+    const query = requireMethodResult(res, '0', 'Email/query');
+    const list = (requireMethodResult(res, '1', 'Email/get').list ?? []) as Array<{
+      id: string; keywords?: Record<string, boolean>; messageId?: string[] | null;
+    }>;
+    for (const e of list) {
+      if (!(e.messageId ?? []).some((m) => stripMessageIdBrackets(m) === id)) continue;
+      if (!copies.some((c) => c.id === e.id)) copies.push({ id: e.id, keywords: e.keywords ?? {} });
+    }
+    const got = ((query.ids as string[] | undefined) ?? []).length;
+    position += got;
+    if (got === 0 || (got < limit && typeof query.total === 'number' && position >= query.total)) return copies;
+  }
+  // A copy that went out answers it; without one it may be further on.
+  if (copies.some((c) => !c.keywords?.$draft)) return copies;
+  throw new Error('Too many messages to tell whether this one was already sent');
 }
 
 export type QueuedSendOutcome =
@@ -72,7 +97,7 @@ export type QueuedSendOutcome =
 /** The account and folders a queued message goes through, as the composer works them out. */
 async function queuedSendTarget(send: QueuedSend, mailboxes: Mailbox[]) {
   const p = send.payload;
-  const target = await sendTargetFor(p.identity, p.fromEmail, mailboxes);
+  const target = await sendTargetFor(p.identity, p.fromEmail, mailboxes, { strict: true });
   return {
     target,
     accountId: target.accountId ?? jmapClient.accountId,
@@ -86,9 +111,9 @@ type Resolved = Awaited<ReturnType<typeof queuedSendTarget>>;
 
 /**
  * Whether an earlier, unanswered attempt at `send` went out. When it did, the
- * old draft that send would have removed is removed now.
+ * old draft that send would have removed is removed now, while `stay` lets it.
  */
-async function earlierAttempt(send: QueuedSend, r: Resolved): Promise<CopyVerdict> {
+async function earlierAttempt(send: QueuedSend, r: Resolved, stay: () => void): Promise<CopyVerdict> {
   const p = send.payload;
   const copies = await findCopiesByMessageId(p.outgoing.messageId!, {
     accountId: r.target.accountId,
@@ -101,9 +126,12 @@ async function earlierAttempt(send: QueuedSend, r: Resolved): Promise<CopyVerdic
   if (verdict.kind === 'sent' && p.draftId && p.draftId !== verdict.copyId) {
     // The send went out but its answer was lost, so the old draft it would
     // have removed is still there.
-    await destroyEmails([p.draftId], r.draftAccountId).catch((err) => {
+    try {
+      stay();
+      await destroyEmails([p.draftId], r.draftAccountId);
+    } catch (err) {
       console.warn('[send-queue] could not remove the draft of a sent message', err);
-    });
+    }
   }
   return verdict;
 }
@@ -130,9 +158,12 @@ export type QueuedSendTakeBack =
  */
 export async function takeBackQueuedSend(send: QueuedSend, mailboxes: Mailbox[]): Promise<QueuedSendTakeBack> {
   if (!send.maybeSent || !send.payload.outgoing.messageId) return { kind: 'notSent' };
+  const stay = stayInLogin(jmapClient);
   const resolved = await queuedSendTarget(send, mailboxes);
-  const verdict = await earlierAttempt(send, resolved);
+  stay();
+  const verdict = await earlierAttempt(send, resolved, stay);
   if (verdict.kind !== 'sent') return { kind: 'notSent' };
+  stay();
   const accountId = resolved.accountId;
   // EmailSubmission/query by emailIds finds it on 0.16.27 and 1.0.1.
   const res = await jmapClient.request([
@@ -153,19 +184,37 @@ export async function takeBackQueuedSend(send: QueuedSend, mailboxes: Mailbox[])
     : { kind: 'released' };
 }
 
+// What runs before the message leaves. A server that refuses it says nothing
+// about an earlier attempt, so the message counts as unconfirmed and is looked
+// for again before the next one.
+async function beforeSending<T>(work: () => Promise<T>): Promise<T> {
+  try {
+    return await work();
+  } catch (err) {
+    if (classifySendFailure(err, isTransientNetworkError) !== 'refused') throw err;
+    throw Object.assign(new Error(err instanceof Error ? err.message : String(err)), { name: 'SendUnconfirmedError' });
+  }
+}
+
 export async function runQueuedSend(send: QueuedSend, mailboxes: Mailbox[], now = Date.now()): Promise<QueuedSendOutcome> {
   const p = send.payload;
-  const resolved = await queuedSendTarget(send, mailboxes);
+  // The message goes out through the login it was queued in, or waits: its
+  // identity and folder ids name others in another account.
+  const stay = stayInLogin(jmapClient);
+  const resolved = await beforeSending(() => queuedSendTarget(send, mailboxes));
+  stay();
   const { target, accountId, sentMailboxId, draftsMailboxId } = resolved;
 
   if (send.maybeSent && p.outgoing.messageId) {
-    const verdict = await earlierAttempt(send, resolved);
+    const verdict = await beforeSending(() => earlierAttempt(send, resolved, stay));
     if (verdict.kind === 'sent') return { kind: 'alreadySent', accountId: target.accountId };
     if (verdict.staleIds.length > 0) {
-      await destroyEmails(verdict.staleIds, accountId);
+      stay();
+      await beforeSending(() => destroyEmails(verdict.staleIds, accountId));
     }
   }
 
+  stay();
   const result = await sendEmail(
     p.outgoing,
     target.identityId,

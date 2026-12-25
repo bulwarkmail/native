@@ -8,7 +8,10 @@ const server = vi.hoisted(() => ({
 }));
 
 vi.mock('../../lib/client-cert', () => ({ secureFetch: server.fetch }));
-vi.mock('../../lib/stored-token-refresh', () => ({ freshStoredCredentials: async (_id: string, creds: unknown) => creds }));
+const signIn = vi.hoisted(() => ({ token: null as string | null }));
+vi.mock('../../lib/stored-token-refresh', () => ({
+  freshStoredCredentials: async (_id: string, creds: object) => (signIn.token ? { ...creds, accessToken: signIn.token } : creds),
+}));
 
 vi.mock('../jmap-client', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../jmap-client')>();
@@ -55,6 +58,7 @@ function answer(calls: Array<[string, Record<string, unknown>, string]>) {
 
 beforeEach(() => {
   resetUnifiedCache();
+  signIn.token = null;
   server.fetch.mockReset();
 });
 
@@ -74,6 +78,51 @@ describe('a detached account in the unified inbox', () => {
     expect(result.errors).toEqual({});
     expect(result.emails.map((e) => e.id)).toEqual(['m1']);
     expect(server.fetch.mock.calls[0][0]).toBe('https://other.example/jmap/session');
+  });
+
+  it('says so when the messages of a page are refused, and reads a long page in parts', async () => {
+    const all = ['m1', 'm2', 'm3', 'm4', 'm5'];
+    let max = 2;
+    server.fetch.mockImplementation(async (url, init) => {
+      if (url === 'https://other.example/jmap/session') {
+        return json(200, { ...SESSION, capabilities: { 'urn:ietf:params:jmap:core': { maxObjectsInGet: max } } });
+      }
+      const calls = JSON.parse(String(init?.body)).methodCalls as Array<[string, Record<string, any>, string]>;
+      if (calls[0][0] === 'Mailbox/get') return json(200, { methodResponses: answer(calls) });
+      const { position, limit } = calls[0][1];
+      const ids = all.slice(position, position + limit);
+      return json(200, { methodResponses: [
+        ['Email/query', { ids, total: all.length }, '0'],
+        ids.length > 2
+          ? ['error', { type: 'requestTooLarge' }, '1']
+          : ['Email/get', { list: ids.map((id) => ({ id, threadId: id, receivedAt: '2026-12-01T00:00:00Z', mailboxIds: { in: true } })) }, '1'],
+      ] });
+    });
+
+    const result = await fetchUnifiedInbox(['bob@other.example'], 4);
+    expect(result.emails.map((e) => e.id)).toEqual(['m1', 'm2', 'm3', 'm4']);
+    expect(result.hasMore).toBe(true);
+
+    resetUnifiedCache();
+    max = 500;
+    expect((await fetchUnifiedInbox(['bob@other.example'], 4)).errors).toEqual({ 'bob@other.example': 'requestTooLarge' });
+  });
+
+  it('goes on with a fresh access token when the one it kept has run out', async () => {
+    signIn.token = 'one';
+    let valid = 'Bearer one';
+    server.fetch.mockImplementation(async (url, init) => {
+      if ((init?.headers as Record<string, string>).Authorization !== valid) return json(401, {});
+      if (url === 'https://other.example/jmap/session') return json(200, SESSION);
+      return json(200, { methodResponses: answer(JSON.parse(String(init?.body)).methodCalls) });
+    });
+    await fetchUnifiedInbox(['bob@other.example']);
+
+    signIn.token = 'two';
+    valid = 'Bearer two';
+    const result = await fetchUnifiedInbox(['bob@other.example']);
+    expect(result.errors).toEqual({});
+    expect(result.emails.map((e) => e.id)).toEqual(['m1']);
   });
 
   it('falls back to /.well-known/jmap where /jmap/session is missing', async () => {

@@ -30,6 +30,15 @@ export function jmapErrorType(err: unknown): string | undefined {
 }
 
 /**
+ * Whether an error type means a shared account keeps its data from this user,
+ * as opposed to failing for the moment. Stalwart lists accounts whose shares
+ * don't cover mail, so for those this is the expected answer.
+ */
+export function isAccountAccessDenial(type: string | undefined): boolean {
+  return type === 'forbidden' || type === 'accountNotFound' || type === 'accountNotSupportedByMethod';
+}
+
+/**
  * Pull the response body for `callId` (or the first response when omitted)
  * and throw a `JMAPMethodError` when the server answered with the error
  * envelope. Also verifies the method name when `expectMethod` is given.

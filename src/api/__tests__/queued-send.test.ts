@@ -4,6 +4,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 // sent is looked up by its Message-ID first and not sent again when a copy
 // went out.
 
+vi.mock('../../stores/network-store', () => ({ useNetworkStore: { getState: () => ({ online: true }) } }));
 vi.mock('../jmap-client', () => ({
   jmapClient: { accountId: 'acc-1', request: vi.fn(), getAccountCapability: vi.fn(() => undefined) },
 }));
@@ -19,7 +20,8 @@ vi.mock('../../lib/compose-send-account', () => ({
 
 import { jmapClient } from '../jmap-client';
 import { findCopiesByMessageId, runQueuedSend, takeBackQueuedSend } from '../queued-send';
-import { newQueuedSend, type QueuedSendPayload } from '../../lib/send-queue';
+import { classifySendFailure, newQueuedSend, type QueuedSendPayload } from '../../lib/send-queue';
+import { isTransientNetworkError } from '../../lib/network-error';
 
 const mockRequest = jmapClient.request as ReturnType<typeof vi.fn>;
 
@@ -33,9 +35,9 @@ const PAYLOAD = {
   requestDsn: true,
 } as unknown as QueuedSendPayload;
 
-const found = (list: Array<{ id: string; keywords?: Record<string, boolean>; messageId?: string[] }>) => ({
+const found = (list: Array<{ id: string; keywords?: Record<string, boolean>; messageId?: string[] }>, total = list.length) => ({
   methodResponses: [
-    ['Email/query', { ids: list.map((e) => e.id) }, '0'],
+    ['Email/query', { ids: list.map((e) => e.id), total }, '0'],
     ['Email/get', { list }, '1'],
   ],
 });
@@ -76,6 +78,30 @@ describe('runQueuedSend', () => {
     expect(outcome.kind).toBe('sent');
     expect(destroyEmails).toHaveBeenCalledWith(['left-1'], 'acc-1');
     expect(sendEmail).toHaveBeenCalledTimes(1);
+  });
+
+  it('looks again next time when the lookup itself is refused', async () => {
+    mockRequest.mockResolvedValueOnce({ methodResponses: [['error', { type: 'serverFail' }, '0']] });
+    const err = await runQueuedSend(newQueuedSend('q', PAYLOAD, 0, true), []).catch((e) => e);
+    expect(classifySendFailure(err, isTransientNetworkError)).toBe('unconfirmed');
+    expect(sendEmail).not.toHaveBeenCalled();
+  });
+
+  it('sends nothing once another login is served, and leaves the message for its own', async () => {
+    const served = jmapClient as unknown as Record<string, unknown>;
+    Object.assign(served, { isConnected: true, username: 'me', serverUrl: 'https://a.x.de' });
+    mockRequest.mockImplementationOnce(async () => {
+      served.serverUrl = 'https://b.x.de';
+      return found([{ id: 'left-1', keywords: { $draft: true }, messageId: ['m1@x.de'] }]);
+    });
+    try {
+      const err = await runQueuedSend(newQueuedSend('q', PAYLOAD, 0, true), []).catch((e) => e);
+      expect(classifySendFailure(err, isTransientNetworkError)).toBe('offline');
+      expect(destroyEmails).not.toHaveBeenCalled();
+      expect(sendEmail).not.toHaveBeenCalled();
+    } finally {
+      for (const key of ['isConnected', 'username', 'serverUrl']) delete served[key];
+    }
   });
 
   it('holds a scheduled message for the time that is left', async () => {
@@ -133,6 +159,15 @@ describe('takeBackQueuedSend', () => {
 });
 
 describe('findCopiesByMessageId', () => {
+  it('finds a copy past the first page a server gives', async () => {
+    mockRequest
+      .mockResolvedValueOnce(found([{ id: 'new', keywords: {}, messageId: ['later@x.de'] }], 2))
+      .mockResolvedValueOnce(found([{ id: 'sent-1', keywords: {}, messageId: ['m1@x.de'] }], 2));
+    const copies = await findCopiesByMessageId('m1@x.de', { mailboxIds: ['sent'], since: 0 });
+    expect(copies.map((c) => c.id)).toEqual(['sent-1']);
+    expect(mockRequest.mock.calls.map(([calls]) => calls[0][1].position)).toEqual([0, 1]);
+  });
+
   it('reads the recent messages of Sent and Drafts and keeps exact matches only', async () => {
     mockRequest.mockResolvedValueOnce(found([
       { id: 'a', keywords: {}, messageId: ['m1@x.de'] },

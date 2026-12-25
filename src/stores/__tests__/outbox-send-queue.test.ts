@@ -135,6 +135,58 @@ describe('offline send queue', () => {
     expect(useOutboxStore.getState().sends).toEqual([]);
   });
 
+  describe('when another account is opened while a message is on its way', () => {
+    const OTHER = 'user4@mail.example.org';
+    const switchTo = async (account: string) => {
+      client.served = null;
+      await useOutboxStore.getState().setAccount(account);
+      client.served = account;
+      await useOutboxStore.getState().resume(account);
+    };
+    /** Starts sending a message, opens the other account, and hands back how the attempt ends. */
+    const sendAndSwitch = async () => {
+      let end!: { sent: () => void; fail: (err: Error) => void };
+      runQueuedSend.mockImplementationOnce(() => new Promise((resolve, reject) => {
+        end = { sent: () => resolve({ kind: 'sent', result: {} }), fail: reject };
+      }));
+      useOutboxStore.getState().enqueueSend(payload());
+      useNetworkStore.setState({ online: true, connected: true });
+      const flushing = useOutboxStore.getState().flush();
+      await vi.waitFor(() => expect(runQueuedSend).toHaveBeenCalledTimes(1));
+      await switchTo(OTHER);
+      return { end, flushing };
+    };
+    const stored = async () => JSON.parse((await AsyncStorage.getItem(SENDS_KEY))!);
+
+    it('does not send it again, and flags the original in its own account', async () => {
+      const { end, flushing } = await sendAndSwitch();
+      end.sent();
+      await flushing;
+      await vi.waitFor(async () => expect(await stored()).toEqual([]));
+      await flushed();
+      expect(patchKeywordsForEmails).not.toHaveBeenCalled();
+
+      await switchTo(ACCOUNT);
+      await vi.waitFor(() => expect(patchKeywordsForEmails).toHaveBeenCalledWith(['orig-1'], { $answered: true, $seen: true }, undefined));
+      expect(runQueuedSend).toHaveBeenCalledTimes(1);
+    });
+
+    it('keeps the reason of a refusal with the message', async () => {
+      const { end, flushing } = await sendAndSwitch();
+      end.fail(new Error('Invalid envelope'));
+      await flushing;
+      await vi.waitFor(async () => expect((await stored())[0]).toMatchObject({ status: 'failed', lastError: 'Invalid envelope' }));
+    });
+
+    it('does not pause the queue of the account opened', async () => {
+      const { end, flushing } = await sendAndSwitch();
+      end.fail(named('AuthenticationError', 'Session expired'));
+      await flushing;
+      expect(useOutboxStore.getState().paused).toBe(false);
+      await vi.waitFor(async () => expect((await stored())[0]).toMatchObject({ status: 'queued' }));
+    });
+  });
+
   it('never sends one message twice from overlapping flushes', async () => {
     useOutboxStore.getState().enqueueSend(payload());
     let release!: () => void;
@@ -286,6 +338,9 @@ describe('offline send queue', () => {
     expect(useOutboxStore.getState().sends).toEqual([]);
     await flushed();
     expect(toast.info).toHaveBeenCalledWith('This message was already sent', { message: 'went-out' });
+    // The original's reply arrow waits for the connection like any other change.
+    useNetworkStore.setState({ online: true, connected: true });
+    await useOutboxStore.getState().flush();
     expect(patchKeywordsForEmails).toHaveBeenCalledWith(['orig-1'], { $answered: true, $seen: true }, undefined);
   });
 

@@ -1,5 +1,5 @@
 import { jmapClient } from './jmap-client';
-import { assertSetResult, requireMethodResult } from './jmap-result';
+import { assertSetResult, JMAPMethodError, requireMethodResult } from './jmap-result';
 import { CAPABILITIES } from './types';
 import type { Identity, JMAPMethodCall } from './types';
 import { sanitizeDisplayName } from '../lib/rfc5322-mailbox';
@@ -118,12 +118,16 @@ export function resetSendIdentities(): void {
   sendIdentitiesCache = null;
 }
 
+// Answers of a server that can't say for the moment, as opposed to one that
+// has no identities for the account.
+const TEMPORARY_ERRORS = new Set(['serverFail', 'serverUnavailable', 'serverPartialFail']);
+
 /**
  * The identities of every account that can send, the delegated (group or
  * shared) ones first and the login's own last. Null when there is no
- * delegated account, or the identities can't be read.
+ * delegated account, or the identities can't be read; `strict` throws then.
  */
-async function identitiesOfSendAccounts(): Promise<Array<[string, Identity[]]> | null> {
+async function identitiesOfSendAccounts(strict = false): Promise<Array<[string, Identity[]]> | null> {
   const own = jmapClient.accountId;
   const delegated = jmapClient.getSubmissionAccountIds().filter((id) => id !== own);
   if (delegated.length === 0) return null;
@@ -138,13 +142,20 @@ async function identitiesOfSendAccounts(): Promise<Array<[string, Identity[]]> |
       candidates.map((accountId, i) => ['Identity/get', { accountId }, String(i)] as JMAPMethodCall),
       USING,
     );
+    let unread: Error | null = null;
     const byAccount = candidates.map((accountId, i): [string, Identity[]] => {
       const [name, body] = res.methodResponses.find(([, , callId]) => callId === String(i)) ?? [];
+      if (name === 'error' && TEMPORARY_ERRORS.has(body?.type)) unread ??= new JMAPMethodError(body!.type, body!.description);
       return [accountId, name === 'Identity/get' ? ((body?.list ?? []) as Identity[]) : []];
     });
+    if (unread) {
+      if (strict) throw unread;
+      return byAccount;
+    }
     sendIdentitiesCache = { key, byAccount, expires: Date.now() + 60_000 };
     return byAccount;
   } catch (err) {
+    if (strict) throw err;
     console.warn('[identity] could not read the identities to pick the sending account', err);
     return null;
   }
@@ -162,16 +173,17 @@ async function identitiesOfSendAccounts(): Promise<Array<[string, Identity[]]> |
  * delegated (group/shared) account before the own one, since the own one
  * may merely mirror the group's identity; else the own account. A
  * sub-address of the member's own address stays theirs even when a shared
- * catch-all account has a wildcard identity for the domain.
+ * catch-all account has a wildcard identity for the domain. When the
+ * identities can't be read it is the own account, or with `strict` it throws.
  */
-export async function resolveSendAccountId(fromEmail?: string): Promise<string> {
+export async function resolveSendAccountId(fromEmail?: string, strict = false): Promise<string> {
   const own = jmapClient.accountId;
   const from = fromEmail?.trim().toLowerCase();
   if (!from) return own;
   const accounts = jmapClient.currentSession?.accounts ?? {};
   const named = Object.keys(accounts).find((id) => accounts[id]?.name?.toLowerCase() === from);
   if (named) return named;
-  const byAccount = await identitiesOfSendAccounts();
+  const byAccount = await identitiesOfSendAccounts(strict);
   if (!byAccount) return own;
   for (const matches of IDENTITY_MATCHERS) {
     const hit = byAccount.find(([, list]) => list.some((identity) => matches(identity.email, from)));
@@ -186,9 +198,9 @@ export async function resolveSendAccountId(fromEmail?: string): Promise<string> 
  * from the login's list names nothing (or another identity) in a group
  * account. Undefined when the account has none for the address.
  */
-export async function sendIdentityIn(accountId: string, fromEmail: string): Promise<Identity | undefined> {
+export async function sendIdentityIn(accountId: string, fromEmail: string, strict = false): Promise<Identity | undefined> {
   const from = fromEmail.trim().toLowerCase();
-  const byAccount = await identitiesOfSendAccounts();
+  const byAccount = await identitiesOfSendAccounts(strict);
   const list = byAccount?.find(([id]) => id === accountId)?.[1] ?? await getIdentities(accountId);
   for (const matches of IDENTITY_MATCHERS) {
     const hit = list.find((identity) => matches(identity.email, from));

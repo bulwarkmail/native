@@ -169,6 +169,39 @@ describe('switching accounts while an action is on its way', () => {
     await vi.waitFor(() => expect(setEmailMailboxes.mock.calls).toEqual([['e1', { trash: true }, undefined]]));
   });
 
+  it('keeps a later step of an action for the account it was made in', async () => {
+    await switchTo(OTHER);
+    await applyOrQueue({ kind: 'keywords', emailId: 'e1', patch: { $seen: true } }, undefined, ACCOUNT);
+    await applyOrQueue({ kind: 'keywords', emailId: 'e1', patch: { $flagged: true } }, undefined, ACCOUNT);
+    expect(patchKeywordsForEmails).not.toHaveBeenCalled();
+
+    await switchTo(ACCOUNT);
+    expect(patchKeywordsForEmails.mock.calls).toEqual([[['e1'], { $seen: true, $flagged: true }, undefined]]);
+  });
+
+  it('does not run a queued action again that was done after the switch', async () => {
+    useNetworkStore.setState({ online: false });
+    await applyOrQueue({ kind: 'mailboxes', emailId: 'e1', mailboxIds: { trash: true } });
+    await applyOrQueue({ kind: 'keywords', emailId: 'e2', patch: { $seen: true } });
+    useNetworkStore.setState({ online: true });
+    let done!: () => void;
+    setEmailMailboxes.mockImplementationOnce(() => new Promise<undefined>((r) => { done = () => r(undefined); }));
+    const flushing = useOutboxStore.getState().flush();
+    await vi.waitFor(() => expect(setEmailMailboxes).toHaveBeenCalledTimes(1));
+    await switchTo(OTHER);
+    done();
+    await flushing;
+    await vi.waitFor(async () => {
+      const stored = JSON.parse((await AsyncStorage.getItem(`webmail:outbox:v1:${ACCOUNT}`))!);
+      expect(stored.map((e: { op: { emailId: string } }) => e.op.emailId)).toEqual(['e2']);
+    });
+    expect(patchKeywordsForEmails).not.toHaveBeenCalled();
+
+    await switchTo(ACCOUNT);
+    expect(setEmailMailboxes).toHaveBeenCalledTimes(1);
+    expect(patchKeywordsForEmails.mock.calls).toEqual([[['e2'], { $seen: true }, undefined]]);
+  });
+
   it('leaves nothing behind for an account signed out meanwhile', async () => {
     const { action, fail } = underWay({ kind: 'destroy', emailId: 'e1' });
     await switchTo(OTHER);
@@ -247,6 +280,24 @@ describe('flush', () => {
     // MAX_ATTEMPTS is 5; flush bumps one attempt per run.
     for (let i = 0; i < 5; i++) await useOutboxStore.getState().flush();
     expect(useOutboxStore.getState().entries).toHaveLength(0);
+  });
+
+  it('tries an op the server refused for the moment again shortly after', async () => {
+    useNetworkStore.setState({ online: false });
+    useOutboxStore.getState().enqueue({ kind: 'keywords', emailId: 'e1', patch: { $flagged: true } });
+    useNetworkStore.setState({ online: true });
+    patchKeywordsForEmails.mockResolvedValue(undefined);
+    patchKeywordsForEmails.mockRejectedValueOnce(new Error('JMAP request failed: 503'));
+    vi.useFakeTimers();
+    try {
+      await useOutboxStore.getState().flush();
+      expect(useOutboxStore.getState().entries).toHaveLength(1);
+      await vi.advanceTimersByTimeAsync(5 * 60_000);
+    } finally {
+      vi.useRealTimers();
+    }
+    expect(patchKeywordsForEmails).toHaveBeenCalledTimes(2);
+    expect(useOutboxStore.getState().entries).toEqual([]);
   });
 
   it('drops an op on a message deleted elsewhere meanwhile, without counting it as failed', async () => {
