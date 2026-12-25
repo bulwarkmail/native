@@ -18,6 +18,7 @@ import {
   useCalendarSubscriptionsStore,
   type CalendarSubscription,
 } from '../../stores/calendar-subscriptions-store';
+import { useAuthStore } from '../../stores/auth-store';
 import { jmapClient } from '../../api/jmap-client';
 import { MODAL_ORIENTATIONS } from '../../lib/modal-orientations';
 import { useSheetInsets } from '../../lib/use-layout';
@@ -43,6 +44,10 @@ export function ICalSubscriptionSheet({ visible, onClose }: Props) {
   const insets = useSafeAreaInsets();
   const { locale, t } = useCalendarLocale();
   const allSubscriptions = useCalendarSubscriptionsStore((s) => s.subscriptions);
+  // The sheet stays mounted when the account is switched: the client's
+  // account is read again then.
+  const activeAccountId = useAuthStore((s) => s.activeAccountId);
+  const session = useAuthStore((s) => s.session);
   // Only the signed-in account's feeds: a sub created under another account
   // mirrors into a calendar id that doesn't exist (or collides) here.
   const subscriptions = React.useMemo(
@@ -51,7 +56,8 @@ export function ICalSubscriptionSheet({ visible, onClose }: Props) {
       jmapClient.isConnected ? jmapClient.accountId : null,
       currentLocalAccountId(),
     ),
-    [allSubscriptions],
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [allSubscriptions, activeAccountId, session],
   );
   const syncing = useCalendarSubscriptionsStore((s) => s.syncing);
   const addSubscription = useCalendarSubscriptionsStore((s) => s.addSubscription);
