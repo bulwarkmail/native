@@ -198,6 +198,8 @@ async function buildCalendar(
   } catch {
     // fall back to the cached list
   }
+  // A background run has not opened the calendar, which reads the hidden ones.
+  await useCalendarStore.getState().hydrate();
   const { calendars, hiddenCalendarIds } = useCalendarStore.getState();
   const visible = calendars.filter((c) => !hiddenCalendarIds.includes(c.id));
   const byId = new Map(calendars.map((c) => [c.id, { name: c.name, color: c.color }]));

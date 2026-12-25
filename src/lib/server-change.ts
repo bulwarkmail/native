@@ -90,7 +90,7 @@ export async function forgetServerDerivedState(
   // another calendar now, which its next sync would fill and "Remove" would
   // destroy. Each gets a new mirror instead.
   await step(() => useCalendarSubscriptionsStore.getState().unlinkAccount(accountId, jmapAccountIds));
-  await step(() => useCalendarStore.getState().forgetHiddenCalendars());
+  await step(() => useCalendarStore.getState().forgetHiddenCalendars(accountId));
   // Identity ids too (live: "b" is usera@ on 0.16.23, team@ on 1.0), and the
   // preference would send from another address.
   await step(() => useSettingsStore.getState().forgetPreferredIdentities(

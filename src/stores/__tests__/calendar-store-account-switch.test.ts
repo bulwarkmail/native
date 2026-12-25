@@ -46,6 +46,8 @@ vi.mock('../../api/jmap-client', () => ({
 
 vi.mock('../../device-sync/app/request', () => ({ requestDeviceSync: vi.fn() }));
 
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { useAccountStore } from '../account-store';
 import * as calendarApi from '../../api/calendar';
 import type { CalendarEvent } from '../../api/types';
 import { CalendarAccountChangedError, searchCalendarEvents, useCalendarStore } from '../calendar-store';
@@ -295,5 +297,43 @@ describe('searchCalendarEvents', () => {
     });
     await expect(searchCalendarEvents(['review'])).rejects.toBeInstanceOf(CalendarAccountChangedError);
     expect(mockGetEvents).not.toHaveBeenCalled();
+  });
+});
+
+describe('hidden calendars', () => {
+  const hidden = () => useCalendarStore.getState().hiddenCalendarIds;
+  const signedIn = (...ids: string[]) =>
+    useAccountStore.setState({ activeAccountId: ids[0], accounts: ids.map((id) => ({ id })) as never });
+  const open = (id: string) => useAccountStore.setState({ activeAccountId: id });
+
+  it('are each account\'s own, though the calendars have the same id', async () => {
+    signedIn('a@x', 'b@x');
+    await useCalendarStore.getState().hydrate();
+    useCalendarStore.getState().toggleCalendarVisibility('b');
+    expect(hidden()).toEqual(['b']);
+
+    open('b@x');
+    expect(hidden()).toEqual([]);
+    useCalendarStore.getState().setCalendarHidden('e', true);
+
+    open('a@x');
+    expect(hidden()).toEqual(['b']);
+    await vi.waitFor(() => {
+      const [, stored] = vi.mocked(AsyncStorage.setItem).mock.calls
+        .filter(([key]) => key === 'webmail:calendar:hidden:v1').at(-1)!;
+      expect(JSON.parse(stored)).toEqual({ 'a@x': ['b'], 'b@x': ['e'] });
+    });
+  });
+
+  it('are taken over from the one list earlier builds kept', async () => {
+    signedIn('c@x', 'd@x');
+    useCalendarStore.setState({ hydrated: false, hiddenCalendarIds: [] });
+    vi.mocked(AsyncStorage.getItem).mockResolvedValueOnce('["b"]');
+    await useCalendarStore.getState().hydrate();
+    expect(hidden()).toEqual(['b']);
+
+    useCalendarStore.getState().toggleCalendarVisibility('b');
+    open('d@x');
+    expect(hidden()).toEqual(['b']);
   });
 });

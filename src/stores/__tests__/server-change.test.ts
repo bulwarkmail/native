@@ -224,7 +224,7 @@ describe('reconcileServerFingerprint', () => {
 
     expect(useSettingsStore.getState().preferredIdentityIds).toEqual({ b: 'c' });
     expect(useCalendarStore.getState().hiddenCalendarIds).toEqual([]);
-    expect(await AsyncStorage.getItem('webmail:calendar:hidden:v1')).toBe('[]');
+    expect(JSON.parse((await AsyncStorage.getItem('webmail:calendar:hidden:v1'))!)).toMatchObject({ [ACCOUNT]: [] });
   });
 
   it('follows the account to the JMAP id the new server gave it', async () => {

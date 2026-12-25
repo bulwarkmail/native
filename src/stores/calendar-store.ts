@@ -2,6 +2,7 @@ import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { createPersistStorage } from './persist-storage';
+import { useAccountStore } from './account-store';
 import { t } from './locale-store';
 import { useNetworkStore } from './network-store';
 import { friendlyLoadError } from '../lib/friendly-error';
@@ -309,11 +310,11 @@ export interface CalendarState {
   toggleCalendarVisibility: (id: string) => void;
   setCalendarHidden: (id: string, hidden: boolean) => void;
   /**
-   * Show every calendar again. The hidden ids are kept for all accounts
-   * together, and a server that was replaced may have given one of them to
-   * another calendar (see lib/server-change).
+   * Show every calendar of a signed-in account (registry id) again: its
+   * server was replaced and may have given a hidden id to another calendar
+   * (see lib/server-change).
    */
-  forgetHiddenCalendars: () => Promise<void>;
+  forgetHiddenCalendars: (login: string) => Promise<void>;
   reset: () => void;
 }
 
@@ -437,10 +438,33 @@ function loadCalendarList(): Promise<boolean> {
   return calendarsInFlight;
 }
 
-function persistHidden(ids: string[]): void {
-  void AsyncStorage.setItem(HIDDEN_CALENDARS_STORAGE_KEY, JSON.stringify(ids)).catch(
-    (err) => console.warn('[calendar-store] persist hidden failed', err),
-  );
+// The hidden calendars of each signed-in account (registry id): calendar ids
+// repeat across accounts. The store holds the active account's list.
+let hiddenByLogin: Record<string, string[]> = {};
+
+const stringsOf = (value: unknown): string[] =>
+  (Array.isArray(value) ? value.filter((v): v is string => typeof v === 'string') : []);
+
+/** The stored lists. Earlier builds kept one for all accounts, which each account starts from. */
+function parseHidden(raw: string | null): Record<string, string[]> {
+  const parsed: unknown = raw ? JSON.parse(raw) : null;
+  if (Array.isArray(parsed)) {
+    return Object.fromEntries(useAccountStore.getState().accounts.map((a) => [a.id, stringsOf(parsed)]));
+  }
+  if (!parsed || typeof parsed !== 'object') return {};
+  return Object.fromEntries(Object.entries(parsed).map(([login, ids]) => [login, stringsOf(ids)]));
+}
+
+async function keepHidden(login: string | null, ids: string[]): Promise<void> {
+  if (!login) return;
+  hiddenByLogin = { ...hiddenByLogin, [login]: ids };
+  try {
+    // With the stored lists of the other accounts, which may not be read yet.
+    await useCalendarStore.getState().hydrate();
+    await AsyncStorage.setItem(HIDDEN_CALENDARS_STORAGE_KEY, JSON.stringify(hiddenByLogin));
+  } catch (err) {
+    console.warn('[calendar-store] persist hidden failed', err);
+  }
 }
 
 // Are [a1, b1] ⊇ [a2, b2]?
@@ -888,12 +912,11 @@ export const useCalendarStore = create<CalendarState>()(
     if (get().hydrated) return;
     try {
       const raw = await AsyncStorage.getItem(HIDDEN_CALENDARS_STORAGE_KEY);
-      if (raw) {
-        const parsed = JSON.parse(raw);
-        if (Array.isArray(parsed)) {
-          set({ hiddenCalendarIds: parsed.filter((v) => typeof v === 'string') });
-        }
-      }
+      if (!useAccountStore.persist.hasHydrated()) await useAccountStore.persist.rehydrate();
+      // What was hidden before the lists were read wins.
+      hiddenByLogin = { ...parseHidden(raw), ...hiddenByLogin };
+      const login = useAccountStore.getState().activeAccountId;
+      if (login) set({ hiddenCalendarIds: hiddenByLogin[login] ?? [] });
     } catch (err) {
       console.warn('[calendar-store] hydrate failed', err);
     }
@@ -1718,7 +1741,7 @@ export const useCalendarStore = create<CalendarState>()(
       ? hiddenCalendarIds.filter((x) => x !== id)
       : [...hiddenCalendarIds, id];
     set({ hiddenCalendarIds: next });
-    persistHidden(next);
+    void keepHidden(useAccountStore.getState().activeAccountId, next);
   },
 
   setCalendarHidden: (id, hidden) => {
@@ -1729,14 +1752,15 @@ export const useCalendarStore = create<CalendarState>()(
       ? [...hiddenCalendarIds, id]
       : hiddenCalendarIds.filter((x) => x !== id);
     set({ hiddenCalendarIds: next });
-    persistHidden(next);
+    void keepHidden(useAccountStore.getState().activeAccountId, next);
   },
 
-  forgetHiddenCalendars: async () => {
-    // A read of the stored list still under way would bring them back.
+  forgetHiddenCalendars: async (login) => {
+    // A read of the stored lists still under way would bring them back.
     await get().hydrate();
-    set({ hiddenCalendarIds: [] });
-    persistHidden([]);
+    const active = useAccountStore.getState().activeAccountId;
+    if (!active || active === login) set({ hiddenCalendarIds: [] });
+    await keepHidden(login, []);
   },
 
   reset: () => {
@@ -1778,6 +1802,12 @@ export const useCalendarStore = create<CalendarState>()(
     },
   ),
 );
+
+useAccountStore.subscribe((state, prev) => {
+  const login = state.activeAccountId;
+  if (login === prev.activeAccountId) return;
+  useCalendarStore.setState({ hiddenCalendarIds: (login && hiddenByLogin[login]) || [] });
+});
 
 // ─── Selectors ───────────────────────────────────────────
 export function selectVisibleCalendars(state: CalendarState): Calendar[] {
