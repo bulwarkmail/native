@@ -32,6 +32,6 @@ describe('reader wiring', () => {
     expect(reader).toMatch(/bodyOverride=\{bodyOverride\}/);
     expect(reader).toMatch(/<SecureMessageBanner status=/);
     // A signed message's attachments are already listed by the server.
-    expect(reader).toMatch(/secure\.result\?\.status\.encrypted && secure\.result\.attachments\.length/);
+    expect(reader).toMatch(/\(secure\.result\?\.status\.encrypted \|\| secure\.result\?\.status\.wrapped\) && secure\.result\.attachments\.length/);
   });
 });
