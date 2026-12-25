@@ -1,5 +1,5 @@
 import { jmapClient } from './jmap-client';
-import { JMAPSetError } from './jmap-result';
+import { JMAPMethodError, JMAPSetError, isAccountAccessDenial, jmapErrorType } from './jmap-result';
 import { CAPABILITIES } from './types';
 import type { ContactCard, ContactMedia, AddressBook, AddressBookRights } from './types';
 import { generateUUID } from '../lib/uuid';
@@ -28,7 +28,7 @@ function methodResult<T = any>(res: any, index = 0): T {
   if (!entry) throw new Error('JMAP: empty method response');
   if (entry[0] === 'error') {
     const err = entry[1] || {};
-    throw new Error(err.description || err.type || 'JMAP method error');
+    throw new JMAPMethodError(err.type ?? 'serverFail', err.description || err.type || 'JMAP method error');
   }
   return entry[1] as T;
 }
@@ -110,8 +110,10 @@ export async function getAddressBooks(accountId?: string): Promise<AddressBook[]
  * Address books across every contacts-capable account. Books from non-primary
  * (shared / group) accounts get a namespaced id plus `accountId`, `accountName`
  * and `isShared`; a failing shared account never hides the user's own books.
+ * `onFailed` hears of one that failed for the moment, as opposed to one that
+ * keeps its books from this user.
  */
-export async function getAllAddressBooks(): Promise<AddressBook[]> {
+export async function getAllAddressBooks(onFailed?: (accountId: string) => void): Promise<AddressBook[]> {
   const primaryId = getContactsAccountId();
   const all: AddressBook[] = [];
   for (const accountId of getContactCapableAccountIds()) {
@@ -129,6 +131,7 @@ export async function getAllAddressBooks(): Promise<AddressBook[]> {
     } catch (err) {
       if (isPrimary) throw err;
       console.warn(`[contacts] address books for shared account ${accountId} failed`, err);
+      if (!isAccountAccessDenial(jmapErrorType(err))) onFailed?.(accountId);
     }
   }
   return all;
@@ -203,9 +206,9 @@ function tagContact(contact: ContactCard, accountId: string, isPrimary: boolean)
 /**
  * Contact cards across every contacts-capable account, namespaced like
  * getAllAddressBooks. A failing shared account is skipped; a failing primary
- * account throws so the store can surface the error.
+ * account throws so the store can surface the error. `onFailed` as there.
  */
-export async function getAllContacts(): Promise<ContactCard[]> {
+export async function getAllContacts(onFailed?: (accountId: string) => void): Promise<ContactCard[]> {
   const primaryId = getContactsAccountId();
   const all: ContactCard[] = [];
   for (const accountId of getContactCapableAccountIds()) {
@@ -217,6 +220,7 @@ export async function getAllContacts(): Promise<ContactCard[]> {
     } catch (err) {
       if (isPrimary) throw err;
       console.warn(`[contacts] contacts for shared account ${accountId} failed`, err);
+      if (!isAccountAccessDenial(jmapErrorType(err))) onFailed?.(accountId);
     }
   }
   return all;

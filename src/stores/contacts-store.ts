@@ -375,6 +375,8 @@ export function normalizeSuggestions(results: RecipientSuggestion[]): RecipientS
 let addressBooksPromise: Promise<void> | null = null;
 let contactsPromise: Promise<void> | null = null;
 let trustedSendersPromise: Promise<void> | null = null;
+/** The last load of the address books left out a shared account whose request failed. */
+let addressBooksIncomplete = false;
 /** The contacts changed, here or on the server, since the load in flight asked for them. */
 let contactsOutdated = false;
 let directoryPromise: Promise<void> | null = null;
@@ -385,6 +387,11 @@ let directoryPromise: Promise<void> | null = null;
 // itself: landing after the switch, it put the previous account's cards and
 // books under the next one, and a loop of writes went on in the new account.
 let storeGeneration = 0;
+
+/** What is `held` of the shared accounts in `failed`: kept while their request fails. */
+function heldOf<T extends { accountId?: string; isShared?: boolean }>(held: T[], failed: ReadonlySet<string>): T[] {
+  return failed.size === 0 ? [] : held.filter((item) => item.isShared && !!item.accountId && failed.has(item.accountId));
+}
 
 /** The store was reset (another account) while a contacts write was under way. */
 export class ContactsAccountChangedError extends Error {
@@ -467,9 +474,11 @@ export const useContactsStore = create<ContactsState>()(
       const loadAddressBooks = async (): Promise<void> => {
         const { stale } = generationGuard();
         try {
-          const addressBooks = (await fetchAllAddressBooks()) ?? [];
+          const failed = new Set<string>();
+          const addressBooks = (await fetchAllAddressBooks((accountId) => failed.add(accountId))) ?? [];
           if (stale()) return;
-          set({ addressBooks });
+          addressBooksIncomplete = failed.size > 0;
+          set({ addressBooks: [...addressBooks, ...heldOf(get().addressBooks, failed)] });
         } catch (err) {
           if (stale()) return;
           set({
@@ -550,7 +559,7 @@ export const useContactsStore = create<ContactsState>()(
             // No books yet (a reset for another account, a first start): load
             // them with the cards. An account switch reloads only the cards,
             // so Settings > Contacts listed none until Refresh.
-            if (!addressBooksPromise && get().addressBooks.length === 0) void get().fetchAddressBooks();
+            if (!addressBooksPromise && (addressBooksIncomplete || get().addressBooks.length === 0)) void get().fetchAddressBooks();
             // Books first: AddressBook/get is the call that makes Stalwart mint
             // the default book, so ContactCard/query must never run alongside it.
             if (addressBooksPromise) await addressBooksPromise;
@@ -561,18 +570,21 @@ export const useContactsStore = create<ContactsState>()(
               for (;;) {
                 contactsOutdated = false;
                 let contacts: ContactCard[];
+                const failed = new Set<string>();
                 if (filtered) {
                   const ids = (await queryContacts(filter)) ?? [];
                   contacts = ids.length > 0 ? ((await fetchContactsByIds(ids)) ?? []) : [];
                 } else {
-                  contacts = (await fetchAllContacts()) ?? [];
+                  contacts = (await fetchAllContacts((accountId) => failed.add(accountId))) ?? [];
                 }
                 if (stale()) return;
+                contacts = [...contacts, ...heldOf(get().contacts, failed)];
                 if (!contactsOutdated) {
                   // From here on a change starts a load of its own.
                   contactsPromise = null;
-                  // A filtered load leaves only some of the cards in state.
-                  set({ contacts, loading: false, contactsFetchedAt: filtered ? 0 : Date.now() });
+                  // A filtered load leaves only some of the cards in state; a
+                  // shared account that failed is asked again on the next open.
+                  set({ contacts, loading: false, contactsFetchedAt: filtered || failed.size > 0 ? 0 : Date.now() });
                   return;
                 }
                 // The answer may predate a change that came meanwhile, so it
@@ -1317,6 +1329,7 @@ export const useContactsStore = create<ContactsState>()(
           // The next account's first load must not join one still under way
           // for this one.
           addressBooksPromise = null;
+          addressBooksIncomplete = false;
           contactsPromise = null;
           trustedSendersPromise = null;
           directoryPromise = null;

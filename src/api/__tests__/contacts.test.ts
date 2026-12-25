@@ -293,6 +293,21 @@ describe('contacts operations', () => {
     });
   });
 
+  describe('a shared account whose request fails', () => {
+    it.each([['serverUnavailable', ['acc-team']], ['forbidden', []]])('names it to the caller on %s: %j', async (type, expected) => {
+      session.accounts = { 'acc-1': { name: 'me', isPersonal: true }, 'acc-team': { name: 'Team', isPersonal: false } };
+      mockRequest.mockImplementation(async ([[method, args]]: [[string, { accountId: string }]]) => ({
+        methodResponses: [args.accountId === 'acc-team' ? ['error', { type }, '0'] : [method, { ids: [], list: [] }, '0']],
+      }));
+      const failed: string[] = [];
+      await getAllContacts((id) => failed.push(id));
+      expect(failed).toEqual(expected);
+      failed.length = 0;
+      await getAllAddressBooks((id) => failed.push(id));
+      expect(failed).toEqual(expected);
+    });
+  });
+
   describe('createContact', () => {
     it('assigns a urn:uuid UID, then re-fetches the created card', async () => {
       const full = {
