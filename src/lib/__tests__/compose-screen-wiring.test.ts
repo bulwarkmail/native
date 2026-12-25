@@ -40,6 +40,13 @@ describe('ComposeScreen wiring', () => {
     expect(close.indexOf('await savesWithoutFailedFiles()')).toBeLessThan(close.indexOf('await saveDraftRef.current('));
   });
 
+  it('saves again once a picture in the text has uploaded', () => {
+    const save = source.slice(source.indexOf('const saveDraftOnce'), source.indexOf('const saveDraft = ('));
+    expect(save).toMatch(/lastSavedRef\.current = lacksPicture \? `\$\{snapshot\}\\0incomplete` : snapshot;/);
+    const autosave = source.slice(source.indexOf('// Debounced autosave'), source.indexOf('// ── Close guard'));
+    expect(autosave).toMatch(/\}, \[currentSnapshot, draftsMailbox\?\.id, primaryIdentity\?\.id, hasUploadInFlight/);
+  });
+
   it('offers Discard, which deletes a re-opened draft too', () => {
     const discard = source.slice(source.indexOf('const discardAndClose'), source.indexOf('const showCloseDialog'));
     expect(discard).toMatch(/if \(autosaved && !loginMoved\(\)\) \{/);

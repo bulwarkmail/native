@@ -1807,6 +1807,9 @@ export default function ComposeScreen({ route, navigation }: Props) {
     let saveIn: { accountId: string | undefined; draftsMailboxId: string } = { accountId: undefined, draftsMailboxId: draftsMailbox.id };
     try {
       outgoing = buildOutgoing(identity, html, { forDraft: true });
+      // A picture in the text that is still uploading isn't in this version.
+      const lacksPicture = !plainTextMode
+        && Array.from(inlineRegistryRef.current.values()).some((e) => e.uploading && !!e.cid && html.includes(e.cid));
       // A draft From a group identity is saved in the group's Drafts, like
       // its Sent copy (#1090); one without a Drafts folder there in the own.
       const target = await sendTargetFor(identity, outgoing.from[0]?.email ?? identity.email, mailboxes);
@@ -1832,7 +1835,9 @@ export default function ComposeScreen({ route, navigation }: Props) {
       draftPartBlobsRef.current = rebaseDraftPartBlobs(
         draftPartBlobsRef.current, outgoing.attachments ?? [], saved.attachments,
       );
-      lastSavedRef.current = snapshot;
+      // Not the state on screen while a picture is missing: it is saved again
+      // once its upload is through.
+      lastSavedRef.current = lacksPicture ? `${snapshot}\0incomplete` : snapshot;
       lastSaveAtRef.current = Date.now();
       setDraftStatus('saved');
       // The reader and the list show the draft in its conversation now, not
@@ -1917,8 +1922,10 @@ export default function ComposeScreen({ route, navigation }: Props) {
     return () => {
       if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
     };
+    // The end of an upload is one more reason: a picture in the text changes
+    // nothing in the snapshot.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [currentSnapshot, draftsMailbox?.id, primaryIdentity?.id]);
+  }, [currentSnapshot, draftsMailbox?.id, primaryIdentity?.id, hasUploadInFlight]);
 
   // A draft that couldn't reach the server while the composer stayed open
   // goes there once the session (or the connection) is back.
