@@ -81,6 +81,21 @@ describe('sending', () => {
     expect(mail()).toEqual(['sent']);
   });
 
+  it('deletes the old draft before the copies go, so nothing left behind invites a second send', async () => {
+    const calls: string[] = [];
+    const real = fake.server.request;
+    vi.mocked(jmapClient.request).mockImplementation((async (batch: any, using?: string[]) => {
+      if (batch[0][0] === 'Email/set' && batch[0][1].destroy?.includes('old-draft')) calls.push('draft deleted');
+      if (batch[0][0] === 'EmailSubmission/set' && batch[0][1].create?.s0) calls.push('copies');
+      return real(batch, using);
+    }) as never);
+    await sendEmail(OUTGOING, 'id-1', 'sent', undefined, {
+      ...OPTS, draftId: 'old-draft', beforeBccCopies: async () => { calls.push('noted'); },
+    });
+    expect(calls).toEqual(['draft deleted', 'noted', 'copies']);
+    vi.mocked(jmapClient.request).mockImplementation(((batch: never, using?: string[]) => fake.server.request(batch, using)) as never);
+  });
+
   it('names the Bcc recipients whose answer was lost and does not send to them again', async () => {
     const real = fake.server.request;
     vi.mocked(jmapClient.request).mockImplementation((async (calls: any, using?: string[]) => {

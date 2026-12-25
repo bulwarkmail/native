@@ -37,8 +37,8 @@ import { useOutboxStore } from '../outbox-store';
 import { useNetworkStore } from '../network-store';
 import { useToastStore } from '../toast-store';
 import {
-  composerClosed, composerOpened, forgetRescuedDraft, forgetServerIdsOfDrafts, onServerChange, rescueDraft, rescuedDrafts,
-  sameServerCheck, type RescuedDraft,
+  bccSendFinished, bccSendStarted, composerClosed, composerOpened, forgetRescuedDraft, forgetServerIdsOfDrafts, onServerChange, rescueDraft, rescuedDrafts,
+  sameServerCheck, takeUnfinishedBcc, type RescuedDraft,
 } from '../../lib/compose-rescue';
 
 const ACCOUNT = 'user1@mail.example.org';
@@ -156,5 +156,23 @@ describe('drafts kept on the device', () => {
     expect(saveDraftVersion.mock.calls[0][2]).toBeUndefined();
     expect((await rescuedDrafts(ACCOUNT)).map((d) => d.id)).toEqual(['open-1']);
     composerClosed('open-1');
+  });
+});
+
+describe('Bcc copies the app was killed over', () => {
+  it('are named at the next start, once, and not while they are still being sent', async () => {
+    const send = { id: 'c9', subject: 'Plans', recipients: ['hidden@example.org'] };
+    await bccSendStarted(ACCOUNT, send);
+    expect(await takeUnfinishedBcc(ACCOUNT)).toEqual([]);
+
+    // A new process knows only what is on the device.
+    vi.resetModules();
+    const restarted = await import('../../lib/compose-rescue');
+    expect(await restarted.takeUnfinishedBcc(ACCOUNT)).toEqual([send]);
+    expect(await restarted.takeUnfinishedBcc(ACCOUNT)).toEqual([]);
+
+    await bccSendStarted(ACCOUNT, send);
+    await bccSendFinished(ACCOUNT, send.id);
+    expect(await takeUnfinishedBcc(ACCOUNT)).toEqual([]);
   });
 });

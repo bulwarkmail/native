@@ -553,6 +553,7 @@ export const useOutboxStore = create<OutboxState>((set, get) => ({
     // Drafts a composer kept on the device while the server couldn't take
     // them (lib/compose-rescue) go to Drafts now.
     if (clientServes(accountId) && useNetworkStore.getState().online) void saveRescuedDrafts(accountId);
+    void reportUnfinishedBcc(accountId);
     if (get().entries.length === 0 && !hasWaitingSends()) return;
     // Need a live client that's actually serving this account, and a network.
     if (!clientServes(accountId)) return;
@@ -1050,6 +1051,24 @@ async function saveRescuedDrafts(accountId: string): Promise<void> {
     });
   } catch (err) {
     console.warn('[outbox] could not save kept drafts', err);
+  }
+}
+
+/** Say which Bcc recipients may not have their copy of an encrypted message, because the app was killed while sending. */
+async function reportUnfinishedBcc(accountId: string): Promise<void> {
+  try {
+    const { takeUnfinishedBcc } = await import('../lib/compose-rescue');
+    const sends = await takeUnfinishedBcc(accountId);
+    if (sends.length === 0) return;
+    const [{ Alert }, { useLocaleStore }, { missedBccNotice }] = await Promise.all([
+      import('react-native'), import('./locale-store'), import('../lib/bcc-copy-actions'),
+    ]);
+    for (const { subject, recipients } of sends) {
+      const { title, message } = missedBccNotice(recipients.map((recipient) => ({ recipient, unconfirmed: true })), useLocaleStore.getState().t);
+      Alert.alert(title, [subject, message].filter(Boolean).join('\n\n'));
+    }
+  } catch (err) {
+    console.warn('[outbox] could not report unfinished Bcc copies', err);
   }
 }
 

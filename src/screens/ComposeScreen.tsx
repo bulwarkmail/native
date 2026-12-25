@@ -133,7 +133,7 @@ import { useAuthStore } from '../stores/auth-store';
 import { isAuthError, isTransientNetworkError } from '../lib/network-error';
 import { generateUUID } from '../lib/uuid';
 import {
-  DraftKeptOnDeviceError, composerClosed, composerOpened, forgetRescuedDraft, onServerChange, rescueDraft, sameServerCheck,
+  bccSendFinished, bccSendStarted, DraftKeptOnDeviceError, composerClosed, composerOpened, forgetRescuedDraft, onServerChange, rescueDraft, sameServerCheck,
 } from '../lib/compose-rescue';
 import { classifySendFailure, shouldQueueFailedSend } from '../lib/send-queue';
 import {
@@ -3388,6 +3388,8 @@ export default function ComposeScreen({ route, navigation }: Props) {
     setSending(true);
     // The signed or encrypted messages, once the send request is on its way.
     let submitted: SecureSend | undefined;
+    // The login whose Bcc copies are on their way.
+    let bccSentFor: string | null = null;
     try {
       const outgoing = buildOutgoing(primaryIdentity, liveBodyHtml, { forDraft: false });
       const secureChoice: SecureChoice | null = secureSign || secureEncrypt
@@ -3477,6 +3479,14 @@ export default function ComposeScreen({ route, navigation }: Props) {
           requestDsn: requestDsn && supportsSubmissionExtension('DSN', target.accountId),
           requireTls: requireTls && supportsSubmissionExtension('REQUIRETLS', target.accountId),
           ...secureSend,
+          beforeBccCopies: async () => {
+            const login = ownerLoginRef.current;
+            if (!login || !secureSend?.bccCopies) return;
+            bccSentFor = login;
+            await bccSendStarted(login, {
+              id: composeIdRef.current, subject: outgoing.subject, recipients: secureSend.bccCopies.map((c) => c.recipient),
+            });
+          },
         },
       );
       draftIdRef.current = null;
@@ -3609,6 +3619,7 @@ export default function ComposeScreen({ route, navigation }: Props) {
       }
       Alert.alert(t('email_composer.send_failed', 'Send failed'), composerSendFailureMessage(e, t));
     } finally {
+      if (bccSentFor) void bccSendFinished(bccSentFor, composeIdRef.current);
       setSending(false);
     }
   };

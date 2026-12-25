@@ -4,7 +4,7 @@ import {
   requireMethodResult, ScheduleTooLateError, type RefusedRecipient,
 } from './jmap-result';
 import {
-  groupBccCopies, leadEmailIdOf, sendBccCopies, type BccCopy, type HeldBccCopy, type HeldSubmission, type MissedBccCopy,
+  groupBccCopies, leadEmailIdOf, sendBccCopies, type BccCopy, type BccCopyResult, type HeldBccCopy, type HeldSubmission, type MissedBccCopy,
 } from './bcc-copies';
 import { keywordPointer, mailboxPointer } from './patch-pointer';
 import { assertSignedIn, LoginSwitchedError, signedInLogin } from './signed-in-login';
@@ -2073,6 +2073,8 @@ export interface SendEmailOptions {
    * has taken the message itself.
    */
   bccCopies?: BccCopy[];
+  /** Runs once the server has taken the message, before the copies go out. */
+  beforeBccCopies?: () => Promise<void>;
 }
 
 export async function sendEmail(
@@ -2282,19 +2284,6 @@ export async function sendEmail(
     throw new RecipientsRefusedError(delivery.recipients);
   }
 
-  const bcc = opts?.bccCopies?.length
-    ? await sendBccCopies(
-      opts.bccCopies.map((copy) => ({
-        ...copy,
-        identityId,
-        mailFrom: email.envelopeMailFrom || email.from[0]?.email,
-        requestDsn: opts.requestDsn,
-        requireTls: opts.requireTls,
-      })),
-      { accountId, mailboxId: opts.draftsMailboxId ?? sentMailboxId, leadEmailId: emailId, holdUntil, stay },
-    )
-    : undefined;
-
   // An immediate send's submission record has done its job once the request
   // that created it returned: the message is queued and filed, and with no
   // hold there is nothing to cancel. Stalwart 1.0 stops accepting submissions
@@ -2334,6 +2323,23 @@ export async function sendEmail(
     }
   } else if (recordToDestroy) {
     await destroyEmailSubmissions([recordToDestroy], accountId);
+  }
+
+  // After the old draft is gone: with the app killed in between, it would
+  // invite sending the message a second time.
+  let bcc: BccCopyResult | undefined;
+  if (opts?.bccCopies?.length) {
+    await opts.beforeBccCopies?.();
+    bcc = await sendBccCopies(
+      opts.bccCopies.map((copy) => ({
+        ...copy,
+        identityId,
+        mailFrom: email.envelopeMailFrom || email.from[0]?.email,
+        requestDsn: opts.requestDsn,
+        requireTls: opts.requireTls,
+      })),
+      { accountId, mailboxId: opts.draftsMailboxId ?? sentMailboxId, leadEmailId: emailId, holdUntil, stay },
+    );
   }
 
   return {
