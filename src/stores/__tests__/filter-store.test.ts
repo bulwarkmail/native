@@ -490,6 +490,27 @@ describe('deleteRuleNow', () => {
     expect(useFilterStore.getState().rules.map((r) => r.id)).toEqual(['a', 'b']);
   });
 
+  it('Undo waits for filters that are being loaded and never saves the rule as the only one', async () => {
+    serveScript([a, b]);
+    await useFilterStore.getState().selectAccount(null);
+    api.updateSieveScript.mockResolvedValue(undefined);
+    const undo = await useFilterStore.getState().deleteRuleNow('a');
+
+    // The page is left and opened again: first the load fails, then it works.
+    api.getSieveScriptContent.mockRejectedValueOnce(new Error('offline'));
+    let loading = useFilterStore.getState().selectAccount(null);
+    await expect(undo!()).rejects.toThrow('offline');
+    await loading;
+    expect(api.updateSieveScript).toHaveBeenCalledTimes(1);
+
+    serveScript([b]);
+    loading = useFilterStore.getState().selectAccount(null);
+    expect(await undo!()).toBe(true);
+    await loading;
+    expect(useFilterStore.getState().rules.map((r) => r.id)).toEqual(['a', 'b']);
+    expect(api.updateSieveScript.mock.calls[1][1]).toContain('"id":"b"');
+  });
+
   it("does not undo into another account's filters", async () => {
     serveScript([a, b]);
     await useFilterStore.getState().selectAccount(null);

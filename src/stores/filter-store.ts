@@ -80,8 +80,10 @@ interface FilterStore {
    * Resolves to the undo, or null when there is no such rule; throws, with
    * the rule put back, when the save fails. The undo puts that rule alone
    * back, below the closest rule that stood above it, and saves again; it
-   * resolves false when there is nothing to undo any more (the rule is back,
-   * the script is edited by hand now, or another account's filters show).
+   * waits for filters that are being loaded and throws when they don't load,
+   * as a save would then leave this rule as the only one. It resolves false
+   * when there is nothing to undo any more (the rule is back, the script is
+   * edited by hand now, or another account's filters show).
    */
   deleteRuleNow: (ruleId: string) => Promise<(() => Promise<boolean>) | null>;
   reorderRules: (ruleIds: string[]) => void;
@@ -317,6 +319,7 @@ export const useFilterStore = create<FilterStore>()((set, get) => ({
   deleteRuleNow: async (ruleId) => {
     const before = get().rules;
     const account = get().selectedAccountId;
+    const login = servedLoginOf(jmapClient);
     const index = before.findIndex((r) => r.id === ruleId && r.origin !== 'external' && r.origin !== 'opaque');
     if (index < 0) return null;
     const deleted = before[index];
@@ -337,6 +340,11 @@ export const useFilterStore = create<FilterStore>()((set, get) => ({
       throw error;
     }
     return async () => {
+      await loadingDone();
+      // Account ids repeat across logins.
+      const served = servedLoginOf(jmapClient);
+      if (login && served && served !== login) return false;
+      if (get().selectedAccountId === account && get().error) throw new Error(get().error!);
       if (!putBack()) return false;
       try {
         await get().saveFilters();
@@ -406,6 +414,21 @@ export const useFilterStore = create<FilterStore>()((set, get) => ({
     });
   },
 }));
+
+/** Resolves once no filters are being loaded. */
+function loadingDone(): Promise<void> {
+  return new Promise((resolve) => {
+    if (!useFilterStore.getState().isLoading) {
+      resolve();
+      return;
+    }
+    const stop = useFilterStore.subscribe((state) => {
+      if (state.isLoading) return;
+      stop();
+      resolve();
+    });
+  });
+}
 
 function supportsInclude(capabilities: SieveCapabilities | null): boolean {
   return capabilities?.sieveExtensions?.includes('include') ?? false;
