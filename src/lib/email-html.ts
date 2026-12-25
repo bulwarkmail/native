@@ -300,11 +300,12 @@ function rewriteTags(
       out += serializeTag(tag.name, result ?? attrs, tag.selfClosing);
       if (RAW_TEXT_TAGS.has(lower)) {
         // Copy the element's text verbatim up to its end tag, which the loop
-        // then reads as a tag. One left open ends with the document.
+        // then reads as a tag. One left open, or whose end tag never ends,
+        // ends with the document.
         const end = elementEnd(lower, i);
         const text = html.slice(i, end < 0 ? n : end);
         out += closeProofRawText(lower, rawText ? rawText(lower, text) : text);
-        if (end < 0) {
+        if (end < 0 || !readTag(html, end + 2)) {
           out += `</${tag.name}>`;
           break;
         }

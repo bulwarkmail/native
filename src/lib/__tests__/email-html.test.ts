@@ -187,6 +187,11 @@ describe('stripDangerousTags', () => {
     }
   });
 
+  it('closes a sheet that is cut off, also inside its end tag', () => {
+    expect(stripDangerousTags('<p>a</p><style>.x{color:red}')).toBe('<p>a</p><style>.x{color:red}</style>');
+    expect(stripDangerousTags('<p>a</p><style>.x{color:red}</style class="')).toBe('<p>a</p><style>.x{color:red}</style>');
+  });
+
   it('ends comments where the browser does', () => {
     expect(stripDangerousTags('a<!-- x --!><img src=x onerror=alert(1)>')).not.toMatch(/onerror/i);
     expect(stripDangerousTags('<p>a</p><!--> <img src=x onerror=alert(1)>')).not.toMatch(/onerror/i);
