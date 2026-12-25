@@ -57,6 +57,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   resetSendIdentities();
   client.getSubmissionAccountIds.mockReturnValue(['me', 'team']);
+  client.getMaxCallsInRequest.mockReturnValue(16);
   client.request.mockImplementation(async (calls) => identitiesAnswer(calls));
 });
 
@@ -85,6 +86,21 @@ describe('resolveSendAccountId', () => {
     await resolveSendAccountId('team@example.com');
     await resolveSendAccountId('team@example.com');
     expect(client.request).toHaveBeenCalledTimes(1);
+  });
+
+  it('finds the group among more accounts than the server takes calls in one request', async () => {
+    client.getMaxCallsInRequest.mockReturnValue(2);
+    client.getSubmissionAccountIds.mockReturnValue(['me', 'g1', 'g2', 'g3', 'team']);
+    client.request.mockImplementation(async (calls) => {
+      if (calls.length > 2) throw new Error('JMAP request failed: 400');
+      const answer = identitiesAnswer(calls);
+      // The other groups have no identity of their own.
+      for (const [, body] of answer.methodResponses as Array<[string, { accountId: string; list: Identity[] }, string]>) {
+        if (body.accountId.startsWith('g')) body.list = [];
+      }
+      return answer;
+    });
+    await expect(resolveSendAccountId('team@example.com')).resolves.toBe('team');
   });
 
   it("names the group account's own identity for the address", async () => {
