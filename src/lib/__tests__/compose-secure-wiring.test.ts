@@ -15,8 +15,8 @@ describe('ComposeScreen sign / encrypt wiring', () => {
   });
 
   it('sends the signed / encrypted blob through sendEmail', () => {
-    expect(source).toMatch(/const blobId = await prepareSecureBlob\(secureChoice, outgoing, target\.accountId\);/);
-    expect(source).toMatch(/requireTls: requireTls && supportsSubmissionExtension\('REQUIRETLS', target\.accountId\),\s*rawBlobId,/);
+    expect(source).toMatch(/const prepared = await prepareSecureBlob\(secureChoice, outgoing, target\.accountId\);/);
+    expect(source).toMatch(/requireTls: requireTls && supportsSubmissionExtension\('REQUIRETLS', target\.accountId\),\s*\.\.\.secureSend,/);
   });
 
   it('keeps a secure send out of the Outbox', () => {

@@ -3,6 +3,9 @@ import {
   assertSetResult, batched, failedIdsOf, isAccountAccessDenial, jmapErrorType, JMAPMethodError, JMAPSetError, NoLongerScheduledError, parseHoldLimit, RecipientsRefusedError,
   requireMethodResult, ScheduleTooLateError, type RefusedRecipient,
 } from './jmap-result';
+import {
+  groupBccCopies, leadEmailIdOf, sendBccCopies, type BccCopy, type HeldBccCopy, type HeldSubmission, type MissedBccCopy,
+} from './bcc-copies';
 import { keywordPointer, mailboxPointer } from './patch-pointer';
 import { assertSignedIn, LoginSwitchedError, signedInLogin } from './signed-in-login';
 import {
@@ -1906,6 +1909,10 @@ export interface SendEmailResult {
    * RecipientsRefusedError instead.
    */
   refusedRecipients?: RefusedRecipient[];
+  /** The held copies of the Bcc recipients, to cancel or move along with the message. */
+  bccCopies?: HeldBccCopy[];
+  /** Bcc recipients whose copy did not go out (or was not confirmed), while the message did. */
+  missedBcc?: MissedBccCopy[];
 }
 
 function toMessageIdList(value: string[] | string | undefined): string[] | undefined {
@@ -2056,10 +2063,16 @@ export interface SendEmailOptions {
   /**
    * A complete message already uploaded as a blob (a signed or encrypted
    * PGP / S/MIME message, #58): it is added with Email/import instead of
-   * built with Email/set, and the envelope always names every recipient,
-   * since Bcc is not in its headers. The webmail's sendRawEmail.
+   * built with Email/set, and the envelope always names its recipients. The
+   * webmail's sendRawEmail.
    */
   rawBlobId?: string;
+  /**
+   * The messages for the Bcc recipients of an encrypted one, who are then
+   * left out of its envelope (api/bcc-copies). They go out once the server
+   * has taken the message itself.
+   */
+  bccCopies?: BccCopy[];
 }
 
 export async function sendEmail(
@@ -2096,6 +2109,7 @@ export async function sendEmail(
     : ['Email/set', { accountId, create: { draft: emailCreate } }, '0'];
 
   const submissionCreate: Record<string, unknown> = { emailId: '#draft', identityId };
+  const ownCopy = new Set((opts?.bccCopies ?? []).map((c) => c.recipient.trim().toLowerCase()));
   // For a deferred send the envelope must be set explicitly so the HOLDFOR
   // mail-from parameter rides along (JMAP §7.3: an omitted envelope makes the
   // server derive mailFrom from the Identity, dropping our parameter). The
@@ -2112,7 +2126,7 @@ export async function sendEmail(
   if (hasMailFromParams || hasRcptToParams || email.envelopeMailFrom || raw) {
     const rcptTo = [...email.to, ...(email.cc ?? []), ...(email.bcc ?? [])]
       .map((r) => r.email.trim())
-      .filter(Boolean)
+      .filter((address) => !!address && !ownCopy.has(address.toLowerCase()))
       .map((address) => (hasRcptToParams ? { email: address, parameters: parameters.rcptTo } : { email: address }));
     const mailFrom: Record<string, unknown> = {
       email: email.envelopeMailFrom || email.from[0]?.email,
@@ -2131,6 +2145,7 @@ export async function sendEmail(
       : { [keywordPointer('$draft')]: null },
   };
 
+  const holdUntil = holdFor > 0 ? Date.now() + holdFor * 1000 : undefined;
   let res = await jmapClient.request(
     [
       createCall,
@@ -2267,6 +2282,19 @@ export async function sendEmail(
     throw new RecipientsRefusedError(delivery.recipients);
   }
 
+  const bcc = opts?.bccCopies?.length
+    ? await sendBccCopies(
+      opts.bccCopies.map((copy) => ({
+        ...copy,
+        identityId,
+        mailFrom: email.envelopeMailFrom || email.from[0]?.email,
+        requestDsn: opts.requestDsn,
+        requireTls: opts.requireTls,
+      })),
+      { accountId, mailboxId: opts.draftsMailboxId ?? sentMailboxId, leadEmailId: emailId, holdUntil, stay },
+    )
+    : undefined;
+
   // An immediate send's submission record has done its job once the request
   // that created it returned: the message is queued and filed, and with no
   // hold there is nothing to cancel. Stalwart 1.0 stops accepting submissions
@@ -2317,6 +2345,8 @@ export async function sendEmail(
     // Some recipients refused: the others get the message, the caller says
     // who doesn't.
     ...(delivery.recipients.length > 0 ? { refusedRecipients: delivery.recipients } : {}),
+    ...(bcc?.held.length ? { bccCopies: bcc.held } : {}),
+    ...(bcc?.missed.length ? { missedBcc: bcc.missed } : {}),
   };
 }
 
@@ -2422,6 +2452,8 @@ export interface ScheduledEmail {
   to?: EmailAddress[];
   from?: EmailAddress[];
   preview?: string;
+  /** The copies of an encrypted message's Bcc recipients, held along with it. */
+  bccCopies?: HeldBccCopy[];
 }
 
 // List pending (not-yet-delivered, not cancelled) scheduled submissions whose
@@ -2474,20 +2506,13 @@ async function listScheduledEmailsIn(accountId: string): Promise<ScheduledEmail[
   const ids = Array.from(new Set(found));
   if (ids.length === 0) return [];
 
-  const submissions: Array<{
-    id: string;
-    emailId: string;
-    identityId: string;
-    threadId?: string;
-    sendAt?: string;
-    undoStatus?: string;
-  }> = [];
+  const submissions: Array<HeldSubmission & { undoStatus?: string }> = [];
   for (const slice of batched(ids, maxInGet())) {
     const subRes = await jmapClient.request(
       [['EmailSubmission/get', {
         accountId,
         ids: slice,
-        properties: ['id', 'emailId', 'identityId', 'threadId', 'sendAt', 'undoStatus'],
+        properties: ['id', 'emailId', 'identityId', 'threadId', 'sendAt', 'undoStatus', 'envelope'],
       }, '0']],
       [CAPABILITIES.CORE, CAPABILITIES.SUBMISSION],
     );
@@ -2500,14 +2525,14 @@ async function listScheduledEmailsIn(accountId: string): Promise<ScheduledEmail[
   });
   if (pending.length === 0) return [];
 
-  const emailIds = Array.from(new Set(pending.map((s) => s.emailId)));
+  const emailIds = Array.from(new Set(pending.flatMap((s) => [s.emailId, leadEmailIdOf(s) ?? s.emailId])));
   const emailById = new Map<string, Email>();
   for (const slice of batched(emailIds, maxInGet())) {
     const emailRes = await jmapClient.request([
       ['Email/get', {
         accountId,
         ids: slice,
-        properties: ['id', 'subject', 'to', 'from', 'preview', 'threadId'],
+        properties: ['id', 'subject', 'to', 'bcc', 'from', 'preview', 'threadId'],
       }, '0'],
     ]);
     for (const e of (requireMethodResult(emailRes, '0', 'Email/get').list as Email[]) ?? []) {
@@ -2515,9 +2540,9 @@ async function listScheduledEmailsIn(accountId: string): Promise<ScheduledEmail[
     }
   }
 
-  return pending
-    .map((s): ScheduledEmail | null => {
-      const e = emailById.get(s.emailId);
+  return groupBccCopies(pending, emailById)
+    .map(({ submission: s, copies, leadEmailId }): ScheduledEmail | null => {
+      const e = emailById.get(leadEmailId ?? s.emailId);
       if (!s.sendAt) return null;
       return {
         accountId,
@@ -2528,9 +2553,10 @@ async function listScheduledEmailsIn(accountId: string): Promise<ScheduledEmail[
         sendAt: s.sendAt,
         undoStatus: s.undoStatus,
         subject: e?.subject,
-        to: e?.to,
+        to: leadEmailId ? s.envelope?.rcptTo?.map(({ email }) => ({ email: email ?? '' })) : e?.to,
         from: e?.from,
         preview: e?.preview,
+        ...(copies.length > 0 ? { bccCopies: copies } : {}),
       };
     })
     .filter((s): s is ScheduledEmail => s !== null);
@@ -2641,6 +2667,8 @@ export async function rescheduleScheduledSend(
     to?: EmailAddress[];
     /** Account holding the submission; the replacement is created there too. */
     accountId?: string;
+    /** Bcc recipients with a message of their own, never recipients of this one. */
+    bccCopies?: HeldBccCopy[];
   },
   holdForSeconds: number,
   recipients?: EmailAddress[],
@@ -2677,7 +2705,9 @@ export async function rescheduleScheduledSend(
   // replacement and the put-back were both refused (webmail parity).
   const identityId = original?.identityId || scheduled.identityId;
   const held = requireMethodResult(lookup, '1', 'Email/get').list as Email[] | undefined;
-  const headerRecipients = [...(held?.[0]?.to ?? []), ...(held?.[0]?.cc ?? []), ...(held?.[0]?.bcc ?? [])];
+  const ownCopy = new Set((scheduled.bccCopies ?? []).map((c) => c.recipient.toLowerCase()));
+  const headerRecipients = [...(held?.[0]?.to ?? []), ...(held?.[0]?.cc ?? []), ...(held?.[0]?.bcc ?? [])]
+    .filter((r) => !ownCopy.has(r.email.trim().toLowerCase()));
   const source = recipients ?? (envelope?.rcptTo?.length ? envelope.rcptTo : headerRecipients);
   // The original's delivery notification (RET / NOTIFY) and REQUIRETLS
   // ride along; dropping them turned a moved send into a plain one.

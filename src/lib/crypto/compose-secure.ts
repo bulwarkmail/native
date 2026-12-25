@@ -4,11 +4,16 @@
 // plugins' onComposeSend (repos/plugins/bulwark-gpg/src/index.js,
 // repos/plugins/smime/src/index.js) do the same with host.jmap.sendRaw.
 
+import type { BccCopy } from '../../api/bcc-copies';
 import type { OutgoingEmail } from '../../api/email';
-import type { ContactCard } from '../../api/types';
+import type { ContactCard, EmailAddress } from '../../api/types';
 import { useCryptoKeysStore, keysForEmail, isChosenCertificate, isRecordCurrent, type CryptoKeyRecord, type PgpKeyRecord, type SmimeCertRecord } from '../../stores/crypto-keys-store';
 import { messagePriorityHeaders } from '../message-priority';
-import { base64Decode, formatHeader, formatAddress, type MimeAttachment, type MimeMessageInput } from './mime';
+import {
+  base64Decode, base64Encode, binaryToBytes, bytesToBinary, decodeBody, formatHeader, formatAddress, parseEntity, toCrlf,
+  type MimeAttachment, type MimeMessageInput,
+} from './mime';
+import { decryptMessage, detectPgp, encryptBytes } from './pgp';
 import { buildSecureMessage, type SecureMode } from './secure-send';
 import { ownKeyFor, unlockedPgpKey, unlockedSmimeKey } from './keyring';
 
@@ -124,10 +129,37 @@ export class SecureSendError extends Error {
   }
 }
 
+/** The uploaded messages of a secure send, as sendEmail takes them. */
+export interface SecureSend {
+  rawBlobId: string;
+  /** Encrypted with Bcc: a message for each Bcc recipient `rawBlobId` is not encrypted to. */
+  bccCopies?: BccCopy[];
+}
+
 /**
- * Build the signed/encrypted message for `outgoing` and upload it; returns
- * the blob id for sendEmail's `rawBlobId`. The own key must be unlocked
- * first when signing (the composer asks for the passphrase).
+ * Who the message in Sent is encrypted to, and who gets one of their own: an
+ * encrypted message names its keys, so no one may see a Bcc recipient's in
+ * theirs. With Bcc recipients only, the first one's message is the one in Sent.
+ */
+export function splitEncryptedRecipients(outgoing: Pick<OutgoingEmail, 'to' | 'cc' | 'bcc'>): { shared: string[]; own: string[] } {
+  const addresses = (list: EmailAddress[] | undefined, known: string[]) => {
+    const seen = new Set(known.map((e) => e.toLowerCase()));
+    return (list ?? []).map((r) => r.email.trim()).filter((e) => {
+      if (!e || seen.has(e.toLowerCase())) return false;
+      seen.add(e.toLowerCase());
+      return true;
+    });
+  };
+  const shared = addresses([...outgoing.to, ...(outgoing.cc ?? [])], []);
+  const own = addresses(outgoing.bcc, shared);
+  return shared.length ? { shared, own } : { shared: own.slice(0, 1), own: own.slice(1) };
+}
+
+/**
+ * Build the signed/encrypted message for `outgoing` and upload it, and one
+ * more for each Bcc recipient of an encrypted one. Everything is uploaded
+ * before anything is sent. The own key must be unlocked first when signing
+ * (the composer asks for the passphrase).
  */
 export async function prepareSecureSend(
   outgoing: OutgoingEmail,
@@ -137,11 +169,17 @@ export async function prepareSecureSend(
     fetchBlob: (blobId: string, name: string, type: string) => Promise<Uint8Array>;
     upload: (bytes: Uint8Array) => Promise<string>;
   },
-): Promise<string> {
+): Promise<SecureSend> {
   const fromEmail = outgoing.from[0]?.email ?? '';
   const own = ownKeyFor(choice.mode, fromEmail);
   if (!own) throw new SecureSendError('no-own-key', `No ${choice.mode === 'pgp' ? 'PGP key' : 'S/MIME certificate'} of yours for ${fromEmail}`);
-  const recipients = [...outgoing.to, ...(outgoing.cc ?? []), ...(outgoing.bcc ?? [])].map((r) => r.email);
+  const { shared, own: hidden } = splitEncryptedRecipients(outgoing);
+  if (choice.encrypt) {
+    const { missing } = resolveRecipientKeys(choice.mode, [...shared, ...hidden], deps.contacts);
+    if (missing.length) {
+      throw new SecureSendError('missing-recipients', `No ${choice.mode === 'pgp' ? 'public key' : 'certificate'} for ${missing.join(', ')}`, missing);
+    }
+  }
 
   const attachments: MimeAttachment[] = [];
   for (const a of outgoing.attachments ?? []) {
@@ -166,36 +204,94 @@ export async function prepareSecureSend(
     extraHeaders: extraHeaders(outgoing),
   };
 
-  let raw: Uint8Array;
+  let build: (recipients: string[], outerHeaders?: string[]) => Promise<Uint8Array>;
   if (choice.mode === 'pgp') {
     const record = own as PgpKeyRecord;
     const signingKey = choice.sign ? unlockedPgpKey(record.id) : null;
     if (choice.sign && !signingKey) throw new SecureSendError('locked', 'Unlock your PGP key to sign');
-    let encryptionKeys: string[] | undefined;
-    if (choice.encrypt) {
-      const r = resolveRecipientKeys('pgp', recipients, deps.contacts);
-      if (r.missing.length) throw new SecureSendError('missing-recipients', `No public key for ${r.missing.join(', ')}`, r.missing);
-      // Encrypted to yourself too, so Sent stays readable.
-      encryptionKeys = [...(r.found as string[]), record.publicKeyArmored];
-    }
-    raw = await buildSecureMessage(input, choice, { pgp: { signingKey, encryptionKeys } });
+    build = (recipients, outerHeaders) => buildSecureMessage(input, choice, {
+      pgp: {
+        signingKey,
+        // Encrypted to yourself too, so Sent stays readable.
+        encryptionKeys: choice.encrypt
+          ? [...(resolveRecipientKeys('pgp', recipients, deps.contacts).found as string[]), record.publicKeyArmored]
+          : undefined,
+      },
+    }, outerHeaders);
   } else {
     const record = own as SmimeCertRecord;
     const unlocked = choice.sign ? unlockedSmimeKey(record.id) : undefined;
     if (choice.sign && !unlocked) throw new SecureSendError('locked', 'Unlock your S/MIME key to sign');
-    let recipientCerts: Uint8Array[] | undefined;
-    if (choice.encrypt) {
-      const r = resolveRecipientKeys('smime', recipients, deps.contacts);
-      if (r.missing.length) throw new SecureSendError('missing-recipients', `No certificate for ${r.missing.join(', ')}`, r.missing);
-      recipientCerts = r.found as Uint8Array[];
-    }
-    raw = await buildSecureMessage(input, choice, {
+    build = (recipients, outerHeaders) => buildSecureMessage(input, choice, {
       smime: {
         signer: unlocked ? { pkcs8: unlocked.pkcs8, certificate: base64Decode(record.certificate), chain: record.chain.map(base64Decode), algorithm: record.algorithm } : undefined,
-        recipientCerts,
+        recipientCerts: choice.encrypt ? resolveRecipientKeys('smime', recipients, deps.contacts).found as Uint8Array[] : undefined,
         senderCert: base64Decode(record.certificate),
       },
-    });
+    }, outerHeaders);
   }
-  return deps.upload(raw);
+
+  // The header shows you the Bcc list in Sent; the server takes it off what
+  // it delivers (RFC 8621 §7.5), as for any other message.
+  const bcc = choice.encrypt ? (outgoing.bcc ?? []).filter((r) => !!r.email.trim()) : [];
+  const rawBlobId = await deps.upload(await build(shared, bcc.length ? [formatHeader('Bcc', bcc.map(formatAddress).join(', '))] : []));
+  if (!choice.encrypt || hidden.length === 0) return { rawBlobId };
+  const bccCopies: BccCopy[] = [];
+  for (const recipient of hidden) bccCopies.push({ recipient, blobId: await deps.upload(await build([recipient])) });
+  return { rawBlobId, bccCopies };
+}
+
+/** The header block of a raw message without `field`, folded lines included. */
+function withoutHeader(block: string, field: string): string {
+  return block.replace(new RegExp(`^${field}:[^\\r\\n]*(?:\\r?\\n[ \\t][^\\r\\n]*)*\\r?\\n?`, 'gim'), '');
+}
+
+/**
+ * The messages for the Bcc recipients once more, from the encrypted message
+ * in Sent: to send them at another time. Needs the own key unlocked.
+ */
+export async function rebuildBccCopies(
+  raw: Uint8Array,
+  fromEmail: string,
+  recipients: string[],
+  deps: { contacts?: ContactCard[]; upload: (bytes: Uint8Array) => Promise<string> },
+): Promise<BccCopy[]> {
+  const text = bytesToBinary(raw);
+  const end = text.search(/\r?\n\r?\n/);
+  const head = withoutHeader(`${text.slice(0, end)}\r\n`, 'Bcc');
+  const pgp = detectPgp(raw);
+  const mode: SecureMode = pgp.kind === 'pgp-mime-encrypted' ? 'pgp' : 'smime';
+  const own = ownKeyFor(mode, fromEmail);
+  if (!own) throw new SecureSendError('no-own-key', `No key of yours for ${fromEmail}`);
+  const { missing } = resolveRecipientKeys(mode, recipients, deps.contacts);
+  if (missing.length) throw new SecureSendError('missing-recipients', `No key for ${missing.join(', ')}`, missing);
+  const keysOf = (recipient: string) => resolveRecipientKeys(mode, [recipient], deps.contacts).found;
+
+  let build: (recipient: string) => Promise<Uint8Array>;
+  if (pgp.kind === 'pgp-mime-encrypted') {
+    const record = own as PgpKeyRecord;
+    const key = unlockedPgpKey(record.id);
+    if (!key) throw new SecureSendError('locked', 'Unlock your PGP key');
+    const { data, signature } = await decryptMessage({ armoredMessage: pgp.ciphertext, decryptionKeys: [key], verificationKeysArmored: [] });
+    build = async (recipient) => {
+      const armored = await encryptBytes({
+        data, recipientPublicKeysArmored: [...(keysOf(recipient) as string[]), record.publicKeyArmored], signingKey: signature.status === 'none' ? null : key,
+      });
+      return binaryToBytes(head + text.slice(end).replace(pgp.ciphertext, () => toCrlf(armored).trimEnd()).replace(/^\r?\n/, ''));
+    };
+  } else {
+    const record = own as SmimeCertRecord;
+    const unlocked = unlockedSmimeKey(record.id);
+    if (!unlocked) throw new SecureSendError('locked', 'Unlock your S/MIME key');
+    const cms = await import('./smime/cms');
+    const certificate = base64Decode(record.certificate);
+    const { mimeBytes } = await cms.smimeDecrypt(decodeBody(parseEntity(text)), [{ id: record.id, certificate, pkcs8: unlocked.pkcs8 }]);
+    build = async (recipient) => {
+      const enveloped = await cms.smimeEncrypt(mimeBytes, keysOf(recipient) as Uint8Array[], certificate);
+      return binaryToBytes(`${head}\r\n${base64Encode(enveloped)}\r\n`);
+    };
+  }
+  const copies: BccCopy[] = [];
+  for (const recipient of recipients) copies.push({ recipient, blobId: await deps.upload(await build(recipient)) });
+  return copies;
 }

@@ -6,13 +6,15 @@
 
 import { create } from 'zustand';
 import {
-  cancelScheduledSend, getFullEmail, rescheduleScheduledSend, restoreEmailToDraft,
+  cancelScheduledSend, getFullEmail, restoreEmailToDraft,
   type SendEmailResult,
 } from '../api/email';
+import { cancelBccCopies, type HeldBccCopy } from '../api/bcc-copies';
 import { jmapClient } from '../api/jmap-client';
 import { NoLongerScheduledError } from '../api/jmap-result';
 import { pruneEmailSubmissions } from '../api/submissions';
 import type { EmailAddress, Mailbox } from '../api/types';
+import { bccStillSentMessage, missedBccNotice, rescheduleWithCopies, withoutRecipients } from '../lib/bcc-copy-actions';
 import { draftContextFromEmail } from '../lib/draft-context';
 import { composerLoginMoved, servedLoginOf } from '../lib/draft-login';
 import { mailboxesOfAccount } from '../lib/mailbox-tree';
@@ -47,10 +49,14 @@ export interface PendingUndoSend {
   /** Milliseconds the message is held (drives the snackbar timer). */
   delaySeconds: number;
   createdAt: number;
+  /** The copies of an encrypted message's Bcc recipients, held along with it. */
+  bccCopies?: HeldBccCopy[];
+  /** Where a copy lies while it is submitted again for "Send now". */
+  draftsMailboxId?: string;
 }
 
 /** What the sender knows about a held send beyond the server's answer. */
-export type HeldSendDetails = Pick<PendingUndoSend, 'identityId' | 'accountId' | 'from' | 'to' | 'login'>;
+export type HeldSendDetails = Pick<PendingUndoSend, 'identityId' | 'accountId' | 'from' | 'to' | 'login' | 'draftsMailboxId'>;
 
 /** The login the JMAP client works for now, or the registry's active one while it connects. */
 export function currentSendLogin(): string | null {
@@ -98,6 +104,8 @@ interface SendUndoState {
   busy: boolean;
   /** Set after an undo so the composer can be reopened with the draft. */
   restoredEmailId: string | null;
+  /** Bcc recipients of the undone message whose copy could not be cancelled. */
+  stillSentTo: string[];
   setPending: (entry: PendingUndoSend) => void;
   /**
    * Offer undo for a send held by the undo-send delay. Records nothing, and
@@ -120,6 +128,7 @@ export const useSendUndoStore = create<SendUndoState>((set, get) => ({
   pending: null,
   busy: false,
   restoredEmailId: null,
+  stillSentTo: [],
 
   setPending: (entry) => set({ pending: entry, restoredEmailId: null }),
   recordHeldSend: (result, holdForSeconds, details) => {
@@ -135,6 +144,7 @@ export const useSendUndoStore = create<SendUndoState>((set, get) => ({
       sendAt: result.sendAt,
       delaySeconds: holdForSeconds,
       createdAt: Date.now(),
+      ...(result.bccCopies?.length ? { bccCopies: result.bccCopies } : {}),
     });
     return true;
   },
@@ -150,7 +160,13 @@ export const useSendUndoStore = create<SendUndoState>((set, get) => ({
     set({ busy: true });
     try {
       await cancelScheduledSend(entry.emailSubmissionId, entry.accountId);
-      set({ pending: null, busy: false, restoredEmailId: entry.emailId });
+      const left = entry.bccCopies?.length
+        ? (await cancelBccCopies(entry.bccCopies, entry.accountId ?? jmapClient.accountId)).map((c) => c.recipient)
+        : [];
+      if (left.length > 0) {
+        toast.warning(t('scheduled.send_cancelled', 'Send cancelled'), { message: bccStillSentMessage(left, t), duration: 10_000 });
+      }
+      set({ pending: null, busy: false, restoredEmailId: entry.emailId, stillSentTo: left });
       void pruneEmailSubmissions();
       return true;
     } catch (err) {
@@ -174,7 +190,7 @@ export const useSendUndoStore = create<SendUndoState>((set, get) => ({
     }
     set({ busy: true });
     try {
-      const result = await rescheduleScheduledSend(
+      const result = await rescheduleWithCopies(
         {
           emailSubmissionId: entry.emailSubmissionId,
           emailId: entry.emailId,
@@ -182,8 +198,10 @@ export const useSendUndoStore = create<SendUndoState>((set, get) => ({
           from: entry.from,
           to: entry.to,
           accountId: entry.accountId,
+          bccCopies: entry.bccCopies,
         },
         0,
+        entry.draftsMailboxId,
       );
       set({ pending: null, busy: false });
       void pruneEmailSubmissions();
@@ -192,6 +210,10 @@ export const useSendUndoStore = create<SendUndoState>((set, get) => ({
       if (result.refusedRecipients?.length) {
         const { title, message } = partlyRefusedWarning(result.refusedRecipients, t);
         toast.warning(title, { message, duration: 10_000 });
+      }
+      if (result.missedBcc?.length) {
+        const { title, message } = missedBccNotice(result.missedBcc, t);
+        toast.error(title, { message, duration: 10_000 });
       }
       return true;
     } catch (err) {
@@ -245,7 +267,9 @@ export async function restoreUndoneSend(
     );
   }
   try {
-    return draftContextFromEmail(await getFullEmail(entry.emailId, accountId), accountId);
+    const draft = draftContextFromEmail(await getFullEmail(entry.emailId, accountId), accountId);
+    const { restoredEmailId, stillSentTo } = useSendUndoStore.getState();
+    return restoredEmailId === entry.emailId ? { ...draft, bcc: withoutRecipients(draft.bcc, stillSentTo) } : draft;
   } catch (err) {
     if (drafts) throw new RestoredNotLoadedError(err);
     throw err;

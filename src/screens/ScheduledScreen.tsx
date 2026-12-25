@@ -10,10 +10,10 @@ import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import type { RootStackParamList } from '../navigation/types';
 import {
   listScheduledEmails,
-  rescheduleScheduledSend,
   getFullEmail,
   type ScheduledEmail,
 } from '../api/email';
+import type { BccCopy, MissedBccCopy } from '../api/bcc-copies';
 import { jmapClient, ScheduleTooLateError, SubmissionQuotaError } from '../api/jmap-client';
 import { NoLongerScheduledError, RecipientsRefusedError, type RefusedRecipient } from '../api/jmap-result';
 import { partlyRefusedWarning, rescheduleFailureNotice, sendFailureMessage } from '../lib/send-failure-message';
@@ -32,7 +32,15 @@ import { isPendingSend, sameScheduledSend, scheduledSendKey } from '../lib/sched
 import { rescheduleErrorNotice, rescheduleLostMessage, restoredSubmission } from '../lib/compose-reschedule';
 import { cancelScheduledToDrafts, scheduledAccountOverride } from '../lib/compose-scheduled';
 import { useBackWhileFocused } from '../lib/use-back-while-focused';
-import { loginMovedFrom } from '../lib/compose-login';
+import { loginMovedFrom, uploadBytesForLogin } from '../lib/compose-login';
+import { bccStillSentMessage, missedBccNotice, rescheduleWithCopies, withoutRecipients } from '../lib/bcc-copy-actions';
+import { rebuildBccCopies, SecureSendError } from '../lib/crypto/compose-secure';
+import { ownKeyFor, unlockIfUnprotected } from '../lib/crypto/keyring';
+import { secureKindHint } from '../lib/crypto/secure-message';
+import { fetchBlobBytes } from '../lib/email-export';
+import { mailboxesOfAccount } from '../lib/mailbox-tree';
+import { UnlockCancelledError, useUnlockKey } from '../components/crypto/use-unlock-key';
+import { useContactsStore } from '../stores/contacts-store';
 import { servedLoginOf } from '../lib/draft-login';
 import { stayInLogin } from '../lib/login-guard';
 import { useAuthStore } from '../stores/auth-store';
@@ -71,6 +79,7 @@ export default function ScheduledScreen({ navigation }: Props) {
   const [viewEmail, setViewEmail] = React.useState<Email | null>(null);
   const [viewError, setViewError] = React.useState<string | null>(null);
   const viewSeq = React.useRef(0);
+  const unlocking = useUnlockKey();
   // The login the rows were read for. Submission and email ids repeat across
   // logins: after a switch (a notification or link for another account) the
   // rows on screen are the old login's, and acting on them would cancel or
@@ -176,6 +185,11 @@ export default function ScheduledScreen({ navigation }: Props) {
     try {
       await action();
     } catch (e) {
+      if (e instanceof UnlockCancelledError) return;
+      if (e instanceof SecureSendError && e.code === 'missing-recipients') {
+        Alert.alert(failTitle, t('email_composer.secure_missing_keys', 'No key for {recipients}. Import one under Settings → Encryption.', { recipients: (e.detail ?? []).join(', ') }));
+        return;
+      }
       // A failed reschedule or "Send now" put the original back under a new
       // id, or could not, and the message is back in Drafts (#1308).
       const restored = restoredSubmission(e);
@@ -235,13 +249,38 @@ export default function ScheduledScreen({ navigation }: Props) {
     toast.warning(title, { message, duration: 10_000 });
   };
 
+  /** Bcc recipients whose copy could not be cancelled with the message. */
+  const warnStillSent = (recipients: string[] | undefined) => {
+    if (recipients?.length) Alert.alert(t('scheduled.send_cancelled', 'Send cancelled'), bccStillSentMessage(recipients, t));
+  };
+  const alertMissed = (missed: MissedBccCopy[] | undefined) => {
+    if (!missed?.length) return;
+    const { title, message } = missedBccNotice(missed, t);
+    Alert.alert(title, message);
+  };
+  const draftsOf = (item: ScheduledEmail): string | undefined => {
+    const drafts = mailboxesOfAccount(mailboxes, scheduledAccountOverride(item, jmapClient.accountId)).find((m) => m.role === 'drafts');
+    return drafts ? drafts.originalId ?? drafts.id : undefined;
+  };
+  /** The Bcc copies of an encrypted message once more, from the one in Sent. */
+  const remakeCopies = async (item: ScheduledEmail, recipients: string[]): Promise<BccCopy[]> => {
+    const email = await getFullEmail(item.emailId, item.accountId);
+    const own = ownKeyFor(secureKindHint(email) ?? 'smime', email.from?.[0]?.email ?? '');
+    if (own && !(await unlockIfUnprotected(own)) && !(await unlocking.ask(own))) throw new UnlockCancelledError();
+    const raw = await fetchBlobBytes(email.blobId!, 'message.eml', 'message/rfc822', item.accountId);
+    return rebuildBccCopies(raw, email.from?.[0]?.email ?? '', recipients, {
+      contacts: useContactsStore.getState().contacts,
+      upload: async (bytes) => (await uploadBytesForLogin(ownerRef.current, bytes, 'message/rfc822', item.accountId)).blobId,
+    });
+  };
+
   // Submission ids repeat across accounts: a row is its account and id.
   const removeItem = (item: ScheduledEmail) => {
     setItems((prev) => prev.filter((i) => !sameScheduledSend(i, item)));
     // It is gone from Scheduled: the view of it closes too.
     setViewing((v) => (v && sameScheduledSend(v, item) ? null : v));
   };
-  const updateItem = (item: ScheduledEmail, patch: Pick<ScheduledEmail, 'emailSubmissionId' | 'sendAt'>) => {
+  const updateItem = (item: ScheduledEmail, patch: Pick<ScheduledEmail, 'emailSubmissionId' | 'sendAt'> & { bccCopies?: ScheduledEmail['bccCopies'] }) => {
     setItems((prev) => prev
       .map((i) => (sameScheduledSend(i, item) ? { ...i, ...patch } : i))
       .sort((a, b) => new Date(a.sendAt).getTime() - new Date(b.sendAt).getTime()));
@@ -263,9 +302,10 @@ export default function ScheduledScreen({ navigation }: Props) {
           onPress: inThisLogin(() => {
             void runAction(item, async () => {
               const stay = stayInLogin(jmapClient, ownerRef.current);
-              const { inDrafts, moveError } = await cancelScheduledToDrafts(item, mailboxes, jmapClient.accountId, stay);
+              const { inDrafts, moveError, stillSentTo } = await cancelScheduledToDrafts(item, mailboxes, jmapClient.accountId, stay);
               clearUndoFor(item);
               removeItem(item);
+              warnStillSent(stillSentTo);
               if (moveError) {
                 // Not scheduled any more either way: it just stayed in Sent.
                 toast.warning(
@@ -289,10 +329,11 @@ export default function ScheduledScreen({ navigation }: Props) {
 
   const onSendNow = (item: ScheduledEmail) => {
     void runAction(item, async () => {
-      const result = await rescheduleScheduledSend(item, 0);
+      const result = await rescheduleWithCopies(item, 0, draftsOf(item), (recipients) => remakeCopies(item, recipients));
       clearUndoFor(item);
       removeItem(item);
       warnRefused(result.refusedRecipients);
+      alertMissed(result.missedBcc);
     }, t('scheduled.send_now_failed', 'Could not send now'));
   };
 
@@ -314,13 +355,15 @@ export default function ScheduledScreen({ navigation }: Props) {
       return;
     }
     void runAction(item, async () => {
-      const result = await rescheduleScheduledSend(item, seconds);
+      const result = await rescheduleWithCopies(item, seconds, draftsOf(item), (recipients) => remakeCopies(item, recipients));
       clearUndoFor(item);
       updateItem(item, {
         emailSubmissionId: result.emailSubmissionId ?? item.emailSubmissionId,
         sendAt: result.sendAt ?? date.toISOString(),
+        bccCopies: result.bccCopies,
       });
       warnRefused(result.refusedRecipients);
+      alertMissed(result.missedBcc);
     }, t('scheduled.reschedule_failed', 'Reschedule failed'));
   };
 
@@ -330,10 +373,11 @@ export default function ScheduledScreen({ navigation }: Props) {
     void runAction(item, async () => {
       // A message held in a shared account goes back to that account's Drafts.
       const stay = stayInLogin(jmapClient, ownerRef.current);
-      const { inDrafts, moveError } = await cancelScheduledToDrafts(item, mailboxes, jmapClient.accountId, stay);
+      const { inDrafts, moveError, stillSentTo } = await cancelScheduledToDrafts(item, mailboxes, jmapClient.accountId, stay);
       clearUndoFor(item);
       // It is not sent any more, whether or not it opens below.
       removeItem(item);
+      warnStillSent(stillSentTo);
       if (moveError) {
         // Opening it in the composer would edit the copy in Sent.
         toast.warning(
@@ -356,7 +400,8 @@ export default function ScheduledScreen({ navigation }: Props) {
         });
         return;
       }
-      navigation.replace('Compose', { draft: draftContextFromEmail(email, scheduledAccountOverride(item, jmapClient.accountId)) });
+      const draft = draftContextFromEmail(email, scheduledAccountOverride(item, jmapClient.accountId));
+      navigation.replace('Compose', { draft: { ...draft, bcc: withoutRecipients(draft.bcc, stillSentTo ?? []) } });
     }, t('scheduled.edit_failed', 'Could not open the message for editing'));
   };
 
@@ -473,6 +518,7 @@ export default function ScheduledScreen({ navigation }: Props) {
 
   return (
     <SafeAreaView style={styles.container} edges={['top', 'left', 'right']}>
+      {unlocking.dialog}
       {viewing ? (
         <ScheduledMessageView
           item={viewing}

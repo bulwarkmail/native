@@ -66,7 +66,7 @@ import { markAnsweredByInReplyTo, markEarlierUnreadInThread } from '../lib/mark-
 import { showDraftSavedNotice } from '../lib/compose-draft-close-notice';
 import { jmapClient, RequestTimeoutError, ScheduleTooLateError } from '../api/jmap-client';
 import { pruneEmailSubmissions } from '../api/submissions';
-import { composerSendFailureMessage, partlyRefusedWarning } from '../lib/send-failure-message';
+import { composerSendFailureMessage, mayHaveGoneOut, partlyRefusedWarning } from '../lib/send-failure-message';
 import { buildReplyRecipients, type ReplySource } from '../lib/reply-recipients';
 import { buildReplySubject, buildForwardSubject } from '../lib/subject-prefix';
 import { computeReplyThreadingHeaders, generateMessageId, stripMessageIdBrackets } from '../lib/email-threading';
@@ -111,7 +111,8 @@ import type { DirectoryEntry } from '../lib/contact-directory';
 import Dialog from '../components/Dialog';
 import { UnlockKeyDialog } from '../components/crypto/UnlockKeyDialog';
 import { ownKeyFor, isUnlocked, needsPassphrase, unlock } from '../lib/crypto/keyring';
-import { prepareSecureSend, resolveRecipientKeys, SecureSendError, type SecureChoice } from '../lib/crypto/compose-secure';
+import { prepareSecureSend, resolveRecipientKeys, SecureSendError, type SecureChoice, type SecureSend } from '../lib/crypto/compose-secure';
+import { missedBccNotice } from '../lib/bcc-copy-actions';
 import type { SecureMode } from '../lib/crypto/secure-send';
 import { useCryptoKeysStore, type CryptoKeyRecord } from '../stores/crypto-keys-store';
 import { fetchBlobBytes } from '../lib/email-export';
@@ -1839,11 +1840,11 @@ export default function ComposeScreen({ route, navigation }: Props) {
   };
 
   /**
-   * Build, sign/encrypt and upload the raw message for a secure send
-   * (#58); the blob id for sendEmail, or null when the user was told why
-   * it can't go out.
+   * Build, sign/encrypt and upload the raw messages for a secure send
+   * (#58), for sendEmail, or null when the user was told why it can't go
+   * out.
    */
-  const prepareSecureBlob = async (choice: SecureChoice, outgoing: OutgoingEmail, accountId: string | undefined): Promise<string | null> => {
+  const prepareSecureBlob = async (choice: SecureChoice, outgoing: OutgoingEmail, accountId: string | undefined): Promise<SecureSend | null> => {
     const title = t('email_composer.secure_failed_title', 'Cannot sign or encrypt');
     const own = ownKeyFor(choice.mode, outgoing.from[0]?.email ?? '');
     if (!own) {
@@ -3283,6 +3284,8 @@ export default function ComposeScreen({ route, navigation }: Props) {
     };
 
     setSending(true);
+    // The signed or encrypted messages, once the send request is on its way.
+    let submitted: SecureSend | undefined;
     try {
       const outgoing = buildOutgoing(primaryIdentity, liveBodyHtml, { forDraft: false });
       const secureChoice: SecureChoice | null = secureSign || secureEncrypt
@@ -3339,14 +3342,14 @@ export default function ComposeScreen({ route, navigation }: Props) {
         }
       }
       const submissionAccountId = target.accountId ?? jmapClient.connectedAccountId ?? undefined;
-      let rawBlobId: string | undefined;
+      let secureSend: SecureSend | undefined;
       if (secureChoice) {
-        const blobId = await prepareSecureBlob(secureChoice, outgoing, target.accountId);
-        if (!blobId) return;
+        const prepared = await prepareSecureBlob(secureChoice, outgoing, target.accountId);
+        if (!prepared) return;
         if (discardedRef.current || refuseSendAfterSwitch()) return;
-        rawBlobId = blobId;
+        secureSend = prepared;
       }
-      if (sendLabel?.requireEncryption && !rawBlobId) {
+      if (sendLabel?.requireEncryption && !secureSend) {
         toast.error(t('classification.encryption_required', 'This label requires encryption. Enable S/MIME or OpenPGP encryption in the composer.'));
         return;
       }
@@ -3354,6 +3357,7 @@ export default function ComposeScreen({ route, navigation }: Props) {
       // The server counts a hold from now: the questions above took time.
       const holdFor = scheduledAt ? resolveHoldForScheduledAt(scheduledAt) : holdForSeconds;
       if (holdFor === null) return;
+      submitted = secureSend;
       const result = await sendEmail(
         outgoing,
         target.identityId,
@@ -3368,7 +3372,7 @@ export default function ComposeScreen({ route, navigation }: Props) {
           // hides the toggles the account's submission extensions lack).
           requestDsn: requestDsn && supportsSubmissionExtension('DSN', target.accountId),
           requireTls: requireTls && supportsSubmissionExtension('REQUIRETLS', target.accountId),
-          rawBlobId,
+          ...secureSend,
         },
       );
       draftIdRef.current = null;
@@ -3384,6 +3388,12 @@ export default function ComposeScreen({ route, navigation }: Props) {
       if (refused.length > 0) {
         const { title, message } = partlyRefusedWarning(refused, t);
         toast.warning(title, { message, duration: 10_000 });
+      }
+      // The message is out, but not for these: nothing sends it to them again.
+      const missedBcc = result.missedBcc ?? [];
+      if (missedBcc.length > 0) {
+        const { title, message } = missedBccNotice(missedBcc, t);
+        Alert.alert(title, message);
       }
       // A switch during the send: the original's id and the trusted senders
       // book below are the other login's now.
@@ -3438,8 +3448,9 @@ export default function ComposeScreen({ route, navigation }: Props) {
           login: ownerLoginRef.current,
           from: outgoing.from,
           to: [...outgoing.to, ...(outgoing.cc ?? []), ...(outgoing.bcc ?? [])],
+          draftsMailboxId: target.accountId ? target.draftsMailboxId : draftsMailbox?.id,
         });
-      } else if (refused.length === 0) {
+      } else if (refused.length === 0 && missedBcc.length === 0) {
         // Held sends get the undo bar instead (webmail b03a0c1d), and refused
         // recipients the warning above.
         toast.success(t('notifications.email_sent', 'Email sent successfully'));
@@ -3453,7 +3464,13 @@ export default function ComposeScreen({ route, navigation }: Props) {
         && queueForLater(queuedOutgoing, true)) {
         return;
       }
-      if (e instanceof RequestTimeoutError) {
+      // The Bcc recipients' own messages wait for the server's answer, so
+      // whatever became of this one, they didn't get theirs.
+      const bccNotSent = submitted?.bccCopies?.length
+        ? `\n\n${missedBccNotice(submitted.bccCopies, t).message}`
+        : '';
+      const answerLost = secureEncrypt && !!submitted && mayHaveGoneOut(e, true);
+      if (e instanceof RequestTimeoutError || answerLost) {
         // The request may have reached the server; a blind retry would send
         // the message twice (#702).
         Alert.alert(
@@ -3461,7 +3478,7 @@ export default function ComposeScreen({ route, navigation }: Props) {
           t(
             'email_composer.send_timeout_body',
             'The message may already have gone out. Check your Sent folder before sending it again.',
-          ),
+          ) + bccNotSent,
         );
         return;
       }
@@ -3473,7 +3490,7 @@ export default function ComposeScreen({ route, navigation }: Props) {
           t(
             'email_composer.send_unconfirmed_body',
             'The server did not confirm the send. Check your Sent folder before sending again. Your draft has been kept.',
-          ),
+          ) + bccNotSent,
         );
         return;
       }

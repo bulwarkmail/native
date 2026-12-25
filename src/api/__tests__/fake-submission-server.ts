@@ -281,6 +281,10 @@ export function createFakeSubmissionServer(options: {
           if ('keywords/$draft' in update) delete email.keywords.$draft;
           extra.push(['Email/set', { accountId, updated: { [emailId]: null } }, callId]);
         }
+        if ((args.onSuccessDestroyEmail as string[] | undefined)?.includes(`#${creationId}`)) {
+          emails.delete(emailId);
+          extra.push(['Email/set', { accountId, destroyed: [emailId] }, callId]);
+        }
       }
     }
     for (const [id, patch] of Object.entries((args.update ?? {}) as Record<string, Record<string, any>>)) {
