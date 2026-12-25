@@ -143,6 +143,12 @@ import {
   shareLocalFile, writePreviewFile,
 } from '../email-export';
 
+/** A temp file's path: a folder of its own in the exports cache. */
+const tempFile = (name: string) => expect.stringMatching(
+  new RegExp(`^file:///cache/bulwark-exports/preview-[^/]+/${name.replace('.', '\\.')}$`),
+);
+const tempDir = expect.stringMatching(/^file:\/\/\/cache\/bulwark-exports\/preview-[^/]+\/$/);
+
 const VIEW = 'android.intent.action.VIEW';
 const FLAG_GRANT_READ_URI_PERMISSION = 0x00000001;
 
@@ -173,10 +179,28 @@ describe('shareAttachment (preview)', () => {
     await shareAttachment('blob-2', 'weird.xyz', 'application/x-weird');
 
     // file:// — expo-sharing rejects content:// URLs outright.
-    expect(Sharing.shareAsync).toHaveBeenCalledWith('file:///cache/bulwark-exports/weird.xyz', {
+    expect(Sharing.shareAsync).toHaveBeenCalledWith(tempFile('weird.xyz'), {
       mimeType: 'application/x-weird',
       dialogTitle: 'weird.xyz',
     });
+  });
+
+  it('keeps a file shared a second time until the second app had time to read it', async () => {
+    vi.mocked(IntentLauncher.startActivityAsync).mockRejectedValue(new Error('No Activity found to handle Intent'));
+    vi.useFakeTimers();
+    try {
+      fsState.deleted.length = 0;
+      await shareAttachment('blob-2', 'weird.xyz', 'application/x-weird');
+      vi.advanceTimersByTime(50_000);
+      await shareAttachment('blob-2', 'weird.xyz', 'application/x-weird');
+      vi.advanceTimersByTime(10_000);
+
+      const [[first], [second]] = vi.mocked(Sharing.shareAsync).mock.calls;
+      expect(first).not.toBe(second);
+      expect(fsState.deleted).toEqual([first.replace('weird.xyz', '')]);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('surfaces a download failure instead of silently falling back', async () => {
@@ -236,7 +260,7 @@ describe('shareAttachment (preview)', () => {
     await shareAttachment('blob-4', 'photo.jpg', 'image/jpeg');
 
     expect(IntentLauncher.startActivityAsync).not.toHaveBeenCalled();
-    expect(Sharing.shareAsync).toHaveBeenCalledWith('file:///cache/bulwark-exports/photo.jpg', {
+    expect(Sharing.shareAsync).toHaveBeenCalledWith(tempFile('photo.jpg'), {
       mimeType: 'image/jpeg',
       dialogTitle: 'photo.jpg',
     });
@@ -262,7 +286,7 @@ describe('downloadAttachment (save a copy)', () => {
     expect(IntentLauncher.startActivityAsync).not.toHaveBeenCalled();
     expect(fsState.saved).toEqual([{ folder: 'content://tree/Download/', name: 'report.pdf', mimeType: 'application/pdf', bytes: 3 }]);
     // The download it copied from is gone.
-    expect(fsState.deleted).toEqual(['file:///cache/bulwark-exports/report.pdf']);
+    expect(fsState.deleted).toEqual([tempDir]);
 
     await downloadAttachment('blob-6', 'other.pdf', 'application/pdf');
     expect(fsState.picker.asked).toEqual([undefined, 'content://tree/Download/']);
@@ -283,12 +307,12 @@ describe('downloadAttachment (save a copy)', () => {
 
     expect(fsState.picker.asked).toEqual([]);
     expect(fsState.saved).toEqual([]);
-    expect(Sharing.shareAsync).toHaveBeenCalledWith('file:///cache/bulwark-exports/report.pdf', {
+    expect(Sharing.shareAsync).toHaveBeenCalledWith(tempFile('report.pdf'), {
       mimeType: 'application/pdf',
       dialogTitle: 'report.pdf',
     });
     // The app keeps no copy of its own.
-    expect(fsState.deleted).toEqual(['file:///cache/bulwark-exports/report.pdf']);
+    expect(fsState.deleted).toEqual([tempDir]);
   });
 });
 
