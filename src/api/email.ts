@@ -1,6 +1,6 @@
 import { jmapClient } from './jmap-client';
 import {
-  assertSetResult, batched, failedIdsOf, JMAPMethodError, JMAPSetError, NoLongerScheduledError, parseHoldLimit, RecipientsRefusedError,
+  assertSetResult, batched, failedIdsOf, isAccountAccessDenial, jmapErrorType, JMAPMethodError, JMAPSetError, NoLongerScheduledError, parseHoldLimit, RecipientsRefusedError,
   requireMethodResult, ScheduleTooLateError, type RefusedRecipient,
 } from './jmap-result';
 import { keywordPointer, mailboxPointer } from './patch-pointer';
@@ -312,11 +312,11 @@ export async function getMailboxesWithState(
  * Every folder of every shared/group account in this session, ready to merge
  * into the sidebar next to the user's own. One request carrying a Mailbox/get
  * per account, chunked to the server's maxCallsInRequest. An account that
- * errors (revoked access, server hiccup) is skipped rather than sinking the
- * whole list. An account whose get hit the server's limit is read again in
- * query pages.
+ * errors is skipped rather than sinking the whole list; `onFailed` names it
+ * unless it refused access, as its folders are then missing here, not gone.
+ * An account whose get hit the server's limit is read again in query pages.
  */
-export async function getSharedMailboxes(): Promise<Mailbox[]> {
+export async function getSharedMailboxes(onFailed?: (accountId: string) => void): Promise<Mailbox[]> {
   const accounts = jmapClient.getSharedMailAccounts();
   if (accounts.length === 0) return [];
 
@@ -331,23 +331,28 @@ export async function getSharedMailboxes(): Promise<Mailbox[]> {
         String(idx),
       ]),
     );
+    const unanswered = new Set(chunk.map((acc) => acc.id));
     for (const [name, response, callId] of res.methodResponses) {
       const acc = chunk[Number(callId)];
       if (!acc) continue;
+      unanswered.delete(acc.id);
       let body = response as Record<string, any>;
       if (mailboxListCapped([name, response], maxInGet())) {
         try {
           body = await fetchMailboxTree(acc.id);
-        } catch {
+        } catch (err) {
+          if (!isAccountAccessDenial(jmapErrorType(err))) onFailed?.(acc.id);
           continue;
         }
       } else if (name !== 'Mailbox/get') {
+        if (!isAccountAccessDenial(body.type)) onFailed?.(acc.id);
         continue;
       }
       for (const m of (body.list as Mailbox[]) ?? []) {
         out.push(tagMailbox(m, acc.id, acc.name, true));
       }
     }
+    for (const id of unanswered) onFailed?.(id);
   }
   return out;
 }

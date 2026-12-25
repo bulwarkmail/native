@@ -3312,12 +3312,21 @@ async function fetchMailboxesImpl(activeAccountId: string): Promise<void> {
 
 // Shared/group accounts have their own Mailbox state tokens, and there are
 // only ever a handful of them, so they're re-read in full rather than diffed.
-// Failing to reach one must not lose the own folders.
+// Failing to reach one must not lose the own folders, nor its own: they are
+// shown as they were until it answers again.
 async function fetchSharedMailboxesImpl(activeAccountId: string): Promise<void> {
   const get = useEmailStore.getState;
   try {
-    const shared = await getSharedMailboxes();
+    const failed = new Set<string>();
+    let shared = await getSharedMailboxes((accountId) => failed.add(accountId));
     if (get().activeAccountId !== activeAccountId) return;
+    const shown = get().mailboxes.filter((m) => m.isShared);
+    const kept = shown.filter((m) => !!m.accountId && failed.has(m.accountId));
+    if (kept.length > 0) {
+      // Each account stays where it was in the sidebar.
+      const order = [...new Set([...shown, ...shared].map((m) => m.accountId))];
+      shared = [...shared, ...kept].sort((a, b) => order.indexOf(a.accountId) - order.indexOf(b.accountId));
+    }
     useEmailStore.setState({ mailboxes: [...get().mailboxes.filter((m) => !m.isShared), ...shared] });
   } catch (err) {
     console.warn('[email-store] shared mailbox fetch failed:', err);

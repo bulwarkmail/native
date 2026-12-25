@@ -134,10 +134,26 @@ describe('email operations', () => {
         ],
       });
 
-      const result = await getSharedMailboxes();
+      const failed: string[] = [];
+      const result = await getSharedMailboxes((id) => failed.push(id));
 
       expect(result.map((m) => m.id)).toEqual(['grp-2:mb-9']);
       expect(result[0].accountName).toBe('Sales');
+      // It has no folders for this user, which is an answer.
+      expect(failed).toEqual([]);
+    });
+
+    it('names the account whose folders could not be read for the moment', async () => {
+      mockShared.mockReturnValue([{ id: 'grp-1', name: 'Support' }, { id: 'grp-2', name: 'Sales' }]);
+      mockRequest.mockResolvedValue({
+        methodResponses: [
+          ['error', { type: 'serverUnavailable' }, '0'],
+          ['Mailbox/get', { list: [{ id: 'mb-9', name: 'Inbox', role: 'inbox' }] }, '1'],
+        ],
+      });
+      const failed: string[] = [];
+      await getSharedMailboxes((id) => failed.push(id));
+      expect(failed).toEqual(['grp-1']);
     });
 
     it('chunks requests to maxCallsInRequest', async () => {

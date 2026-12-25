@@ -1867,6 +1867,20 @@ describe('email-store', () => {
       expect(useEmailStore.getState().mailboxes).toEqual([ownInbox, sharedInbox]);
     });
 
+    it('keeps the folders of a shared account that fails while others answer', async () => {
+      const other = { ...sharedInbox, id: 'grp-2:s-inbox', accountId: 'grp-2' };
+      useEmailStore.setState({ mailboxes: [ownInbox, sharedInbox, other] });
+      mockGetMailboxesWithState.mockResolvedValue({ list: [ownInbox], state: 'mb-1' });
+      mockGetSharedMailboxes.mockImplementationOnce(async (onFailed: (id: string) => void) => {
+        onFailed('grp-1');
+        return [other];
+      });
+
+      await useEmailStore.getState().fetchMailboxes();
+
+      expect(useEmailStore.getState().mailboxes).toEqual([ownInbox, sharedInbox, other]);
+    });
+
     it('keeps the own folders when a shared account cannot be reached', async () => {
       mockGetMailboxesWithState.mockResolvedValue({ list: [ownInbox], state: 'mb-1' });
       mockGetSharedMailboxes.mockRejectedValue(new Error('Session expired'));
