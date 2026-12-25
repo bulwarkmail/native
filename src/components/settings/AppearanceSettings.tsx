@@ -108,7 +108,13 @@ export function AppearanceSettings() {
   const widgetOpacity = useSettingsStore((s) => s.widgetOpacity);
   const widgetOpacities = useSettingsStore((s) => s.widgetOpacities);
   const setWidgetOpacityOverride = useSettingsStore((s) => s.setWidgetOpacityOverride);
-  const [showWidgetOverrides, setShowWidgetOverrides] = React.useState(false);
+  const [widgetOverridesOpen, setWidgetOverridesOpen] = React.useState(false);
+  const hasWidgetOverrides = Object.keys(widgetOpacities).length > 0;
+  const showWidgetOverrides = widgetOverridesOpen || hasWidgetOverrides;
+  const toggleWidgetOverrides = (on: boolean) => {
+    setWidgetOverridesOpen(on);
+    if (!on && hasWidgetOverrides) update('widgetOpacities', {});
+  };
   const hydrated = useSettingsStore((s) => s.hydrated);
   const hydrate = useSettingsStore((s) => s.hydrate);
 
@@ -204,7 +210,7 @@ export function AppearanceSettings() {
         >
           <ToggleSwitch
             checked={showWidgetOverrides}
-            onChange={setShowWidgetOverrides}
+            onChange={toggleWidgetOverrides}
             accessibilityLabel={t('settings.appearance.widget_opacity.per_widget', 'Per-widget opacity')}
           />
         </SettingItem>
@@ -218,7 +224,11 @@ export function AppearanceSettings() {
             >
               <Select
                 value={override === undefined ? 'default' : String(override)}
-                onChange={(v) => setWidgetOpacityOverride(item.name, v === 'default' ? null : (Number(v) as WidgetOpacity))}
+                onChange={(v) => {
+                  // The rows stay when the last own value goes back to the default.
+                  setWidgetOverridesOpen(true);
+                  setWidgetOpacityOverride(item.name, v === 'default' ? null : (Number(v) as WidgetOpacity));
+                }}
                 options={overrideOptions}
               />
             </SettingItem>
