@@ -562,8 +562,9 @@ export async function fetchUnifiedInbox(
           } catch (err) {
             // A single inaccessible shared account shouldn't sink the whole
             // account's view; skip it and keep the others. Own-mail failures
-            // are the account's failure.
-            if (!target.isShared) throw err;
+            // are the account's failure, but its group mail still shows: the
+            // cursors of those pages have moved on.
+            if (!target.isShared) errors[accountId] = err instanceof Error ? err.message : 'Failed to load';
             return [] as UnifiedEmail[];
           }
         }));

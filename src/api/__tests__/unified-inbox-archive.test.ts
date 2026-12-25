@@ -52,6 +52,16 @@ beforeEach(() => {
   server.current = createFakeJmap({ c: [mail('a', 'c-in', 20)], team: [mail('b', 'team-in', 22)] });
 });
 
+describe('an account of the list that fails to answer', () => {
+  it('still lists the group mail when the own mail fails, and starts over with the own mail', async () => {
+    server.current!.failing.set('c', 'serverUnavailable');
+    const result = await fetchUnifiedInbox([ACCOUNT], 25, { includeGroup: true });
+    expect(result.emails.map((e) => e.id)).toEqual(['b']);
+    expect(Object.keys(result.errors)).toEqual([ACCOUNT]);
+    expect(result.positions).toEqual({ [`${ACCOUNT}|team`]: 1 });
+  });
+});
+
 describe('archive in a unified list', () => {
   it('is offered on a row whose account has an Archive folder, and not on one without', async () => {
     const { emails } = await fetchUnifiedInbox([ACCOUNT], 25, { includeGroup: true });
