@@ -179,6 +179,29 @@ describe('switching accounts while an action is on its way', () => {
     expect(patchKeywordsForEmails.mock.calls).toEqual([[['e1'], { $seen: true, $flagged: true }, undefined]]);
   });
 
+  it('does not run a queued action again that was done after the switch', async () => {
+    useNetworkStore.setState({ online: false });
+    await applyOrQueue({ kind: 'mailboxes', emailId: 'e1', mailboxIds: { trash: true } });
+    await applyOrQueue({ kind: 'keywords', emailId: 'e2', patch: { $seen: true } });
+    useNetworkStore.setState({ online: true });
+    let done!: () => void;
+    setEmailMailboxes.mockImplementationOnce(() => new Promise<undefined>((r) => { done = () => r(undefined); }));
+    const flushing = useOutboxStore.getState().flush();
+    await vi.waitFor(() => expect(setEmailMailboxes).toHaveBeenCalledTimes(1));
+    await switchTo(OTHER);
+    done();
+    await flushing;
+    await vi.waitFor(async () => {
+      const stored = JSON.parse((await AsyncStorage.getItem(`webmail:outbox:v1:${ACCOUNT}`))!);
+      expect(stored.map((e: { op: { emailId: string } }) => e.op.emailId)).toEqual(['e2']);
+    });
+    expect(patchKeywordsForEmails).not.toHaveBeenCalled();
+
+    await switchTo(ACCOUNT);
+    expect(setEmailMailboxes).toHaveBeenCalledTimes(1);
+    expect(patchKeywordsForEmails.mock.calls).toEqual([[['e2'], { $seen: true }, undefined]]);
+  });
+
   it('leaves nothing behind for an account signed out meanwhile', async () => {
     const { action, fail } = underWay({ kind: 'destroy', emailId: 'e1' });
     await switchTo(OTHER);

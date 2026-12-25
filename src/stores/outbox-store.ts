@@ -31,7 +31,7 @@ import { create } from 'zustand';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { generateUUID } from '../lib/uuid';
 import { generateAccountId } from '../lib/account-utils';
-import { stayInLogin } from '../lib/login-guard';
+import { LoginMovedError, stayInLogin } from '../lib/login-guard';
 import { isTransientNetworkError, isAuthError } from '../lib/network-error';
 import { isJMAPSetError } from '../api/jmap-result';
 import { useNetworkStore } from './network-store';
@@ -235,8 +235,11 @@ async function runOp(op: OutboxOp): Promise<void> {
       // The foldering needs the account's current folder list; read it from
       // the email store lazily (it imports this module, so no static import).
       const stay = stayInLogin(jmapClient);
+      const login = useOutboxStore.getState().activeAccountId;
       const { useEmailStore } = await import('./email-store');
       stay();
+      // The stores go to another account before the client does.
+      if (useOutboxStore.getState().activeAccountId !== login) throw new LoginMovedError();
       const all = useEmailStore.getState().mailboxes;
       const scoped = all
         .filter((m) => (op.accountId ? m.isShared && m.accountId === op.accountId : !m.isShared))
@@ -388,19 +391,39 @@ function enqueueFor(accountId: string, ops: OutboxOp[]): Promise<void> {
   );
 }
 
-/** Put a message taken out of the queue back into the queue it came from. */
-function putSendBack(accountId: string, send: QueuedSend): Promise<void> {
-  const withSend = (sends: QueuedSend[]) => [...sends, send].sort((a, b) => a.createdAt - b.createdAt);
+// Run `change` on the attached queue, once it is read when it isn't yet.
+function onceHydrated(change: () => void, again: () => unknown): void {
+  const store = useOutboxStore.getState();
+  if (store.hydrated) change();
+  else void store.hydrate().then(again);
+}
+
+/**
+ * Change the queued messages of `accountId`, attached or not: an attempt can
+ * end after the app went to another account, and the message has to leave its
+ * queue all the same. `change` gives the list back as it is to change nothing.
+ */
+function changeSends(accountId: string, change: (sends: QueuedSend[]) => QueuedSend[]): Promise<void> {
   return changeQueueOf(
     accountId,
     () => loadSends(accountId),
-    () => {
-      const sends = withSend(useOutboxStore.getState().sends);
+    () => onceHydrated(() => {
+      const before = useOutboxStore.getState().sends;
+      const sends = change(before);
+      if (sends === before) return;
       useOutboxStore.setState({ sends });
       persistSends(accountId, sends);
+    }, () => changeSends(accountId, change)),
+    async (queue) => {
+      const sends = change(queue);
+      if (sends !== queue) await AsyncStorage.setItem(storageKey(accountId) + SENDS_SUFFIX, JSON.stringify(sends));
     },
-    (queue) => AsyncStorage.setItem(storageKey(accountId) + SENDS_SUFFIX, JSON.stringify(withSend(queue))),
   );
+}
+
+/** Put a message taken out of the queue back into the queue it came from. */
+function putSendBack(accountId: string, send: QueuedSend): Promise<void> {
+  return changeSends(accountId, (sends) => [...sends, send].sort((a, b) => a.createdAt - b.createdAt));
 }
 
 // Revert the optimistic edit the dropped op stood for: re-read the list.
@@ -776,19 +799,32 @@ export async function queuedIn(accountId: string): Promise<{ sends: number; chan
 // ── Internal helpers that mutate+persist the live list ──────────────────────
 
 /**
- * Drops a replayed entry. With `sent`, only while the entry still holds that
- * op: one an enqueue coalesced into while it was out stays, and false says
- * so.
+ * Drops a replayed entry, also when its account isn't attached any more: left
+ * in the stored queue, it would run a second time later. Only while the entry
+ * still holds the op that was `sent`: one an enqueue coalesced into while it
+ * was out stays, and false says so.
  */
-function removeEntry(accountId: string, id: string, sent?: OutboxOp): boolean {
-  const store = useOutboxStore.getState();
-  if (store.activeAccountId !== accountId) return true;
-  const current = store.entries.find((e) => e.id === id);
-  if (current && sent && current.op !== sent) return false;
-  const entries = store.entries.filter((e) => e.id !== id);
-  useOutboxStore.setState({ entries });
-  persist(accountId, entries);
-  return true;
+function removeEntry(accountId: string, id: string, sent: OutboxOp): boolean {
+  // By value: a queue read again from storage holds other objects.
+  const done = (e: OutboxEntry) => e.id === id && JSON.stringify(e.op) === JSON.stringify(sent);
+  let changed = false;
+  void changeQueueOf(
+    accountId,
+    () => load(accountId),
+    () => onceHydrated(() => {
+      const before = useOutboxStore.getState().entries;
+      const entries = before.filter((e) => !done(e));
+      changed = entries.some((e) => e.id === id);
+      if (entries.length === before.length) return;
+      useOutboxStore.setState({ entries });
+      persist(accountId, entries);
+    }, () => removeEntry(accountId, id, sent)),
+    async (queue) => {
+      const entries = queue.filter((e) => !done(e));
+      if (entries.length < queue.length) await AsyncStorage.setItem(storageKey(accountId), JSON.stringify(entries));
+    },
+  );
+  return !changed;
 }
 
 // ── Queued messages ─────────────────────────────────────────────────────────
@@ -798,20 +834,15 @@ function hasWaitingSends(): boolean {
 }
 
 function updateSend(accountId: string, next: QueuedSend): void {
-  const store = useOutboxStore.getState();
-  if (store.activeAccountId !== accountId) return;
-  if (!store.sends.some((s) => s.id === next.id)) return;
-  const sends = store.sends.map((s) => (s.id === next.id ? next : s));
-  useOutboxStore.setState({ sends });
-  persistSends(accountId, sends);
+  void changeSends(accountId, (sends) => (
+    sends.some((s) => s.id === next.id) ? sends.map((s) => (s.id === next.id ? next : s)) : sends
+  ));
 }
 
 function removeSend(accountId: string, id: string): void {
-  const store = useOutboxStore.getState();
-  if (store.activeAccountId !== accountId) return;
-  const sends = store.sends.filter((s) => s.id !== id);
-  useOutboxStore.setState({ sends });
-  persistSends(accountId, sends);
+  void changeSends(accountId, (sends) => (
+    sends.some((s) => s.id === id) ? sends.filter((s) => s.id !== id) : sends
+  ));
 }
 
 /**
@@ -861,7 +892,8 @@ async function flushSends(accountId: string): Promise<'done' | 'transient'> {
       // nothing retries it, so say so whatever the reason.
       if (next.status === 'failed') void notifyQueuedSendFailed(started, message);
       if (kind === 'auth') {
-        useOutboxStore.setState({ paused: true });
+        // Not the queue of an account opened meanwhile.
+        if (useOutboxStore.getState().activeAccountId === accountId) useOutboxStore.setState({ paused: true });
         break;
       }
       if (kind === 'offline' || kind === 'unconfirmed') return 'transient';
