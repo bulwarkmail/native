@@ -285,7 +285,7 @@ function rewriteTags(
       const result = fn(lower, attrs);
       i = tag.end;
       if (result === 'element') {
-        // Only <svg/> and <math/> close themselves; HTML ignores that slash.
+        // Only svg and math tags close themselves with a slash; HTML ignores it.
         const selfClosed = tag.selfClosing && (lower === 'svg' || lower === 'math');
         const end = selfClosed ? -1 : elementEnd(lower, i);
         if (end >= 0) i = end;
