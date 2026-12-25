@@ -31,7 +31,6 @@ import ActionListSheet, { type ActionListItem } from '../components/contacts/Act
 import { useFocusEffect } from '@react-navigation/native';
 import { File, Paths } from 'expo-file-system';
 import * as Sharing from 'expo-sharing';
-import JSZip from 'jszip';
 
 // expo-document-picker is loaded lazily on first upload. Its native module
 // is registered at app launch via Expo autolinking; on builds that predate
@@ -64,10 +63,10 @@ import {
   TRASH_FOLDER_NAME, takesTrashName, trashOriginPath, trashPlaces, trashedItems, withoutTrash, type TrashedItem,
 } from '../lib/files-trash';
 import { toast } from '../stores/toast-store';
-import { jmapClient } from '../api/jmap-client';
+import { jmapClient, SessionSupersededError } from '../api/jmap-client';
 import { downloadAttachment, shareAttachment } from '../lib/email-export';
 import { assertCanDownload } from '../lib/download-guard';
-import { secureFetch } from '../lib/client-cert';
+import { zipFiles } from '../lib/files-zip';
 import { getUniqueName } from '../lib/filenode-name';
 import { fileNameProblem, type FileNameProblem } from '../lib/file-name-rules';
 import { fileErrorMessage } from '../lib/file-errors';
@@ -618,16 +617,7 @@ export default function FilesScreen() {
     setBatchBusy(`0/${entries.length}`);
     try {
       assertCanDownload();
-      const zip = new JSZip();
-      const header = { Authorization: jmapClient.authHeader };
-      for (let i = 0; i < entries.length; i++) {
-        const { node, path: rel } = entries[i];
-        setBatchBusy(`${i + 1}/${entries.length}`);
-        const res = await secureFetch(getFileNodeDownloadUrl(node), { headers: header });
-        if (!res.ok) throw new Error(`${node.name}: ${res.status}`);
-        zip.file(rel, await res.arrayBuffer());
-      }
-      const bytes = await zip.generateAsync({ type: 'uint8array' });
+      const bytes = await zipFiles(entries, (count) => setBatchBusy(`${count}/${entries.length}`));
       const baseName = rows.length === 1 ? rows[0].name : (path[path.length - 1]?.name ?? rootLabel);
       const dest = new File(Paths.cache, `${baseName.replace(/[\\/:*?"<>|]/g, '_')}.zip`);
       if (dest.exists) dest.delete();
@@ -638,7 +628,8 @@ export default function FilesScreen() {
       }
       await Sharing.shareAsync(dest.uri, { mimeType: 'application/zip', dialogTitle: dest.name });
     } catch (e) {
-      Alert.alert(t('files.download_error', 'Failed to download'), e instanceof Error ? e.message : String(e));
+      const detail = e instanceof SessionSupersededError ? undefined : e instanceof Error ? e.message : String(e);
+      Alert.alert(t('files.download_error', 'Failed to download'), detail);
     } finally {
       setBatchBusy(null);
     }
