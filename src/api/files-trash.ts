@@ -5,6 +5,7 @@ import {
   isCrossAccountId, isFolder, updateFileNodes,
 } from './files';
 import { JMAPSetError } from './jmap-result';
+import { t } from '../stores/locale-store';
 import { getUniqueName } from '../lib/filenode-name';
 import { acceptedFileName } from '../lib/file-name-rules';
 import {
@@ -49,7 +50,7 @@ function isCurrentDrive(drive: TrashDrive): boolean {
 /** Thrown before a write would go to another drive than the one it was prepared for. */
 export class TrashDriveChangedError extends Error {
   constructor() {
-    super('Another account is signed in');
+    super(t('email_composer.login_switched_title', 'Account switched'));
     this.name = 'TrashDriveChangedError';
   }
 }
@@ -119,7 +120,11 @@ export async function moveToTrash(
     groups.set(parentId, [...(groups.get(parentId) ?? []), node]);
   }
 
-  let trash = await ensureTrashFolder(nodes);
+  let trash = await ensureTrashFolder(nodes).catch((err) => {
+    // TrashUnavailableError has the caller offer to delete the items for good.
+    assertDrive(drive);
+    throw err;
+  });
   const createBatch = async (parentId: string | null): Promise<FileNode> => {
     const name = trashBatchName(parentId, deletedAt);
     try {
@@ -143,6 +148,7 @@ export async function moveToTrash(
     try {
       batch = await createBatch(parentId);
     } catch (err) {
+      if (result.done.length === 0) assertDrive(drive);
       // What went already stays in the trash; the rest is reported.
       if (!(err instanceof TrashUnavailableError) || result.done.length === 0) throw err;
       result.refused.push(new JMAPSetError('setError', err.message));
@@ -301,11 +307,14 @@ export async function undoMoveToTrash(moved: Pick<TrashMoveResult, 'done' | 'dri
  * The drive is read again first and only what is still in the trash goes: a
  * row on screen may have been restored or moved out on another device since,
  * and the destroy takes a folder's whole content wherever it sits. Returns
- * how many items went.
+ * how many items went. Throws TrashDriveChangedError, with nothing deleted,
+ * when another drive is signed in once it was read.
  */
 export async function purgeFromTrash(items: TrashedItem[]): Promise<number> {
   if (items.length === 0) return 0;
+  const drive = currentTrashDrive();
   const nodes = await getAllFileNodes();
+  assertDrive(drive);
   const trash = findTrashFolder(nodes);
   const inTrash = trashSubtreeIds(nodes, trash?.id);
   const ids = new Set(items.map((item) => item.node.id).filter((id) => id !== trash?.id && inTrash.has(id)));
@@ -316,15 +325,22 @@ export async function purgeFromTrash(items: TrashedItem[]): Promise<number> {
     await deleteFileNodes([...ids]);
   } finally {
     // Also after a partial refusal: the server keeps a trash folder that still holds anything.
-    await removeEmptyBatches(nodes, batchIds, ids);
+    if (jmapClient.serverUrl === drive.server && jmapClient.username === drive.username) {
+      await removeEmptyBatches(nodes, batchIds, ids);
+    }
   }
   return ids.size;
 }
 
-/** Delete everything in the trash for good. The next delete makes a new trash folder. */
+/**
+ * Delete everything in the trash for good. The next delete makes a new trash
+ * folder. Throws TrashDriveChangedError as purgeFromTrash does.
+ */
 export async function emptyTrash(): Promise<void> {
+  const drive = currentTrashDrive();
   // Read again rather than trust the listing on screen: another client may
   // have made the trash since, or put another folder in its place.
   const trash = findTrashFolder(await getAllFileNodes());
+  assertDrive(drive);
   if (trash) await deleteFileNodes([trash.id]);
 }

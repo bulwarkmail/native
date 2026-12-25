@@ -1,7 +1,8 @@
 import { jmapClient } from './jmap-client';
-import { assertSetResult, JMAPMethodError, requireMethodResult } from './jmap-result';
+import { assertSetResult, batched, JMAPMethodError, requireMethodResult } from './jmap-result';
 import { CAPABILITIES } from './types';
-import type { Identity, JMAPMethodCall } from './types';
+import type { Identity, JMAPMethodCall, JMAPResponseBody } from './types';
+import { stayInLogin } from '../lib/login-guard';
 import { sanitizeDisplayName } from '../lib/rfc5322-mailbox';
 
 const USING = [CAPABILITIES.CORE, CAPABILITIES.SUBMISSION];
@@ -138,13 +139,18 @@ async function identitiesOfSendAccounts(strict = false): Promise<Array<[string, 
     return sendIdentitiesCache.byAccount;
   }
   try {
-    const res = await jmapClient.request(
-      candidates.map((accountId, i) => ['Identity/get', { accountId }, String(i)] as JMAPMethodCall),
-      USING,
-    );
+    // A queued message whose login is gone waits for it (lib/login-guard).
+    const stay = stayInLogin(jmapClient);
+    const calls = candidates.map((accountId, i) => ['Identity/get', { accountId }, String(i)] as JMAPMethodCall);
+    const perRequest = typeof jmapClient.getMaxCallsInRequest === 'function' ? jmapClient.getMaxCallsInRequest() : 16;
+    const responses: JMAPResponseBody['methodResponses'] = [];
+    for (const slice of batched(calls, perRequest)) {
+      stay();
+      responses.push(...(await jmapClient.request(slice, USING)).methodResponses);
+    }
     let unread: Error | null = null;
     const byAccount = candidates.map((accountId, i): [string, Identity[]] => {
-      const [name, body] = res.methodResponses.find(([, , callId]) => callId === String(i)) ?? [];
+      const [name, body] = responses.find(([, , callId]) => callId === String(i)) ?? [];
       if (name === 'error' && TEMPORARY_ERRORS.has(body?.type)) unread ??= new JMAPMethodError(body!.type, body!.description);
       return [accountId, name === 'Identity/get' ? ((body?.list ?? []) as Identity[]) : []];
     });

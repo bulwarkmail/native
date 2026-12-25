@@ -4,6 +4,7 @@ import {
   requireMethodResult, ScheduleTooLateError, type RefusedRecipient,
 } from './jmap-result';
 import { keywordPointer, mailboxPointer } from './patch-pointer';
+import { assertSignedIn, LoginSwitchedError, signedInLogin } from './signed-in-login';
 import {
   deliveryStatusCall, destroyEmailSubmissions, isStalwartAccount, makeRoomForSubmission, readSubmissionDestroy,
   refusedRecipients, submissionAccountIds, submissionCreateError, submissionDestroyCall, submissionQuotaError,
@@ -141,7 +142,7 @@ function stateWentBack(accountId: string, sinceState: string, newState: unknown)
  * offline replay must be split before it is sent. Every slice is sent before
  * the first refusal is thrown: a refused message (Stalwart 1.0 refuses
  * keywords over 128 bytes and more than 100 keywords on one message) must not
- * leave the rest of a selection unchanged.
+ * leave the rest of a selection unchanged. Stops once another login is active.
  */
 async function emailSetBatched(
   accountId: string,
@@ -514,15 +515,19 @@ export async function deleteMailbox(
  * at most `maxObjectsInSet`. Never gates on `Email/query.total`: it is only
  * guaranteed with `calculateTotal`, and Stalwart omits it otherwise, which
  * used to stop after the first batch (#711); nor on a short page, as a server
- * may give fewer ids than asked for. Returns the number destroyed.
+ * may give fewer ids than asked for. Returns the number destroyed. Throws the
+ * first refusal once the rest is gone: a refused message stays in the folder.
+ * Stops with LoginSwitchedError once another login is active.
  */
 export async function emptyMailbox(mailboxId: string, accountIdOverride?: string): Promise<number> {
+  const login = signedInLogin();
   const accountId = accountIdOverride ?? jmapClient.accountId;
-  const request = requestInLogin();
   const batchSize = Math.min(500, maxInSet());
   let totalDestroyed = 0;
+  let refusal: unknown = null;
   for (;;) {
-    const res = await request([
+    assertSignedIn(login);
+    const res = await jmapClient.request([
       ['Email/query', { accountId, filter: { inMailbox: mailboxId }, limit: batchSize }, '0'],
       ['Email/set', { accountId, '#destroy': { resultOf: '0', name: 'Email/query', path: '/ids' } }, '1'],
     ]);
@@ -531,40 +536,60 @@ export async function emptyMailbox(mailboxId: string, accountIdOverride?: string
     const found: string[] = (query.ids as string[]) ?? [];
     const destroyed = ((set.destroyed as string[] | undefined) ?? []).length;
     totalDestroyed += destroyed;
+    try {
+      assertEmailsDestroyed(set);
+    } catch (err) {
+      refusal ??= err;
+    }
     // Nothing left, or the server refused everything in this batch (missing
     // permission, immutable mail) - stop instead of looping on the same ids.
     if (found.length === 0 || destroyed === 0) break;
   }
+  if (refusal) throw refusal;
   return totalDestroyed;
 }
 
 /**
  * Move every message in a user-created folder to Trash in batches of at most
  * `maxObjectsInSet`. Never gates on `Email/query.total` (#711). Returns the
- * number moved.
+ * number moved. Throws the first refusal once the rest is moved, and stops
+ * with LoginSwitchedError once another login is active.
  */
 export async function moveMailboxEmailsToTrash(
   mailboxId: string,
   trashMailboxId: string,
   accountIdOverride?: string,
 ): Promise<number> {
+  const login = signedInLogin();
   const accountId = accountIdOverride ?? jmapClient.accountId;
-  const request = requestInLogin();
   const batchSize = Math.min(500, maxInSet());
   let totalMoved = 0;
+  let refusal: unknown = null;
   for (;;) {
-    const queryRes = await request([
+    assertSignedIn(login);
+    const queryRes = await jmapClient.request([
       ['Email/query', { accountId, filter: { inMailbox: mailboxId }, limit: batchSize }, '0'],
     ]);
     const found: string[] = (requireMethodResult(queryRes, '0', 'Email/query').ids as string[]) ?? [];
     if (found.length === 0) break;
     const update = Object.fromEntries(found.map((id) => [id, { mailboxIds: { [trashMailboxId]: true } }]));
-    const setRes = await request([['Email/set', { accountId, update }, '0']]);
+    assertSignedIn(login);
+    const setRes = await jmapClient.request([['Email/set', { accountId, update }, '0']]);
     const set = requireMethodResult(setRes, '0', 'Email/set');
     const moved = Object.keys((set.updated as Record<string, unknown> | undefined) ?? {}).length;
     totalMoved += moved;
+    // A message deleted elsewhere since the query is out of the folder too.
+    const kept = Object.entries((set.notUpdated ?? {}) as Record<string, { type?: string }>)
+      .filter(([, err]) => err?.type !== 'notFound')
+      .map(([id]) => id);
+    try {
+      assertSetResult(set, kept, 'email');
+    } catch (err) {
+      refusal ??= err;
+    }
     if (moved === 0) break;
   }
+  if (refusal) throw refusal;
   return totalMoved;
 }
 
@@ -572,16 +597,22 @@ export async function moveMailboxEmailsToTrash(
  * Set `$seen` on every unread message in a folder. Returns the count. Throws
  * the first refusal once the rest are marked: a refused message stays unread
  * (a shared folder without the right to set it, a message at Stalwart 1.0's
- * 100-keyword limit), and the folder would otherwise look done.
+ * 100-keyword limit), and the folder would otherwise look done. Stops with
+ * LoginSwitchedError once another login than `login` is active.
  */
-export async function markMailboxAsRead(mailboxId: string, accountIdOverride?: string): Promise<number> {
+export async function markMailboxAsRead(
+  mailboxId: string,
+  accountIdOverride?: string,
+  login = signedInLogin(),
+): Promise<number> {
+  assertSignedIn(login);
   const accountId = accountIdOverride ?? jmapClient.accountId;
-  const request = requestInLogin();
   const pageSize = Math.min(500, maxInSet());
   let total = 0;
   let refusal: unknown = null;
   for (;;) {
-    const res = await request([
+    assertSignedIn(login);
+    const res = await jmapClient.request([
       ['Email/query', {
         accountId,
         filter: { operator: 'AND', conditions: [{ inMailbox: mailboxId }, { notKeyword: '$seen' }] },
@@ -591,7 +622,8 @@ export async function markMailboxAsRead(mailboxId: string, accountIdOverride?: s
     const ids = (requireMethodResult(res, '0', 'Email/query').ids as string[]) ?? [];
     if (ids.length === 0) break;
     const update = Object.fromEntries(ids.map((id) => [id, { [keywordPointer('$seen')]: true }]));
-    const setRes = await request([['Email/set', { accountId, update }, '0']]);
+    assertSignedIn(login);
+    const setRes = await jmapClient.request([['Email/set', { accountId, update }, '0']]);
     const body = requireMethodResult(setRes, '0', 'Email/set');
     const marked = Object.keys(body.updated ?? {}).length;
     total += marked;
@@ -612,18 +644,18 @@ export async function markMailboxAsRead(mailboxId: string, accountIdOverride?: s
  * and its subfolders). A folder the server refuses - a read-only share, a
  * message at the keyword limit - doesn't leave the folders after it unread:
  * the first refusal is thrown once every folder was tried. A lost connection
- * stops at once. Resolves with the number of messages marked.
+ * or a switch of the login stops at once. Resolves with the number of messages
+ * marked.
  */
 export async function markMailboxesAsRead(mailboxes: Array<{ id: string; accountId?: string }>): Promise<number> {
+  const login = signedInLogin();
   let total = 0;
   let refusal: unknown = null;
-  const stay = stayInLogin(jmapClient);
   for (const { id, accountId } of mailboxes) {
     try {
-      stay();
-      total += await markMailboxAsRead(id, accountId);
+      total += await markMailboxAsRead(id, accountId, login);
     } catch (err) {
-      if (isTransientNetworkError(err)) throw err;
+      if (err instanceof LoginSwitchedError || isTransientNetworkError(err)) throw err;
       refusal ??= err;
     }
   }
@@ -1533,6 +1565,9 @@ function assertEmailsDestroyed(body: Record<string, any>): void {
 // Archive one or more emails into the archive mailbox, optionally auto-sorting
 // into year or year/month subfolders. Mirrors the webmail implementation in
 // lib/jmap/client.ts so behavior stays in sync between platforms.
+// `existingMailboxes` may lack a folder made a moment ago (the archive before
+// this one, another device): when the server refuses to make a folder that is
+// there by now, the folders are read again and the messages go into it.
 export async function archiveEmails(
   emails: Array<{ id: string; receivedAt: string }>,
   archiveMailboxId: string,
@@ -1540,9 +1575,21 @@ export async function archiveEmails(
   existingMailboxes: Mailbox[],
   accountIdOverride?: string,
 ): Promise<void> {
+  await archiveInto(emails, archiveMailboxId, mode, existingMailboxes, accountIdOverride, true);
+}
+
+async function archiveInto(
+  emails: Array<{ id: string; receivedAt: string }>,
+  archiveMailboxId: string,
+  mode: 'single' | 'year' | 'month',
+  existingMailboxes: Mailbox[],
+  accountIdOverride: string | undefined,
+  mayReadFolders: boolean,
+): Promise<void> {
   if (emails.length === 0) return;
   const accountId = accountIdOverride ?? jmapClient.accountId;
   const request = requestInLogin();
+  const stay = stayInLogin(jmapClient);
 
   if (mode === 'single') {
     const updates = Object.fromEntries(
@@ -1642,6 +1689,26 @@ export async function archiveEmails(
         | undefined;
       const failures = notCreated ? Object.entries(notCreated) : [];
       if (failures.length > 0) {
+        if (mayReadFolders) {
+          stay();
+          // Raw ids, as `existingMailboxes` has them for a shared account too.
+          const folders = (await getMailboxes(accountId)).map((m) => ({
+            ...m,
+            id: m.originalId ?? m.id,
+            parentId: m.parentId ? unprefixMailboxId(m.parentId, accountId) : m.parentId,
+          }));
+          stay();
+          const existsNow = failures.some(([cid]) => {
+            const { name, parentId } = createEntries[cid] ?? {};
+            return folders.some((m) => m.name === name && m.parentId === parentId);
+          });
+          if (existsNow) {
+            // The folders come with the first batch, so nothing after it went
+            // out, and filing a message a second time changes nothing.
+            await archiveInto(emails, archiveMailboxId, mode, folders, accountId, false);
+            return;
+          }
+        }
         const [cid, err] = failures[0];
         const parts = [err.type || 'unknown'];
         if (err.properties?.length) parts.push(`properties=[${err.properties.join(', ')}]`);

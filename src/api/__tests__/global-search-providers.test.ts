@@ -1,6 +1,11 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
-const { client } = vi.hoisted(() => ({
+const { client, detached } = vi.hoisted(() => ({
+  // Another login: its session, and how its server answers a call.
+  detached: {
+    session: null as unknown,
+    answer: (_call: [string, Record<string, any>, string]): unknown => undefined,
+  },
   client: {
     isConnected: true,
     username: 'me@example.org',
@@ -17,13 +22,21 @@ vi.mock('../jmap-client', () => ({
   extractOrigin: () => null,
 }));
 
+vi.mock('../unified-inbox', () => ({
+  detachedRequestSlots: () => ({ run: (send: () => Promise<unknown>) => send() }),
+  fetchDetachedSession: async () => detached.session,
+  fetchWithDeadline: async (_url: string, init: { body: string }) => ({
+    json: async () => ({ methodResponses: JSON.parse(init.body).methodCalls.map(detached.answer) }),
+  }),
+}));
+
 vi.mock('../../stores/auth-store', () => ({ useAuthStore: { getState: () => ({ activeAccountId: null }) } }));
 vi.mock('../../stores/account-store', () => ({ useAccountStore: { getState: () => ({ accounts: [] }) } }));
 vi.mock('../../stores/email-store', () => ({ useEmailStore: { getState: () => ({ emails: [], mailboxes: [] }) } }));
 vi.mock('../../stores/contacts-store', () => ({ useContactsStore: { getState: () => ({ contacts: [], addressBooks: [] }) } }));
 vi.mock('../../stores/calendar-store', () => ({ useCalendarStore: { getState: () => ({ events: [], calendars: [] }) } }));
 
-import { accountsFor, mailProvider, contactsProvider, calendarProvider, resetGlobalSearchCache } from '../global-search';
+import { accountsFor, mailProvider, contactsProvider, calendarProvider, filesProvider, resetGlobalSearchCache } from '../global-search';
 import { parseSearchQuery } from '../../lib/global-search/query-parser';
 import { generateAccountId } from '../../lib/account-utils';
 import { useSettingsStore } from '../../stores/settings-store';
@@ -100,6 +113,42 @@ describe('contact search of the signed-in login', () => {
     expect(client.request.mock.calls[0][0][0]).toEqual(['ContactCard/query', { accountId: 'own', filter: { text: 'anna' }, limit: 11 }, 'q']);
     expect(hits).toHaveLength(1);
     expect(hits[0]).toMatchObject({ kind: 'contacts', id: 'c1', storeId: 'c1', subtitle: 'Personal · anna@x.example' });
+  });
+});
+
+describe('file search of another login', () => {
+  const FILES = 'urn:ietf:params:jmap:filenode';
+  const other = { ...live, localAccountId: 'other@mail.example.net', label: 'Other', email: 'other@example.net', active: false };
+  const names = async (query: string) => {
+    const { hits } = await filesProvider.remote(parseSearchQuery(query), other, { limit: 10, signal: new AbortController().signal });
+    return hits.map((h) => h.title);
+  };
+
+  beforeEach(() => {
+    client.getStoredCredentials.mockResolvedValue({ username: 'other@example.net', password: 'x', serverUrl: 'https://mail.example.net' });
+    detached.session = {
+      apiUrl: 'https://mail.example.net/jmap/',
+      capabilities: { 'urn:ietf:params:jmap:core': { maxObjectsInGet: 2, maxCallsInRequest: 1 }, [FILES]: {} },
+      primaryAccounts: { [FILES]: 'o' },
+      accounts: { o: { name: 'other@example.net', isPersonal: true, accountCapabilities: { [FILES]: {} } } },
+    };
+  });
+
+  // 0.16 cuts a listing over maxObjectsInGet, 1.0 refuses it.
+  it.each([['cut', false], ['refused', true]])('finds files past the server limit when the full listing is %s', async (_how, refuses) => {
+    const nodes = [
+      { id: 'n1', '@type': 'Directory', name: 'Docs', parentId: null },
+      { id: 'n2', '@type': 'File', mediaType: 'text/plain', blobId: 'b2', name: 'notes.txt', parentId: 'n1' },
+      { id: 'n3', '@type': 'SymLink', name: 'report link', parentId: null },
+      { id: 'n4', '@type': 'File', mediaType: 'application/pdf', blobId: 'b4', name: 'late%20report.pdf', parentId: 'n1' },
+    ];
+    detached.answer = ([method, args, id]) => {
+      if (method === 'FileNode/query') return [method, { ids: nodes.slice(args.position).map((n) => n.id), total: nodes.length }, id];
+      if (args.ids === null && refuses) return ['error', { type: 'requestTooLarge' }, id];
+      return [method, { list: args.ids ? nodes.filter((n) => args.ids.includes(n.id)) : nodes.slice(0, 2) }, id];
+    };
+    expect(await names('report')).toEqual(['late report.pdf']);
+    expect(await names('late report')).toEqual(['late report.pdf']);
   });
 });
 

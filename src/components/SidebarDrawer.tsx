@@ -41,6 +41,7 @@ import { jmapClient } from '../api/jmap-client';
 import {
   markMailboxesAsRead, emptyMailbox, moveMailboxEmailsToTrash, createMailbox, updateMailbox, deleteMailbox,
 } from '../api/email';
+import { assertSignedIn, signedInLogin } from '../api/signed-in-login';
 import { useTagCountsStore } from '../stores/tag-counts-store';
 import { sidebarTagRows } from '../lib/keyword-nesting';
 import { supportsMailboxSharing } from '../api/delegation';
@@ -618,9 +619,17 @@ export default function SidebarDrawer({ visible, onClose, docked = false, openAc
     if (!canMute) return;
     setSheet({ title: username ?? t('sidebar.folders', 'Folders'), actions: muteActionsForAccount(muteAccountOf()) });
   };
-  const runFolderAction = async (label: string, work: () => Promise<unknown>, affectsCurrent: boolean) => {
+  // `login`: the one the folder was picked in, for work confirmed in an alert
+  // that a switch of accounts leaves open.
+  const runFolderAction = async (
+    label: string,
+    work: () => Promise<unknown>,
+    affectsCurrent: boolean,
+    login = signedInLogin(),
+  ) => {
     setBusy(true);
     try {
+      assertSignedIn(login);
       await work();
     } catch (err) {
       Alert.alert(label, err instanceof Error ? err.message : String(err));
@@ -648,6 +657,7 @@ export default function SidebarDrawer({ visible, onClose, docked = false, openAc
     if (!mb) return;
     const name = localizeMailboxName(mb.role, mb.name, t);
     const ref = refFor(mb);
+    const login = signedInLogin();
     const subtree = mailboxSubtreeIds(mailboxes, mb.id);
     const actions: SheetAction[] = [
       { key: 'read', label: t('mailbox_context_menu.mark_folder_read', 'Mark folder as read'), icon: CheckCheck, onPress: () => markRead([mb.id]) },
@@ -701,6 +711,7 @@ export default function SidebarDrawer({ visible, onClose, docked = false, openAc
                 t('mailbox_context_menu.toast_error_empty', 'Failed to empty folder'),
                 () => emptyMailbox(ref.id, ref.accountId),
                 currentMailboxId === mb.id,
+                login,
               ),
             },
           ],
@@ -734,6 +745,7 @@ export default function SidebarDrawer({ visible, onClose, docked = false, openAc
                     ? moveMailboxEmailsToTrash(ref.id, trash.originalId ?? trash.id, ref.accountId)
                     : emptyMailbox(ref.id, ref.accountId)),
                   currentMailboxId === mb.id,
+                  login,
                 ),
               },
             ],
@@ -813,6 +825,7 @@ export default function SidebarDrawer({ visible, onClose, docked = false, openAc
                   }
                 },
                 false,
+                login,
               ),
             },
           ],

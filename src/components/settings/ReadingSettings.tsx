@@ -16,6 +16,7 @@ import {
 } from '../../stores/settings-store';
 import { useEmailStore } from '../../stores/email-store';
 import { archiveEmails, queryEmails, getEmails } from '../../api/email';
+import { assertSignedIn, signedInLogin } from '../../api/signed-in-login';
 import { findArchiveMailbox, ownMailboxes } from '../../lib/mailbox-tree';
 import { useLocaleStore } from '../../stores/locale-store';
 import { usePolicyFeature, useSettingHidden, useSettingLocked } from '../../stores/policy-store';
@@ -94,6 +95,7 @@ export function ReadingSettings() {
 
     setReorganizing(true);
     setReorganizeResult(null);
+    const login = signedInLogin();
 
     try {
       // Drain the archive in pages so we don't OOM on huge mailboxes.
@@ -103,6 +105,7 @@ export function ReadingSettings() {
       let moved = 0;
 
       while (true) {
+        assertSignedIn(login);
         const { ids, total: pageTotal } = await queryEmails(archiveMailbox.id, {
           position,
           limit: PAGE,
@@ -110,7 +113,9 @@ export function ReadingSettings() {
         if (position === 0) total = pageTotal;
         if (ids.length === 0) break;
 
+        assertSignedIn(login);
         const list = await getEmails(ids);
+        assertSignedIn(login);
         const refreshed = ownMailboxes(useEmailStore.getState().mailboxes);
         await archiveEmails(
           list.map((e) => ({ id: e.id, receivedAt: e.receivedAt })),

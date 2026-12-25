@@ -4,6 +4,8 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 vi.mock('../jmap-client', () => ({
   jmapClient: {
     accountId: 'acc-1',
+    serverUrl: 'https://mail.example.com',
+    username: 'me@example.com',
     request: vi.fn(),
     getAccountName: vi.fn(() => 'me@example.com'),
     getSharedMailAccounts: vi.fn(() => []),
@@ -35,6 +37,10 @@ import {
   deleteEmail,
   searchEmails,
   sendEmail,
+  archiveEmails,
+  emptyMailbox,
+  moveMailboxEmailsToTrash,
+  markMailboxesAsRead,
   MAILBOX_PROPERTIES,
 } from '../email';
 
@@ -672,6 +678,151 @@ describe('email operations', () => {
 
       const call = mockRequest.mock.calls[0][0][0];
       expect(call[1].destroy).toEqual(['e1']);
+    });
+  });
+
+  describe('work on a whole folder', () => {
+    type Call = [string, Record<string, any>, string];
+    const client = jmapClient as unknown as { username: string };
+    const mockMaxInSet = jmapClient.getMaxObjectsInSet as ReturnType<typeof vi.fn>;
+    let folder: string[];
+    let sent: Call[];
+
+    // Two messages a batch; `after` runs once the server has answered a request.
+    const serve = (after: () => void = () => undefined) => {
+      mockRequest.mockImplementation(async (calls: Call[]) => {
+        sent.push(...calls);
+        let ids: string[] = [];
+        const methodResponses = calls.map(([name, args, id]) => {
+          if (name === 'Email/query') {
+            ids = folder.slice(0, args.limit);
+            return [name, { ids }, id];
+          }
+          const done = args.update ? Object.keys(args.update) : ids;
+          folder = folder.filter((m) => !done.includes(m));
+          return [name, args.update ? { updated: Object.fromEntries(done.map((m) => [m, null])) } : { destroyed: done }, id];
+        });
+        after();
+        return { methodResponses };
+      });
+    };
+
+    beforeEach(() => {
+      folder = ['m1', 'm2', 'm3', 'm4', 'm5'];
+      sent = [];
+      client.username = 'me@example.com';
+      mockMaxInSet.mockReturnValue(2);
+    });
+    afterEach(() => {
+      client.username = 'me@example.com';
+      mockMaxInSet.mockReturnValue(500);
+    });
+
+    it('goes on batch by batch while the login stays', async () => {
+      serve();
+      await expect(emptyMailbox('trash')).resolves.toBe(5);
+      expect(folder).toEqual([]);
+    });
+
+    it('names the refusal once the rest of the folder is gone', async () => {
+      const refuseM1 = (gone: 'destroyed' | 'updated') => mockRequest.mockImplementation(async (calls: Call[]) => ({
+        methodResponses: calls.map(([name, args, id]) => {
+          const page = folder.slice(0, 2);
+          if (name === 'Email/query') return [name, { ids: page }, id];
+          const done = (args.update ? Object.keys(args.update) : page).filter((m) => m !== 'm1');
+          folder = folder.filter((m) => !done.includes(m));
+          return gone === 'destroyed'
+            ? [name, { destroyed: done, notDestroyed: { m1: { type: 'forbidden' } } }, id]
+            : [name, { updated: Object.fromEntries(done.map((m) => [m, null])), notUpdated: { m1: { type: 'forbidden' } } }, id];
+        }),
+      }));
+      refuseM1('destroyed');
+      await expect(emptyMailbox('trash')).rejects.toMatchObject({ type: 'forbidden' });
+      expect(folder).toEqual(['m1']);
+      folder = ['m1', 'm2', 'm3'];
+      refuseM1('updated');
+      await expect(moveMailboxEmailsToTrash('box', 'trash')).rejects.toMatchObject({ type: 'forbidden' });
+      expect(folder).toEqual(['m1']);
+    });
+
+    it('stops emptying once another login is active', async () => {
+      serve(() => { client.username = 'other@example.com'; });
+      await expect(emptyMailbox('trash')).rejects.toMatchObject({ name: 'LoginSwitchedError' });
+      expect(folder).toEqual(['m3', 'm4', 'm5']);
+    });
+
+    it('moves nothing to the trash of another login', async () => {
+      serve(() => { client.username = 'other@example.com'; });
+      await expect(moveMailboxEmailsToTrash('box', 'trash')).rejects.toMatchObject({ name: 'LoginSwitchedError' });
+      expect(sent.map(([name]) => name)).toEqual(['Email/query']);
+    });
+
+    it('marks no further folder as read in another login', async () => {
+      folder = ['m1'];
+      serve(() => { if (sent.length === 2) client.username = 'other@example.com'; });
+      await expect(markMailboxesAsRead([{ id: 'a' }, { id: 'b' }])).rejects.toMatchObject({ name: 'LoginSwitchedError' });
+      expect(sent).toHaveLength(2);
+    });
+  });
+
+  describe('archiving into year and month folders', () => {
+    type Call = [string, Record<string, any>, string];
+    const message = { id: 'm1', receivedAt: '2026-05-15T12:00:00Z' };
+    const taken = { type: 'invalidProperties', description: 'A mailbox with this name already exists.' };
+    let folders: Array<{ id: string; name: string; parentId: string | null }>;
+    let filed: Record<string, string>;
+
+    // Refuses a second folder of the same name, and a message for a folder that wasn't made.
+    beforeEach(() => {
+      folders = [{ id: 'arc', name: 'Archive', parentId: null }];
+      filed = {};
+      mockRequest.mockImplementation(async (calls: Call[]) => {
+        const made: Record<string, string> = {};
+        const real = (id: string) => (id.startsWith('#') ? made[id.slice(1)] : id);
+        return {
+          methodResponses: calls.map(([name, args, id]) => {
+            if (name === 'Mailbox/get') return [name, { list: folders, state: 's' }, id];
+            if (name === 'Mailbox/set') {
+              const out = { created: {} as Record<string, unknown>, notCreated: {} as Record<string, unknown> };
+              for (const [cid, props] of Object.entries(args.create as Record<string, any>)) {
+                const parentId = real(props.parentId);
+                if (!parentId || folders.some((f) => f.name === props.name && f.parentId === parentId)) {
+                  out.notCreated[cid] = taken;
+                  continue;
+                }
+                made[cid] = `f-${props.name}`;
+                folders.push({ id: made[cid], name: props.name, parentId });
+                out.created[cid] = { id: made[cid] };
+              }
+              return [name, out, id];
+            }
+            const notUpdated: Record<string, unknown> = {};
+            for (const [mail, patch] of Object.entries(args.update as Record<string, any>)) {
+              const to = real(Object.keys(patch.mailboxIds)[0]);
+              if (to) filed[mail] = to;
+              else notUpdated[mail] = { type: 'invalidProperties' };
+            }
+            return [name, { notUpdated }, id];
+          }),
+        };
+      });
+    });
+
+    it('uses the folders the archive before made, though the list at hand lacks them', async () => {
+      const listed = folders.map((f) => ({ ...f })) as any[];
+      await archiveEmails([message], 'arc', 'month', listed);
+      await archiveEmails([{ ...message, id: 'm2' }], 'arc', 'month', listed);
+      expect(filed).toEqual({ m1: 'f-05', m2: 'f-05' });
+      expect(folders).toHaveLength(3);
+    });
+
+    it('still fails when the server refuses a folder that is not there', async () => {
+      const answer = mockRequest.getMockImplementation() as (calls: Call[]) => Promise<unknown>;
+      mockRequest.mockImplementation(async (calls: Call[]) => (calls[0][0] === 'Mailbox/set'
+        ? { methodResponses: [['Mailbox/set', { notCreated: { 'year-2026': { type: 'forbidden' } } }, '0'], ['Email/set', {}, '1']] }
+        : answer(calls)));
+      await expect(archiveEmails([message], 'arc', 'year', folders as any[])).rejects.toThrow('forbidden');
+      expect(filed).toEqual({});
     });
   });
 
