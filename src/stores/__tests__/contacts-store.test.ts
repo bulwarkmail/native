@@ -931,13 +931,46 @@ describe('contacts-store', () => {
     it('removeFromTrustedSendersBook deletes the matching card', async () => {
       useContactsStore.setState({ trustedSendersBookId: 'ab-ts', trustedSenderEmails: ['x@y.com', 'z@y.com'] });
       mockGetContactsInBook.mockResolvedValue([
-        card('t1', { emails: { e: { address: 'X@y.com' } } }),
-        card('t2', { emails: { e: { address: 'z@y.com' } } }),
+        card('t1', { emails: { e: { address: 'X@y.com' } }, addressBookIds: { 'ab-ts': true } }),
+        card('t2', { emails: { e: { address: 'z@y.com' } }, addressBookIds: { 'ab-ts': true } }),
       ]);
       mockDeleteContacts.mockResolvedValue(['t1']);
       await useContactsStore.getState().removeFromTrustedSendersBook('Someone <x@y.com>');
       expect(mockDeleteContacts).toHaveBeenCalledWith(['t1']);
       expect(useContactsStore.getState().trustedSenderEmails).toEqual(['z@y.com']);
+    });
+
+    it('keeps a whole contact when its trust ends, and Undo files it back', async () => {
+      useContactsStore.setState({ trustedSendersBookId: 'ab-ts', trustedSenderEmails: ['x@y.com', 'x@work.com', 'z@y.com'] });
+      const emails = { e: { address: 'x@y.com' }, w: { address: 'x@work.com' } };
+      mockGetContactsInBook.mockResolvedValue([
+        card('t1', { emails, notes: { n: { note: 'met in Rome' } }, addressBookIds: { 'ab-ts': true } }),
+        card('t2', { emails: { e: { address: 'x@y.com' } }, addressBookIds: { 'ab-ts': true, 'ab-2': true } }),
+        card('t3', { emails: { e: { address: 'x@y.com' } }, addressBookIds: { 'ab-ts': true } }),
+        card('t4', { emails: { e: { address: 'z@y.com' } }, addressBookIds: { 'ab-ts': true } }),
+      ]);
+      mockGetAddressBooks.mockResolvedValue([
+        { id: 'ab-ts', name: 'Trusted Senders' }, { id: 'ab-2', name: 'Work' }, { id: 'ab-1', name: 'Contacts', isDefault: true },
+      ]);
+      mockUpdateContact.mockResolvedValue(undefined);
+      mockDeleteContacts.mockResolvedValue(['t3']);
+
+      const undo = await useContactsStore.getState().removeFromTrustedSendersBook('x@y.com');
+      expect(mockUpdateContact.mock.calls).toEqual([
+        ['t1', { addressBookIds: { 'ab-1': true } }],
+        ['t2', { addressBookIds: { 'ab-2': true } }],
+      ]);
+      expect(mockDeleteContacts.mock.calls).toEqual([[['t3']]]);
+      expect(useContactsStore.getState().trustedSenderEmails).toEqual(['z@y.com']);
+
+      mockUpdateContact.mockClear();
+      await undo();
+      expect(mockUpdateContact.mock.calls).toEqual([
+        ['t1', { addressBookIds: { 'ab-ts': true } }],
+        ['t2', { addressBookIds: { 'ab-ts': true, 'ab-2': true } }],
+      ]);
+      expect(mockCreateContact).not.toHaveBeenCalled();
+      expect(useContactsStore.getState().trustedSenderEmails.sort()).toEqual(['x@work.com', 'x@y.com', 'z@y.com']);
     });
 
     it('keeps trusted-sender-only cards out of All, Uncategorized, and Keyword views (#2108)', () => {

@@ -73,13 +73,13 @@ export interface TrustedSenderRemoval {
 export interface TrustedSenderStores {
   removeLocal: (email: string) => void;
   addLocal: (email: string) => void;
-  removeFromBook: (email: string) => Promise<void>;
-  addToBook: (email: string) => Promise<void>;
+  /** Resolves to what puts the sender back into the book. */
+  removeFromBook: (email: string) => Promise<() => Promise<void>>;
 }
 
 /**
  * Takes a sender off the trusted list (the settings list and the synced
- * address book, wherever it is); the toast's Undo adds it back to the same
+ * address book, wherever it is); the toast's Undo puts it back in the same
  * places. The address book belongs to the account in use, so with another
  * one open Undo leaves it alone and says so. Nothing changes when the address
  * book can't be written.
@@ -90,8 +90,9 @@ export async function removeTrustedSenderWithUndo(
   t: Translate,
 ): Promise<void> {
   const sameAccount = sameAccountCheck();
+  let putBack: (() => Promise<void>) | null = null;
   try {
-    if (row.synced) await stores.removeFromBook(row.email);
+    if (row.synced) putBack = await stores.removeFromBook(row.email);
   } catch {
     toast.error(t('settings.email_behavior.trusted_senders.remove_error', "Couldn't remove the sender"));
     return;
@@ -104,13 +105,13 @@ export async function removeTrustedSenderWithUndo(
       label: t('notifications.undo', 'Undo'),
       onPress: () => {
         if (row.local) stores.addLocal(row.email);
-        if (row.synced && !sameAccount()) {
+        if (putBack && !sameAccount()) {
           toast.warning(t(
             'settings.email_behavior.trusted_senders.undo_other_account',
             'This sender was in the address book of another account. Switch back to that account to add it again.',
           ));
-        } else if (row.synced) {
-          void stores.addToBook(row.email).catch(() => {
+        } else if (putBack) {
+          void putBack().catch(() => {
             toast.error(t('settings.email_behavior.trusted_senders.save_error', 'Failed to save - check the Contacts debug log for details'));
           });
         }

@@ -118,11 +118,12 @@ describe('deleteKeywordWithUndo', () => {
 
 describe('removeTrustedSenderWithUndo', () => {
   function stores() {
+    const putBack = vi.fn(async () => undefined);
     return {
       removeLocal: vi.fn(),
       addLocal: vi.fn(),
-      removeFromBook: vi.fn(async () => undefined),
-      addToBook: vi.fn(async () => undefined),
+      putBack,
+      removeFromBook: vi.fn(async () => putBack),
     };
   }
 
@@ -140,7 +141,7 @@ describe('removeTrustedSenderWithUndo', () => {
 
     lastToast().action!.onPress();
     expect(s.addLocal).toHaveBeenCalledWith('ann@example.com');
-    expect(s.addToBook).toHaveBeenCalledWith('ann@example.com');
+    expect(s.putBack).toHaveBeenCalledTimes(1);
   });
 
   it('leaves the book of another account alone when Undo comes after a switch', async () => {
@@ -154,7 +155,7 @@ describe('removeTrustedSenderWithUndo', () => {
     } finally {
       useAccountStore.setState({ activeAccountId: null });
     }
-    expect(s.addToBook).not.toHaveBeenCalled();
+    expect(s.putBack).not.toHaveBeenCalled();
     expect(s.addLocal).toHaveBeenCalledWith('ann@example.com');
     expect(lastToast().type).toBe('warning');
   });
@@ -164,7 +165,7 @@ describe('removeTrustedSenderWithUndo', () => {
     await removeTrustedSenderWithUndo({ email: 'bo@example.com', local: true, synced: false }, s, t);
     lastToast().action!.onPress();
     expect(s.removeFromBook).not.toHaveBeenCalled();
-    expect(s.addToBook).not.toHaveBeenCalled();
+    expect(s.putBack).not.toHaveBeenCalled();
     expect(s.addLocal).toHaveBeenCalledWith('bo@example.com');
   });
 

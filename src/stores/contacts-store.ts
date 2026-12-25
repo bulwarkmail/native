@@ -183,7 +183,12 @@ export interface ContactsState {
   // read an existing book; the book is created lazily on the first add.
   loadTrustedSendersBook: (createIfMissing?: boolean) => Promise<void>;
   addToTrustedSendersBook: (email: string) => Promise<void>;
-  removeFromTrustedSendersBook: (email: string) => Promise<void>;
+  /**
+   * Ends the trust in a sender. A card that holds more than the address stays:
+   * it leaves the trusted book for the others it is in, or for the default
+   * one. Resolves to an undo that puts everything back.
+   */
+  removeFromTrustedSendersBook: (email: string) => Promise<() => Promise<void>>;
   isTrustedAddressBookSender: (email: string) => boolean;
 
   setSelectedCategory: (category: ContactCategory) => void;
@@ -277,6 +282,19 @@ export function collectContactEmails(contacts: ContactCard[]): string[] {
     }
   }
   return Array.from(seen);
+}
+
+/** What a card the trusted senders list made can hold: a name and one address. */
+const TRUST_CARD_FIELDS = new Set([
+  '@type', 'version', 'id', 'uid', 'addressBookIds', 'kind', 'name', 'emails', 'created', 'updated', 'prodId', 'language',
+]);
+
+/** Whether a card is only an entry of the trusted senders list, with nothing else to lose. */
+function isBareTrustCard(card: ContactCard): boolean {
+  if (card.kind && card.kind !== 'individual') return false;
+  if (Object.keys(card.emails ?? {}).length > 1) return false;
+  return Object.entries(card).every(([key, value]) => TRUST_CARD_FIELDS.has(key) || value == null
+    || (typeof value === 'object' && Object.keys(value).length === 0));
 }
 
 /** Parse "Name <email>" (or a bare address) into its parts. */
@@ -1259,16 +1277,51 @@ export const useContactsStore = create<ContactsState>()(
         removeFromTrustedSendersBook: async (input) => {
           const { email } = parseTrustedSenderInput(input);
           const bookId = get().trustedSendersBookId;
-          if (!bookId || !email) return;
+          if (!bookId || !email) return async () => undefined;
           const { check } = generationGuard();
           const cards = await getContactsInBook(bookId);
           check();
           const matches = cards.filter((c) =>
             c.emails && Object.values(c.emails).some((e) => e.address?.toLowerCase().trim() === email));
-          if (matches.length > 0) await apiDeleteContacts(matches.map((m) => m.id));
+          const otherBooks = (c: ContactCard) => Object.fromEntries(
+            Object.entries(c.addressBookIds ?? {}).filter(([id, inBook]) => inBook && id !== bookId));
+          const filedElsewhere = (c: ContactCard) => Object.keys(otherBooks(c)).length > 0;
+          const bare = matches.filter((c) => !filedElsewhere(c) && isBareTrustCard(c));
+          const kept = matches.filter((c) => !bare.includes(c));
+          let home: string | undefined;
+          if (!kept.every(filedElsewhere)) {
+            const books = ((await fetchPrimaryAddressBooks()) ?? [])
+              .filter((b) => b.name !== TRUSTED_SENDERS_BOOK_NAME && b.id !== bookId && b.myRights?.mayWrite !== false);
+            check();
+            home = (books.find((b) => b.isDefault) ?? books[0])?.id;
+            if (!home) throw new Error('No address book to keep the contact in');
+          }
+
+          const file = async (id: string, addressBookIds: Record<string, boolean>) => {
+            await apiUpdateContact(id, { addressBookIds });
+            check();
+            contactsOutdated = true;
+            set({ contacts: get().contacts.map((c) => (c.id === id && !c.isShared ? { ...c, addressBookIds } : c)) });
+          };
+          for (const c of kept) await file(c.id, filedElsewhere(c) ? otherBooks(c) : { [home!]: true });
+          if (bare.length > 0) await apiDeleteContacts(bare.map((c) => c.id));
           check();
-          set({ trustedSenderEmails: get().trustedSenderEmails.filter((e) => e !== email) });
+          // The other addresses of a card that left the book are off the list too.
+          const stillTrusted = new Set(collectContactEmails(cards.filter((c) => !matches.includes(c))));
+          const ended = new Set([email, ...collectContactEmails(matches)].filter((e) => !stillTrusted.has(e)));
+          set({ trustedSenderEmails: get().trustedSenderEmails.filter((e) => !ended.has(e)) });
           if (matches.length > 0) requestDeviceSync(CONTACTS_AUTHORITY);
+
+          return async () => {
+            check();
+            for (const c of kept) await file(c.id, c.addressBookIds);
+            const back = collectContactEmails(kept).filter((e) => !get().trustedSenderEmails.includes(e));
+            set({ trustedSenderEmails: [...get().trustedSenderEmails, ...back] });
+            if (kept.length > 0) requestDeviceSync(CONTACTS_AUTHORITY);
+            // Does nothing when a card put back has the address.
+            const name = bare[0]?.name?.full;
+            await get().addToTrustedSendersBook(name ? `${name} <${email}>` : input);
+          };
         },
 
         isTrustedAddressBookSender: (email) =>

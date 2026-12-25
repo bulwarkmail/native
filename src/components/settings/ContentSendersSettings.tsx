@@ -123,7 +123,7 @@ export function ContentSendersSettings() {
   };
 
   // Taking a sender off the list is reversible: no question, a toast with
-  // Undo that adds the address back (webmail trusted-senders-modal R3).
+  // Undo that puts it back (webmail trusted-senders-modal R3).
   const handleRemove = async (row: TrustedRow) => {
     if (row.synced) setBusy(row.email);
     try {
@@ -131,7 +131,6 @@ export function ContentSendersSettings() {
         removeLocal: removeTrustedSender,
         addLocal: addTrustedSender,
         removeFromBook: removeFromTrustedSendersBook,
-        addToBook: addToTrustedSendersBook,
       }, t);
     } finally {
       if (row.synced) setBusy(null);
