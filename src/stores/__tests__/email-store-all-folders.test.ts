@@ -445,6 +445,18 @@ describe('opening and acting on "All folders" rows (#1082)', () => {
     expect(ids()).toContain('m1');
   });
 
+  it('puts back what the other accounts take when one refuses the undo', async () => {
+    await search('zephyr');
+    await useEmailStore.getState().archiveEmailsBatch(['c:o1', 'team:m1']);
+    server.current!.failing.set('team', 'forbidden');
+    await useEmailStore.getState().undoLast();
+
+    expect(server.current!.accounts.c.find((e) => e.id === 'o1')!.mailboxIds).toEqual({ inbox: true });
+    expect(ids()).toContain('o1');
+    expect(ids()).not.toContain('m1');
+    expect(useEmailStore.getState().error).toBeTruthy();
+  });
+
   it('moves a hit to Trash out of the folder it is in, not the open one', async () => {
     await search('zephyr');
     // o2 sits in Archive while the Inbox is open.

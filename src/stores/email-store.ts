@@ -1172,6 +1172,28 @@ function applyEmailDiff(
   return out;
 }
 
+// Collects what the accounts of one write refuse: an account that refuses (a
+// read-only share) doesn't keep the others from being tried. A lost connection
+// is thrown, as it queues the whole write.
+function collectRefusals() {
+  const refused = new Set<string>();
+  const keyOf = (accountId: string | undefined, id: string) => `${accountId ?? ''}:${id}`;
+  const refusals = {
+    first: null as unknown,
+    has: (accountId: string | undefined, id: string) => refused.has(keyOf(accountId, id)),
+    run: async (accountId: string | undefined, ids: string[], write: () => Promise<void>) => {
+      try {
+        await write();
+      } catch (err) {
+        if (isTransientNetworkError(err)) throw err;
+        refusals.first ??= err;
+        for (const id of failedIdsOf(err) ?? ids) refused.add(keyOf(accountId, id));
+      }
+    },
+  };
+  return refusals;
+}
+
 // Counts the folder taps, so one that had to wait knows a later one came.
 let folderPick = 0;
 
@@ -2586,7 +2608,8 @@ export const useEmailStore = create<EmailState>()(
         listed: !it.unlisted,
         patch: revertKeywordPatch(keywordPatch, it.originalKeywords),
       }));
-      const accounts = new Set(undo.map((u) => u.accountId ?? ''));
+      const accounts = new Set(undo.map((u) => u.accountId));
+      const refusals = collectRefusals();
       try {
         await applyOrQueueBatch(
           undo.map((u): OutboxOp => ({ kind: 'keywords', emailId: u.id, accountId: u.accountId, patch: u.patch })),
@@ -2594,10 +2617,8 @@ export const useEmailStore = create<EmailState>()(
             const stay = stayInLogin(jmapClient);
             for (const account of accounts) {
               stay();
-              await patchKeywordsPerEmail(
-                undo.filter((u) => (u.accountId ?? '') === account).map(({ id, patch }) => ({ id, patch })),
-                account || undefined,
-              );
+              const updates = undo.filter((u) => u.accountId === account).map(({ id, patch }) => ({ id, patch }));
+              await refusals.run(account, updates.map((u) => u.id), () => patchKeywordsPerEmail(updates, account));
             }
           },
         );
@@ -2605,15 +2626,19 @@ export const useEmailStore = create<EmailState>()(
         set({ error: err instanceof Error ? err.message : t('email_list.undo_failed', 'Undo failed') });
         return;
       }
+      if (refusals.first) {
+        set({ error: refusals.first instanceof Error ? refusals.first.message : t('email_list.undo_failed', 'Undo failed') });
+      }
       if (!sameLogin(state)) return;
-      const byKey = new Map(undo.filter((u) => u.listed).map((u) => [u.key, u.patch]));
+      const undone = undo.filter((u) => !refusals.has(u.accountId, u.id));
+      const byKey = new Map(undone.filter((u) => u.listed).map((u) => [u.key, u.patch]));
       set({
         emails: get().emails.map((e) => {
           const patch = byKey.get(rowKeyOf(e));
           return patch ? { ...e, keywords: applyKeywordPatch(e.keywords, patch) } : e;
         }),
       });
-      for (const u of undo) {
+      for (const u of undone) {
         patchCache(u.id, { keywords: u.patch }, u.accountId);
         // The open viewer reads the message from the detail cache.
         const held = peekDetail(u.id, u.accountId);
@@ -2662,6 +2687,8 @@ export const useEmailStore = create<EmailState>()(
     // following action overtake the first one.
     const thisUndo = new Promise<void>((resolve) => { reached = resolve; });
     undoReachedServer = Promise.all([undoReachedServer, thisUndo]).then(() => undefined);
+    const moves = collectRefusals();
+    const keywords = collectRefusals();
     try {
       await applyOrQueueBatch(
         entry.items.map((it): OutboxOp => ({
@@ -2674,18 +2701,19 @@ export const useEmailStore = create<EmailState>()(
           const stay = stayInLogin(jmapClient);
           for (const { accountId, items } of byAccount.values()) {
             stay();
-            await restoreEmailMailboxes(
+            await moves.run(accountId, items.map((it) => it.email.id), () => restoreEmailMailboxes(
               items.map((it) => ({ id: it.email.id, mailboxIds: it.originalMailboxIds })),
               accountId,
-            );
+            ));
           }
         },
       );
       // Spam / not-spam also flipped `$junk`/`$notjunk` (and maybe `$seen`):
       // put those keywords back as they were, leaving the rest alone.
       const keywordPatch = entry.keywordPatch;
+      const backAgain = entry.items.filter((it) => !moves.has(accountOf(it), it.email.id));
       const keywordUndo = keywordPatch
-        ? entry.items.map((it) => ({
+        ? backAgain.map((it) => ({
           id: it.email.id,
           accountId: accountOf(it),
           patch: revertKeywordPatch(keywordPatch, it.originalKeywords),
@@ -2702,19 +2730,26 @@ export const useEmailStore = create<EmailState>()(
           async () => {
             const stay = stayInLogin(jmapClient);
             for (const { accountId } of byAccount.values()) {
+              const updates = keywordUndo.filter((u) => u.accountId === accountId).map(({ id, patch }) => ({ id, patch }));
+              if (updates.length === 0) continue;
               stay();
-              await patchKeywordsPerEmail(
-                keywordUndo.filter((u) => u.accountId === accountId).map(({ id, patch }) => ({ id, patch })),
-                accountId,
-              );
+              await keywords.run(accountId, updates.map((u) => u.id), () => patchKeywordsPerEmail(updates, accountId));
             }
           },
           state.activeAccountId,
         );
       }
+      const refusal = moves.first ?? keywords.first;
+      if (refusal) set({ error: refusal instanceof Error ? refusal.message : t('email_list.undo_failed', 'Undo failed') });
       if (!sameLogin(state)) return;
-      const undoById = new Map(keywordUndo.map((u) => [`${u.accountId ?? ''}:${u.id}`, u.patch]));
-      for (const it of entry.items) {
+      const notBack = new Set(
+        entry.items.filter((it) => !backAgain.includes(it)).map((it) => rowKeyOf(it.email)).filter((key) => restoredKeys.has(key)),
+      );
+      if (notBack.size > 0) set({ emails: get().emails.filter((e) => !notBack.has(rowKeyOf(e))) });
+      const undoById = new Map(
+        keywordUndo.filter((u) => !keywords.has(u.accountId, u.id)).map((u) => [`${u.accountId ?? ''}:${u.id}`, u.patch]),
+      );
+      for (const it of backAgain) {
         const patch = undoById.get(`${accountOf(it) ?? ''}:${it.email.id}`);
         patchCache(it.email.id, {
           mailboxIds: it.originalMailboxIds,
