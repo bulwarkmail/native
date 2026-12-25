@@ -18,7 +18,7 @@ import { getEmailFlags, getFullEmailsWithState, getThreadsHeaders } from '../../
 import { useOfflineCacheStore } from '../../stores/offline-cache-store';
 import { dispatchStateChange } from '../state-change-bus';
 import {
-  clearEmailDetailCache, EmailNotFoundError, loadDetail, loadDetails, loadThread, needsRevalidation, noteEmailState,
+  clearEmailDetailCache, EmailNotFoundError, holdDetails, loadDetail, loadDetails, loadThread, needsRevalidation, noteEmailState,
   patchDetail, peekDetail, peekRow, peekThread, prefetchMessage, rememberRows, subscribeEmailCache,
 } from '../email-detail-cache';
 
@@ -259,6 +259,19 @@ describe('loading a message', () => {
     expect(flagsGet).toHaveBeenCalledWith(['a', 'b'], undefined);
     expect(fullGet).toHaveBeenCalledTimes(2);
     expect(fullGet).toHaveBeenLastCalledWith(['c', 'd'], undefined);
+  });
+
+  it('keeps every open message of a long conversation until its page lets go', async () => {
+    fullGet.mockImplementation(async (ids: string[]) => fullResponse(ids.map((id) => full(id)), 's1'));
+    const ids = Array.from({ length: 60 }, (_, i) => `m${i}`);
+    const release = holdDetails(ids);
+    await loadDetails(ids);
+    await loadDetail('e1');
+    expect(ids.filter((id) => !peekDetail(id))).toEqual([]);
+
+    release();
+    await loadDetail('e2');
+    expect(ids.filter((id) => peekDetail(id)).length).toBeLessThan(40);
   });
 
   it('keeps messages of different accounts apart', async () => {

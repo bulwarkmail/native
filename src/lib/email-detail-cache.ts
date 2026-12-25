@@ -145,13 +145,32 @@ function putDetail(key: string, entry: DetailEntry): void {
   }
   details.set(key, entry);
   detailChars += entry.chars;
-  // Evict least recently used, never the entry just stored.
+  // Evict least recently used, never the entry just stored nor one on screen.
   for (const [k, e] of details) {
     if (details.size <= MAX_DETAILS && detailChars <= MAX_DETAIL_CHARS) break;
-    if (k === key) continue;
+    if (k === key || shown.has(k)) continue;
     details.delete(k);
     detailChars -= e.chars;
   }
+}
+
+// Messages open in a conversation on screen, with how many pages show each.
+const shown = new Map<string, number>();
+
+/**
+ * Keep the copies of these messages while they are open on a page, however
+ * many there are. Returns the release.
+ */
+export function holdDetails(ids: string[], accountId?: string): () => void {
+  const keys = ids.map((id) => keyOf(id, accountId));
+  for (const key of keys) shown.set(key, (shown.get(key) ?? 0) + 1);
+  return () => {
+    for (const key of keys.splice(0)) {
+      const left = (shown.get(key) ?? 1) - 1;
+      if (left > 0) shown.set(key, left);
+      else shown.delete(key);
+    }
+  };
 }
 
 function touchDetail(key: string, entry: DetailEntry): void {
