@@ -480,7 +480,21 @@ async function openSmime(raw: Uint8Array, fromEmail: string | undefined, keys: S
   }
 }
 
-/** Open a raw message: PGP or S/MIME result, or null for an ordinary message. `receivedAt` is when it arrived. */
-export async function openSecureMessage(raw: Uint8Array, fromEmail: string | undefined, keys: SecureKeyAccess, receivedAt?: string): Promise<SecureResult | null> {
-  return (await openPgp(raw, fromEmail, keys)) ?? (await openSmime(raw, fromEmail, keys, receivedAt));
+/** Whether the server lists parts beside the signed or encrypted one, whose files the reader shows. */
+function hasPartsBeside(structure: PartLike | undefined): boolean {
+  const parts = structure?.subParts?.length ?? 0;
+  return parts > 0 && !(parts === 2 && /^multipart\/(signed|encrypted)$/i.test(structure?.type ?? ''));
+}
+
+/**
+ * Open a raw message: PGP or S/MIME result, or null for an ordinary message.
+ * `receivedAt` is when it arrived, `structure` its parts as the server reads
+ * them.
+ */
+export async function openSecureMessage(
+  raw: Uint8Array, fromEmail: string | undefined, keys: SecureKeyAccess, receivedAt?: string, structure?: BodyPart,
+): Promise<SecureResult | null> {
+  const result = (await openPgp(raw, fromEmail, keys)) ?? (await openSmime(raw, fromEmail, keys, receivedAt));
+  if (result && result.status.signature !== 'none' && hasPartsBeside(structure as PartLike | undefined)) result.status.partlySigned = true;
+  return result;
 }

@@ -474,11 +474,17 @@ function splitMultipart(body: string, boundary: string): string[] {
     if (marks[i].closing) break;
     parts.push(body.slice(marks[i].end, marks[i + 1].index));
   }
+  // Without a closing delimiter the last part runs to the end, as mail
+  // servers read it.
+  if (marks.length && !marks.some((mark) => mark.closing)) parts.push(body.slice(marks[marks.length - 1].end));
   return parts;
 }
 
+/** Every level reads its whole content again; a multipart below this one stays unsplit. */
+const MAX_DEPTH = 20;
+
 /** Parse an entity (binary string) into a tree. */
-export function parseEntity(raw: string): MimeNode {
+export function parseEntity(raw: string, depth = 0): MimeNode {
   const sep = raw.match(/\r?\n\r?\n/);
   const headerText = sep && sep.index !== undefined ? raw.slice(0, sep.index) : raw;
   const body = sep && sep.index !== undefined ? raw.slice(sep.index + sep[0].length) : '';
@@ -488,8 +494,8 @@ export function parseEntity(raw: string): MimeNode {
   const { type, params } = parseContentType(headers['content-type'] || 'text/plain');
   const cte = (headers['content-transfer-encoding'] || '7bit').trim().toLowerCase();
   const node: MimeNode = { type, params, headers, cte, body: realBody, raw, children: [] };
-  if (type.startsWith('multipart/') && params.boundary) {
-    node.children = splitMultipart(realBody, params.boundary).map(parseEntity);
+  if (type.startsWith('multipart/') && params.boundary && depth < MAX_DEPTH) {
+    node.children = splitMultipart(realBody, params.boundary).map((part) => parseEntity(part, depth + 1));
   }
   return node;
 }

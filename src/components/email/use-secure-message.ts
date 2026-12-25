@@ -82,7 +82,9 @@ export function useSecureMessage(email: Email, jmapAccountId?: string): SecureMe
   const wanted = !!hint && !!email.blobId && (hint === 'pgp' || smimeAllowed);
   const tooLarge = wanted && (email.size ?? 0) > MAX_RAW_BYTES;
   const enabled = wanted && !tooLarge;
-  const cacheKey = `${jmapAccountId ?? ''}:${email.id}:${email.blobId}`;
+  // A message from the list cache comes without its structure, which the
+  // status depends on.
+  const cacheKey = `${jmapAccountId ?? ''}:${email.id}:${email.blobId}${email.bodyStructure ? '' : ':listed'}`;
   const [state, setState] = React.useState<SecureMessageState>(() => (enabled && cache.has(cacheKey) ? { loading: false, result: cache.get(cacheKey)! } : enabled ? { loading: true, result: null } : tooLarge ? TOO_LARGE : IDLE));
   const [generation, setGeneration] = React.useState(0);
 
@@ -114,7 +116,7 @@ export function useSecureMessage(email: Email, jmapAccountId?: string): SecureMe
       try {
         // A key without a passphrase unlocks without asking.
         for (const k of ownKeys('pgp')) await unlockIfUnprotected(k).catch(() => false);
-        let result = await openSecureMessage(raw, email.from?.[0]?.email, keyringAccess(), email.receivedAt);
+        let result = await openSecureMessage(raw, email.from?.[0]?.email, keyringAccess(), email.receivedAt, email.bodyStructure);
         if (result?.status.kind === 'smime' && !smimeAllowed) result = null;
         if (cancelled) return;
         cache.set(cacheKey, result);
@@ -125,7 +127,7 @@ export function useSecureMessage(email: Email, jmapAccountId?: string): SecureMe
       }
     })();
     return () => { cancelled = true; };
-  }, [enabled, tooLarge, cacheKey, email.blobId, email.from, jmapAccountId, smimeAllowed, generation]);
+  }, [enabled, tooLarge, cacheKey, email.blobId, email.from, email.bodyStructure, jmapAccountId, smimeAllowed, generation]);
 
   return state;
 }

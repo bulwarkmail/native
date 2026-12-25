@@ -5,7 +5,8 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import * as openpgp from 'openpgp';
 import { buildSecureMessage } from '../secure-send';
 import { openSecureMessage, secureKindHint, type SecureKeyAccess } from '../secure-message';
-import { wrapPgpEncrypted, type MimeMessageInput } from '../mime';
+import type { BodyPart } from '../../../api/types';
+import { parseEntity, wrapPgpEncrypted, type MimeMessageInput } from '../mime';
 import { makePgpKey, makeSmimeCert, useNodeCrypto, type TestCert } from './helpers';
 
 beforeAll(() => {
@@ -42,6 +43,13 @@ function pgpAccess(own: Array<{ id: string; publicKey: string; unlocked?: openpg
     smimeKeys: () => [],
   };
 }
+
+it('stops splitting a multipart nested very deep', () => {
+  const open = Array.from({ length: 200 }, (_, i) => `Content-Type: multipart/mixed; boundary="b${i}"\r\n\r\n--b${i}\r\n`).join('');
+  let levels = 0;
+  for (let node = parseEntity(open); node.children.length; node = node.children[0]) levels++;
+  expect(levels).toBe(20);
+});
 
 describe('PGP/MIME', () => {
   let alice: Awaited<ReturnType<typeof makePgpKey>>;
@@ -130,6 +138,16 @@ describe('PGP/MIME', () => {
     const boundary = /boundary="([^"]+)"/.exec(decode(raw))![1];
     const third = encode(decode(raw).replace(`--${boundary}--`, `--${boundary}\r\nContent-Type: application/pdf\r\n\r\nx\r\n--${boundary}--`));
     expect((await openSecureMessage(third, alice.email, access))?.status).toMatchObject({ signature: 'valid', partlySigned: true });
+    // Nor when the closing delimiter is missing.
+    const unclosed = encode(decode(third).replace(`--${boundary}--`, ''));
+    expect((await openSecureMessage(unclosed, alice.email, access))?.status).toMatchObject({ signature: 'valid', partlySigned: true });
+    // Nor when only the server reads the message as having one.
+    const part = (type: string, ...subParts: unknown[]) => ({ type, ...(subParts.length ? { subParts } : {}) }) as unknown as BodyPart;
+    const covered = [part('multipart/mixed', part('text/plain'), part('text/plain')), part('application/pgp-signature')];
+    const seen = async (structure: BodyPart) => (await openSecureMessage(raw, alice.email, access, undefined, structure))?.status.partlySigned;
+    expect(await seen(part('multipart/signed', ...covered))).toBeUndefined();
+    expect(await seen(part('multipart/signed', ...covered, part('application/pdf')))).toBe(true);
+    expect(await seen(part('multipart/mixed', part('text/plain'), part('application/pdf')))).toBe(true);
 
     const signed = await openpgp.sign({ message: await openpgp.createCleartextMessage({ text: 'signed in the clear' }), signingKeys: alice.unlocked }) as string;
     const inline = (after: string) => encode(`From: ${alice.email}\r\nContent-Type: text/plain\r\n\r\n${signed.replace(/\r?\n/g, '\r\n')}${after}`);
