@@ -74,6 +74,24 @@ describe('attachmentDownloadFilename', () => {
     }
   });
 
+  it('keeps names in any script within the 255 bytes a file system takes', () => {
+    const bytes = (name: string) => new TextEncoder().encode(name).length;
+    for (const email of [SAMPLE, null]) {
+      const name = attachmentDownloadFilename(email, { name: `${'报告'.repeat(90)}.docx` });
+      expect(bytes(name)).toBeLessThanOrEqual(255);
+      expect(name).toMatch(/^报告.*\.docx$/);
+    }
+    const mail = {
+      ...SAMPLE,
+      from: [{ name: 'Александр Константинопольский', email: 'a@example.com' }],
+      to: [{ name: 'Екатерина Владимировна', email: 'e@example.com' }],
+      subject: 'Приглашение на ежегодное собрание '.repeat(3),
+    };
+    const eml = emailExportFilename(mail);
+    expect(bytes(eml)).toBeLessThanOrEqual(255);
+    expect(eml).toMatch(/Приглашение.*\.eml$/);
+  });
+
   it('falls back to the raw name when no email is provided', () => {
     const name = attachmentDownloadFilename(null, attachment);
     expect(name).toBe('Rechnung 2026.pdf');

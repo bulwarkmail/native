@@ -325,6 +325,12 @@ describe('cachePreviewFile (in-app preview)', () => {
     expect(file.name).toBe('a_b_.txt');
   });
 
+  it('shortens a long name to the bytes a file system takes, and keeps its extension', async () => {
+    const file = await cachePreviewFile('blob-l', `${'报告'.repeat(90)}.docx`, 'application/octet-stream');
+    expect(new TextEncoder().encode(file.name).length).toBeLessThanOrEqual(255);
+    expect(file.name).toMatch(/^报告.*\.docx$/);
+  });
+
   it('drops direction-override characters, so the real extension is the one the file gets shown with', async () => {
     const rlo = String.fromCharCode(0x202e);
     const file = await cachePreviewFile('blob-b', `report${rlo}fdp.exe`, 'application/octet-stream');

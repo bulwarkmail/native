@@ -1,4 +1,5 @@
 import type { Email } from '../api/types';
+import { fitToBytes, MAX_LOCAL_NAME_BYTES } from './file-name-rules';
 
 // Ported from the webmail `lib/download-filename.ts` so exported `.eml` files and
 // downloaded attachments get the same templated, cross-platform-safe filenames.
@@ -191,7 +192,7 @@ export function emailExportFilename(
   const cleaned = sanitizePart(rendered, 200);
   const transformed = applyTransforms(cleaned, opts);
   const stem = transformed.slice(0, 200) || 'email';
-  return `${stem}.eml`;
+  return fitToBytes(`${stem}.eml`, MAX_LOCAL_NAME_BYTES);
 }
 
 export function attachmentDownloadFilename(
@@ -204,7 +205,7 @@ export function attachmentDownloadFilename(
   if (!email) {
     const filename = (attachment.name || 'attachment').trim();
     const cleaned = sanitizeFilename(filename) || 'attachment';
-    return applyTransforms(cleaned, opts) || cleaned;
+    return fitToBytes(applyTransforms(cleaned, opts) || cleaned, MAX_LOCAL_NAME_BYTES);
   }
   const vars = attachmentVars(email, attachment);
   const rendered = template.replace(/\{(\w+)\}/g, (_, key: string) => {
@@ -217,13 +218,13 @@ export function attachmentDownloadFilename(
   const templateMentionsExt = /\{(ext|filename)\}/.test(template);
   const cleaned = (templateMentionsExt ? sanitizeFilename(rendered) : sanitizePart(rendered, 200)) || 'attachment';
   if (templateMentionsExt) {
-    return applyTransforms(cleaned, opts) || cleaned;
+    return fitToBytes(applyTransforms(cleaned, opts) || cleaned, MAX_LOCAL_NAME_BYTES);
   }
   const transformedStem = applyTransforms(cleaned, opts) || cleaned;
   const ext = vars.ext;
-  if (!ext) return transformedStem;
+  if (!ext) return fitToBytes(transformedStem, MAX_LOCAL_NAME_BYTES);
   const transformedExt = opts.lowercase ? ext.toLocaleLowerCase() : ext;
-  return `${transformedStem}.${transformedExt}`;
+  return fitToBytes(`${transformedStem}.${transformedExt}`, MAX_LOCAL_NAME_BYTES);
 }
 
 // Build a synthetic email for previewing templates in the settings UI.

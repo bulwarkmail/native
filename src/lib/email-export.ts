@@ -15,6 +15,7 @@ import {
 } from './download-filename';
 import { getClientCertAlias, secureFetch } from './client-cert';
 import { sniffImageMime } from './email-html';
+import { fitToBytes, MAX_LOCAL_NAME_BYTES } from './file-name-rules';
 import { stripBidiControls } from './bidi';
 import { singleLine } from './single-line';
 import { ANDROID_PACKAGE_MIME, handoffMimeType } from './file-preview';
@@ -62,7 +63,7 @@ export function attachmentSaveName(email: Email, name: string | undefined, type:
 function safeAttachmentName(name: string | undefined, type: string | undefined): string {
   const fallbackExt = type?.split('/')[1]?.replace(/[^a-z0-9]/gi, '').slice(0, 8) || 'bin';
   const cleaned = stripBidiControls(name ?? '').replace(/[\\/:*?"<>|]/g, '_').trim();
-  if (cleaned) return cleaned.slice(0, 120);
+  if (cleaned) return fitToBytes(cleaned, MAX_LOCAL_NAME_BYTES);
   return `attachment.${fallbackExt}`;
 }
 
