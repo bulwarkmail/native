@@ -35,9 +35,11 @@ function splitAddresses(raw: string): string[] {
 
 /**
  * Parse a `mailto:` URL (RFC 6068). Returns null unless at least one valid
- * recipient (in the path or a `to=` query) is present.
+ * recipient (in the path or a `to=` query) is present. `forComposer` takes a
+ * link with only a subject or text too ("share by email"): the user picks the
+ * recipient.
  */
-export function parseMailtoUrl(url: string): ParsedMailto | null {
+export function parseMailtoUrl(url: string, { forComposer = false }: { forComposer?: boolean } = {}): ParsedMailto | null {
   if (!url || !/^mailto:/i.test(url)) return null;
 
   const rest = url.slice(7);
@@ -63,6 +65,6 @@ export function parseMailtoUrl(url: string): ParsedMailto | null {
     else if (key === 'bcc') bcc.push(...splitAddresses(value));
   }
 
-  if (to.length === 0 && cc.length === 0 && bcc.length === 0) return null;
+  if (to.length === 0 && cc.length === 0 && bcc.length === 0 && !(forComposer && (subject || body))) return null;
   return { to, cc, bcc, subject, body };
 }
