@@ -118,7 +118,7 @@ describe('fetching the policy', () => {
     expect(usePolicyStore.getState().byAccount[ADA].partial).toBe(true);
   });
 
-  it('asks for each account with its own token only', async () => {
+  it('keeps a request with the account it was started for', async () => {
     client.ensureFreshToken.mockImplementationOnce(async () => {
       client.serverUrl = 'https://mail.other.org';
       client.username = 'bob@other.org';

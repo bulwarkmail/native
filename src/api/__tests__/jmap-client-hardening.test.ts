@@ -778,7 +778,7 @@ describe('requests and account changes', () => {
   const keyOf = (id: string) => `jmap_credentials__${id.replace(/[^a-zA-Z0-9._-]/g, '_')}`;
 
   let stored: Record<string, string>;
-  /** What each server got: `<server> <Authorization>`. */
+  /** Every request in order, as `<server> <header>`. */
   let sent: string[];
   /** Answers the API requests; session documents answer by themselves. */
   let api: (url: string, init?: RequestInit) => Promise<Resp>;
@@ -842,7 +842,7 @@ describe('requests and account changes', () => {
     return answer;
   }
   const FINE: Resp = { status: 200, json: { methodResponses: [['Mailbox/get', { list: [] }, '0']] } };
-  const onlyOwnSignIns = () => {
+  const expectUsual = () => {
     for (const line of sent) expect([`${A_URL} ${basic('ann')}`, `${B_URL} ${basic('bob')}`]).toContain(line);
   };
 
@@ -863,7 +863,7 @@ describe('requests and account changes', () => {
     expect(isTransientNetworkError(err)).toBe(true);
     expect(await toB).toBe(true);
     await client.request(READ);
-    onlyOwnSignIns();
+    expectUsual();
     expect(sent.filter((line) => line.startsWith(A_URL))).toHaveLength(2);
   });
 
@@ -875,7 +875,7 @@ describe('requests and account changes', () => {
     expect(await client.loadAccount(B_ID)).toBe(true);
 
     expect(await read).toBeInstanceOf(SessionSupersededError);
-    onlyOwnSignIns();
+    expectUsual();
     expect(sent.filter((line) => line.startsWith(A_URL))).toHaveLength(2);
   });
 
@@ -889,7 +889,7 @@ describe('requests and account changes', () => {
     expect(await client.loadAccount(B_ID)).toBe(true);
 
     expect(await write).toBeInstanceOf(SessionSupersededError);
-    onlyOwnSignIns();
+    expectUsual();
   });
 
   it('keeps a refused request with its account', async () => {
