@@ -25,6 +25,7 @@ import {
   queryEmails,
   queryEmailPage,
   queryEmailPagesAcrossAccounts,
+  queryEmailsByFilter,
   getEmails,
   getFullEmail,
   getThread,
@@ -284,6 +285,24 @@ describe('email operations', () => {
       mockMaxGet.mockReturnValue(500);
       mockMaxCalls.mockReturnValue(16);
       mockRequest.mockReset();
+    });
+  });
+
+  describe('queryEmailsByFilter', () => {
+    it('asks on until it has everything when the server gives smaller pages', async () => {
+      const all = ['e1', 'e2', 'e3', 'e4', 'e5'];
+      mockRequest.mockImplementation(async ([[, args]]: Array<[string, { position: number; limit: number }]>) => ({
+        methodResponses: [['Email/query', {
+          ids: all.slice(args.position, args.position + Math.min(args.limit, 2)), total: all.length,
+        }, '0']],
+      }));
+      try {
+        expect(await queryEmailsByFilter({ after: '2026-01-01T00:00:00Z' }, 100)).toEqual(all);
+        expect(mockRequest).toHaveBeenCalledTimes(3);
+        expect(await queryEmailsByFilter({}, 3)).toEqual(['e1', 'e2', 'e3']);
+      } finally {
+        mockRequest.mockReset();
+      }
     });
   });
 

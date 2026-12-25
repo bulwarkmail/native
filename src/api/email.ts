@@ -1743,22 +1743,37 @@ export async function getSearchSnippets(
 }
 
 // Cross-mailbox query with an arbitrary JMAP filter (used by contact activity
-// to search "from OR to <addresses>" without picking a specific mailbox).
+// to search "from OR to <addresses>" without picking a specific mailbox, and
+// by the offline sync for all mail of its period). Newest first, up to
+// `limit`; a server may give fewer than asked for, so it is asked on until its
+// total or an empty page.
 export async function queryEmailsByFilter(
   filter: Record<string, unknown>,
   limit = 5,
   accountIdOverride?: string,
 ): Promise<string[]> {
   const accountId = accountIdOverride ?? jmapClient.accountId;
-  const res = await jmapClient.request([
-    ['Email/query', {
-      accountId,
-      filter,
-      sort: [{ property: 'receivedAt', isAscending: false }],
-      limit,
-    }, '0'],
-  ]);
-  return (requireMethodResult(res, '0', 'Email/query').ids as string[]) ?? [];
+  const request = requestInLogin();
+  const ids = new Set<string>();
+  let position = 0;
+  while (position < limit) {
+    const res = await request([
+      ['Email/query', {
+        accountId,
+        filter,
+        sort: [{ property: 'receivedAt', isAscending: false }],
+        position,
+        limit: limit - position,
+        calculateTotal: true,
+      }, '0'],
+    ]);
+    const query = requireMethodResult(res, '0', 'Email/query');
+    const page = (query.ids as string[]) ?? [];
+    for (const id of page) ids.add(id);
+    position += page.length;
+    if (page.length === 0 || (typeof query.total === 'number' && position >= query.total)) break;
+  }
+  return [...ids];
 }
 
 export interface OutgoingAttachment {
