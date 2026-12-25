@@ -148,8 +148,11 @@ export function contactToWire(card: Partial<ContactCard>, mode: Mode): Record<st
   }
   if (card.source) {
     // vCard SOURCE is a JSContact directory entry (RFC 9553 §2.6.2).
-    const directories = { ...(card.directories ?? {}) } as Record<string, unknown>;
-    directories.source = { '@type': 'Directory', kind: 'entry', uri: card.source };
+    // The entry the flat link is read from (contactFromWire) keeps its key.
+    const directories: Record<string, { '@type'?: string; kind?: string; uri: string }> = { ...card.directories };
+    const key = Object.keys(directories).find((k) => directories[k]?.kind === 'entry');
+    if (key) directories[key] = { ...directories[key], uri: card.source };
+    else directories[freeKey(directories, 'source')] = { '@type': 'Directory', kind: 'entry', uri: card.source };
     out.directories = directories;
   }
   return out;
