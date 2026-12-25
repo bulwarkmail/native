@@ -76,6 +76,35 @@ describe('expandRecurringEvents - weekly', () => {
   });
 });
 
+describe('weekly on several weekdays every few weeks', () => {
+  const everyOtherMoWe: RecurrenceRule = { frequency: 'weekly', interval: 2, byDay: [{ day: 'mo' }, { day: 'we' }] };
+  const startsOf = (start: string, rule: RecurrenceRule, from: string, to: string) =>
+    expandRecurringEvents([ev({ start, recurrenceRules: [rule] })], from, to).map((e) => e.start.slice(0, 10));
+
+  it('keeps a weekday before the start\'s in the same week', () => {
+    // 7 January 2026 is a Wednesday; the week of the 12th is skipped.
+    expect(startsOf('2026-01-07T09:00:00', everyOtherMoWe, '2026-01-01T00:00:00', '2026-02-05T00:00:00'))
+      .toEqual(['2026-01-07', '2026-01-19', '2026-01-21', '2026-02-02', '2026-02-04']);
+  });
+
+  it.each([
+    ['mo', ['1997-08-05', '1997-08-10', '1997-08-19', '1997-08-24']],
+    ['su', ['1997-08-05', '1997-08-17', '1997-08-19', '1997-08-31']],
+  ])('starts the week on firstDayOfWeek=%s (the WKST example of RFC 5545)', (firstDayOfWeek, expected) => {
+    const rule: RecurrenceRule = {
+      frequency: 'weekly', interval: 2, count: 4, byDay: [{ day: 'tu' }, { day: 'su' }], firstDayOfWeek,
+    };
+    expect(startsOf('1997-08-05T09:00:00', rule, '1997-08-01T00:00:00', '1997-10-01T00:00:00')).toEqual(expected);
+  });
+
+  it('finds that weekday when the range or the series ends before the start\'s', () => {
+    expect(startsOf('2026-01-07T09:00:00', everyOtherMoWe, '2026-01-19T00:00:00', '2026-01-20T00:00:00'))
+      .toEqual(['2026-01-19']);
+    expect(startsOf('2026-01-07T09:00:00', { ...everyOtherMoWe, until: '2026-01-20T00:00:00' }, '2026-01-01T00:00:00', '2026-03-01T00:00:00'))
+      .toEqual(['2026-01-07', '2026-01-19']);
+  });
+});
+
 describe('expandRecurringEvents - interval > 1 (#13)', () => {
   it('expands an every-5-weeks rule', () => {
     const rule: RecurrenceRule = { frequency: 'weekly', interval: 5 };

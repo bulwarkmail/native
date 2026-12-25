@@ -534,10 +534,12 @@ export function generateDates(
   while (iterations++ < maxIterations) {
     if (totalCount >= countLimit || dates.length >= maxOccurrences) break;
     // Stop once no candidate in this or a later period can fall before
-    // `until` or rangeEnd. Monthly/yearly candidates may precede the period
-    // anchor within the same month/year, so floor the anchor before comparing.
+    // `until` or rangeEnd. Weekly/monthly/yearly candidates may precede the
+    // period anchor within the same week/month/year, so floor the anchor
+    // before comparing.
     let earliest = current;
-    if (rule.frequency === 'monthly') earliest = new Date(current.getFullYear(), current.getMonth(), 1);
+    if (rule.frequency === 'weekly') earliest = startOfRuleWeek(current, rule);
+    else if (rule.frequency === 'monthly') earliest = new Date(current.getFullYear(), current.getMonth(), 1);
     else if (rule.frequency === 'yearly') earliest = new Date(current.getFullYear(), 0, 1);
     if ((until && earliest > until) || earliest >= rangeEnd) break;
 
@@ -748,7 +750,7 @@ function expandWeekly(
   eventStart: Date,
 ): Date[] {
   const dates: Date[] = [];
-  const baseDay = periodStart.getDay();
+  const weekStart = startOfRuleWeek(periodStart, rule);
 
   const byDay = rule.byDay?.length
     ? rule.byDay
@@ -757,14 +759,18 @@ function expandWeekly(
   for (const { day } of byDay) {
     const targetDay = DAY_INDEX[day];
     if (targetDay === undefined) continue;
-    let diff = targetDay - baseDay;
-    if (diff < 0) diff += 7;
-    const d = addDays(periodStart, diff);
+    const d = addDays(weekStart, (targetDay - weekStart.getDay() + 7) % 7);
     d.setHours(eventStart.getHours(), eventStart.getMinutes(), eventStart.getSeconds(), 0);
     dates.push(d);
   }
 
   return dates.sort((a, b) => a.getTime() - b.getTime());
+}
+
+/** Midnight on the first day of the week `date` is in, by the rule's firstDayOfWeek (Monday without one). */
+function startOfRuleWeek(date: Date, rule: RecurrenceRule): Date {
+  const first = DAY_INDEX[rule.firstDayOfWeek?.toLowerCase() ?? 'mo'] ?? DAY_INDEX.mo;
+  return new Date(date.getFullYear(), date.getMonth(), date.getDate() - ((date.getDay() - first + 7) % 7));
 }
 
 function matchesByX(date: Date, rule: RecurrenceRule, timeOf: Date = date): boolean {
