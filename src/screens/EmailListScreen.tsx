@@ -240,7 +240,7 @@ const EmailRow = React.memo(function EmailRow({
   const nestedTags = useKeywordsStore((s) => s.nested);
   const tags = React.useMemo(() => {
     if (!tagIds) return [];
-    return tagIds.split(',').map((id) => {
+    return tagIds.split(' ').map((id) => {
       const def = keywordDefs.find((k) => k.id === id);
       return def
         ? { id, label: formatKeyword(id, keywordDefs, nestedTags), dot: c.tags[def.color]?.dot ?? c.textMuted, text: c.tags[def.color]?.text ?? c.textSecondary, bg: c.tags[def.color]?.bg ?? c.muted }
@@ -778,10 +778,11 @@ export default function EmailListScreen({
   }, [disableThreading, threadGroups, serverThreadCounts]);
 
   // Tags per row: the union of every loaded message of the thread (the row
-  // stands in for all of them), joined so the memoized row keeps its identity.
+  // stands in for all of them), joined so the memoized row keeps its identity:
+  // by a space, which a keyword can't hold, as it can a comma.
   const rowTagIds = React.useMemo(() => {
     const out = new Map<string, string>();
-    for (const [key, list] of threadGroups) out.set(key, getThreadTagIds(list).join(','));
+    for (const [key, list] of threadGroups) out.set(key, getThreadTagIds(list).join(' '));
     return out;
   }, [threadGroups]);
   const rowFlags = React.useMemo(() => {
