@@ -5,6 +5,7 @@
 // Widgets are meant to look like the webmail, so they carry their own tokens.
 
 import type { ColorProp } from 'react-native-android-widget';
+import { formatColor, parseColor } from '../lib/event-colors';
 
 export type WidgetScheme = 'light' | 'dark';
 
@@ -184,16 +185,12 @@ export function chipBackground(color: string): ColorProp {
   return `${hex}24` as ColorProp;
 }
 
-/** Accepts `#rgb`, `#rrggbb`, `hsl(h, s%, l%)`; anything else falls back to blue. */
+/** Accepts what parseColor reads (hex, rgb(), CSS names) and `hsl(h, s%, l%)`; anything else falls back to blue. */
 export function normalizeHex(color: string | null | undefined): `#${string}` {
   if (!color) return '#3b82f6';
   const c = color.trim();
-  if (/^#[0-9a-f]{6}$/i.test(c)) return c.toLowerCase() as `#${string}`;
-  if (/^#[0-9a-f]{3}$/i.test(c)) {
-    const [r, g, b] = c.slice(1).split('');
-    return `#${r}${r}${g}${g}${b}${b}`.toLowerCase() as `#${string}`;
-  }
-  if (/^#[0-9a-f]{8}$/i.test(c)) return c.slice(0, 7).toLowerCase() as `#${string}`;
+  const rgb = parseColor(c);
+  if (rgb) return formatColor({ ...rgb, a: 1 }) as `#${string}`;
   const hsl = /^hsla?\(\s*([\d.]+)\s*,\s*([\d.]+)%\s*,\s*([\d.]+)%/i.exec(c);
   if (hsl) return hslToHex(Number(hsl[1]), Number(hsl[2]), Number(hsl[3]));
   return '#3b82f6';

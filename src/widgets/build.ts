@@ -12,7 +12,7 @@ import { jmapClient } from '../api/jmap-client';
 import { CAPABILITIES, type CalendarEvent, type ContactCard, type FileNode } from '../api/types';
 import { generateAccountId } from '../lib/account-utils';
 import { generateEmailAvatarColor, getEmailInitials } from '../lib/avatar-utils';
-import { getEventEndDate, getEventStartDate } from '../lib/calendar-utils';
+import { getEventEndDate, getEventStartDate, ownEventColor } from '../lib/calendar-utils';
 import { getUserParticipantId, getUserStatus } from '../lib/calendar-participants';
 import { getBirthday, getContactDisplayName, getDateParts } from '../lib/contact-utils';
 import { notificationLocale } from '../lib/push-background-task';
@@ -169,7 +169,7 @@ function toEventItem(
     start,
     end,
     allDay: !!event.showWithoutTime || wholeDays,
-    color: normalizeHex(event.color || cal?.color),
+    color: normalizeHex(ownEventColor(event) ?? cal?.color),
     calendarName: cal?.name ?? '',
     ...(location ? { location } : {}),
     ...(video ? { videoUrl: video.uri, videoName: video.name || '' } : {}),
@@ -303,7 +303,7 @@ async function buildTasks(previous: WidgetSnapshot, accountId: string, reload: b
           dueHasTime: !!t.due && !t.showWithoutTime && !/T00:00(:00)?$/.test(t.due),
           done: t.progress === 'completed',
           calendarName: cal?.name ?? '',
-          color: normalizeHex(t.color || cal?.color),
+          color: normalizeHex(ownEventColor(t) ?? cal?.color),
         };
       });
     return { supported: true, items: items.slice(0, 40) };

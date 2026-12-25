@@ -239,6 +239,13 @@ describe('getEventColor', () => {
     expect(getEventColor({ calendarIds: { 'shared:c1': true }, color: '#ef4444' }, [cal])).toBe('#ef4444');
     expect(getEventColor({ calendarIds: { 'shared:c1': true } }, [cal])).toBe('#10b981');
   });
+
+  it('takes the calendar\'s color for an event whose own is no color', () => {
+    const cal = { id: 'c1', name: 'Team', color: '#10b981' } as never;
+    expect(getEventColor({ calendarIds: { c1: true }, color: 'custom' }, [cal])).toBe('#10b981');
+    expect(getEventColor({ calendarIds: { c1: true }, color: 'tomato' }, [cal])).toBe('tomato');
+    expect(getEventColor({ calendarIds: { c1: true }, color: 'hsl(10, 50%, 50%)' }, [cal])).toBe('hsl(10, 50%, 50%)');
+  });
 });
 
 describe('layoutOverlappingEvents', () => {

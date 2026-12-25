@@ -7,6 +7,7 @@ import {
 } from 'date-fns';
 import type { Calendar, CalendarEvent } from '../api/types';
 import { CALENDAR_FALLBACK_COLORS } from '../theme/data-palettes';
+import { parseColor } from './event-colors';
 import type { TranslateFn } from '../stores/locale-store';
 import { zonedWallTimeToUtc } from './recurrence-expansion';
 import { getEffectiveTimeZone, localDateTimeToInstant, toDisplayDate } from './calendar-timezone';
@@ -661,6 +662,15 @@ export function changedCalendarFields(
   return changes;
 }
 
+/**
+ * An event's own colour, or null without one the app can draw: an imported
+ * or invited event may name something that is no colour (`COLOR:custom`).
+ */
+export function ownEventColor(event: Pick<CalendarEvent, 'color'>): string | null {
+  const color = event.color?.trim();
+  return color && (parseColor(color) || /^hsla?\([^)]*\)$/i.test(color)) ? color : null;
+}
+
 export function getEventColor(
   event: Pick<CalendarEvent, 'calendarIds' | 'color'>,
   calendars: Calendar[],
@@ -669,7 +679,8 @@ export function getEventColor(
   const cal = calendars.find((c) => c.id === calendarId);
   // An event's own colour wins over its calendar's, a shared calendar's local
   // colour included (webmail #2072).
-  if (event.color) return event.color;
+  const own = ownEventColor(event);
+  if (own) return own;
   if (cal?.colorIsLocalOverride && cal.color) return cal.color;
   return getCalendarColor(cal);
 }
