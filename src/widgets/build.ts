@@ -412,6 +412,11 @@ async function buildSnapshot(previous: WidgetSnapshot): Promise<WidgetSnapshot> 
   const borrowed = !singletonServes(activeAccountId) && !uiStarted() && (await borrowSingleton(activeAccountId));
   const live = borrowed || singletonServes(activeAccountId);
   const client = live ? jmapClient : await openClient(activeAccountId);
+  // The app may switch accounts at any wait below: what the client and the
+  // stores hold from then on is another account's, so the refresh is given up.
+  const assertStillServed = () => {
+    if (live && !singletonServes(activeAccountId)) throw new Error('Another account took over during the refresh');
+  };
   const next: WidgetSnapshot = {
     ...previous,
     version: 1,
@@ -443,6 +448,7 @@ async function buildSnapshot(previous: WidgetSnapshot): Promise<WidgetSnapshot> 
 
   const keywordTokens = useKeywordsStore.getState().keywords.map((k) => keywordToken(k.id));
   const section = await fetchMailSection(client, activeAccountId, keywordTokens);
+  assertStillServed();
 
   const others = accounts.filter((a) => a.id !== activeAccountId);
   const previews = await Promise.all(others.map(async (a) => {
@@ -494,6 +500,7 @@ async function buildSnapshot(previous: WidgetSnapshot): Promise<WidgetSnapshot> 
       buildFiles(next),
       buildScheduled(next),
     ]);
+    assertStillServed();
     next.calendar = calendar;
     next.tasks = tasks;
     next.files = files;
@@ -504,6 +511,7 @@ async function buildSnapshot(previous: WidgetSnapshot): Promise<WidgetSnapshot> 
     next.calendarTimeZone = zone === getDeviceTimeZone() ? undefined : zone;
   }
   next.images = await avatarImages(next, useSettingsStore.getState().senderFavicons);
+  assertStillServed();
   return next;
 }
 
