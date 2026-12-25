@@ -172,10 +172,11 @@ export function NotificationSettings() {
     return () => sub.remove();
   }, []);
 
-  // A setup, disable or revoke that ends after an account switch says nothing
-  // about the account shown now: its own state is read instead.
+  // A setup or disable that ends after an account switch says nothing about
+  // the account shown now: its own state is read instead.
+  const accountLeft = (accountId: string | null) => useAuthStore.getState().activeAccountId !== accountId;
   const settledForOther = (accountId: string | null) => {
-    if (useAuthStore.getState().activeAccountId === accountId) return false;
+    if (!accountLeft(accountId)) return false;
     setPushStatus({ kind: 'idle' });
     setRecheck((n) => n + 1);
     return true;
@@ -384,13 +385,13 @@ export function NotificationSettings() {
     setRevokingId(device.id);
     try {
       await revokePushDevice({ accountId: activeAccountId, device, relayBaseUrl: trimmed });
-      if (device.isThisDevice) {
-        if (settledForOther(activeAccountId)) return;
+      // A revoke never showed as busy, so the account shown now has its own state already, or a setup under way.
+      if (device.isThisDevice && !accountLeft(activeAccountId)) {
         setPushEnabled(false);
         setPushStatus({ kind: 'idle' });
       }
     } catch (error) {
-      if (settledForOther(activeAccountId)) return;
+      if (accountLeft(activeAccountId)) return;
       setPushStatus({ kind: 'error', message: describeError(error) });
     } finally {
       setRevokingId(null);
