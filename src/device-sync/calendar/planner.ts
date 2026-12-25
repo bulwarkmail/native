@@ -443,7 +443,9 @@ function planReminderOwnerChange(local: LocalEvent, ctx: CalendarContext): OpGro
   for (const x of local.exceptions) {
     if (x.deleted || !x.recurrenceId) continue;
     const xi = image.exceptions.get(x.recurrenceId);
-    add(x, true, xi ? xi.reminders : null);
+    // An occurrence still to upload: its app copied the series' reminders, or set some that are left alone.
+    const copied = ctx.reminderOwner === 'bulwark' && !remindersDiffer(sideOfRow(x), sideOfRow(local));
+    add(x, true, xi ? xi.reminders : copied ? [] : null);
   }
   const changing = rows.filter(({ row, wanted }) => {
     const have = row.reminders.map((r) => r.cells);
@@ -455,6 +457,8 @@ function planReminderOwnerChange(local: LocalEvent, ctx: CalendarContext): OpGro
   for (const { row, isException, wanted } of changing) {
     for (const r of row.reminders) group.write({ op: 'delete', table: 'reminders', id: r.id, expectCount: 1 });
     for (const w of wanted) group.write({ op: 'insert', table: 'reminders', values: { ...w, event_id: row.eventId } });
+    // Without a baseline an occurrence is new: its values are still measured against the series.
+    if (isException && !row.baseline) continue;
     const baseline = row.baseline ?? makeBaseline(row.cells, isException ? EXCEPTION_CELLS : MASTER_CELLS, row.attendees.map((a) => a.cells), []);
     group.write({
       op: 'update',

@@ -711,13 +711,18 @@ export class CalendarSync extends ItemSync {
     await this.reminderOwnerPass();
   }
 
-  /** Every clean master, in chunks, through `plan`; `finish` rides with the last chunk's batch. */
-  private async passOverCleanMasters(
+  /**
+   * Every master, in chunks, through `plan`; `finish` rides with the last
+   * chunk's batch. With `waiting`, events that wait for an upload are planned
+   * too, and one edited during the pass is planned again.
+   */
+  private async passOverMasters(
     label: string,
     plan: (e: LocalEvent, acct: string) => OpGroup | null,
     finish: (next: SyncState) => void,
+    waiting = false,
   ): Promise<void> {
-    const ids = await this.masterIds(`${CLEAN} AND ${WITH_IDENTITY}`);
+    const ids = await this.masterIds(waiting ? WITH_IDENTITY : `${CLEAN} AND ${WITH_IDENTITY}`);
     const size = this.env.tuning.chunkSize;
     if (!ids.length) {
       await this.env.writer.write([], this.env.store.tail(finish));
@@ -726,17 +731,27 @@ export class CalendarSync extends ItemSync {
     for (let i = 0; i < ids.length; i += size) {
       await this.env.checkpoints.check(label);
       const works: Work[] = [];
-      for (const local of await this.eventKind.loadByRowIds(ids.slice(i, i + size))) {
+      const workOf = (local: LocalEvent): Work | null => {
         const sourceId = this.eventKind.meta(local).sourceId;
         const acct = accountOfRef(sourceId);
-        if (!acct || !this.isClean(local)) continue;
+        if (!acct || !(waiting || this.isClean(local))) return null;
         try {
           const group = plan(local, acct);
-          // A group that fails its assert was edited meanwhile: the upload takes it from here.
-          if (group) works.push({ group });
+          if (!group) return null;
+          // A group that fails its assert was edited meanwhile: without `waiting` the upload takes it from here.
+          return waiting ? { group, replan: () => again(local.eventId) } : { group };
         } catch (error) {
           this.plannerFailed(acct, sourceId as string, 'download', error);
+          return null;
         }
+      };
+      const again = async (rowId: number) => {
+        const [current] = await this.eventKind.loadByRowIds([rowId]);
+        return current ? workOf(current) : null;
+      };
+      for (const local of await this.eventKind.loadByRowIds(ids.slice(i, i + size))) {
+        const work = workOf(local);
+        if (work) works.push(work);
       }
       await this.env.writer.write(works, i + size >= ids.length ? this.env.store.tail(finish) : undefined);
     }
@@ -763,7 +778,7 @@ export class CalendarSync extends ItemSync {
         next.deviceZonePending = this.zone;
       }));
     }
-    await this.passOverCleanMasters(
+    await this.passOverMasters(
       'zone',
       (e, acct) => this.planner.planZoneChange(e, stored, this.ctx(acct)),
       (next) => {
@@ -790,12 +805,13 @@ export class CalendarSync extends ItemSync {
       }));
       return;
     }
-    await this.passOverCleanMasters(
+    await this.passOverMasters(
       'reminders',
       (e, acct) => this.planner.planReminderOwnerChange(e, this.ctx(acct)),
       (next) => {
         next.reminderOwner = wanted;
       },
+      true,
     );
     const selected: Array<{ jmapAccountId: string; calendar: CalendarLike; readOnly: boolean; accountName: string }> = [];
     for (const account of this.env.accounts) {

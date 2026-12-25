@@ -662,6 +662,22 @@ describe('calendar planner: baselines, zones and reminder owners', () => {
     // Back with the calendar app: an echo download writes nothing.
     expect(calendarPlanner.planDownload(weekly(), await h.local('bl'), h.ctx).effect).toBe('none');
   });
+
+  it('takes the reminders of an event that waits for its upload along when Bulwark takes over, and keeps its changes', async () => {
+    const { h, id } = await synced(weekly());
+    h.fake.user.updateEvent(id, { [Events.TITLE]: 'Renamed' });
+    const at = utc('2026-10-14T13:00:00Z');
+    const moved = h.fake.user.insertException(id, at, { [Events.DTSTART]: at + 3_600_000, [Events.DTEND]: at + 7_200_000 });
+    h.fake.user.setReminders(moved, [{ minutes: 15 }]);
+    const before = calendarPlanner.planUpload((await h.local('bl'))!, h.ctx);
+    h.ctx = { ...h.ctx, reminderOwner: 'bulwark' };
+    await h.apply(calendarPlanner.planReminderOwnerChange((await h.local('bl'))!, h.ctx)!);
+    expect(h.fake.rows('reminders')).toEqual([]);
+    const after = calendarPlanner.planUpload((await h.local('bl'))!, h.ctx);
+    if (before.kind !== 'upload' || after.kind !== 'upload' || after.actions[0].kind !== 'update') throw new Error('not an upload');
+    expect(after.actions).toEqual(before.actions);
+    expect(Object.keys(after.actions[0].patch).sort()).toEqual(['recurrenceOverrides/2026-10-14T09:00:00', 'title']);
+  });
 });
 
 describe('calendar planner: decoding', () => {

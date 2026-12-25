@@ -1367,9 +1367,9 @@ Changing the choice requests a calendar sync. The calendar SyncState records
 who the rows were written for (`reminderOwner`), so that run notices the
 change: its uploads still work for the old owner, so pending reminder edits
 go up first. After the upload it rewrites the Reminders rows of that account's
-clean events together with their baselines, one group per event that asserts
-the projection it read, and sets the calendars' `MAX_REMINDERS`; no server
-writes. A reminder edit that has not reached the server is never overwritten.
+events (also of those with a change that still waits) together with their
+baselines, one group per event that asserts the projection it read, and sets
+the calendars' `MAX_REMINDERS`; no server writes. A reminder edit that has not reached the server is never overwritten.
 
 ## Headless payload, report and SyncResult
 
