@@ -136,6 +136,7 @@ vi.mock('../../lib/push-notifications', () => ({
 
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import type { JMAPSession } from '../../api/types';
+import { jmapClient } from '../../api/jmap-client';
 import { sessionFingerprint, writeServerFingerprint } from '../../lib/server-fingerprint';
 import { useAccountStore } from '../account-store';
 import { useAuthStore } from '../auth-store';
@@ -451,5 +452,35 @@ describe('switching accounts clears the vacation and filters', () => {
 
     load.open();
     await switching;
+  });
+});
+
+describe('the names in the account list', () => {
+  const request = vi.mocked(jmapClient.request);
+  const answered = request.getMockImplementation()!;
+  afterEach(() => { request.mockImplementation(answered); });
+
+  it('stay with their accounts when two switches follow each other quickly', async () => {
+    const identitiesOfB = deferred();
+    request.mockImplementation((async (calls: Array<[string, Record<string, unknown>, string]>) => {
+      const [name, args, id] = calls[0];
+      if (name === 'Identity/get') {
+        if (args.accountId === 'e') await identitiesOfB.promise;
+        return { methodResponses: [[name, { list: [{ id: 'i1', name: `Identity ${args.accountId}`, email: 'x@example.org' }] }, id]] };
+      }
+      if (name === 'x:AccountSettings/get') {
+        return { methodResponses: [[name, { list: [{ description: `Name ${args.accountId}` }] }, id]] };
+      }
+      return answered(calls as never, [] as never);
+    }) as never);
+
+    await useAuthStore.getState().switchAccount(B);
+    await useAuthStore.getState().switchAccount(C);
+    identitiesOfB.open();
+    await settle();
+
+    const nameOf = (id: string) => useAccountStore.getState().getAccountById(id)?.displayName;
+    expect(nameOf(C)).toBe('Name f');
+    expect(nameOf(B)).toBe('userb');
   });
 });

@@ -731,6 +731,11 @@ async function retireReplacedRefreshToken(accountId: string, previous: OAuthToke
 // user can read; x:Account/get is refused to everyone but admins. Fire-and-
 // forget; a failure keeps whatever the registry already had.
 async function syncAccountDisplayName(accountId: string): Promise<void> {
+  // Once another account change began, the identities and the client are no
+  // longer this account's.
+  const generation = accountChange;
+  const isCurrent = () => generation === accountChange
+    && useAuthStore.getState().activeAccountId === accountId;
   try {
     const accountStore = useAccountStore.getState();
     const entry = accountStore.getAccountById(accountId);
@@ -739,6 +744,7 @@ async function syncAccountDisplayName(accountId: string): Promise<void> {
     // Through the settings store's cache: the first message open (quick
     // reply, read receipts) then reuses this read instead of its own.
     await useSettingsStore.getState().ensureIdentities();
+    if (!isCurrent()) return;
     const identities = useSettingsStore.getState().identities;
     const primary = identities.find((i) => i.email?.toLowerCase() === entry.email?.toLowerCase())
       ?? identities.find((i) => i.email?.toLowerCase() === entry.username?.toLowerCase())
@@ -747,6 +753,7 @@ async function syncAccountDisplayName(accountId: string): Promise<void> {
     if (primary?.email && !entry.email.includes('@')) updates.email = primary.email;
     if (isStalwartSupported()) {
       const fullName = await fetchAccountDisplayName().catch(() => null);
+      if (!isCurrent()) return;
       if (fullName) updates.displayName = fullName;
     }
     if (Object.keys(updates).length === 0) return;
