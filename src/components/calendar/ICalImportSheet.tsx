@@ -5,17 +5,18 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { SafeAreaView } from '../../lib/window-controls';
 import { Upload, X, Check, AlertTriangle, Clock, AlertCircle } from '../icons';
-import { format, parseISO } from 'date-fns';
+import { format } from 'date-fns';
 import type { Calendar, CalendarEvent } from '../../api/types';
 import { uploadBlob } from '../../api/blob';
 import { parseCalendarBlob } from '../../api/calendar';
 import Button from '../Button';
 import { spacing, radius, typography, type ThemePalette } from '../../theme/tokens';
 import { useColors, useCvdColor } from '../../theme/colors';
-import { getCalendarColor } from '../../lib/calendar-utils';
+import { getCalendarColor, getEventStartDate, timePattern, type TimeFormat } from '../../lib/calendar-utils';
 import { isWritableCalendar } from '../../lib/calendar-editability';
 import { ImportRefusedError, type ImportResult } from '../../stores/calendar-store';
 import { useLocaleStore } from '../../stores/locale-store';
+import { useSettingsStore } from '../../stores/settings-store';
 import { useCalendarLocale } from '../../lib/calendar-locale';
 import type { Locale } from 'date-fns';
 import { MODAL_ORIENTATIONS } from '../../lib/modal-orientations';
@@ -49,13 +50,14 @@ interface Props {
   onImported?: (count: number) => void;
 }
 
-function eventDateLabel(event: Partial<CalendarEvent>, locale: Locale): string | null {
+/** When the event is, as the calendar will show it: in its time zone and time format. */
+function eventDateLabel(event: Partial<CalendarEvent>, locale: Locale, timeFormat: TimeFormat): string | null {
   if (!event.start) return null;
-  const d = parseISO(event.start);
+  const d = getEventStartDate({ ...event, start: event.start });
   if (isNaN(d.getTime())) return null;
   return event.showWithoutTime
     ? format(d, 'EEE, MMM d, yyyy', { locale })
-    : format(d, 'EEE, MMM d · HH:mm', { locale });
+    : format(d, `EEE, MMM d · ${timePattern(timeFormat)}`, { locale });
 }
 
 export function ICalImportSheet({ visible, onClose, calendars, onImport, onImported }: Props) {
@@ -66,6 +68,7 @@ export function ICalImportSheet({ visible, onClose, calendars, onImport, onImpor
   const insets = useSafeAreaInsets();
   const t = useLocaleStore((s) => s.t);
   const { locale } = useCalendarLocale();
+  const timeFormat = useSettingsStore((s) => s.calendarTimeFormat);
 
   const writable = React.useMemo(
     () => calendars.filter((cal) => isWritableCalendar(cal)),
@@ -245,7 +248,7 @@ export function ICalImportSheet({ visible, onClose, calendars, onImport, onImpor
               </View>
               <ScrollView style={{ flex: 1 }} keyboardShouldPersistTaps="handled">
                 {result.refused.map(({ event, reason }, idx) => {
-                  const date = eventDateLabel(event, locale);
+                  const date = eventDateLabel(event, locale, timeFormat);
                   return (
                     <View key={idx} style={styles.row}>
                       <AlertTriangle size={16} color={c.error} />
@@ -338,7 +341,7 @@ export function ICalImportSheet({ visible, onClose, calendars, onImport, onImpor
               <ScrollView style={{ flex: 1 }} keyboardShouldPersistTaps="handled">
                 {parsed.map((event, idx) => {
                   const isSelected = selected.has(idx);
-                  const date = eventDateLabel(event, locale);
+                  const date = eventDateLabel(event, locale, timeFormat);
                   return (
                     <Pressable
                       key={idx}
