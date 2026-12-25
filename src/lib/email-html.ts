@@ -888,6 +888,21 @@ export function extractCidRefs(html: string): string[] {
 }
 
 /**
+ * The Content-IDs a `cid:` reference may mean, in the order to try them: as
+ * written, with its character references decoded, and percent-decoded, as
+ * RFC 2392 writes characters a URL can't hold (`logo%40example.com`).
+ */
+export function cidForms(ref: string): string[] {
+  const bare = (id: string) => id.replace(/^<|>$/g, '');
+  const decoded = decodeCharacterReferences(ref, true);
+  const forms = new Set([bare(ref), bare(decoded)]);
+  try {
+    forms.add(bare(decodeURIComponent(decoded)));
+  } catch { /* a stray % is part of the id */ }
+  return Array.from(forms);
+}
+
+/**
  * A resolved inline image: an image type and nothing but base64 after it.
  * The type comes from the part's Content-Type when the bytes aren't a known
  * format, and the server hands that header over verbatim, quotes and `>`
@@ -913,7 +928,7 @@ function replaceCidRefs(html: string, cidMap: Record<string, string>): string {
       const raw = attr.value.trim();
       const url = /^cid:/i.test(raw) ? raw : decodeUriEntities(raw);
       if (!/^cid:/i.test(url)) continue;
-      const uri = cidMap[url.slice(4).replace(/^<|>$/g, '')];
+      const uri = cidForms(url.slice(4)).map((id) => cidMap[id]).find(Boolean) ?? '';
       attr.value = isInlineImageDataUri(uri) ? uri : TRANSPARENT_BLOCKED_PIXEL;
       changed = true;
     }

@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import {
+  cidForms,
   hasMeaningfulHtmlBody,
   plainTextToSafeHtml,
   stripDangerousTags,
@@ -396,6 +397,16 @@ describe('prepareEmailHtml', () => {
     const res = prepareEmailHtml('<img src="cid:a"><img src="cid:b">', { cidMap: { a: 'data:image/png;base64,AA' } });
     expect(res.html).toContain('src="data:image/png;base64,AA"');
     expect(res.html).toContain(`src="${TRANSPARENT_BLOCKED_PIXEL}"`);
+  });
+
+  it('finds the part of a cid reference written percent-encoded or with character references', () => {
+    const cidMap = { 'logo@example.com': 'data:image/png;base64,AA', '50%@x': 'data:image/png;base64,BB', 'a&b@x': 'data:image/png;base64,CC' };
+    const srcOf = (ref: string) => /<img src="([^"]*)"/.exec(prepareEmailHtml(`<img src="cid:${ref}">`, { cidMap }).html)?.[1];
+    expect(srcOf('logo%40example.com')).toBe(cidMap['logo@example.com']);
+    expect(srcOf('<logo@example.com>')).toBe(cidMap['logo@example.com']);
+    expect(srcOf('50%@x')).toBe(cidMap['50%@x']);
+    expect(srcOf('a&amp;b@x')).toBe(cidMap['a&b@x']);
+    expect(cidForms('logo%40example.com')).toEqual(['logo%40example.com', 'logo@example.com']);
   });
 
   // Stalwart (0.16 and 1.0) returns a part's Content-Type verbatim. A related
