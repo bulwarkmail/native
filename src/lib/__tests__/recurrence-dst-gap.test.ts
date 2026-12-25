@@ -114,6 +114,20 @@ describe("a weekly, monthly or yearly series on the device's DST day", () => {
     expect(out.map((o) => [o.recurrenceId, o.utcStart])).toEqual([['2027-03-28T02:30:00', '2027-03-28T06:30:00.000Z']]);
   });
 
+  it.each([
+    ['daily', '2027-03-13T02:30:00'],
+    ['weekly', '2027-03-07T02:30:00'],
+  ])("moves a %s series past the gap of its own zone west of UTC", (frequency, start) => {
+    // New York skips 02:00-03:00 on 14 March 2027.
+    for (const device of ['Europe/Berlin', 'America/New_York']) {
+      process.env.TZ = device;
+      const out = expandRecurringEvents(
+        [series(daily(start, false, 'America/New_York'), { frequency })], '2027-03-14T00:00:00', '2027-03-15T00:00:00',
+      );
+      expect(out.map((o) => [o.recurrenceId, o.utcStart])).toEqual([['2027-03-14T03:30:00', '2027-03-14T07:30:00.000Z']]);
+    }
+  });
+
   it('moves a repeating task on to such a day at its own time', () => {
     process.env.TZ = 'Europe/Berlin';
     const task = series({ id: 't', due: '2027-03-21T02:30:00' } as unknown as CalendarEvent, { frequency: 'weekly' });

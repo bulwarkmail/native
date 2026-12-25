@@ -154,8 +154,11 @@ function localDateTimeAsUtc(value: string): number | null {
 function wallInZone(fields: WallFields, timeZone: string): string | null {
   const formatter = getTzFormatter(timeZone);
   if (!formatter) return null;
-  const instant = zonedWallMsToUtc(Date.UTC(...fields), formatter);
-  return utcFieldsString(wallClockAsUtcTimestamp(formatter, instant));
+  const wallMs = Date.UTC(...fields);
+  const instant = zonedWallMsToUtc(wallMs, formatter);
+  const found = wallClockAsUtcTimestamp(formatter, instant);
+  // West of UTC a skipped time comes out before the gap, by the gap's length.
+  return utcFieldsString(found < wallMs ? wallClockAsUtcTimestamp(formatter, instant + wallMs - found) : found);
 }
 
 function occurrenceDateKey(master: CalendarEvent, date: Date): string {
