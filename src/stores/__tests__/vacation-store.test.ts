@@ -91,6 +91,16 @@ describe('vacation-store account scoping', () => {
     expect(useVacationStore.getState()).toMatchObject({ hasLoaded: false, isEnabled: false, subject: '' });
   });
 
+  it('counts a failed load as not loaded, but not on a server without the feature', async () => {
+    api.getVacationResponse.mockRejectedValue(new Error('offline'));
+    await useVacationStore.getState().fetch();
+    expect(useVacationStore.getState()).toMatchObject({ hasLoaded: false, isLoading: false, error: 'offline' });
+
+    api.isVacationSupported.mockReturnValue(false);
+    await useVacationStore.getState().fetch();
+    expect(useVacationStore.getState()).toMatchObject({ hasLoaded: true, isSupported: false });
+  });
+
   it('does not show the previous account\'s responder while another one loads', async () => {
     api.getVacationResponse.mockResolvedValueOnce(responder({ isEnabled: true, subject: 'Mine' }));
     await useVacationStore.getState().fetch();
