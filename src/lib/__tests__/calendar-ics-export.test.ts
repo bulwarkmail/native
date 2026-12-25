@@ -105,6 +105,16 @@ describe('eventToICS', () => {
     expect(moved).not.toContain('RRULE');
   });
 
+  it('writes every part of the rule', () => {
+    const rule = (parts: object) => eventToICS({ ...event, recurrenceRules: [{ frequency: 'monthly', ...parts }] })
+      .replace(/\r\n /g, '').match(/^RRULE:.*$/m)?.[0];
+    const weekdays = ['mo', 'tu', 'we', 'th', 'fr'].map((day) => ({ day }));
+
+    expect(rule({ byDay: weekdays, bySetPosition: [-1] })).toBe('RRULE:FREQ=MONTHLY;BYDAY=MO,TU,WE,TH,FR;BYSETPOS=-1');
+    expect(rule({ frequency: 'yearly', byYearDay: [1, -1], byWeekNo: [20], firstDayOfWeek: 'su' }))
+      .toBe('RRULE:FREQ=YEARLY;BYYEARDAY=1,-1;BYWEEKNO=20;WKST=SU');
+  });
+
   it('exports privacy CLASS, participant ROLE, single validated URL, and EXDATE (#1986)', () => {
     const ics = eventToICS({
       ...event,
