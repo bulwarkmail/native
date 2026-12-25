@@ -21,8 +21,15 @@ export async function zipFiles(
   let count = 0;
   for (const { node, path } of entries) {
     onFile(++count);
-    const headers = { Authorization: jmapClient.authHeaderFor(login) };
-    const res = await secureFetch(getFileNodeDownloadUrl(node), { headers });
+    // The header comes first: it throws once another account is open, whose
+    // address the URL would then have.
+    const attempt = () => {
+      const headers = { Authorization: jmapClient.authHeaderFor(login) };
+      return secureFetch(getFileNodeDownloadUrl(node), { headers });
+    };
+    await jmapClient.ensureFreshToken();
+    let res = await attempt();
+    if (res.status === 401 && (await jmapClient.forceRefreshToken(login))) res = await attempt();
     if (!res.ok) throw new Error(`${node.name}: ${res.status}`);
     zip.file(path, await res.arrayBuffer());
   }

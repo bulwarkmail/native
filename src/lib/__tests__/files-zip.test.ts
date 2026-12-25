@@ -11,6 +11,8 @@ const { client, fetched } = vi.hoisted(() => ({
       return this.authHeader;
     },
     get authHeader() { return `Bearer ${this.token}`; },
+    ensureFreshToken: vi.fn(async () => undefined),
+    forceRefreshToken: vi.fn(async () => false),
   },
   fetched: vi.fn(),
 }));
@@ -30,6 +32,7 @@ beforeEach(() => {
   client.login = 'ann';
   client.token = 'a-1';
   fetched.mockReset();
+  client.forceRefreshToken.mockReset().mockResolvedValue(false);
 });
 
 describe('zipFiles', () => {
@@ -43,6 +46,17 @@ describe('zipFiles', () => {
     expect(await zip.file('docs/b.txt')!.async('string')).toBe('two');
     expect(seen).toEqual([1, 2]);
     expect(requests()).toEqual(['https://ann.example.com/a.txt Bearer a-1', 'https://ann.example.com/b.txt Bearer a-2']);
+  });
+
+  it('fetches a file again with a renewed token when the old one ran out', async () => {
+    fetched.mockImplementationOnce(async () => file('one'));
+    fetched.mockImplementationOnce(async () => ({ ok: false, status: 401 }));
+    fetched.mockImplementationOnce(async () => file('two'));
+    client.forceRefreshToken.mockImplementationOnce(async () => { client.token = 'a-2'; return true; });
+    const zip = await JSZip.loadAsync(await zipFiles(entries, () => undefined));
+
+    expect(await zip.file('docs/b.txt')!.async('string')).toBe('two');
+    expect(requests().slice(1)).toEqual(['https://ann.example.com/b.txt Bearer a-1', 'https://ann.example.com/b.txt Bearer a-2']);
   });
 
   it('stays with the account it was started for', async () => {
