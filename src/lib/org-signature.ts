@@ -9,7 +9,8 @@
  *   address, the company name and the details each user fills in once
  *   (title, department, phone, mobile). Values go in as text, HTML-escaped
  *   in the HTML template (attributes included). A line whose placeholders
- *   are all empty is dropped; a table row counts as one line.
+ *   are all empty is dropped; a table row counts as one line, unless a cell
+ *   of it holds lines of its own.
  * - Which signature the composer inserts (effectiveSignatureIdentity): with
  *   no restriction, the organisation signature stands in for an identity
  *   without a signature of its own; with `signature` locked or hidden it
@@ -246,10 +247,40 @@ function removeWithEmptyWrappers(node: TreeNode, block: El): void {
   }
 }
 
+/** The lines of `el` and of the blocks in it that show something. */
+function shownLinesOf(el: El): { line: Line; block: El }[] {
+  const blocks: El[] = [el];
+  const collect = (node: El) => {
+    for (const child of elementChildren(node)) {
+      if (BLOCK_TAGS.has(child.tag)) blocks.push(child);
+      collect(child);
+    }
+  };
+  collect(el);
+  return blocks
+    .flatMap((block) => linesOf(block).map((line) => ({ line, block })))
+    .filter(({ line }) => line.leaves.some((leaf) =>
+      leaf.type === 'el' || textContent(leaf).replace(/&nbsp;|&#160;|&#xa0;/gi, ' ').trim().length > 0));
+}
+
+/**
+ * Whether a table row whose placeholders are all empty goes as a whole:
+ * "Phone: | {phone}" does. A row where a cell with placeholders also has a
+ * line without any ("ACME GmbH" above "Mobile: {mobile}"), or with an image
+ * next to several lines, is gone through line by line instead.
+ */
+function isOneLineRow(row: El): boolean {
+  const cells = elementChildren(row).map((cell) => {
+    const filled = shownLinesOf(cell).map(({ line, block }) => placeholdersOfLine(line, block).length > 0);
+    return { lines: filled.length, mixed: filled.includes(true) && filled.includes(false) };
+  });
+  if (cells.some((cell) => cell.mixed)) return false;
+  return !hasDescendant(row, (child) => MEDIA_TAGS.has(child.tag)) || cells.every((cell) => cell.lines <= 1);
+}
+
 function dropEmptyLines(el: El, values: SignatureValues, isRoot: boolean): void {
   if (placeholdersOfNodes([el]).length === 0) return;
-  // A table row is one line: "Phone: | {phone}" goes as a whole.
-  if (el.tag === 'TR' && allPlaceholdersEmpty(placeholdersOfNodes([el]), values)) {
+  if (el.tag === 'TR' && allPlaceholdersEmpty(placeholdersOfNodes([el]), values) && isOneLineRow(el)) {
     removeNode(el);
     return;
   }
