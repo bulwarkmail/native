@@ -82,7 +82,7 @@ describe.skipIf(!HAVE)('opening .p12 files', () => {
 
   it('reads an OpenSSL 3 default export (PBES2 / AES-256-CBC)', async () => {
     const p12 = openssl(['pkcs12', '-export', '-in', 'cert.pem', '-inkey', 'key.pem', '-out', 'out.p12', '-passout', 'pass:fixture'], files(), 'out.p12');
-    const opened = await openPkcs12(p12, 'fixture');
+    const [opened] = await openPkcs12(p12, 'fixture');
     expect(opened.info.emailAddresses).toEqual(['smime-test@example.org']);
     expect(opened.info.capabilities).toEqual({ canSign: true, canEncrypt: true });
     expect(Buffer.from(opened.certificate).equals(Buffer.from(cert.certificate))).toBe(true);
@@ -95,7 +95,7 @@ describe.skipIf(!HAVE)('opening .p12 files', () => {
   it('reads a legacy SHA-1 + 3DES export (Windows, macOS, OpenSSL 1.x)', async () => {
     const p12 = openssl(['pkcs12', '-export', '-in', 'cert.pem', '-inkey', 'key.pem', '-out', 'out.p12', '-passout', 'pass:fixture',
       '-keypbe', 'PBE-SHA1-3DES', '-certpbe', 'PBE-SHA1-3DES', '-macalg', 'sha1'], files(), 'out.p12');
-    const opened = await openPkcs12(p12, 'fixture');
+    const [opened] = await openPkcs12(p12, 'fixture');
     expect(opened.info.emailAddresses).toEqual(['smime-test@example.org']);
     expect(opened.pkcs8.byteLength).toBeGreaterThan(1000);
   }, 30_000);

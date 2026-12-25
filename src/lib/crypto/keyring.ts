@@ -81,7 +81,8 @@ export async function unlock(record: CryptoKeyRecord, passphrase: string): Promi
     const p12 = await getSecret(smimeSecretId(record.id));
     if (!p12) throw new Error('The private key is missing from the secure storage');
     const { openPkcs12 } = await import('./smime/pkcs12');
-    const opened = await openPkcs12(base64Decode(p12), passphrase);
+    const opened = (await openPkcs12(base64Decode(p12), passphrase)).find((o) => o.info.fingerprint === record.id);
+    if (!opened) throw new Error('The certificate file has no private key for this certificate. Delete it and import the file again.');
     unlockedSmime.set(record.id, { pkcs8: opened.pkcs8 });
   }
   notify();
@@ -164,16 +165,19 @@ function smimeRecord(
   };
 }
 
-/** Import your own S/MIME key from a .p12/.pfx; it stays unlocked for this session. */
-export async function importPkcs12File(p12: Uint8Array, password: string): Promise<SmimeCertRecord> {
+/** Import your own S/MIME keys from a .p12/.pfx, which may hold several; they stay unlocked for this session. */
+export async function importPkcs12File(p12: Uint8Array, password: string): Promise<SmimeCertRecord[]> {
   const { openPkcs12 } = await import('./smime/pkcs12');
-  const opened = await openPkcs12(p12, password);
-  const record = smimeRecord(opened.info, opened.certificate, opened.chain, true, 'import');
-  await setSecret(smimeSecretId(record.id), base64Encode(p12, 1 << 30));
-  unlockedSmime.set(record.id, { pkcs8: opened.pkcs8 });
-  upsert(record);
+  const imported: SmimeCertRecord[] = [];
+  for (const opened of await openPkcs12(p12, password)) {
+    const record = smimeRecord(opened.info, opened.certificate, opened.chain, true, 'import');
+    await setSecret(smimeSecretId(record.id), base64Encode(p12, 1 << 30));
+    unlockedSmime.set(record.id, { pkcs8: opened.pkcs8 });
+    upsert(record);
+    imported.push(record);
+  }
   notify();
-  return record;
+  return imported;
 }
 
 /** Import someone's certificate (PEM or DER). */

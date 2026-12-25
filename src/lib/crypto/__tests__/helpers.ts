@@ -83,6 +83,39 @@ export async function makeSmimeCert(email: string, opts: { notAfter?: Date; extr
   return { email, certificate: der, pkcs8, keyPem: pem('PRIVATE KEY', pkcs8), certPem: pem('CERTIFICATE', der) };
 }
 
+/** A .p12 with these certificates and the private keys of `keys`, in this order. */
+export async function makePkcs12(certificates: TestCert[], keys: TestCert[], password: string): Promise<Uint8Array> {
+  const pass = new TextEncoder().encode(password).slice().buffer;
+  const parse = (der: Uint8Array) => asn1js.fromBER(der.slice().buffer).result;
+  const pfx = new pkijs.PFX({
+    parsedValue: {
+      integrityMode: 0,
+      authenticatedSafe: new pkijs.AuthenticatedSafe({
+        parsedValue: {
+          safeContents: [{
+            privacyMode: 0,
+            value: new pkijs.SafeContents({
+              safeBags: [
+                ...keys.map((k) => new pkijs.SafeBag({
+                  bagId: '1.2.840.113549.1.12.10.1.1',
+                  bagValue: new pkijs.PrivateKeyInfo({ schema: parse(k.pkcs8) }),
+                })),
+                ...certificates.map((c) => new pkijs.SafeBag({
+                  bagId: '1.2.840.113549.1.12.10.1.3',
+                  bagValue: new pkijs.CertBag({ parsedValue: new pkijs.Certificate({ schema: parse(c.certificate) }) }),
+                })),
+              ],
+            }),
+          }],
+        },
+      }),
+    },
+  });
+  await pfx.parsedValue!.authenticatedSafe!.makeInternalValues({ safeContents: [{}] }, engine());
+  await pfx.makeInternalValues({ password: pass, iterations: 1000, pbkdf2HashAlgorithm: 'SHA-256', hmacHashAlgorithm: 'SHA-256' }, engine());
+  return new Uint8Array(pfx.toSchema().toBER(false));
+}
+
 /** A fresh curve25519 PGP key pair for `email`, protected with `passphrase`. */
 export async function makePgpKey(email: string, passphrase = 'secret', type: 'ecc' | 'rsa' = 'ecc') {
   const { privateKey, publicKey } = await openpgp.generateKey({

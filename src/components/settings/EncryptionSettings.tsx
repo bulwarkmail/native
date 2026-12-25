@@ -133,11 +133,11 @@ export function EncryptionSettings() {
     setBusy(true);
     setSecretError(null);
     try {
-      const record = pendingPrivate ? await importPgpKey(pendingPrivate, secret) : await importPkcs12File(pendingP12!, secret);
+      const imported = pendingPrivate ? [await importPgpKey(pendingPrivate, secret)] : await importPkcs12File(pendingP12!, secret);
       setPendingPrivate(null);
       setPendingP12(null);
       setSecret('');
-      toast.success(t('encryption.imported', 'Imported {key}', { key: keyLabel(record) }));
+      toast.success(t('encryption.imported', 'Imported {key}', { key: imported.map(keyLabel).join(', ') }));
     } catch (err) {
       setSecretError(errorText(err, t));
     } finally {

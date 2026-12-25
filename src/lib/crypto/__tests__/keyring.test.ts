@@ -5,11 +5,11 @@ import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { setSecret, getSecret, deleteSecret } from '../secret-store';
 import {
-  importPgpKey, importPkcs12File, importCertificate, deleteKey, exportPublic, unlock, lockAll, isUnlocked, needsPassphrase, ownKeyFor,
+  importPgpKey, importPkcs12File, importCertificate, deleteKey, exportPublic, unlock, lockAll, isUnlocked, needsPassphrase, ownKeyFor, unlockedSmimeKey,
 } from '../keyring';
 import { useCryptoKeysStore } from '../../../stores/crypto-keys-store';
 import { PgpWrongPassphraseError } from '../pgp';
-import { hasOpenssl, makePgpKey, makeSmimeCert, openssl, useNodeCrypto } from './helpers';
+import { hasOpenssl, makePgpKey, makePkcs12, makeSmimeCert, openssl, useNodeCrypto } from './helpers';
 
 const secure = vi.hoisted(() => new Map<string, string>());
 
@@ -98,7 +98,7 @@ describe('S/MIME keys', () => {
     const c = await makeSmimeCert('me@example.org');
     const p12 = openssl(['pkcs12', '-export', '-in', 'cert.pem', '-inkey', 'key.pem', '-out', 'out.p12', '-passout', 'pass:pw'],
       { 'cert.pem': c.certPem, 'key.pem': c.keyPem }, 'out.p12');
-    const record = await importPkcs12File(p12, 'pw');
+    const [record] = await importPkcs12File(p12, 'pw');
     expect(record).toMatchObject({ kind: 'smime', hasPrivate: true, emails: ['me@example.org'] });
     expect(secure.size).toBeGreaterThan(1);
     expect(JSON.stringify(useCryptoKeysStore.getState().keys)).not.toContain(Buffer.from(p12).toString('base64').slice(0, 40));
@@ -107,5 +107,22 @@ describe('S/MIME keys', () => {
     await expect(unlock(record, 'bad')).rejects.toThrow(/password/i);
     await unlock(record, 'pw');
     expect(isUnlocked(record)).toBe(true);
+  }, 60_000);
+
+  it('imports every certificate of a .p12 with its own key, and only those', async () => {
+    const [last, now, ca, other] = await Promise.all([
+      makeSmimeCert('me@example.org'), makeSmimeCert('me@example.org'), makeSmimeCert('ca@example.org'), makeSmimeCert('me@example.org', { curve: 'P-256' }),
+    ]);
+    const imported = await importPkcs12File(await makePkcs12([ca, last, now, other], [now, last, other], 'pw'), 'pw');
+    expect(imported.map((r) => r.certificate)).toEqual([last, now, other].map((c) => Buffer.from(c.certificate).toString('base64')));
+    expect(imported.map((r) => r.chain)).toEqual(Array(3).fill([Buffer.from(ca.certificate).toString('base64')]));
+    const keys = () => imported.map((r) => Buffer.from(unlockedSmimeKey(r.id)!.pkcs8));
+    const expected = [last, now, other].map((c) => Buffer.from(c.pkcs8));
+    expect(keys()).toEqual(expected);
+    lockAll();
+    for (const r of imported) await unlock(r, 'pw');
+    expect(keys()).toEqual(expected);
+
+    await expect(importPkcs12File(await makePkcs12([ca], [now], 'pw'), 'pw')).rejects.toThrow(/none of its certificates/);
   }, 60_000);
 });
