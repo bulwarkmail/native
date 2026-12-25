@@ -18,7 +18,7 @@ import {
 } from '../lib/oauth';
 import { withNativeRefreshLock } from '../lib/oauth-refresh-lock';
 import { FirstTouchGate } from './first-touch-gate';
-import { RequestSlots } from './request-slots';
+import { RequestSlots, type RequestPriority } from './request-slots';
 import { downloadNameSegment } from './download-name';
 import { writeSharedSecret, moveToSharedGroup } from '../lib/ios-push-shared';
 import { beginOwnWrite, recordOwnEmailWrites } from './own-writes';
@@ -67,6 +67,10 @@ export function credentialsKey(accountId: string): string {
 function distinctCredentialsKey(accountId: string): string {
   const id = accountId.replace(/[^a-zA-Z0-9.-]/gu, (c) => `_${c.codePointAt(0)!.toString(16)}_`);
   return `${CREDENTIALS_PREFIX}id-${id}`;
+}
+
+export function possibleCredentialsKeys(accountId: string): string[] {
+  return [credentialsKey(accountId), distinctCredentialsKey(accountId)];
 }
 
 /** Whether `stored`, found under `accountId`'s credentialsKey, is the sign-in of another id with that key. */
@@ -478,6 +482,7 @@ export class JMAPClient {
 
     const accountId = generateAccountId(username, baseUrl);
     this.sessionCacheId = accountId;
+    this.rememberSession();
     await writeCredentials(accountId, credentials);
 
     return session;
@@ -558,6 +563,7 @@ export class JMAPClient {
 
     const accountId = generateAccountId(username, baseUrl);
     this.sessionCacheId = accountId;
+    this.rememberSession();
     await writeCredentials(accountId, credentials);
 
     return { session, username, accountId };
@@ -607,6 +613,7 @@ export class JMAPClient {
 
     const accountId = generateAccountId(username, baseUrl);
     this.sessionCacheId = accountId;
+    this.rememberSession();
     await writeCredentials(accountId, credentials);
 
     return { session, username, accountId };
@@ -1466,13 +1473,14 @@ export class JMAPClient {
   async request(
     methodCalls: JMAPMethodCall[],
     using?: string[],
+    opts?: { priority?: RequestPriority },
   ): Promise<JMAPResponseBody> {
     if (!this.session) throw new Error('Not connected');
     // Log the states our own mail writes move between, so the mail store can
     // recognise their push echo (see api/own-writes).
     const settled = beginOwnWrite(methodCalls);
     try {
-      const response = await this.postRequest(methodCalls, using);
+      const response = await this.postRequest(methodCalls, using, opts?.priority ?? 'normal');
       recordOwnEmailWrites(this.serverUrl ?? '', methodCalls, response.methodResponses);
       return response;
     } finally {
@@ -1480,7 +1488,11 @@ export class JMAPClient {
     }
   }
 
-  private async postRequest(methodCalls: JMAPMethodCall[], using?: string[]): Promise<JMAPResponseBody> {
+  private async postRequest(
+    methodCalls: JMAPMethodCall[],
+    using?: string[],
+    priority: RequestPriority = 'normal',
+  ): Promise<JMAPResponseBody> {
     if (!this.session) throw new Error('Not connected');
 
     const body: JMAPRequestBody = {
@@ -1508,7 +1520,7 @@ export class JMAPClient {
             { idempotent, login },
           );
           return { response: r, responseText: r.status === 401 ? '' : await readBodyText(r) };
-        }),
+        }, priority),
       );
 
       if (response.status === 401 || refusesWithoutCode(response.status, responseText)) {

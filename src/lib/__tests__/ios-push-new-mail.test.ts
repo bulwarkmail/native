@@ -31,7 +31,7 @@ describe('the iOS notification extension on a push without message ids', () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bulwark-newmail-'));
     try {
       const binary = path.join(dir, 'tests');
-      const sources = ['SharedKeychain.swift', 'Jmap.swift', 'PushRenewal.swift', 'NewMail.swift', 'VerificationCode.swift'].map((file) => path.join(PLUGIN, file));
+      const sources = ['SharedKeychain.swift', 'Jmap.swift', 'PushRenewal.swift', 'NewMail.swift', 'VerificationCode.swift', 'PushedBody.swift'].map((file) => path.join(PLUGIN, file));
       const main = path.join(dir, 'main.swift');
       fs.copyFileSync(path.join(PLUGIN, 'tests/NewMailTests.swift'), main);
       execFileSync('swiftc', ['-o', binary, ...sources, main], { stdio: 'pipe' });

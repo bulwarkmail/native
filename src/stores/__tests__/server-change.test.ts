@@ -3,6 +3,8 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 // Not connected: nothing here may reach a server, and the outbox must not
 // flush what the tests queue.
 vi.mock('../../api/jmap-client', () => ({
+  storedCredentialsKey: async (id: string) => `jmap_credentials__${id}`,
+  possibleCredentialsKeys: (id: string) => [`jmap_credentials__${id}`],
   jmapClient: { isConnected: false, accountId: 'f' },
 }));
 

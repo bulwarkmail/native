@@ -12,6 +12,7 @@ import { t as translate } from '../stores/locale-store';
 import { toast } from '../stores/toast-store';
 import { hasCalendarCapability } from './capabilities';
 import { onStateChangeType } from './state-change-bus';
+import { isNotificationOpenActive, waitForNotificationOpen } from './notification-launch';
 
 // Someone invited the user, changed or cancelled an event the user takes
 // part in: the server keeps a CalendarEventNotification for it. They are
@@ -107,6 +108,7 @@ export function pullCalendarEventNotifications(): Promise<void> {
 }
 
 async function pullOnce(): Promise<void> {
+  if (isNotificationOpenActive()) await waitForNotificationOpen();
   if (!jmapClient.isConnected || !hasCalendarCapability()) return;
   const key = sessionKey();
   if (!key) return;
