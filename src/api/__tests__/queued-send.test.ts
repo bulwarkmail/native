@@ -13,6 +13,10 @@ const destroyEmails = vi.fn(async (..._a: any[]) => undefined);
 vi.mock('../email', () => ({
   sendEmail: (...a: any[]) => sendEmail(...a),
   destroyEmails: (...a: any[]) => destroyEmails(...a),
+  getMailboxes: vi.fn(async () => []),
+}));
+vi.mock('../identity', () => ({
+  sendIdentityIn: vi.fn(async (_account: string, email: string) => (email === 'me@x.de' ? { id: 'id-9', email } : undefined)),
 }));
 vi.mock('../../lib/compose-send-account', () => ({
   sendTargetFor: vi.fn(async (identity: { id: string }) => ({ identityId: identity.id, sentMailboxId: 'sent', draftsMailboxId: 'drafts' })),
@@ -20,7 +24,7 @@ vi.mock('../../lib/compose-send-account', () => ({
 
 import { jmapClient } from '../jmap-client';
 import { findCopiesByMessageId, runQueuedSend, takeBackQueuedSend } from '../queued-send';
-import { classifySendFailure, newQueuedSend, type QueuedSendPayload } from '../../lib/send-queue';
+import { classifySendFailure, newQueuedSend, withoutServerIds, type QueuedSendPayload } from '../../lib/send-queue';
 import { isTransientNetworkError } from '../../lib/network-error';
 
 const mockRequest = jmapClient.request as ReturnType<typeof vi.fn>;
@@ -102,6 +106,15 @@ describe('runQueuedSend', () => {
     } finally {
       for (const key of ['isConnected', 'username', 'serverUrl']) delete served[key];
     }
+  });
+
+  it('takes the identity and folders the server has now for a message queued before it changed', async () => {
+    const send = withoutServerIds(newQueuedSend('q', PAYLOAD, 0, false));
+    expect((await runQueuedSend(send, [])).kind).toBe('sent');
+    expect(sendEmail).toHaveBeenCalledWith(
+      PAYLOAD.outgoing, 'id-9', 'sent', undefined,
+      expect.objectContaining({ draftsMailboxId: 'drafts', draftId: undefined }),
+    );
   });
 
   it('holds a scheduled message for the time that is left', async () => {

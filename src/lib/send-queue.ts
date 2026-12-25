@@ -39,6 +39,11 @@ export interface QueuedSendPayload {
   scheduledAt?: string;
   /** The message replied to or forwarded, flagged once this one is sent. */
   original?: { emailId: string; accountId?: string; keyword: '$answered' | '$forwarded' };
+  /**
+   * The server may have changed since it was queued (withoutServerIds): the
+   * identity and the folders are looked up on it when the message goes out.
+   */
+  lookUpIds?: boolean;
 }
 
 export type QueuedSendStatus = 'queued' | 'sending' | 'failed';
@@ -170,6 +175,25 @@ export function restoreAfterRestart(sends: QueuedSend[]): QueuedSend[] {
     if (s.takingBack) return { ...s, takingBack: undefined };
     return s.status === 'sending' ? { ...s, status: 'queued', maybeSent: true } : s;
   });
+}
+
+/**
+ * A queued message for a server that may not be the one it was queued on: its
+ * ids can name other objects there. Without an earlier attempt it still goes
+ * out by itself; one that may have gone out through the old server can't be
+ * looked for on another, so it waits for the user.
+ */
+export function withoutServerIds(send: QueuedSend): QueuedSend {
+  const payload: QueuedSendPayload = {
+    ...send.payload,
+    sentMailboxId: '',
+    draftsMailboxId: undefined,
+    draftId: undefined,
+    draftAccountId: undefined,
+    original: undefined,
+    lookUpIds: true,
+  };
+  return { ...send, payload, status: send.maybeSent && send.status === 'queued' ? 'failed' : send.status };
 }
 
 type Translate = (key: string, fallback?: string, params?: Record<string, string | number>) => string;

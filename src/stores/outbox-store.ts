@@ -43,7 +43,7 @@ import type { KeywordPatch } from '../lib/keyword-patch';
 import { useSettingsStore, type ArchiveMode } from './settings-store';
 import { replyKeywordPatch } from '../lib/reply-mark-read';
 import {
-  afterFailure, canCancel, checkRegisteredOutboxPolicy, classifySendFailure, newQueuedSend, restoreAfterRestart, startAttempt,
+  afterFailure, canCancel, checkRegisteredOutboxPolicy, classifySendFailure, newQueuedSend, restoreAfterRestart, startAttempt, withoutServerIds,
   type QueuedSend, type QueuedSendPayload,
 } from '../lib/send-queue';
 
@@ -157,12 +157,15 @@ interface OutboxState {
   cancelSend: (id: string, opts?: { keepAsDraft?: boolean }) => Promise<boolean>;
   discardFailed: () => void;
   clear: () => Promise<void>;
+  /** Drop an account's queued and failed ops and its messages, loaded or not. Resolves to how many went. */
+  clearAccount: (accountId: string) => Promise<number>;
   /**
    * Drop an account's queued and failed ops, loaded or not. Every op names a
    * message by its server id, which a different server can have given to
-   * another message (see lib/server-change). Resolves to how many went.
+   * another message (see lib/server-change). The messages waiting to be sent
+   * stay, without the ids in them. Resolves to how many ops went.
    */
-  clearAccount: (accountId: string) => Promise<number>;
+  forgetServer: (accountId: string) => Promise<number>;
 }
 
 function persist(accountId: string, entries: OutboxEntry[]): void {
@@ -688,8 +691,14 @@ export const useOutboxStore = create<OutboxState>((set, get) => ({
     // sends it, and an app killed meanwhile still has it.
     updateSend(accountId, { ...send, status: 'failed', takingBack: true, lastError: undefined });
     const p = send.payload;
-    // Each step only in the login whose Outbox the message is in.
-    const stay = stayInLogin(jmapClient, accountId);
+    // Each step only in the login whose Outbox the message is in, and only
+    // while its ids still count (forgetServer).
+    const inLogin = stayInLogin(jmapClient, accountId);
+    const before = dropsOf(accountId);
+    const stay = () => {
+      inLogin();
+      if (dropsOf(accountId) !== before) throw new Error('The mail server changed');
+    };
     try {
       // An attempt that may have reached the server is looked for first, as
       // before a resend: a message that went out must not come back as a
@@ -733,10 +742,10 @@ export const useOutboxStore = create<OutboxState>((set, get) => ({
         }
       }
       if (!opts?.keepAsDraft) return gone();
-      if (!p.draftsMailboxId) throw new Error('No Drafts folder');
+      const draftsMailboxId = p.draftsMailboxId ?? await ownDraftsFolder();
       const { saveDraftVersion } = await import('../api/email');
       stay();
-      await saveDraftVersion(p.outgoing, p.draftsMailboxId, p.draftId, undefined, p.draftAccountId);
+      await saveDraftVersion(p.outgoing, draftsMailboxId, p.draftId, undefined, p.draftAccountId);
       return gone();
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
@@ -789,6 +798,29 @@ export const useOutboxStore = create<OutboxState>((set, get) => ({
     await AsyncStorage.removeItem(storageKey(accountId) + SENDS_SUFFIX).catch(() => undefined);
     return dropped;
   },
+
+  forgetServer: async (accountId) => {
+    noteDrop(accountId);
+    const attached = () => get().activeAccountId === accountId;
+    const [entries, failed] = attached() && get().hydrated
+      ? [get().entries, get().failed]
+      : await Promise.all([load(accountId), load(accountId, FAILED_SUFFIX)]);
+    if (attached()) {
+      clearRetry();
+      // A read of the bucket still under way must not bring the ops back.
+      if (!get().hydrated) loadEpoch += 1;
+      set({ entries: [], failed: [] });
+    }
+    await AsyncStorage.removeItem(storageKey(accountId));
+    await AsyncStorage.removeItem(storageKey(accountId) + FAILED_SUFFIX);
+    if (attached()) await get().hydrate();
+    await changeSends(accountId, (sends) => (sends.length > 0 ? sends.map(withoutServerIds) : sends));
+    // On the device before the new server is recorded.
+    if (attached() && get().sends.length > 0) {
+      await AsyncStorage.setItem(storageKey(accountId) + SENDS_SUFFIX, JSON.stringify(get().sends));
+    }
+    return entries.length + failed.length;
+  },
 }));
 
 /** How much waits in an account's queue on the device, loaded or not. */
@@ -838,7 +870,11 @@ function hasWaitingSends(): boolean {
 
 function updateSend(accountId: string, next: QueuedSend): void {
   void changeSends(accountId, (sends) => (
-    sends.some((s) => s.id === next.id) ? sends.map((s) => (s.id === next.id ? next : s)) : sends
+    // The message itself as the queue has it: its ids can have been dropped
+    // during the attempt (forgetServer).
+    sends.some((s) => s.id === next.id)
+      ? sends.map((s) => (s.id === next.id ? { ...next, payload: s.payload } : s))
+      : sends
   ));
 }
 
@@ -846,6 +882,14 @@ function removeSend(accountId: string, id: string): void {
   void changeSends(accountId, (sends) => (
     sends.some((s) => s.id === id) ? sends.filter((s) => s.id !== id) : sends
   ));
+}
+
+/** The login's own Drafts folder as the server has it now, for a message that names none. */
+async function ownDraftsFolder(): Promise<string> {
+  const { getMailboxes } = await import('../api/email');
+  const drafts = (await getMailboxes()).find((m) => m.role === 'drafts');
+  if (!drafts) throw new Error('No Drafts folder');
+  return drafts.id;
 }
 
 /**

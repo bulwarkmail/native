@@ -78,12 +78,12 @@ export async function forgetServerDerivedState(
   await step(() => forgetQuickRepliesOf(accountId));
   // Every queued op names a message by its server id, and a `destroy`
   // replayed against a server that gave the id to another message deletes
-  // that one. So the whole queue goes, failed ops too. Offline edits still
-  // waiting are lost; a message the user wrote never is: the outbox holds no
-  // sends (sending needs a connection, and drafts are saved to the server).
+  // that one. So all of them go, failed ops too. Offline edits still
+  // waiting are lost; a message the user wrote never is: those waiting to be
+  // sent stay, without the ids in them.
   let droppedOps = 0;
   await step(async () => {
-    droppedOps = await useOutboxStore.getState().clearAccount(accountId);
+    droppedOps = await useOutboxStore.getState().forgetServer(accountId);
   });
   await step(() => forgetPushServerState(accountId));
   // Calendar ids start over as well: a subscription's mirror id may name
@@ -119,13 +119,14 @@ function announceDiscardedChanges(count: number): void {
  * The caches stay, as they do while the server stays the same; dropping them
  * would cost everyone who updates a full download. What would act on the
  * server by itself goes:
- * - the outbox. Its ops replay on their own, and on a replaced server an id
+ * - the changes in the outbox. Its ops replay on their own, and on a replaced server an id
  *   names another message: a queued delete deletes that one. Nothing proves
  *   an op was made on this server: the queue records no server, a
  *   reinstalled Stalwart may accept the old JMAP states, and a queued move
  *   or delete took its message out of the cached list, so there is no copy
  *   to compare the server's message under that id with. Offline edits of
- *   whoever updates with some still unsent are lost, and announced.
+ *   whoever updates with some still unsent are lost, and announced. Messages
+ *   waiting to be sent stay, without the ids in them.
  * - the push subscription's recorded expiry. A replaced server holds no
  *   subscription, which the resync would take for a revocation and turn
  *   push off for good; without the expiry it re-creates it.
@@ -135,7 +136,7 @@ async function forgetUnconfirmedServerState(accountId: string): Promise<void> {
   const failures: unknown[] = [];
   let droppedOps = 0;
   try {
-    droppedOps = await useOutboxStore.getState().clearAccount(accountId);
+    droppedOps = await useOutboxStore.getState().forgetServer(accountId);
   } catch (err) {
     failures.push(err);
   }

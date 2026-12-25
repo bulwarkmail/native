@@ -436,7 +436,22 @@ describe('offline send queue', () => {
     expect(useOutboxStore.getState().sends).toEqual([]);
   });
 
-  it('drops the queued messages with the rest when the server behind the account changed', async () => {
+  it('keeps the queued messages without their ids when the server behind the account changed', async () => {
+    useOutboxStore.getState().enqueue({ kind: 'destroy', emailId: 'b' });
+    useOutboxStore.getState().enqueueSend(payload('unsent'));
+    useOutboxStore.getState().enqueueSend(payload('unclear'), { maybeSent: true });
+    expect(await useOutboxStore.getState().forgetServer(ACCOUNT)).toBe(1);
+
+    expect(useOutboxStore.getState().entries).toEqual([]);
+    const stored = JSON.parse((await AsyncStorage.getItem(SENDS_KEY))!);
+    expect(stored.map((s: any) => [s.payload.outgoing.subject, s.status])).toEqual([['unsent', 'queued'], ['unclear', 'failed']]);
+    for (const { payload: p } of stored) {
+      expect(p).toMatchObject({ lookUpIds: true, sentMailboxId: '' });
+      expect([p.draftId, p.draftsMailboxId, p.original]).toEqual([undefined, undefined, undefined]);
+    }
+  });
+
+  it('drops the queued messages with the rest when the account is cleared', async () => {
     useOutboxStore.getState().enqueueSend(payload());
     expect(await useOutboxStore.getState().clearAccount(ACCOUNT)).toBe(1);
     expect(await AsyncStorage.getItem(SENDS_KEY)).toBeNull();

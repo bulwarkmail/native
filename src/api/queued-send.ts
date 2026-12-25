@@ -2,16 +2,17 @@
 // the state machine and the rule against sending twice).
 
 import { jmapClient } from './jmap-client';
-import { destroyEmails, sendEmail, type SendEmailResult } from './email';
+import { destroyEmails, getMailboxes, sendEmail, type SendEmailResult } from './email';
+import { sendIdentityIn } from './identity';
 import { requireMethodResult } from './jmap-result';
 import { SUBMISSION_ONLY_USING } from './submissions';
-import type { Mailbox } from './types';
-import { sendTargetFor } from '../lib/compose-send-account';
+import type { Identity, Mailbox } from './types';
+import { sendTargetFor, type SendTarget } from '../lib/compose-send-account';
 import { stayInLogin } from '../lib/login-guard';
 import { isTransientNetworkError } from '../lib/network-error';
 import { supportsSubmissionExtension } from '../lib/submission-options';
 import { stripMessageIdBrackets } from '../lib/email-threading';
-import { classifySendFailure, holdForScheduled, verdictFromCopies, type CopyVerdict, type FoundCopy, type QueuedSend } from '../lib/send-queue';
+import { classifySendFailure, holdForScheduled, verdictFromCopies, type CopyVerdict, type FoundCopy, type QueuedSend, type QueuedSendPayload } from '../lib/send-queue';
 
 /** How far before the queueing a copy can be dated (the server's clock may differ). */
 const CLOCK_SKEW_MS = 10 * 60_000;
@@ -97,14 +98,26 @@ export type QueuedSendOutcome =
 /** The account and folders a queued message goes through, as the composer works them out. */
 async function queuedSendTarget(send: QueuedSend, mailboxes: Mailbox[]) {
   const p = send.payload;
-  const target = await sendTargetFor(p.identity, p.fromEmail, mailboxes, { strict: true });
+  const target = p.lookUpIds
+    ? await lookedUpTarget(p)
+    : await sendTargetFor(p.identity, p.fromEmail, mailboxes, { strict: true });
   return {
     target,
     accountId: target.accountId ?? jmapClient.accountId,
     draftAccountId: p.draftAccountId ?? jmapClient.accountId,
     sentMailboxId: target.sentMailboxId ?? p.sentMailboxId,
-    draftsMailboxId: target.accountId ? target.draftsMailboxId : p.draftsMailboxId,
+    draftsMailboxId: target.accountId || p.lookUpIds ? target.draftsMailboxId : p.draftsMailboxId,
   };
+}
+
+/** The target of a message whose server may have changed: identity and folders as the server has them now. */
+async function lookedUpTarget(p: QueuedSendPayload): Promise<SendTarget> {
+  const own = jmapClient.accountId;
+  const identity = await sendIdentityIn(own, p.identity.email, true) ?? await sendIdentityIn(own, p.fromEmail, true);
+  const target = await sendTargetFor({ ...p.identity, id: identity?.id ?? '' } as Identity, p.fromEmail, await getMailboxes(), { strict: true });
+  if (!target.identityId) throw new Error(`No identity for ${p.fromEmail}`);
+  if (!target.sentMailboxId) throw new Error('No Sent folder');
+  return target;
 }
 
 type Resolved = Awaited<ReturnType<typeof queuedSendTarget>>;
