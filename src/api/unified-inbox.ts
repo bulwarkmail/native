@@ -5,6 +5,7 @@ import {
   isConcurrentRequestRefusal, concurrentRequestBackOff, CONCURRENT_REQUEST_RETRY_DELAYS_MS,
   type StoredCredentials,
 } from './jmap-client';
+import { isAccountAccessDenial, jmapErrorType, JMAPMethodError } from './jmap-result';
 import { RequestSlots } from './request-slots';
 import { keywordPointer, mailboxPointer } from './patch-pointer';
 import { secureFetch } from '../lib/client-cert';
@@ -69,7 +70,10 @@ export interface UnifiedEmail extends Email {
 
 export interface UnifiedInboxResult {
   emails: UnifiedEmail[];
-  /** accountId → error message for accounts that could not be fetched. */
+  /**
+   * accountId → error message for accounts that could not be fetched. A group
+   * account has an entry of its own, with its name in the message.
+   */
   errors: Record<string, string>;
   /** Per-target paging cursors to pass back as `positions` for the next page. */
   positions: Record<string, number>;
@@ -188,6 +192,11 @@ type MethodResponses = Array<[string, Record<string, any>, string]>;
 
 interface Transport {
   post: (methodCalls: JMAPMethodCall[]) => Promise<MethodResponses>;
+}
+
+// An error answer keeps its type: an account that refuses access is no failure.
+function methodError(body: Record<string, any> | undefined, fallback: string): JMAPMethodError {
+  return new JMAPMethodError(body?.type ?? 'serverFail', body?.description || body?.type || fallback);
 }
 
 async function jmapPost(
@@ -344,7 +353,7 @@ function readMailboxes(entry: AccountEntry, jmapAccountId: string): Promise<Mail
       }, '0'],
     ]);
     const [name, body] = res[0] ?? [];
-    if (name !== 'Mailbox/get') throw new Error(body?.description || 'Mailbox/get failed');
+    if (name !== 'Mailbox/get') throw methodError(body, 'Mailbox/get failed');
     const list = ((body.list as Mailbox[]) ?? []).map((m) => ({ ...m, accountId: jmapAccountId }));
     entry.mailboxes.set(jmapAccountId, { list, at: Date.now() });
     return list;
@@ -484,7 +493,7 @@ async function fetchTarget(
     }, '1'],
   ]);
   const [qName, qBody] = res[0] ?? [];
-  if (qName !== 'Email/query') throw new Error(qBody?.description || 'Email/query failed');
+  if (qName !== 'Email/query') throw methodError(qBody, 'Email/query failed');
   const ids = (qBody.ids as string[]) ?? [];
   const total = typeof qBody.total === 'number' ? qBody.total : undefined;
   const list = ((res[1]?.[1]?.list as Email[]) ?? []);
@@ -561,10 +570,13 @@ export async function fetchUnifiedInbox(
             return page.emails;
           } catch (err) {
             // A single inaccessible shared account shouldn't sink the whole
-            // account's view; skip it and keep the others. Own-mail failures
-            // are the account's failure, but its group mail still shows: the
-            // cursors of those pages have moved on.
-            if (!target.isShared) errors[accountId] = err instanceof Error ? err.message : 'Failed to load';
+            // account's view; keep the others and say it is missing, unless it
+            // keeps its mail from this user. Own-mail failures are the
+            // account's failure, but its group mail still shows: the cursors
+            // of those pages have moved on.
+            const message = err instanceof Error ? err.message : 'Failed to load';
+            if (!target.isShared) errors[accountId] = message;
+            else if (!isAccountAccessDenial(jmapErrorType(err))) errors[key] = `${target.label}: ${message}`;
             return [] as UnifiedEmail[];
           }
         }));

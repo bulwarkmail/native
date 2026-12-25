@@ -235,6 +235,7 @@ export default function UnifiedInboxScreen({ navigation, role = 'inbox', view, w
         for (const e of result.emails) if (!seen.has(rowKey(e))) merged.push(e);
         return merged.sort((a, b) => new Date(b.receivedAt).getTime() - new Date(a.receivedAt).getTime());
       });
+      setErrors(result.errors);
       highlight(result, seq);
     } finally {
       setLoadingMore(false);

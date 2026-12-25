@@ -60,6 +60,16 @@ describe('an account of the list that fails to answer', () => {
     expect(Object.keys(result.errors)).toEqual([ACCOUNT]);
     expect(result.positions).toEqual({ [`${ACCOUNT}|team`]: 1 });
   });
+
+  it('names a group account that failed, but not one without access to its mail', async () => {
+    server.current!.failing.set('team', 'serverUnavailable');
+    const result = await fetchUnifiedInbox([ACCOUNT], 25, { includeGroup: true });
+    expect(result.emails.map((e) => e.id)).toEqual(['a']);
+    expect(result.errors).toEqual({ [`${ACCOUNT}|team`]: expect.stringMatching(/^Team: /) });
+
+    server.current!.failing.set('team', 'accountNotSupportedByMethod');
+    expect((await fetchUnifiedInbox([ACCOUNT], 25, { includeGroup: true })).errors).toEqual({});
+  });
 });
 
 describe('archive in a unified list', () => {
