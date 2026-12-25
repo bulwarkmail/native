@@ -3,11 +3,18 @@ import type { Email } from '../api/types';
 // Ported from the webmail `lib/download-filename.ts` so exported `.eml` files and
 // downloaded attachments get the same templated, cross-platform-safe filenames.
 
-// Allow any Unicode letter or digit (so umlauts, accents, CJK survive) plus a
-// small set of safe punctuation. Everything else - emojis, RTL/zero-width
+// Allow any Unicode letter, digit or combining mark (so umlauts, accents, CJK
+// and the vowel signs of Hindi or Thai survive) plus a small set of safe punctuation. Everything else - emojis, RTL/zero-width
 // marks, control chars, and the filesystem-reserved `<>:"/\|?*` - collapses
 // to `_`. Keeps filenames usable across Android/iOS/desktop.
-const SAFE_CHARS = /[^\p{L}\p{N} _\-().,!@#&+=[\]{}']/gu;
+const SAFE_CHARS = /[^\p{L}\p{M}\p{N} _\-().,!@#&+=[\]{}']/gu;
+// They are combining marks too, but only pick an emoji's look.
+const VARIATION_SELECTORS = /[\uFE00-\uFE0F]/g;
+
+// Composed first (NFC), as macOS hands on decomposed names.
+function replaceUnsafeChars(input: string): string {
+  return input.normalize('NFC').replace(VARIATION_SELECTORS, '').replace(SAFE_CHARS, '_');
+}
 
 export type SpaceReplacement = 'keep' | 'underscore' | 'dash';
 
@@ -56,8 +63,7 @@ export const ATTACHMENT_TOKENS: { token: string; description: string }[] = [
 ];
 
 function sanitizePart(input: string, maxLen = 80): string {
-  const cleaned = input
-    .replace(SAFE_CHARS, '_')
+  const cleaned = replaceUnsafeChars(input)
     .replace(/_+/g, '_')
     .replace(/\s+/g, ' ')
     .trim()
@@ -198,7 +204,7 @@ export function attachmentDownloadFilename(
     if (value === undefined) return '';
     // Preserve dots in {filename} so the original extension survives the
     // sanitiser (it strips trailing dots otherwise).
-    return key === 'filename' ? value.replace(SAFE_CHARS, '_') : sanitizePart(value);
+    return key === 'filename' ? replaceUnsafeChars(value) : sanitizePart(value);
   });
   const templateMentionsExt = /\{(ext|filename)\}/.test(template);
   const cleaned = sanitizePart(rendered, 200) || 'attachment';
