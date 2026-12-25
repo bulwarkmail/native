@@ -10,7 +10,8 @@ on:
         required: false
         default: ""
 
-# Signing is described in docs/android-release.md.
+# Signing is described in docs/android-release.md. Both jobs build everything
+# from the checkout and use no Actions cache.
 env:
   # Certificate SHA-256 of android/app/debug.keystore, the stock React Native
   # template key (CN=Android Debug, SHA-1 5E:8F:16:06:...:F6:25). It is public,
@@ -20,7 +21,7 @@ env:
 jobs:
   build:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 75
     permissions:
       contents: write
       id-token: write
@@ -51,13 +52,11 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 20
-          cache: npm
 
       - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4.9.1
         with:
           distribution: temurin
           java-version: 17
-          cache: gradle
 
       # The action installs the legacy `tools` package by default, which the
       # runner's cmdline-tools 16 no longer carries ("Failed to find package
@@ -65,37 +64,6 @@ jobs:
       - uses: android-actions/setup-android@9fc6c4e9069bf8d3d10b2204b1fb8f6ef7065407 # v3.2.2
         with:
           packages: platform-tools
-
-      - name: Cache Android NDK / CMake
-        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
-        with:
-          path: |
-            ~/.android/build-cache
-            /usr/local/lib/android/sdk/ndk
-            /usr/local/lib/android/sdk/cmake
-          key: android-sdk-${{ runner.os }}-${{ hashFiles('android/build.gradle', 'android/gradle.properties', 'android/app/build.gradle') }}
-          restore-keys: android-sdk-${{ runner.os }}-
-
-      - name: Compute native cache key input
-        run: |
-          node -e "
-            const fs = require('fs');
-            const lock = JSON.parse(fs.readFileSync('package-lock.json', 'utf8'));
-            if (lock.packages && lock.packages['']) delete lock.packages[''].version;
-            delete lock.version;
-            fs.writeFileSync('.cxx-cache-input.json', JSON.stringify(lock.packages || {}));
-          "
-
-      - name: Cache native CMake build outputs
-        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
-        with:
-          path: |
-            android/app/.cxx
-            android/app/build/intermediates/cxx
-            android/app/build/intermediates/merged_native_libs
-            android/app/build/intermediates/stripped_native_libs
-          key: cxx-${{ runner.os }}-${{ hashFiles('.cxx-cache-input.json', 'android/build.gradle', 'android/app/build.gradle') }}
-          restore-keys: cxx-${{ runner.os }}-
 
       - name: Install JS dependencies
         run: npm ci
@@ -357,13 +325,11 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 20
-          cache: npm
 
       - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4.9.1
         with:
           distribution: temurin
           java-version: 17
-          cache: gradle
 
       - uses: android-actions/setup-android@9fc6c4e9069bf8d3d10b2204b1fb8f6ef7065407 # v3.2.2
         with:
