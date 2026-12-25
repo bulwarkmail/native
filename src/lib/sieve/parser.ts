@@ -167,6 +167,17 @@ function unescapeSieveString(s: string): string {
   return s.replace(/\\([\s\S])/g, '$1');
 }
 
+/**
+ * The text of a `:matches` pattern whose only wildcard is one `*` at its end
+ * or its start, unescaped. Null for any other pattern.
+ */
+function literalAround(pattern: string, side: 'start' | 'end'): string | null {
+  const body = side === 'end'
+    ? /^((?:[^*?\\]|\\[\s\S])*)\*$/.exec(pattern)
+    : /^\*((?:[^*?\\]|\\[\s\S])*)$/.exec(pattern);
+  return body ? body[1].replace(/\\([\s\S])/g, '$1') : null;
+}
+
 function skipStatement(s: string, i: number): number {
   while (i < s.length) {
     const c = s[i];
@@ -448,21 +459,11 @@ function parseAtom(raw: string): FilterCondition | null {
     values: string | string[],
   ): { comparator: 'starts_with' | 'ends_with' | 'matches'; stripped: string | string[] } => {
     const arr = Array.isArray(values) ? values : [values];
-    const isTrailing = (v: string) => {
-      const stars = [...v].filter((c) => c === '*').length;
-      return stars === 1 && v.endsWith('*');
-    };
-    const isLeading = (v: string) => {
-      const stars = [...v].filter((c) => c === '*').length;
-      return stars === 1 && v.startsWith('*');
-    };
-    if (arr.every(isTrailing)) {
-      const stripped = arr.map((v) => v.slice(0, -1));
-      return { comparator: 'starts_with', stripped: Array.isArray(values) ? stripped : stripped[0] };
-    }
-    if (arr.every(isLeading)) {
-      const stripped = arr.map((v) => v.slice(1));
-      return { comparator: 'ends_with', stripped: Array.isArray(values) ? stripped : stripped[0] };
+    for (const [side, comparator] of [['end', 'starts_with'], ['start', 'ends_with']] as const) {
+      const literals = arr.map((v) => literalAround(v, side)).filter((v): v is string => v !== null);
+      if (literals.length === arr.length) {
+        return { comparator, stripped: Array.isArray(values) ? literals : literals[0] };
+      }
     }
     return { comparator: 'matches', stripped: values };
   };

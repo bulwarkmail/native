@@ -90,7 +90,14 @@ describe('ruleMatches: header comparators, as Sieve reads them', () => {
     expect(ruleMatches(ascii, message())).toBe(true);
   });
 
-  it('reads starts_with, ends_with and matches as globs', () => {
+  it('takes ? and * in starts_with and ends_with as typed', () => {
+    const ends = rule([{ field: 'subject', comparator: 'ends_with', value: '?' }]);
+    expect(ruleMatches(ends, message())).toBe(false);
+    expect(ruleMatches(ends, message({ headers: { subject: ['Lunch?'] } }))).toBe(true);
+    expect(ruleMatches(rule([{ field: 'subject', comparator: 'starts_with', value: '*' }]), message())).toBe(false);
+  });
+
+  it('reads starts_with, ends_with and matches', () => {
     expect(ruleMatches(rule([{ field: 'subject', comparator: 'starts_with', value: 'weekly' }]), message())).toBe(true);
     expect(ruleMatches(rule([{ field: 'subject', comparator: 'ends_with', value: 'REPORT' }]), message())).toBe(true);
     expect(ruleMatches(rule([{ field: 'subject', comparator: 'matches', value: 'W?ekly*' }]), message())).toBe(true);
