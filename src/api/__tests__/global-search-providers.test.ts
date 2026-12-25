@@ -128,6 +128,43 @@ describe('a mail search of one folder (in:trash)', () => {
   });
 });
 
+describe('a search that goes on after the app went to another login', () => {
+  const mailbox = (call: [string, Record<string, any>, string]) => ['Mailbox/get', { list: [{ id: 'in', role: 'inbox', name: 'Inbox' }] }, call[2]];
+  const search = (call: [string, Record<string, any>, string]) => {
+    const { accountId } = call[1];
+    if (call[0] === 'Mailbox/get') return mailbox(call);
+    if (call[0] === 'Email/query') return [call[0], { ids: [`${accountId}-m`] }, call[2]];
+    if (call[0] === 'Email/get') return [call[0], { list: [{ id: `${accountId}-m`, threadId: 't', mailboxIds: { in: true } }] }, call[2]];
+    return [call[0], { list: [] }, call[2]];
+  };
+
+  it.each([
+    ['between two requests', false],
+    ['while a request waits to go out', true],
+  ])('asks the rest with its own sign-in: %s', async (_when, overtaken) => {
+    client.getStoredCredentials.mockResolvedValue({ username: 'me@example.org', password: 'x', serverUrl: 'https://mail.example.org' });
+    detached.session = { ...session, apiUrl: 'https://mail.example.org/jmap/' };
+    const detachedAccounts: string[] = [];
+    detached.answer = (call) => {
+      detachedAccounts.push(call[1].accountId);
+      return search(call);
+    };
+    client.request.mockImplementationOnce(async (calls: Array<[string, Record<string, any>, string]>) => {
+      client.username = 'someone-else';
+      if (overtaken) throw Object.assign(new Error('Another account was opened'), { name: 'SessionSupersededError' });
+      return { methodResponses: calls.map(mailbox) };
+    });
+    try {
+      const { hits } = await mailProvider.remote(parseSearchQuery('invoice'), live, { limit: 10, signal: new AbortController().signal });
+      expect(hits.map((h) => [h.localAccountId, h.id])).toEqual([[live.localAccountId, 'own-m'], [live.localAccountId, 'team-m']]);
+      expect(client.request).toHaveBeenCalledTimes(1);
+      expect(new Set(detachedAccounts)).toEqual(new Set(['own', 'team']));
+    } finally {
+      client.username = 'me@example.org';
+    }
+  });
+});
+
 describe('contact search of the signed-in login', () => {
   it('asks ContactCard/query with the text and names the card by the id the contacts list uses', async () => {
     client.request.mockResolvedValue({
