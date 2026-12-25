@@ -6,6 +6,17 @@ const OWN = ['me@example.com', 'info@example.com'];
 const emails = (list: { email?: string }[]) => list.map((r) => r.email);
 
 describe('buildReplyRecipients', () => {
+  it('has every address once, first in To, then in Cc', () => {
+    const { to, cc } = buildReplyRecipients({
+      from: [{ email: 'bob@other.com' }],
+      replyToAddresses: [{ email: 'list@other.com' }],
+      to: [{ email: 'List@Other.com' }, { email: 'carol@other.com' }],
+      cc: [{ email: 'carol@other.com' }, { email: 'dave@other.com' }, { email: 'Dave@other.com' }],
+    }, 'replyAll', OWN);
+    expect(emails(to)).toEqual(['list@other.com', 'carol@other.com']);
+    expect(emails(cc)).toEqual(['dave@other.com']);
+  });
+
   describe('received message', () => {
     const received = {
       from: [{ email: 'bob@other.com', name: 'Bob' }],
