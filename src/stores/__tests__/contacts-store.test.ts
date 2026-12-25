@@ -714,8 +714,9 @@ describe('contacts-store', () => {
         selectedCategory: { type: 'keyword', keyword: 'Gone' },
       });
       mockUpdateContact.mockResolvedValue(undefined);
-      const ids = await useContactsStore.getState().removeKeyword('Gone');
+      const { ids, failed } = await useContactsStore.getState().removeKeyword('Gone');
       expect(ids).toEqual(['c1', 'c2']);
+      expect(failed).toEqual([]);
       expect(mockUpdateContact).toHaveBeenCalledWith('c1', { keywords: { Keep: true } }, undefined);
       expect(mockUpdateContact).toHaveBeenCalledWith('c2', { keywords: {} }, undefined);
       expect(mockUpdateContact).toHaveBeenCalledTimes(2);
@@ -726,6 +727,22 @@ describe('contacts-store', () => {
       expect(mockUpdateContact).toHaveBeenCalledWith('c1', { keywords: { Keep: true, Gone: true } }, undefined);
       expect(mockUpdateContact).toHaveBeenCalledWith('c2', { keywords: { Gone: true } }, undefined);
       expect(useContactsStore.getState().contacts.find((c) => c.id === 'c3')?.keywords).toEqual({ Other: true });
+    });
+
+    it('goes on past a contact that cannot be changed and names it', async () => {
+      useContactsStore.setState({
+        contacts: [
+          card('c1', { keywords: { Gone: true } }),
+          card('c2', { keywords: { Gone: true }, name: { full: 'Read Only' } }),
+          card('c3', { keywords: { Gone: true } }),
+        ],
+      });
+      mockUpdateContact.mockImplementation(async (id: string) => {
+        if (id === 'c2') throw new Error('forbidden');
+      });
+
+      expect(await useContactsStore.getState().removeKeyword('Gone')).toEqual({ ids: ['c1', 'c3'], failed: ['Read Only'] });
+      expect(useContactsStore.getState().contacts.map((c) => c.keywords)).toEqual([{}, { Gone: true }, {}]);
     });
   });
 

@@ -138,9 +138,10 @@ export interface ContactsState {
   renameKeyword: (oldKeyword: string, newKeyword: string) => Promise<void>;
   /**
    * Delete a category: take it off every contact that has it. Resolves to
-   * the contacts it came off, for an Undo (webmail 1.19 removeKeyword).
+   * the ids of the contacts it came off, for an Undo (webmail 1.19
+   * removeKeyword), and the names of those that kept it (a read-only one).
    */
-  removeKeyword: (keyword: string) => Promise<string[]>;
+  removeKeyword: (keyword: string) => Promise<{ ids: string[]; failed: string[] }>;
   /** Put a category back on these contacts (the Undo of removeKeyword). */
   addKeyword: (keyword: string, contactIds: string[]) => Promise<void>;
   moveContactsToAddressBook: (ids: string[], addressBookId: string) => Promise<void>;
@@ -831,17 +832,28 @@ export const useContactsStore = create<ContactsState>()(
 
         removeKeyword: async (keyword) => {
           const kw = keyword.trim();
-          if (!kw) return [];
-          const done: string[] = [];
+          const ids: string[] = [];
+          const failed: string[] = [];
+          if (!kw) return { ids, failed };
+          const { check } = generationGuard();
           for (const contact of get().contacts.filter((c) => c.keywords?.[kw])) {
             const { [kw]: _gone, ...rest } = contact.keywords || {};
             // Through the normal update, so each contact goes to its own account.
-            await get().updateContact(contact.id, { keywords: rest });
-            done.push(contact.id);
+            try {
+              await get().updateContact(contact.id, { keywords: rest });
+              ids.push(contact.id);
+            } catch (err) {
+              // The ids left name other contacts in the next account.
+              check();
+              console.warn('[contacts-store] removing a category failed for one contact', err);
+              failed.push(getContactDisplayName(contact) || contact.id);
+            }
           }
           const category = get().selectedCategory;
-          if (category.type === 'keyword' && category.keyword === kw) get().setSelectedCategory({ type: 'all' });
-          return done;
+          if (failed.length === 0 && category.type === 'keyword' && category.keyword === kw) {
+            get().setSelectedCategory({ type: 'all' });
+          }
+          return { ids, failed };
         },
 
         addKeyword: async (keyword, contactIds) => {
