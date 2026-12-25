@@ -293,6 +293,7 @@ export default function ContactFormScreen() {
   const allContacts = useContactsStore((s) => s.contacts);
   const createContact = useContactsStore((s) => s.createContact);
   const updateContact = useContactsStore((s) => s.updateContact);
+  const moveContactsToAddressBook = useContactsStore((s) => s.moveContactsToAddressBook);
   const fetchContactMedia = useContactsStore((s) => s.fetchContactMedia);
   const getDefaultAddressBookId = useContactsStore((s) => s.getDefaultAddressBookId);
   const existing = React.useMemo(
@@ -528,7 +529,20 @@ export default function ContactFormScreen() {
       const options = photoKey ? { photoKey } : undefined;
       if (isEdit && existing) {
         await updateContact(existing.id, patch, options);
-        leave(() => navigation.goBack());
+        const from = filledForm.current?.addressBookId;
+        if (from && form.addressBookId !== from) {
+          if (!isSameLoginEpoch(originRef.current.login, originRef.current.epoch, useAuthStore.getState().activeAccountId)) {
+            toast.error(t('account.not_connected', "This account isn't connected"));
+            return;
+          }
+          await moveContactsToAddressBook([existing.id], form.addressBookId);
+        }
+        // In another account's book the card has a new id: the detail screen
+        // underneath shows one that is gone, so it closes too.
+        const gone = !useContactsStore.getState().contacts.some((card) => card.id === existing.id);
+        const { routes, index } = navigation.getState();
+        const under = routes[index - 1]?.name;
+        leave(() => (gone && (under === 'ContactDetail' || under === 'GroupDetail') ? navigation.pop(2) : navigation.goBack()));
       } else {
         const created = await createContact(patch, form.addressBookId, options);
         if (asGroup) leave(() => navigation.replace('GroupDetail', { groupId: created.id }));
