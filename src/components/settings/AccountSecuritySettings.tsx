@@ -64,6 +64,7 @@ import {
   type PublicKeyInfo,
 } from '../../api/account-security';
 import { generateTotpEnrolment, type TotpEnrolment } from '../../lib/totp';
+import { stayInLogin } from '../../lib/login-guard';
 import { MaskedAddressesSection } from './MaskedAddressesSection';
 import { fetchMailClientConfig, type MailClientConfig, type MailSocketSecurity } from '../../lib/mail-client-config';
 import * as Clipboard from 'expo-clipboard';
@@ -582,6 +583,7 @@ function CredentialSection({ icon: Icon, title, description, nameLabel, namePlac
   };
 
   const handleRemove = (id: string) => {
+    const stay = stayInLogin(jmapClient);
     Alert.alert(t('settings.security.credentials.remove_title', "Remove credential?"), t('settings.security.credentials.remove_message', "Any client using it will stop working."), [
       { text: t('common.cancel', "Cancel"), style: 'cancel' },
       {
@@ -589,6 +591,7 @@ function CredentialSection({ icon: Icon, title, description, nameLabel, namePlac
         style: 'destructive',
         onPress: async () => {
           try {
+            stay();
             await onRemove(id);
           } catch (err) {
             Alert.alert(t('settings.security.credentials.remove_error', "Could not remove"), err instanceof Error ? err.message : undefined);
@@ -837,6 +840,7 @@ function PublicKeysSection({
   };
 
   const remove = (key: PublicKeyInfo) => {
+    const stay = stayInLogin(jmapClient);
     Alert.alert(
       t('settings.security.public_keys.remove_title', 'Remove public key?'),
       t('settings.security.public_keys.remove_message', 'Encryption at rest that uses this key will stop working.'),
@@ -848,6 +852,7 @@ function PublicKeysSection({
           onPress: async () => {
             setRemovingId(key.id);
             try {
+              stay();
               await removePublicKey(key.id);
               await onChanged();
             } catch (err) {
@@ -1117,6 +1122,24 @@ export function AccountSecuritySettings() {
   const c = useColors();
   const styles = React.useMemo(() => makeStyles(c), [c]);
   const certSupported = isClientCertSupported();
+  const activeAccountId = useAuthStore((s) => s.activeAccountId);
+
+  return (
+    <View style={styles.container}>
+      <ScreenPrivacySection />
+
+      {certSupported && <ClientCertSection />}
+
+      {/* Keyed per account: the page stays mounted through a switch, and
+          nothing read or typed for one account may reach another. */}
+      <AccountSecuritySection key={activeAccountId ?? 'none'} />
+    </View>
+  );
+}
+
+function AccountSecuritySection() {
+  const c = useColors();
+  const styles = React.useMemo(() => makeStyles(c), [c]);
   const isOAuth = jmapClient.usesBearerAuth;
 
   // null = still probing; false = server lacks the Stalwart extension.
@@ -1129,6 +1152,8 @@ export function AccountSecuritySettings() {
   // (1.0.3+ lists the `security` scope).
   const [signInFixes, setSignInFixes] = useState(false);
   const activeAccountId = useAuthStore((s) => s.activeAccountId);
+  // Null until the server has answered; the page loads once it is there.
+  const liveSession = useAuthStore((s) => s.session);
   const signInAgain = useAuthStore((s) => s.signInAgain);
   const [auth, setAuth] = useState<AuthInfo | null>(null);
   const t = useLocaleStore((s) => s.t);
@@ -1163,9 +1188,14 @@ export function AccountSecuritySettings() {
 
   useEffect(() => {
     let cancelled = false;
-    const session = jmapClient.currentSession;
-    if (!session) { setOffline(true); setSupported(false); return; }
+    if (!jmapClient.currentSession) {
+      // A page that has loaded keeps what it shows while the session is renewed.
+      setOffline(true);
+      setSupported((known) => known ?? false);
+      return;
+    }
     setOffline(false);
+    setLoadError(null);
     if (!isStalwartSupported()) {
       // Stalwart 1.0 hides its extension from the client the app registered.
       if (isLimitedStalwartSignIn()) {
@@ -1202,7 +1232,7 @@ export function AccountSecuritySettings() {
     })();
 
     return () => { cancelled = true; };
-  }, [isOAuth, reloadCrypto, t]);
+  }, [isOAuth, reloadCrypto, t, liveSession]);
 
   useEffect(() => {
     if (!restricted) { setSignInFixes(false); return; }
@@ -1212,11 +1242,7 @@ export function AccountSecuritySettings() {
   }, [restricted]);
 
   return (
-    <View style={styles.container}>
-      <ScreenPrivacySection />
-
-      {certSupported && <ClientCertSection />}
-
+    <>
       {supported === null && (
         <View style={styles.loadingRow}>
           <ActivityIndicator color={c.mutedForeground} />
@@ -1308,7 +1334,7 @@ export function AccountSecuritySettings() {
           </View>
         </SettingsSection>
       )}
-    </View>
+    </>
   );
 }
 
