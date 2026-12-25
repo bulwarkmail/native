@@ -1524,14 +1524,18 @@ export const useEmailStore = create<EmailState>()(
   },
 
   importEmails: async (files, mailboxId) => {
+    // The folder names one of this login's: once another is open the rest
+    // isn't imported, and counts as failed.
+    const { activeAccountId, mailboxes } = get();
+    const stay = stayInLogin(jmapClient, activeAccountId);
     // Loaded lazily so the store module stays free of expo-file-system at
     // import time (that native dep can't load in the test/SSR environment).
     const { uploadBytes } = await import('../api/blob');
     const { expandImportableEml } = await import('../lib/eml-import');
     // Both the blob upload and the import have to target the folder's owning
     // account, or the import references a blob the server can't see.
-    const ref = refFor(get().mailboxes, mailboxId);
-    const keywords = importKeywords(get().mailboxes.find((m) => m.id === mailboxId)?.role);
+    const ref = refFor(mailboxes, mailboxId);
+    const keywords = importKeywords(mailboxes.find((m) => m.id === mailboxId)?.role);
     let imported = 0;
     let failed = 0;
     for (const file of files) {
@@ -1541,7 +1545,9 @@ export const useEmailStore = create<EmailState>()(
         if (emls.length === 0) failed += 1;
         for (const eml of emls) {
           try {
+            stay();
             const { blobId } = await uploadBytes(eml.bytes, 'message/rfc822', ref.accountId);
+            stay();
             await importEmailBlob(blobId, ref.id, keywords, ref.accountId);
             imported += 1;
           } catch {

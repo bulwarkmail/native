@@ -11,6 +11,11 @@ vi.mock('../../api/email', () => ({
   getSharedMailboxes: vi.fn(async () => []),
   unprefixMailboxId: (id: string) => id,
 }));
+const client = vi.hoisted(() => ({ isConnected: true, username: 'me', serverUrl: 'https://a.example.com' }));
+vi.mock('../../api/jmap-client', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../api/jmap-client')>()),
+  jmapClient: client,
+}));
 vi.mock('../../api/blob', () => ({ uploadBytes: vi.fn(async () => ({ blobId: 'blob-1' })) }));
 vi.mock('../../lib/eml-import', () => ({
   expandImportableEml: vi.fn(async () => [{ name: 'a.eml', bytes: new Uint8Array([1]) }]),
@@ -21,6 +26,8 @@ vi.mock('../locale-store', () => ({
 }));
 
 import { importKeywords, useEmailStore } from '../email-store';
+import { expandImportableEml } from '../../lib/eml-import';
+import { generateAccountId } from '../../lib/account-utils';
 
 const MAILBOXES = [
   { id: 'inbox', name: 'Inbox', role: 'inbox', totalEmails: 0, unreadEmails: 0 },
@@ -29,7 +36,12 @@ const MAILBOXES = [
 
 beforeEach(() => {
   importEmailBlob.mockClear();
-  useEmailStore.setState({ mailboxes: MAILBOXES as never, currentMailboxId: 'other' });
+  client.serverUrl = 'https://a.example.com';
+  useEmailStore.setState({
+    mailboxes: MAILBOXES as never,
+    currentMailboxId: 'other',
+    activeAccountId: generateAccountId('me', 'https://a.example.com'),
+  });
 });
 
 describe('importing .eml files', () => {
@@ -42,5 +54,18 @@ describe('importing .eml files', () => {
     await useEmailStore.getState().importEmails([{ uri: 'file:///a.eml', name: 'a.eml', mimeType: 'message/rfc822' }], 'inbox');
     expect(importEmailBlob).toHaveBeenCalledWith('blob-1', 'inbox', { $seen: true }, undefined);
     expect(importKeywords(undefined)).toEqual({ $seen: true });
+  });
+
+  it('puts nothing more into the folder once another account is open, and counts the rest as failed', async () => {
+    vi.mocked(expandImportableEml).mockResolvedValueOnce(
+      ['1', '2', '3'].map((name) => ({ name, bytes: new Uint8Array([1]) })),
+    );
+    importEmailBlob.mockImplementationOnce(async () => {
+      client.serverUrl = 'https://b.example.com';
+      return 'new-id';
+    });
+    const result = await useEmailStore.getState().importEmails([{ uri: 'file:///m.zip', name: 'm.zip' }], 'inbox');
+    expect(result).toEqual({ imported: 1, failed: 2 });
+    expect(importEmailBlob).toHaveBeenCalledTimes(1);
   });
 });
