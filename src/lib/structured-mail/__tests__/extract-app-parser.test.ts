@@ -18,6 +18,14 @@ describe('extractStructuredData on the app parser', () => {
     }]);
   });
 
+  it('reads items nested in items once, each with its own values', () => {
+    const item = '<div itemscope itemtype="http://schema.org/Order"><meta itemprop="orderNumber" content="1">';
+    const found = extractStructuredData(`${item.repeat(400)}<i>${'<b itemprop="x"></b>'.repeat(20_000)}<b itemprop="name">N</b>`);
+    expect(found).toHaveLength(400);
+    expect(found[0].item).toEqual({ '@context': 'https://schema.org', '@type': 'Order', orderNumber: '1' });
+    expect(found[399].item).toMatchObject({ orderNumber: '1', name: 'N' });
+  });
+
   it('skips JSON-LD after the Outlook forward separator', () => {
     const ld = '<script type="application/ld+json">{"@context":"http://schema.org","@type":"Order","orderNumber":"1"}</script>';
     expect(extractStructuredData(`<div>${ld}</div>`)).toHaveLength(1);

@@ -94,4 +94,21 @@ describe('parseHtmlDocument', () => {
     expect(doc.querySelector('i')!.closest('blockquote')).not.toBeNull();
     expect(doc.querySelector('p')!.parentElement).toBeNull();
   });
+
+  it('closes a paragraph that is open far above', () => {
+    const doc = parse(`<p id="p">${'<span>'.repeat(600)}<div id="d">x</div>`);
+    expect(doc.getElementById('d')!.parentElement).toBeNull();
+  });
+
+  // Each of these took from seconds to forever.
+  it('reads many comments in one pass', () => {
+    expect(parse(`${'<!--a-->'.repeat(40)}<p>x</p>`).textContent).toBe('x');
+    expect(parse(`<p>x</p>${'<!---->'.repeat(70_000)}<p>y</p>`).textContent).toBe('xy');
+  });
+
+  it('knows a doctype after comments', () => {
+    const matches = (html: string) => parse(`${html}<div class="X"></div>`).querySelectorAll('.x').length;
+    expect(matches('<!--a--> <!--><!doctype html>')).toBe(0);
+    expect(matches('<!--a--><p></p><!--b--><!doctype html>')).toBe(1);
+  });
 });
