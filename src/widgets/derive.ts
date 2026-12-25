@@ -22,9 +22,9 @@ export function eventsOnDay(events: EventItem[], dayStart: number): EventItem[] 
     .sort((a, b) => (a.allDay === b.allDay ? a.start - b.start : a.allDay ? -1 : 1));
 }
 
-/** Timed events that have not ended yet, soonest first. */
+/** Timed events that have not ended yet, soonest first, without the ones the user declined. */
 export function upcomingTimed(events: EventItem[], now: number): EventItem[] {
-  return events.filter((e) => !e.allDay && e.end > now).sort((a, b) => a.start - b.start);
+  return events.filter((e) => !e.allDay && e.end > now && e.myStatus !== 'declined').sort((a, b) => a.start - b.start);
 }
 
 /** The next timed event (running or upcoming) and whether it has started. */
@@ -194,11 +194,12 @@ export function tasksDueNow(tasks: TaskItem[], now: number): TaskItem[] {
 
 /**
  * The event a countdown should point at: the next all-day or multi-day event
- * that starts after today, else the next timed event on a later day.
+ * that starts after today, else the next timed event on a later day. Not one
+ * the user declined.
  */
 export function countdownTarget(events: EventItem[], now: number): EventItem | null {
   const tomorrow = addDays(startOfDay(now), 1);
-  const later = events.filter((e) => e.start >= tomorrow).sort((a, b) => a.start - b.start);
+  const later = events.filter((e) => e.start >= tomorrow && e.myStatus !== 'declined').sort((a, b) => a.start - b.start);
   return later.find((e) => e.allDay || e.end - e.start >= DAY) ?? later[0] ?? null;
 }
 

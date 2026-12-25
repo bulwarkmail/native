@@ -49,6 +49,12 @@ describe('calendar views', () => {
     expect(nextEvent(EVENTS, at(28, 9, 45))?.running).toBe(true);
   });
 
+  it('leaves out the events the user declined', () => {
+    const declined = EVENTS.map((e) => (e === standup || e === trip || e === party ? { ...e, myStatus: 'declined' as const } : e));
+    expect(nextEvent(declined, NOW)?.event.id).toBe('dentist');
+    expect(countdownTarget(declined, NOW)?.id).toBe('dentist');
+  });
+
   it('compares events with the clock of the calendar when that is not the phone\'s', () => {
     // 09:05 in New York, whatever the phone's zone is.
     const now = calendarNow({ calendarTimeZone: 'America/New_York' }, Date.parse('2026-09-28T13:05:00Z'));
