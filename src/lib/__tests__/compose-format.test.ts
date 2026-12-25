@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
-  htmlComposeBodyToPlainText, initialPlainTextMode, picturesToFiles, plainComposeBodyToHtml, plainTextToComposerHtml,
+  htmlComposeBodyToPlainText, initialPlainTextMode, picturesToFiles, plainComposeBodyToHtml, plainQuoteSeed,
+  plainTextToComposerHtml,
 } from '../compose-format';
 import { QUOTED_BLOCK_START } from '../compose-html';
 import {
@@ -19,6 +20,14 @@ describe('initialPlainTextMode', () => {
   it('follows the setting for an empty draft and a new message', () => {
     expect(initialPlainTextMode({}, true)).toBe(true);
     expect(initialPlainTextMode(undefined, false)).toBe(false);
+  });
+});
+
+describe('plainQuoteSeed', () => {
+  it('puts the text of a quick reply above the quote, also when there is nothing to quote', () => {
+    expect(plainQuoteSeed('Yes,\n\nfine', 'Bob wrote:\n', 'Hi\nthere', false)).toBe('Yes,\n\nfine\n\nBob wrote:\n> Hi\n> there');
+    expect(plainQuoteSeed('Yes', 'Bob wrote:\n', '', false)).toBe('Yes');
+    expect(plainQuoteSeed(undefined, '--- Forwarded ---\n', 'Hi', true)).toBe('\n\n--- Forwarded ---\n\nHi');
   });
 });
 

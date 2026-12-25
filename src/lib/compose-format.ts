@@ -31,6 +31,18 @@ export function initialPlainTextMode(
   return plainTextSetting;
 }
 
+/**
+ * What a plain-text reply or forward starts with: the text typed before the
+ * composer opened (the quick reply's), then the original under its header,
+ * `> `-prefixed for a reply.
+ */
+export function plainQuoteSeed(typed: string | undefined, header: string, original: string, forward: boolean): string {
+  const own = typed ?? '';
+  if (!original) return own;
+  if (forward) return `${own}\n\n${header}\n${original}`;
+  return `${own}\n\n${header}${original.split('\n').map((line) => `> ${line}`).join('\n')}`;
+}
+
 /** Plain text as editor HTML: a paragraph per blank line, `<br>` per newline. */
 export function plainTextToComposerHtml(text: string): string {
   if (!text) return '';

@@ -75,7 +75,9 @@ import {
   buildInitialHtml, htmlToPlainText, rewriteInlineImages, extractUserAuthoredText,
   rewriteCidImagesForEditor, replaceInlineImagePlaceholders, sniffImageMime, QUOTED_BLOCK_START,
 } from '../lib/compose-html';
-import { htmlComposeBodyToPlainText, initialPlainTextMode, picturesToFiles, plainComposeBodyToHtml } from '../lib/compose-format';
+import {
+  htmlComposeBodyToPlainText, initialPlainTextMode, picturesToFiles, plainComposeBodyToHtml, plainQuoteSeed,
+} from '../lib/compose-format';
 import { buildQuoteHeader, formatQuoteDate, quoteHeaderLabels, type QuoteHeaderLabels } from '../lib/quote-header';
 import {
   isValidEmail, splitPastedRecipients, expandRecipients, parseRecipient, outgoingAddress, type Recipient as ParsedRecipient,
@@ -257,10 +259,6 @@ function stripEditorMarkers(html: string): string {
   return html
     .replace(new RegExp(`\\s${SIGNATURE_RANGE_MARKER}=("[^"]*"|'[^']*')`, 'g'), '')
     .replace(/\sdata-quoted-html=("[^"]*"|'[^']*')/g, '');
-}
-
-function quoteLines(text: string): string {
-  return text.split('\n').map((l) => `> ${l}`).join('\n');
 }
 
 function AttachmentChip({
@@ -633,9 +631,7 @@ export default function ComposeScreen({ route, navigation }: Props) {
     if (draft) return draft.textBody ?? (draft.htmlBody ? htmlToPlainText(stripDangerousTags(draft.htmlBody)) : '');
     if (!replyTo) return prefillBody ?? '';
     const body = replyTo.body ?? (replyTo.htmlBody ? htmlToPlainText(stripDangerousTags(replyTo.htmlBody)) : '');
-    if (!body) return '';
-    if (mode === 'forward') return `\n\n${plainQuoteHeader}\n${body}`;
-    return `\n\n${plainQuoteHeader}${quoteLines(body)}`;
+    return plainQuoteSeed(prefillBody, plainQuoteHeader, body, mode === 'forward');
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
