@@ -1260,8 +1260,14 @@ export const useCalendarStore = create<CalendarState>()(
     // Saved; the store shows another account by now, whose events can carry
     // the same ids. Throws so that a caller with more steps sends no next one.
     assertInScope(scope);
+    // The server works utcStart and utcEnd out of these, and the grid goes by
+    // them first: the ones held are of the old time. Without them the event
+    // shows by its start and time zone.
+    const moved = ['start', 'duration', 'timeZone', 'showWithoutTime'].some((key) => key in changes);
     set({
-      events: get().events.map((e) => (e.id === id ? { ...e, ...(changes as Partial<CalendarEvent>) } : e)),
+      events: get().events.map((e) => (e.id === id
+        ? { ...e, ...(moved ? { utcStart: undefined, utcEnd: undefined } : {}), ...(changes as Partial<CalendarEvent>) }
+        : e)),
     });
     requestDeviceSync(CALENDAR_AUTHORITY);
     // A series mutation (an occurrence override, a truncated/changed rule, a
@@ -1271,6 +1277,19 @@ export const useCalendarStore = create<CalendarState>()(
     // refetchAfterOccurrenceMutation.
     if (touchesSeries) {
       await get().refresh();
+    } else if (moved) {
+      // The new ones, as createEvent reads them: reminders go by them too.
+      try {
+        const fetched = (await fetchEvents([realId], account)) ?? [];
+        const stored = fetched.find((e) => e.id === realId);
+        if (stored && inScope(scope)) {
+          const mapped = mapServerEventToStoreEvent(stored, get().calendars, accountId);
+          set({ events: get().events.map((e) => (e.id === id ? { ...e, ...mapped } : e)) });
+        }
+      } catch {
+        // Saved all the same; the next refresh brings them.
+      }
+      assertInScope(scope);
     }
   },
 
