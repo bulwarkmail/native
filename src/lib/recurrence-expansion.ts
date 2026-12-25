@@ -161,8 +161,9 @@ function wallInZone(fields: WallFields, timeZone: string): string | null {
   return utcFieldsString(found < wallMs ? wallClockAsUtcTimestamp(formatter, instant + wallMs - found) : found);
 }
 
+// By the wall time: two times can share a Date where the device's clock skips the first.
 function occurrenceDateKey(master: CalendarEvent, date: Date): string {
-  return master.showWithoutTime ? format(date, 'yyyy-MM-dd') : date.toISOString();
+  return master.showWithoutTime ? format(date, 'yyyy-MM-dd') : wallString(date);
 }
 
 function expandEvent(

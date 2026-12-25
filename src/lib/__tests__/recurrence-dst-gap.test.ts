@@ -128,6 +128,13 @@ describe("a weekly, monthly or yearly series on the device's DST day", () => {
     }
   });
 
+  it("keeps both times of a rule when the device's clock skips the first onto the second", () => {
+    process.env.TZ = 'Europe/Berlin';
+    const event = series(daily('2027-03-27T02:30:00', false, 'America/New_York'), { frequency: 'daily', byHour: [2, 3] });
+    expect(expandRecurringEvents([event], '2027-03-28T00:00:00', '2027-03-29T00:00:00').map((o) => o.recurrenceId))
+      .toEqual(['2027-03-28T02:30:00', '2027-03-28T03:30:00']);
+  });
+
   it('moves a repeating task on to such a day at its own time', () => {
     process.env.TZ = 'Europe/Berlin';
     const task = series({ id: 't', due: '2027-03-21T02:30:00' } as unknown as CalendarEvent, { frequency: 'weekly' });
