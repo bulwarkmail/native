@@ -1993,6 +1993,17 @@ export default function ComposeScreen({ route, navigation }: Props) {
     });
   }, [sessionUp, online]);
 
+  // The change a failed save was for is taken back: what the last save holds
+  // is on screen again, and a copy kept on the device is out of date.
+  React.useEffect(() => {
+    if (needsSave || draftStatus !== 'failed') return;
+    setDraftStatus(lastSavedRef.current ? 'saved' : 'idle');
+    if (keptOnDeviceRef.current && ownerLoginRef.current) {
+      keptOnDeviceRef.current = false;
+      void forgetRescuedDraft(ownerLoginRef.current, composeIdRef.current);
+    }
+  }, [needsSave, draftStatus]);
+
   // ── Close guard ──────────────────────────────────────────────────────
 
   // Why a draft can't be saved right now: the identities didn't load (e.g.

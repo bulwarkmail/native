@@ -81,6 +81,10 @@ describe('ComposeScreen wiring', () => {
     expect(preview).toMatch(/from: 'blob', blobId: live, accountId,/);
   });
 
+  it('forgets a failed save once the text is back to the saved one', () => {
+    expect(source).toMatch(/if \(needsSave \|\| draftStatus !== 'failed'\) return;\s+setDraftStatus\(lastSavedRef\.current \? 'saved' : 'idle'\);\s+if \(keptOnDeviceRef\.current && ownerLoginRef\.current\) \{\s+keptOnDeviceRef\.current = false;/);
+  });
+
   it('forwards the pictures of a message as files in plain text', () => {
     expect(source).toMatch(/const \[picturesAsFiles\] = React\.useState\(\(\) => plainTextMode && isReplyLike && mode === 'forward'\);/);
     expect(source).toMatch(/!picturesAsFiles && !!a\.cid && seedCidSet\.has\(/);
