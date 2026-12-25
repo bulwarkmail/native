@@ -192,14 +192,22 @@ export function NotificationSettings() {
 
   // `relay` is the relay an enable run just settled on: the field's state
   // has not caught up with it yet.
+  // Only the newest read sets the list, and only for the account shown: ids
+  // repeat across accounts, and Revoke acts on them.
+  const devicesRead = React.useRef(0);
   const refreshDevices = useCallback(async (relay?: string) => {
-    if (!activeAccountId || !client) return;
+    if (useAuthStore.getState().activeAccountId !== activeAccountId) return;
+    const read = ++devicesRead.current;
+    if (!activeAccountId || !client) {
+      setDevices({ kind: 'idle' });
+      return;
+    }
     setDevices({ kind: 'loading' });
     try {
       const list = await listPushDevices({ accountId: activeAccountId, relayBaseUrl: relay ?? trimmed });
-      setDevices({ kind: 'loaded', devices: list });
+      if (read === devicesRead.current) setDevices({ kind: 'loaded', devices: list });
     } catch {
-      setDevices({ kind: 'error' });
+      if (read === devicesRead.current) setDevices({ kind: 'error' });
     }
   }, [activeAccountId, client, trimmed]);
 
