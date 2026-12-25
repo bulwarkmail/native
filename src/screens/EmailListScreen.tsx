@@ -95,6 +95,7 @@ import { patchUnloadedThreadMembers } from '../lib/complete-thread-selection';
 import { emptyFolderPrompt } from '../lib/empty-folder-text';
 import { moveSheetCurrentId } from '../lib/move-targets';
 import { listViewKey } from '../lib/list-view-key';
+import { dayStart, localDay } from '../lib/calendar-day';
 import { searchScopeFolders } from '../lib/search-scope-folders';
 import {
   SIZE_PRESETS_MB, sizeFilterBytes, sizePresetOf, sizeChipLabel, filterButtonLabel, keepCustomSize, filterSheetFrame,
@@ -2583,14 +2584,13 @@ export default function EmailListScreen({
 
       {datePickerField !== null && (() => {
         const current = filters[datePickerField];
-        const initial = current ? new Date(current) : new Date();
+        const initial = (current && dayStart(current)) || new Date();
         const onChange = (event: DateTimePickerEvent, selected?: Date) => {
           if (Platform.OS === 'android') {
             setDatePickerField(null);
           }
           if (event.type === 'dismissed' || !selected) return;
-          const iso = selected.toISOString().slice(0, 10);
-          setFilterField(datePickerField, iso);
+          setFilterField(datePickerField, localDay(selected));
         };
         if (Platform.OS === 'ios') {
           return (

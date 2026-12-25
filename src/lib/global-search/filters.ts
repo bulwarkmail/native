@@ -1,4 +1,5 @@
 import type { CalendarEvent, ContactCard, Email, EmailAddress, FileNode } from '../../api/types';
+import { dayEnd, dayStart, localDay } from '../calendar-day';
 import { textConditions } from '../search-utils';
 import type { MailFilters, ParsedQuery } from './query-parser';
 
@@ -28,15 +29,12 @@ export function buildMailFilter(text: string, filters: MailFilters): JmapFilter 
   if (filters.body) conditions.push(...textConditions(filters.body, 'body'));
   if (filters.hasAttachment !== null) conditions.push({ hasAttachment: filters.hasAttachment });
   if (filters.dateAfter) {
-    const date = new Date(filters.dateAfter);
-    if (!Number.isNaN(date.getTime())) conditions.push({ after: date.toISOString() });
+    const start = dayStart(filters.dateAfter);
+    if (start) conditions.push({ after: start.toISOString() });
   }
   if (filters.dateBefore) {
-    const end = new Date(filters.dateBefore);
-    if (!Number.isNaN(end.getTime())) {
-      end.setHours(23, 59, 59, 999);
-      conditions.push({ before: end.toISOString() });
-    }
+    const end = dayEnd(filters.dateBefore);
+    if (end) conditions.push({ before: end.toISOString() });
   }
   if (filters.isUnread === true) conditions.push({ notKeyword: '$seen' });
   else if (filters.isUnread === false) conditions.push({ hasKeyword: '$seen' });
@@ -123,7 +121,7 @@ export function emailMatchesFilters(email: Email, parsed: ParsedQuery): boolean 
   if (mail.hasAttachment !== null && Boolean(email.hasAttachment) !== mail.hasAttachment) return false;
   if (mail.isUnread !== null && Boolean(email.keywords?.$seen) === mail.isUnread) return false;
   if (mail.isStarred !== null && Boolean(email.keywords?.$flagged) !== mail.isStarred) return false;
-  const day = email.receivedAt?.slice(0, 10) ?? '';
+  const day = email.receivedAt ? localDay(new Date(email.receivedAt)) : '';
   if (mail.dateAfter && day < mail.dateAfter) return false;
   if (mail.dateBefore && day > mail.dateBefore) return false;
   return true;
