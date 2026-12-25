@@ -1304,8 +1304,12 @@ export default function EmailListScreen({
     currentRole !== 'sent' && currentRole !== 'drafts' && (inJunk || junkMailboxId != null);
 
   const handleBatchMovePick = (toId: string) => {
-    const ids = selectedMessageIds;
+    const ids = rowMessages(selectedEmails, 'move', rowWhere).map(rowKeyOf);
     setBatchMoveOpen(false);
+    if (ids.length === 0) {
+      sayNothingTaken('move', selectedEmails.length, selectedEmails);
+      return;
+    }
     clearSelection();
     reportFailure(moveEmailsToMailbox(ids, toId));
   };
@@ -2629,9 +2633,11 @@ export default function EmailListScreen({
           const id = pendingMoveId;
           setPendingMoveId(null);
           if (id && currentMailboxId && toId !== pendingMoveCurrentId) {
-            const ids = idsForRow(id);
-            if (ids.length > 1) reportFailure(moveEmailsToMailbox(ids, toId));
-            else reportFailure(moveToMailboxAction(id, currentMailboxId, toId));
+            const allKeys = idsForRow(id);
+            const ids = idsForRow(id, 'move');
+            if (ids.length === 0) sayNothingTaken('move', allKeys.length, emails.filter((e) => allKeys.includes(rowKeyOf(e))));
+            else if (ids.length > 1) reportFailure(moveEmailsToMailbox(ids, toId));
+            else reportFailure(moveToMailboxAction(ids[0], currentMailboxId, toId));
           }
         }}
       />

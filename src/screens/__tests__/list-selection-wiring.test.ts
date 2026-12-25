@@ -12,4 +12,9 @@ describe('mail list selection', () => {
     // Stalwart gives every account's Inbox the same id.
     expect(src).toMatch(/setSelectedIds\(new Set\(\)\);\n\s+setPendingMoveId\(null\);\n\s+\}, \[listAccountId, currentMailboxId\]\);/);
   });
+
+  it('moves by the conversation rule, so a draft reply stays in Drafts', () => {
+    expect(src).toMatch(/const ids = rowMessages\(selectedEmails, 'move', rowWhere\)\.map\(rowKeyOf\);\n\s+setBatchMoveOpen\(false\);/);
+    expect(src).toMatch(/const ids = idsForRow\(id, 'move'\);/);
+  });
 });
