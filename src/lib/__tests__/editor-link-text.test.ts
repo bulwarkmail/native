@@ -70,6 +70,13 @@ describe('insert link with a text', () => {
     expect(linkPromptInput('exa mple.com')).toEqual({ error: true });
   });
 
+  it('takes a name with a port for a host, not for a scheme', () => {
+    expect(linkPromptInput('example.com:8443/x').url).toBe('https://example.com:8443/x');
+    expect(linkPromptInput('intranet:8080?a=1').url).toBe('https://intranet:8080?a=1');
+    expect(linkPromptInput('tel:110').url).toBe('tel:110');
+    expect(linkPromptInput('sms:12345?body=x').url).toBe('sms:12345?body=x');
+  });
+
   // No RN renderer in the suite: the prompt, read from the composer's source.
   it('asks for the text and hands it to the editor', () => {
     const src = fs.readFileSync(path.resolve(__dirname, '../../screens/ComposeScreen.tsx'), 'utf8');
