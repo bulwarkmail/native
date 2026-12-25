@@ -1732,7 +1732,8 @@
       "trust_message": "Les messages signés avec ce certificat apparaîtront comme vérifiés lorsqu’ils viennent de {emails}. L’application l’utilise aussi pour chiffrer les messages envoyés à ces adresses. Comparez d’abord l’empreinte avec l’expéditeur.\n\nSHA-256 : {fingerprint}",
       "trust": "Faire confiance",
       "signer_unnamed": "La clé ou le certificat du signataire ne contient aucune adresse e-mail et ne peut donc pas être associé à l’expéditeur affiché dans « De ».",
-      "partly_signed": "Seule une partie de ce message est signée : la signature ne couvre pas tout le message"
+      "partly_signed": "Seule une partie de ce message est signée : la signature ne couvre pas tout le message",
+      "cert_expired": "Le certificat a expiré depuis la réception du message."
     },
     "check_description": "Exécute sur cet appareil tous les algorithmes utilisés par PGP et S/MIME.",
     "check_run": "Lancer la vérification",

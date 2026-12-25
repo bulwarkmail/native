@@ -1812,7 +1812,8 @@
       "trust_message": "Meldinger som er signert med dette sertifikatet, vises som bekreftet når de kommer fra {emails}. Appen bruker det også til å kryptere meldinger til disse adressene. Sammenlign fingeravtrykket med avsenderen først.\n\nSHA-256: {fingerprint}",
       "trust": "Stol på",
       "signer_unnamed": "Nøkkelen eller sertifikatet til underskriveren har ingen e-postadresse og kan derfor ikke knyttes til avsenderen som vises under Fra.",
-      "partly_signed": "Bare en del av denne meldingen er signert; signaturen dekker ikke hele meldingen"
+      "partly_signed": "Bare en del av denne meldingen er signert; signaturen dekker ikke hele meldingen",
+      "cert_expired": "Sertifikatet har utløpt etter at meldingen ble mottatt."
     },
     "check_description": "Kjører alle algoritmene PGP og S/MIME bruker, på denne enheten.",
     "check_run": "Kjør sjekk",

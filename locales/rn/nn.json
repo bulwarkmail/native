@@ -575,6 +575,7 @@
   "encryption": {
     "armored_key": "ASCII-armert nøkkel",
     "banner": {
+      "cert_expired": "Sertifikatet har gått ut etter at meldinga vart motteken.",
       "checking": "Sjekkar kryptering og signatur …",
       "decrypted": "Dekryptert ({kind})",
       "failed": "Klarte ikkje dekryptere: {reason}",

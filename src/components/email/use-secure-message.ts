@@ -114,7 +114,7 @@ export function useSecureMessage(email: Email, jmapAccountId?: string): SecureMe
       try {
         // A key without a passphrase unlocks without asking.
         for (const k of ownKeys('pgp')) await unlockIfUnprotected(k).catch(() => false);
-        let result = await openSecureMessage(raw, email.from?.[0]?.email, keyringAccess());
+        let result = await openSecureMessage(raw, email.from?.[0]?.email, keyringAccess(), email.receivedAt);
         if (result?.status.kind === 'smime' && !smimeAllowed) result = null;
         if (cancelled) return;
         cache.set(cacheKey, result);

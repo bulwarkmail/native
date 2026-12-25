@@ -22,6 +22,7 @@ export function secureBannerRows(status: SecureStatus, t: Translate): BannerRow[
     if (status.signerMismatch) rows.push({ key: 'mismatch', tone: 'warn', text: t('encryption.banner.signer_mismatch', 'The signer is not the sender shown in From.') });
     if (status.signerUnnamed) rows.push({ key: 'unnamed', tone: 'warn', text: t('encryption.banner.signer_unnamed', 'The signer’s key or certificate has no email address, so it can’t be matched to the sender shown in From.') });
     if (status.partlySigned) rows.push({ key: 'partly', tone: 'warn', text: t('encryption.banner.partly_signed', 'Part of this message is signed; the signature does not cover the whole message') });
+    if (status.certExpired) rows.push({ key: 'expired', tone: 'muted', text: t('encryption.banner.cert_expired', 'The certificate has expired since the message arrived.') });
   };
   const kind = status.kind === 'pgp' ? 'OpenPGP' : 'S/MIME';
   if (status.encrypted) {

@@ -759,6 +759,7 @@
   "encryption": {
     "armored_key": "Armored key",
     "banner": {
+      "cert_expired": "The certificate has expired since the message arrived.",
       "checking": "Checking encryption and signature…",
       "decrypted": "Decrypted ({kind})",
       "failed": "Could not decrypt: {reason}",

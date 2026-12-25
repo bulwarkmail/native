@@ -1728,7 +1728,8 @@
       "trust_message": "Els missatges signats amb aquest certificat es mostraran com a verificats quan vinguin de {emails}. L’aplicació també el fa servir per xifrar els missatges a aquestes adreces. Abans compara l’empremta digital amb el remitent.\n\nSHA-256: {fingerprint}",
       "trust": "Confia",
       "signer_unnamed": "La clau o el certificat del signant no té cap adreça de correu, de manera que no es pot relacionar amb el remitent que es mostra a «De».",
-      "partly_signed": "Només una part d’aquest missatge està signada; la signatura no cobreix tot el missatge"
+      "partly_signed": "Només una part d’aquest missatge està signada; la signatura no cobreix tot el missatge",
+      "cert_expired": "El certificat ha caducat després de l’arribada del missatge."
     },
     "check_description": "Prova en aquest dispositiu tots els algorismes que fan servir PGP i S/MIME.",
     "check_run": "Executa la comprovació",

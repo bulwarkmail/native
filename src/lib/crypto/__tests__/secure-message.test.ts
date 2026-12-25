@@ -347,6 +347,16 @@ describe('S/MIME', () => {
     expect(res?.attachments.map((a) => a.name)).toEqual(['notes.txt']);
   }, 30_000);
 
+  it('checks the certificate dates against the day the message arrived', async () => {
+    const hoursAgo = (n: number) => new Date(Date.now() - n * 3600_000);
+    const old = await makeSmimeCert('old@example.org', { notAfter: hoursAgo(2) });
+    const raw = await buildSecureMessage(input(old.email, bob.email), { mode: 'smime', sign: true, encrypt: false }, { smime: { signer: signer(old) } });
+    const open = async (receivedAt?: string) => (await openSecureMessage(raw, old.email, smimeAccess([]), receivedAt))?.status;
+    expect(await open(hoursAgo(3).toISOString())).toMatchObject({ signature: 'valid', certExpired: true });
+    expect(await open(hoursAgo(1).toISOString())).toMatchObject({ signature: 'invalid', error: expect.stringMatching(/expired/) });
+    expect(await open()).toMatchObject({ signature: 'invalid' });
+  }, 30_000);
+
   it('checks the signature against the certificate the signer info names, whichever comes first', async () => {
     const asn1js = await import('asn1js');
     const pkijs = await import('pkijs');

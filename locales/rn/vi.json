@@ -554,6 +554,7 @@
   "encryption": {
     "armored_key": "Khóa dạng văn bản (armored)",
     "banner": {
+      "cert_expired": "Chứng chỉ đã hết hạn sau khi thư được nhận.",
       "checking": "Đang kiểm tra mã hóa và chữ ký…",
       "decrypted": "Đã giải mã ({kind})",
       "failed": "Không thể giải mã: {reason}",

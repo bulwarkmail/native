@@ -612,6 +612,7 @@
   "encryption": {
     "armored_key": "Schlüssel im ASCII-Format",
     "banner": {
+      "cert_expired": "Das Zertifikat ist seit dem Eingang der Nachricht abgelaufen.",
       "checking": "Verschlüsselung und Signatur werden geprüft…",
       "decrypted": "Entschlüsselt ({kind})",
       "failed": "Entschlüsseln fehlgeschlagen: {reason}",

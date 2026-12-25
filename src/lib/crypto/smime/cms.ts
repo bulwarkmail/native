@@ -332,6 +332,7 @@ export interface SmimeSignatureStatus {
   /** Every address the certificate names. */
   signerEmails?: string[];
   selfSigned?: boolean;
+  /** The certificate was valid when the message arrived and has expired since. */
   certExpired?: boolean;
   signerFingerprint?: string;
   signerSubject?: string;
@@ -369,7 +370,7 @@ function extractSignerCertificate(sd: pkijs.SignedData): pkijs.Certificate | nul
   return null;
 }
 
-async function verifyStatus(sd: pkijs.SignedData, data: ArrayBuffer | undefined, fromEmail?: string): Promise<SmimeSignatureStatus> {
+async function verifyStatus(sd: pkijs.SignedData, data: ArrayBuffer | undefined, fromEmail?: string, receivedAt?: string): Promise<SmimeSignatureStatus> {
   const signer = extractSignerCertificate(sd);
   if (!signer) return { signatureValid: false, cryptoValid: false, signatureError: 'Signer certificate not found in CMS structure' };
   let cryptoValid = false;
@@ -391,21 +392,24 @@ async function verifyStatus(sd: pkijs.SignedData, data: ArrayBuffer | undefined,
   const der = new Uint8Array(signer.toSchema().toBER(false));
   const info = await extractCertificateInfo(signer, der);
   const now = Date.now();
-  const certExpired = now > Date.parse(info.notAfter);
+  const expired = now > Date.parse(info.notAfter);
+  // The certificate has to be valid when the message arrives, not each time
+  // it is opened.
+  const expiredOnArrival = expired && !(Date.parse(receivedAt ?? '') <= Date.parse(info.notAfter));
   const certNotYetValid = now < Date.parse(info.notBefore);
   if (!cryptoValid && !signatureError) signatureError = 'Signature does not match the message content';
-  if (certExpired && !signatureError) signatureError = 'Signer certificate has expired';
+  if (expiredOnArrival && !signatureError) signatureError = 'Signer certificate has expired';
   if (certNotYetValid && !signatureError) signatureError = 'Signer certificate is not yet valid';
   const signerEmail = info.emailAddresses[0];
   return {
-    signatureValid: cryptoValid && !certExpired && !certNotYetValid,
+    signatureValid: cryptoValid && !expiredOnArrival && !certNotYetValid,
     signatureError,
     cryptoValid,
     signerEmail,
     signerEmailMatch: fromEmail && signerEmail ? fromEmail.toLowerCase() === signerEmail.toLowerCase() : undefined,
     signerEmails: [...new Set(info.emailAddresses)],
     selfSigned: bytesEqual(new Uint8Array(signer.issuer.toSchema().toBER(false)), new Uint8Array(signer.subject.toSchema().toBER(false))),
-    certExpired,
+    certExpired: expired && !expiredOnArrival,
     signerFingerprint: info.fingerprint,
     signerSubject: info.subject,
     signerCertificate: der,
@@ -421,10 +425,10 @@ export function isSignedData(cms: Uint8Array): boolean {
   }
 }
 
-/** Verify opaque SignedData and return the content it wraps. */
-export async function smimeVerifyOpaque(cms: Uint8Array, fromEmail?: string): Promise<{ mimeBytes: Uint8Array; status: SmimeSignatureStatus }> {
+/** Verify opaque SignedData and return the content it wraps. `receivedAt` is when the message arrived (now when unknown). */
+export async function smimeVerifyOpaque(cms: Uint8Array, fromEmail?: string, receivedAt?: string): Promise<{ mimeBytes: Uint8Array; status: SmimeSignatureStatus }> {
   const sd = extractSignedData(parseContentInfo(cms));
-  return { mimeBytes: extractInnerContent(sd), status: await verifyStatus(sd, undefined, fromEmail) };
+  return { mimeBytes: extractInnerContent(sd), status: await verifyStatus(sd, undefined, fromEmail, receivedAt) };
 }
 
 function lfToCrlf(bytes: Uint8Array): Uint8Array | null {
@@ -441,16 +445,16 @@ function lfToCrlf(bytes: Uint8Array): Uint8Array | null {
 }
 
 /** Verify a detached signature over the signed entity's exact bytes. */
-export async function smimeVerifyDetached(signatureDer: Uint8Array, entity: Uint8Array, fromEmail?: string): Promise<SmimeSignatureStatus> {
+export async function smimeVerifyDetached(signatureDer: Uint8Array, entity: Uint8Array, fromEmail?: string, receivedAt?: string): Promise<SmimeSignatureStatus> {
   const sd = extractSignedData(parseContentInfo(signatureDer));
   // pkijs prefers embedded content over the data passed in, so a CMS with its
   // own content would vouch for that instead of the part shown.
   if (sd.encapContentInfo?.eContent) throw new Error('Detached signature carries its own content');
-  let status = await verifyStatus(sd, toArrayBuffer(entity), fromEmail);
+  let status = await verifyStatus(sd, toArrayBuffer(entity), fromEmail, receivedAt);
   // A relay may have stripped the CRs: retry in canonical form.
   const canonical = lfToCrlf(entity);
   if (!status.cryptoValid && canonical) {
-    const retry = await verifyStatus(sd, toArrayBuffer(canonical), fromEmail);
+    const retry = await verifyStatus(sd, toArrayBuffer(canonical), fromEmail, receivedAt);
     if (retry.cryptoValid) status = retry;
   }
   return status;

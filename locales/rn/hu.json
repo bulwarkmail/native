@@ -1724,7 +1724,8 @@
       "trust_message": "Az ezzel a tanúsítvánnyal aláírt üzenetek ellenőrzöttként jelennek meg, ha innen érkeznek: {emails}. Az alkalmazás ezzel titkosítja az ezekre a címekre küldött üzeneteket is. Előbb vesse össze az ujjlenyomatot a feladóval.\n\nSHA-256: {fingerprint}",
       "trust": "Megjelölés",
       "signer_unnamed": "Az aláíró kulcsában vagy tanúsítványában nincs e-mail-cím, ezért nem párosítható a Feladó mezőben látható feladóval.",
-      "partly_signed": "Az üzenetnek csak egy része van aláírva; az aláírás nem terjed ki a teljes üzenetre"
+      "partly_signed": "Az üzenetnek csak egy része van aláírva; az aláírás nem terjed ki a teljes üzenetre",
+      "cert_expired": "A tanúsítvány az üzenet beérkezése után járt le."
     },
     "check_description": "Lefuttatja ezen az eszközön az összes algoritmust, amelyet a PGP és az S/MIME használ.",
     "check_run": "Ellenőrzés indítása",

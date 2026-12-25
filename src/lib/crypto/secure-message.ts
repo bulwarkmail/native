@@ -44,6 +44,8 @@ export interface SecureStatus {
   offeredCertificate?: OfferedCertificate;
   /** S/MIME: self-signed signer certificate (not checked against a CA). */
   selfSigned?: boolean;
+  /** S/MIME: the signer's certificate has expired since the message arrived. */
+  certExpired?: boolean;
   /** Why the signature is invalid, or why decryption failed. */
   error?: string;
   /** Encrypted with an algorithm the app can't read (named). */
@@ -373,6 +375,7 @@ function applySmimeSignature(status: SecureStatus, sig: SmimeSignatureStatus, fr
   status.signature = sig.signatureValid ? 'valid' : 'invalid';
   status.signerEmail = sig.signerEmail;
   status.selfSigned = sig.selfSigned;
+  if (sig.certExpired) status.certExpired = true;
   const { signerFingerprint: fingerprint, signerCertificate: certificate, signerEmails: emails = [] } = sig;
   if (sig.signatureValid && fingerprint && certificate) {
     status.signerVerified = keys.trustsCertificate?.(fingerprint) ?? false;
@@ -384,7 +387,7 @@ function applySmimeSignature(status: SecureStatus, sig: SmimeSignatureStatus, fr
   if (!sig.signatureValid && sig.signatureError) status.error = sig.signatureError;
 }
 
-async function openSmime(raw: Uint8Array, fromEmail: string | undefined, keys: SecureKeyAccess): Promise<SecureResult | null> {
+async function openSmime(raw: Uint8Array, fromEmail: string | undefined, keys: SecureKeyAccess, receivedAt?: string): Promise<SecureResult | null> {
   const root = parseEntity(bytesToBinary(raw));
   const isDetached = (n: MimeNode) => n.type === 'multipart/signed' && /pkcs7-signature/i.test(n.params.protocol || '');
   const isOpaque = (n: MimeNode) => n.type === 'application/pkcs7-mime' || n.type === 'application/x-pkcs7-mime';
@@ -404,7 +407,7 @@ async function openSmime(raw: Uint8Array, fromEmail: string | undefined, keys: S
         return { status, body: null, attachments: [] };
       }
       const entity = binaryToBytes(signed.raw);
-      const sig = await cms.smimeVerifyDetached(decodeBody(sigPart), entity, fromEmail);
+      const sig = await cms.smimeVerifyDetached(decodeBody(sigPart), entity, fromEmail, receivedAt);
       applySmimeSignature(status, sig, fromEmail, keys);
       // The message's own body also has what is beside the signed part.
       if (status.partlySigned) return { status, body: null, attachments: [] };
@@ -413,7 +416,7 @@ async function openSmime(raw: Uint8Array, fromEmail: string | undefined, keys: S
 
     const der = decodeBody(node);
     if (cms.isSignedData(der)) {
-      const v = await cms.smimeVerifyOpaque(der, fromEmail);
+      const v = await cms.smimeVerifyOpaque(der, fromEmail, receivedAt);
       status.wrapped = true;
       applySmimeSignature(status, v.status, fromEmail, keys);
       return { status, ...(await renderPayload(v.mimeBytes, outerSubjectOf(raw))) };
@@ -451,7 +454,7 @@ async function openSmime(raw: Uint8Array, fromEmail: string | undefined, keys: S
       ? decodeBody(parseEntity(bytesToBinary(decrypted)))
       : decrypted[0] === 0x30 ? decrypted : null;
     if (innerSigned && cms.isSignedData(innerSigned)) {
-      const v = await cms.smimeVerifyOpaque(innerSigned, fromEmail);
+      const v = await cms.smimeVerifyOpaque(innerSigned, fromEmail, receivedAt);
       applySmimeSignature(status, v.status, fromEmail, keys);
       payload = v.mimeBytes;
     } else if (inner.type === 'multipart/signed' && /pkcs7-signature/i.test(inner.params.protocol || '')) {
@@ -460,7 +463,7 @@ async function openSmime(raw: Uint8Array, fromEmail: string | undefined, keys: S
       const signed = full.children[0];
       if (sigPart && signed) {
         const entity = binaryToBytes(signed.raw);
-        const sig = await cms.smimeVerifyDetached(decodeBody(sigPart), entity, fromEmail);
+        const sig = await cms.smimeVerifyDetached(decodeBody(sigPart), entity, fromEmail, receivedAt);
         applySmimeSignature(status, sig, fromEmail, keys);
         if (full.children.length === 2) payload = entity;
         else status.partlySigned = true;
@@ -474,7 +477,7 @@ async function openSmime(raw: Uint8Array, fromEmail: string | undefined, keys: S
   }
 }
 
-/** Open a raw message: PGP or S/MIME result, or null for an ordinary message. */
-export async function openSecureMessage(raw: Uint8Array, fromEmail: string | undefined, keys: SecureKeyAccess): Promise<SecureResult | null> {
-  return (await openPgp(raw, fromEmail, keys)) ?? (await openSmime(raw, fromEmail, keys));
+/** Open a raw message: PGP or S/MIME result, or null for an ordinary message. `receivedAt` is when it arrived. */
+export async function openSecureMessage(raw: Uint8Array, fromEmail: string | undefined, keys: SecureKeyAccess, receivedAt?: string): Promise<SecureResult | null> {
+  return (await openPgp(raw, fromEmail, keys)) ?? (await openSmime(raw, fromEmail, keys, receivedAt));
 }

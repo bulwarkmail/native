@@ -1727,7 +1727,8 @@
       "trust_message": "Ar šo sertifikātu parakstīti ziņojumi tiks rādīti kā pārbaudīti, ja tie nāk no {emails}. Lietotne ar to arī šifrē ziņojumus uz šīm adresēm. Vispirms salīdziniet nospiedumu ar sūtītāju.\n\nSHA-256: {fingerprint}",
       "trust": "Uzticēties",
       "signer_unnamed": "Parakstītāja atslēgā vai sertifikātā nav e-pasta adreses, tāpēc to nevar saistīt ar laukā “No” norādīto sūtītāju.",
-      "partly_signed": "Parakstīta ir tikai daļa šī ziņojuma; paraksts neattiecas uz visu ziņojumu"
+      "partly_signed": "Parakstīta ir tikai daļa šī ziņojuma; paraksts neattiecas uz visu ziņojumu",
+      "cert_expired": "Sertifikāta derīguma termiņš beidzās pēc ziņojuma saņemšanas."
     },
     "check_description": "Šajā ierīcē palaiž visus algoritmus, ko izmanto PGP un S/MIME.",
     "check_run": "Palaist pārbaudi",

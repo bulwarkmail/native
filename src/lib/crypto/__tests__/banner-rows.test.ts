@@ -50,6 +50,7 @@ describe('an S/MIME signature', () => {
     expect(secureBannerRows({ ...status, signerVerified: true, selfSigned: true }, t)).toEqual([
       { key: 'sig', tone: 'ok', text: 'Valid signature (S/MIME) from a@example.org' },
     ]);
+    expect(secureBannerRows({ ...status, signerVerified: true, certExpired: true }, t).map((r) => [r.key, r.tone])).toEqual([['sig', 'ok'], ['expired', 'muted']]);
     expect(secureBannerRows(status, t)).toEqual([{ key: 'sig', tone: 'warn', text: 'Signature matches, signer not verified' }]);
   });
 });
