@@ -129,8 +129,9 @@ function draw(
   }
   try {
     const calNow = calendarNow(s, now);
-    const clock = ON_CALENDAR_CLOCK.has(name) ? calNow : now;
-    return layout({ s, p, f, now: clock, calendarNow: calNow, width: info.width, height: info.height, widgetId: info.widgetId, local });
+    const calendarF = makeFmt(s.locale, s.calendarHour12 ?? s.hour12);
+    const clock = ON_CALENDAR_CLOCK.has(name) ? { f: calendarF, now: calNow } : { f, now };
+    return layout({ s, p, ...clock, calendarF, calendarNow: calNow, width: info.width, height: info.height, widgetId: info.widgetId, local });
   } catch (err) {
     console.warn(`[widgets] ${name} failed to draw`, err);
     return (

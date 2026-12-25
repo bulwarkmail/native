@@ -202,6 +202,8 @@ export interface WidgetSnapshot {
   /** Resolved app language (for date names). */
   locale: string;
   hour12: boolean;
+  /** The calendar's own 12-hour or 24-hour setting; absent in snapshots stored before it was kept. */
+  calendarHour12?: boolean;
   /** First day of the week, 0 = Sunday, 1 = Monday, 6 = Saturday. */
   weekStart: FirstDayOfWeek;
   /**

@@ -166,7 +166,7 @@ function HubTaskLine({ p, f, task, now }: { p: WidgetPalette; f: Fmt; task: Task
   );
 }
 
-export const TodayHubLayout: Layout = ({ s, p, f, now, calendarNow, height }) => {
+export const TodayHubLayout: Layout = ({ s, p, f, calendarF, now, calendarNow, height }) => {
   const next = s.calendar.supported ? nextEvent(s.calendar.events, calendarNow) : null;
   const unreadMail = s.mail.inbox.filter((m) => m.unread);
   const unreadCount = Math.max(inboxUnread(s), unreadMail.length);
@@ -257,7 +257,7 @@ export const TodayHubLayout: Layout = ({ s, p, f, now, calendarNow, height }) =>
           <FlexWidget {...open(links.calendar())} style={{ width: 'match_parent' }}>
             <SectionLabel p={p} text={nextLabel} />
           </FlexWidget>
-          <AgendaRow p={p} f={f} e={next.event} last={mailRows === 0 && taskRows === 0} />
+          <AgendaRow p={p} f={calendarF} e={next.event} last={mailRows === 0 && taskRows === 0} />
         </FlexWidget>
       ) : null}
       {mailRows > 0 ? (
@@ -287,7 +287,7 @@ export const TodayHubLayout: Layout = ({ s, p, f, now, calendarNow, height }) =>
 /* Mail and next event                                                      */
 /* ------------------------------------------------------------------------ */
 
-export const MailAndNextLayout: Layout = ({ s, p, f, calendarNow, width, height }) => {
+export const MailAndNextLayout: Layout = ({ s, p, f, calendarF, calendarNow, width, height }) => {
   const tight = height < 140;
   const pad = tight ? 10 : 14;
   const unreadMail = s.mail.inbox.filter((m) => m.unread);
@@ -306,7 +306,7 @@ export const MailAndNextLayout: Layout = ({ s, p, f, calendarNow, width, height 
   const running = !!event && event.start <= calendarNow;
   const when = event ? (running ? f.t('widgets.hub.now', 'Now') : capitalize(f.relative(event.start, calendarNow))) : '';
   const range = event
-    ? `${sameDay(event.start, calendarNow) ? '' : `${f.weekdayShort(event.start)} `}${f.time(event.start)} – ${f.time(event.end)}`
+    ? `${sameDay(event.start, calendarNow) ? '' : `${f.weekdayShort(event.start)} `}${calendarF.time(event.start)} – ${calendarF.time(event.end)}`
     : '';
 
   return (
@@ -372,7 +372,7 @@ export const MailAndNextLayout: Layout = ({ s, p, f, calendarNow, width, height 
             {following ? (
               <EventChip
                 title={following.title || f.t('widgets.calendar.untitled', '(no title)')}
-                time={startLabel(f, following, calendarNow)}
+                time={startLabel(calendarF, following, calendarNow)}
                 color={following.color}
                 click={open(links.event(following))}
               />
