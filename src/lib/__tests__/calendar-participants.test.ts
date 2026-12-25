@@ -349,6 +349,28 @@ describe('answers on save (Stalwart 0.16 and 1.0)', () => {
     ]);
   });
 
+  it('keeps what each attendee takes part as, and rooms as rooms', () => {
+    const map = buildParticipantMap({ name: 'Me', email: 'me@example.com' }, [
+      { name: 'Bob', email: 'Bob@example.com' },
+      { name: 'Blue room', email: 'blue@example.com' },
+      { name: 'Eve', email: 'eve@example.com' },
+      { name: 'New', email: 'new@example.com' },
+    ], {
+      o: { calendarAddress: 'mailto:me@example.com', roles: { owner: true, chair: true } },
+      b: { calendarAddress: 'mailto:bob@example.com', roles: { attendee: true, optional: true }, kind: 'individual' },
+      r: { calendarAddress: 'mailto:blue@example.com', roles: { attendee: true }, kind: 'location' },
+      // No roles, as the server may leave them out; owner is the organizer's.
+      e: { calendarAddress: 'mailto:eve@example.com', roles: { owner: true } },
+    });
+    expect(Object.values(map).map(({ email, roles, kind }) => [email, roles, kind])).toEqual([
+      ['me@example.com', { owner: true }, 'individual'],
+      ['Bob@example.com', { attendee: true, optional: true }, 'individual'],
+      ['blue@example.com', { attendee: true }, 'location'],
+      ['eve@example.com', { attendee: true }, 'individual'],
+      ['new@example.com', { attendee: true }, 'individual'],
+    ]);
+  });
+
   it('writes no blank names', () => {
     const map = buildParticipantMap({ name: '', email: 'me@example.com' }, [
       { name: '  ', email: 'bob@example.com' },
