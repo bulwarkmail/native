@@ -951,11 +951,12 @@ export function parseNotificationActionPayload(data: unknown): NotificationActio
   return null;
 }
 
-export async function handleNotificationAction(data: unknown): Promise<void> {
+/** Resolves false when it failed on the way, which trying again may mend. */
+export async function handleNotificationAction(data: unknown): Promise<boolean> {
   const payload = parseNotificationActionPayload(data);
   if (!payload) {
     console.warn('[push] invalid notification action payload', data);
-    return;
+    return true;
   }
   const { action, emailId, accountId, jmapAccountId } = payload;
   console.log(`[push] executing notification action "${action}" for email ${emailId}`);
@@ -964,7 +965,7 @@ export async function handleNotificationAction(data: unknown): Promise<void> {
     const session = await openDetachedSession(accountId);
     if (!session) {
       console.warn('[push] failed to open detached session for account', accountId);
-      return;
+      return true;
     }
     const emailAccountId = jmapAccountId ?? session.jmapAccountId;
 
@@ -984,7 +985,7 @@ export async function handleNotificationAction(data: unknown): Promise<void> {
       assertEmailUpdated(res, emailId);
     } else if (action === 'archive') {
       // The organisation may have turned archiving off since.
-      if (!(await readArchiveEnabledFor(accountId))) return;
+      if (!(await readArchiveEnabledFor(accountId))) return true;
       const { archiveMode } = await notificationActionSettings();
       const outcome = await archiveFromNotification((calls) => jmapPost(session, calls), emailAccountId, emailId, archiveMode);
       if (outcome === 'refused') throw new Error(`Archive of ${emailId} was refused`);
@@ -999,7 +1000,7 @@ export async function handleNotificationAction(data: unknown): Promise<void> {
       // account, or a Mailbox/get that failed) the message stays put.
       if (!trash) {
         console.warn('[push] no trash mailbox for notification delete', emailAccountId);
-        return;
+        return true;
       }
       const patch: Record<string, unknown> = { mailboxIds: { [trash.id]: true } };
       if (await notificationDeleteMarksRead()) patch['keywords/$seen'] = true;
@@ -1017,8 +1018,10 @@ export async function handleNotificationAction(data: unknown): Promise<void> {
       ]);
       assertEmailUpdated(res, emailId);
     }
+    return true;
   } catch (err) {
     console.warn('[push] notification action failed', action, emailId, err);
+    return false;
   }
 }
 
