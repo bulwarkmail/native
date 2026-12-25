@@ -14,4 +14,9 @@ describe('saving the contact form', () => {
     expect(updated).toBeGreaterThan(-1);
     expect(save.indexOf('await moveContactsToAddressBook([existing.id], form.addressBookId)')).toBeGreaterThan(updated);
   });
+
+  it('saves a category that was typed but not confirmed, and asks before dropping it', () => {
+    expect(save).toMatch(/const typed = keywordInput\.trim\(\);\n[^\n]*keywords: \[\.\.\.form\.keywords, typed\][^\n]*\n\s+const patch = formToPatch\(entered,/);
+    expect(source).toMatch(/usePreventRemove\(dirty \|\| !!keywordInput\.trim\(\),/);
+  });
 });

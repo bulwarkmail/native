@@ -414,7 +414,7 @@ export default function ContactFormScreen() {
   // back and the modal's swipe-down. Only the header back did before.
   const allowLeaveRef = React.useRef(false);
   const pendingLeaveRef = React.useRef<(() => void) | null>(null);
-  usePreventRemove(dirty, ({ data }) => {
+  usePreventRemove(dirty || !!keywordInput.trim(), ({ data }) => {
     if (allowLeaveRef.current) {
       navigation.dispatch(data.action);
       return;
@@ -503,7 +503,10 @@ export default function ContactFormScreen() {
     Keyboard.dismiss();
     setSaving(true);
     try {
-      const patch = formToPatch(form, existing, !!asGroup || existing?.kind === 'group', allContacts, filledForm.current);
+      // A category still in its field counts as entered.
+      const typed = keywordInput.trim();
+      const entered = typed && !form.keywords.includes(typed) ? { ...form, keywords: [...form.keywords, typed] } : form;
+      const patch = formToPatch(entered, existing, !!asGroup || existing?.kind === 'group', allContacts, filledForm.current);
       // `media` goes out only when the photo changed, built on the card as the
       // server has it now: a blobId from an older copy of the card, say of a
       // logo changed elsewhere since, makes Stalwart 1.0 refuse the whole
