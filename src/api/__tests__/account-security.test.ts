@@ -400,6 +400,25 @@ describe('createAppPassword on a restricted grant', () => {
     });
   });
 
+  it('does not retry in the account switched to meanwhile', async () => {
+    const { username } = fake;
+    fake.request = async (reqs) => {
+      fake.sent.push(...reqs);
+      fake.username = 'other@example.org';
+      return {
+        methodResponses: [['x:AppPassword/set', {
+          notCreated: { new: { type: 'forbidden', description: 'You are not authorized to grant permissions: admin' } },
+        }, '0']],
+      };
+    };
+    try {
+      await expect(createAppPassword({ description: 'Mail app' })).rejects.toThrow('The account was switched');
+      expect(fake.sent).toHaveLength(1);
+    } finally {
+      fake.username = username;
+    }
+  });
+
   it('throws immediately on non-permission errors', async () => {
     fake.request = async (reqs) => {
       fake.sent.push(...reqs);

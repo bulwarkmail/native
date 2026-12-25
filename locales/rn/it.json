@@ -1381,6 +1381,7 @@
         "disable_hint": "Inserisci la tua password per disattivare l'autenticazione a due fattori.",
         "enable_error": "Impossibile attivare l'autenticazione a due fattori.",
         "enabled_message": "Al prossimo accesso ti verrà chiesto un codice.",
+        "enabled_sign_in_again": "Accedi di nuovo con la password e un codice dell'app di autenticazione.",
         "enabled_title": "Autenticazione a due fattori attivata",
         "enrol_hint": "Aggiungi questo segreto alla tua app di autenticazione, poi inserisci il codice a 6 cifre per confermare.",
         "inactive": "Non attiva",

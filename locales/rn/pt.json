@@ -1382,6 +1382,7 @@
         "disable_hint": "Digite sua senha para desativar a autenticação de dois fatores.",
         "enable_error": "Falha ao ativar a autenticação de dois fatores.",
         "enabled_message": "Um código será solicitado no seu próximo login.",
+        "enabled_sign_in_again": "Entre novamente com sua senha e um código do aplicativo de autenticação.",
         "enabled_title": "Autenticação de dois fatores ativada",
         "enrol_hint": "Adicione este segredo ao seu aplicativo de autenticação e depois digite o código de 6 dígitos para confirmar.",
         "inactive": "Inativa",

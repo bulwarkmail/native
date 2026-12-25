@@ -316,6 +316,14 @@ export class JMAPClient {
     return !!this.credentials?.accessToken;
   }
 
+  /**
+   * Whether requests are signed in with `password` itself: not with a token,
+   * nor with an app password, which QR pairing hands out.
+   */
+  signsInWith(password: string): boolean {
+    return !!this.credentials && !this.credentials.accessToken && this.credentials.password === password;
+  }
+
   // A pasted access token, as opposed to an OAuth bundle (which always names
   // the token endpoint it renews at).
   get usesPastedToken(): boolean {
@@ -1347,7 +1355,7 @@ export class JMAPClient {
         } catch {
           // fall through - treat any 402 as an MFA challenge
         }
-        if (!title || title.includes('totp') || title.includes('mfa') || title.includes('factor')) {
+        if (!title || namesSecondFactor(title)) {
           throw new TotpRequiredError();
         }
       }
@@ -1498,7 +1506,8 @@ export class JMAPClient {
         }),
       );
 
-      if (response.status === 401) {
+      if (response.status === 401 || refusesWithoutCode(response.status, responseText)) {
+        this.assertLogin(login);
         const err = new AuthenticationError('Session expired');
         this.notifyAuthFailure(err);
         throw err;
@@ -1803,6 +1812,27 @@ export interface ClientSnapshot {
   accountId: string | null;
   /** The local account id the session's saved document is kept under. */
   sessionCacheId?: string | null;
+}
+
+// ── Second factor ────────────────────────────────────────
+
+function namesSecondFactor(title: string): boolean {
+  return /totp|mfa|factor/i.test(title);
+}
+
+/**
+ * Stalwart's answer to a password without its code, 402 "MFA code required":
+ * the account got two-factor sign-in after this session began, here or
+ * elsewhere. Only a new sign-in, which asks for the code, helps.
+ */
+function refusesWithoutCode(status: number, body: string): boolean {
+  if (status !== 402) return false;
+  try {
+    const { title, detail } = JSON.parse(body) as { title?: string; detail?: string };
+    return namesSecondFactor(`${title ?? ''} ${detail ?? ''}`);
+  } catch {
+    return false;
+  }
 }
 
 // ── URL helpers ──────────────────────────────────────────

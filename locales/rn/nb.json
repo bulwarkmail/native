@@ -1441,6 +1441,7 @@
         "disable_hint": "Skriv inn passordet ditt for å slå av tofaktorautentisering.",
         "enable_error": "Kunne ikke aktivere tofaktorautentisering.",
         "enabled_message": "Du blir bedt om en kode neste gang du logger på.",
+        "enabled_sign_in_again": "Logg på igjen med passordet og en kode fra autentiseringsappen.",
         "enabled_title": "Tofaktorautentisering aktivert",
         "enrol_hint": "Legg til denne hemmeligheten i autentiseringsappen, og skriv deretter inn den 6-sifrede koden for å bekrefte.",
         "inactive": "Inaktiv",

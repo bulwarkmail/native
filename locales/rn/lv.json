@@ -1378,6 +1378,7 @@
         "disable_hint": "Ievadiet paroli, lai izslēgtu divfaktoru autentifikāciju.",
         "enable_error": "Neizdevās iespējot divfaktoru autentifikāciju.",
         "enabled_message": "Nākamajā pierakstīšanās reizē jums tiks prasīts kods.",
+        "enabled_sign_in_again": "Pierakstieties vēlreiz ar paroli un kodu no autentifikācijas lietotnes.",
         "enabled_title": "Divfaktoru autentifikācija iespējota",
         "enrol_hint": "Pievienojiet šo noslēpumu autentifikācijas lietotnei, pēc tam ievadiet 6 ciparu kodu, lai apstiprinātu.",
         "inactive": "Neaktīva",

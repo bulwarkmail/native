@@ -71,7 +71,8 @@ export function GlobalSearchSheet({ visible, initialQuery = '', onClose, navigat
   const [scope, setScope] = React.useState<SearchScope>('all');
   const [accountId, setAccountId] = React.useState<string | null>(null);
   const [expanded, setExpanded] = React.useState<Set<SearchKind>>(() => new Set());
-  const pending = React.useRef<GlobalSearchHit | null>(null);
+  // The hits go along: once the sheet is hidden, the search has none.
+  const pending = React.useRef<{ hit: GlobalSearchHit; hits: GlobalSearchHit[] } | null>(null);
 
   React.useEffect(() => {
     if (!visible) return;
@@ -100,7 +101,7 @@ export function GlobalSearchSheet({ visible, initialQuery = '', onClose, navigat
     if (trimmed) addRecentSearch(trimmed);
     // iOS presents the next screen only once this modal is gone.
     if (Platform.OS === 'ios') {
-      pending.current = hit;
+      pending.current = { hit, hits: allHits };
       onClose();
       return;
     }
@@ -211,9 +212,9 @@ export function GlobalSearchSheet({ visible, initialQuery = '', onClose, navigat
       presentationStyle="fullScreen"
       onRequestClose={onClose}
       onDismiss={() => {
-        const hit = pending.current;
+        const opened = pending.current;
         pending.current = null;
-        if (hit) void openHit(hit, navigation, allHits);
+        if (opened) void openHit(opened.hit, navigation, opened.hits);
       }}
     >
       <SafeAreaView style={styles.container} edges={['top', 'bottom', 'left', 'right']}>

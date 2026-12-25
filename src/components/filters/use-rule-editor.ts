@@ -28,6 +28,7 @@ import {
   formatSize,
   keepActionOrder,
   parseSize,
+  sizeInBytes,
   type Checklist,
   type ChecklistKey,
   type ChecklistProblem,
@@ -89,8 +90,25 @@ function regexInvalid(c: FilterCondition): boolean {
   return (Array.isArray(c.value) ? c.value : [c.value]).some((v) => !isValidSieveRegex(v));
 }
 
-export function editedConditions(conditions: FilterCondition[]): FilterCondition[] {
+/** A condition in the editor. */
+export interface EditedCondition extends FilterCondition {
+  /** The unit picked for a size whose amount is empty, which `value` cannot hold. */
+  sizeUnit?: SizeUnit;
+}
+
+function sizeOf(c: EditedCondition): { amount: string; unit: SizeUnit } {
+  const value = valueToInputString(c.value);
+  const size = parseSize(value);
+  return c.sizeUnit !== undefined && sizeInBytes(value) === null ? { ...size, unit: c.sizeUnit } : size;
+}
+
+function withSize(c: EditedCondition, value: string, unit: SizeUnit): EditedCondition {
+  return { ...c, value, sizeUnit: sizeInBytes(value) === null ? unit : undefined };
+}
+
+export function editedConditions(conditions: EditedCondition[]): FilterCondition[] {
   return conditions
+    .map(({ sizeUnit: _sizeUnit, ...c }): FilterCondition => c)
     .map((c) => {
       if (takesNoValue(c) || c.field === 'size' || typeof c.value !== 'string' || usesRegex(c)) return c;
       return { ...c, value: inputStringToValue(c.value) };
@@ -147,7 +165,7 @@ export function useRuleEditor(options: RuleEditorOptions) {
 
   const [name, setName] = useState(start?.name || '');
   const [matchType, setMatchType] = useState<'all' | 'any'>(start?.matchType || 'all');
-  const [conditions, setConditions] = useState<FilterCondition[]>(() =>
+  const [conditions, setConditions] = useState<EditedCondition[]>(() =>
     start?.conditions.length ? start.conditions.map((c) => ({ ...c })) : [emptyCondition()]);
   const [folded] = useState(() => foldStopAction(start?.actions ?? [], start?.stopProcessing ?? false));
   const [checklist, setChecklist] = useState<Checklist>(() => checklistFromActions(folded.actions));
@@ -387,7 +405,7 @@ export function useRuleEditor(options: RuleEditorOptions) {
       kind,
       kindLabel: kindLabel(kind),
       comparators,
-      size: condition.field === 'size' ? parseSize(valueToInputString(condition.value)) : null,
+      size: condition.field === 'size' ? sizeOf(condition) : null,
       takesValue: !takesNoValue(condition),
       text: valueToInputString(condition.value),
       placeholder: kind === 'attachment_type'
@@ -402,7 +420,7 @@ export function useRuleEditor(options: RuleEditorOptions) {
     };
   });
 
-  const updateCondition = (index: number, next: FilterCondition) =>
+  const updateCondition = (index: number, next: EditedCondition) =>
     setConditions((prev) => prev.map((c, i) => (i === index ? next : c)));
 
   const conditionActions = {
@@ -417,12 +435,12 @@ export function useRuleEditor(options: RuleEditorOptions) {
       if (JSON.stringify(parsed) !== JSON.stringify(condition.value)) updateCondition(index, { ...condition, value: parsed });
     },
     setSizeAmount: (index: number, amount: string) => {
-      const size = parseSize(valueToInputString(conditions[index].value));
-      updateCondition(index, { ...conditions[index], value: formatSize(amount, size.unit) || amount });
+      const { unit } = sizeOf(conditions[index]);
+      updateCondition(index, withSize(conditions[index], formatSize(amount, unit) || amount, unit));
     },
     setSizeUnit: (index: number, unit: SizeUnit) => {
-      const size = parseSize(valueToInputString(conditions[index].value));
-      updateCondition(index, { ...conditions[index], value: formatSize(size.amount, unit) });
+      const { amount } = sizeOf(conditions[index]);
+      updateCondition(index, withSize(conditions[index], formatSize(amount, unit), unit));
     },
     add: () => setConditions((prev) => [...prev, emptyCondition()]),
     remove: (index: number) => setConditions((prev) => (prev.length <= 1 ? prev : prev.filter((_, i) => i !== index))),

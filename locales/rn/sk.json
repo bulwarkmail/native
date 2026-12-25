@@ -1378,6 +1378,7 @@
         "disable_hint": "Na vypnutie dvojfaktorového overenia zadajte heslo.",
         "enable_error": "Dvojfaktorové overenie sa nepodarilo zapnúť.",
         "enabled_message": "Pri ďalšom prihlásení budete požiadaní o kód.",
+        "enabled_sign_in_again": "Prihláste sa znova heslom a kódom z overovacej aplikácie.",
         "enabled_title": "Dvojfaktorové overenie zapnuté",
         "enrol_hint": "Pridajte tento kľúč do overovacej aplikácie a na potvrdenie zadajte 6-miestny kód.",
         "inactive": "Neaktívne",

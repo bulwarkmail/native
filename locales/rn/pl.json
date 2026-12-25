@@ -1379,6 +1379,7 @@
         "disable_hint": "Wpisz hasło, aby wyłączyć uwierzytelnianie dwuskładnikowe.",
         "enable_error": "Nie udało się włączyć uwierzytelniania dwuskładnikowego.",
         "enabled_message": "Przy następnym logowaniu pojawi się prośba o kod.",
+        "enabled_sign_in_again": "Zaloguj się ponownie hasłem i kodem z aplikacji uwierzytelniającej.",
         "enabled_title": "Uwierzytelnianie dwuskładnikowe włączone",
         "enrol_hint": "Dodaj ten sekret do aplikacji uwierzytelniającej, a następnie wpisz 6-cyfrowy kod, aby potwierdzić.",
         "inactive": "Nieaktywne",

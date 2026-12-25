@@ -1379,6 +1379,7 @@
         "disable_hint": "Introduceți parola pentru a dezactiva autentificarea în doi pași.",
         "enable_error": "Nu s-a putut activa autentificarea în doi pași.",
         "enabled_message": "La următoarea autentificare vi se va cere un cod.",
+        "enabled_sign_in_again": "Autentificați-vă din nou cu parola și un cod din aplicația de autentificare.",
         "enabled_title": "Autentificarea în doi pași este activată",
         "enrol_hint": "Adăugați acest secret în aplicația de autentificare, apoi introduceți codul de 6 cifre pentru confirmare.",
         "inactive": "Inactivă",

@@ -136,6 +136,25 @@ describe('a user making a rule on the phone', () => {
     expect(r.saved().conditions).toEqual([{ field: 'size', comparator: 'greater_than', value: '5M' }]);
   });
 
+  it('keeps the unit of a size while its number is empty', async () => {
+    const r = open({ rule: existing({ conditions: [{ field: 'size', comparator: 'greater_than', value: '5M' }] }) });
+    r.state.conditionActions.setSizeAmount(0, '');
+    expect(r.state.conditionRows[0].size).toEqual({ amount: '', unit: 'M' });
+    r.state.conditionActions.setSizeAmount(0, '5');
+    expect(r.state.dirty).toBe(false);
+    r.state.conditionActions.setSizeAmount(0, '10');
+
+    r.state.conditionActions.add();
+    r.state.conditionActions.setKind(1, 'size');
+    r.state.conditionActions.setSizeUnit(1, 'M');
+    r.state.conditionActions.setSizeAmount(1, '7');
+    await r.state.save();
+    expect(r.saved().conditions).toStrictEqual([
+      { field: 'size', comparator: 'greater_than', value: '10M' },
+      { field: 'size', comparator: 'greater_than', value: '7M' },
+    ]);
+  });
+
   it('keeps a comma list as several values once the field is left', () => {
     const r = open();
     r.state.conditionActions.setText(0, 'a@x.example, b@y.example,');

@@ -1651,6 +1651,7 @@
         "disable_hint_code": "Geben Sie Ihr Passwort und einen Code aus Ihrer Authentifizierungs-App ein, um die Zwei-Faktor-Authentifizierung zu deaktivieren.",
         "enable_error": "Zwei-Faktor-Authentifizierung konnte nicht aktiviert werden.",
         "enabled_message": "Bei der nächsten Anmeldung werden Sie nach einem Code gefragt.",
+        "enabled_sign_in_again": "Melden Sie sich mit Ihrem Passwort und einem Code aus Ihrer Authentifizierungs-App erneut an.",
         "enabled_title": "Zwei-Faktor-Authentifizierung aktiviert",
         "enrol_hint": "Fügen Sie diesen Schlüssel zu Ihrer Authenticator-App hinzu und geben Sie dann zur Bestätigung den 6-stelligen Code ein.",
         "inactive": "Inaktiv",

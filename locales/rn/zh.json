@@ -1378,6 +1378,7 @@
         "disable_hint": "输入密码以关闭双因素身份验证。",
         "enable_error": "启用双因素身份验证失败。",
         "enabled_message": "下次登录时将要求您输入验证码。",
+        "enabled_sign_in_again": "请使用您的密码和身份验证器应用中的验证码重新登录。",
         "enabled_title": "已启用双因素身份验证",
         "enrol_hint": "请将此密钥添加到身份验证器应用中，然后输入 6 位验证码进行确认。",
         "inactive": "未启用",

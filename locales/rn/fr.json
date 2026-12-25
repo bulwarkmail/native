@@ -1383,6 +1383,7 @@
         "disable_hint": "Saisissez votre mot de passe pour désactiver l'authentification à deux facteurs.",
         "enable_error": "Impossible d'activer l'authentification à deux facteurs.",
         "enabled_message": "Un code vous sera demandé lors de votre prochaine connexion.",
+        "enabled_sign_in_again": "Reconnectez-vous avec votre mot de passe et un code de votre application d'authentification.",
         "enabled_title": "Authentification à deux facteurs activée",
         "enrol_hint": "Ajoutez ce secret à votre application d'authentification, puis saisissez le code à 6 chiffres pour confirmer.",
         "inactive": "Inactive",

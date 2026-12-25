@@ -18,6 +18,9 @@ describe('Search everything', () => {
     expect(source).toMatch(/providers: GLOBAL_SEARCH_PROVIDERS/);
     expect(source).toMatch(/accounts: getSearchAccounts/);
     expect(source).toMatch(/openHit\(hit, navigation, allHits\)/);
+    // iOS opens it once the sheet is gone, with the hits from the tap.
+    expect(source).toMatch(/pending\.current = \{ hit, hits: allHits \}/);
+    expect(source).toMatch(/openHit\(opened\.hit, navigation, opened\.hits\)/);
     // Scope and account chips, as in the webmail palette.
     expect(source).toMatch(/global_search\.scope_files/);
     expect(source).toMatch(/global_search\.all_accounts/);

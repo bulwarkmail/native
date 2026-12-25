@@ -1379,6 +1379,7 @@
         "disable_hint": "Introduïu la contrasenya per desactivar l'autenticació de dos factors.",
         "enable_error": "No s'ha pogut activar l'autenticació de dos factors.",
         "enabled_message": "Se us demanarà un codi el proper cop que inicieu la sessió.",
+        "enabled_sign_in_again": "Torneu a iniciar la sessió amb la contrasenya i un codi de l'aplicació d'autenticació.",
         "enabled_title": "Autenticació de dos factors activada",
         "enrol_hint": "Afegiu aquest secret a l'aplicació d'autenticació i, després, introduïu el codi de 6 dígits per confirmar.",
         "inactive": "Desactivada",
