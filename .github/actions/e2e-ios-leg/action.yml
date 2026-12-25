@@ -53,9 +53,7 @@ runs:
 
     - name: Install Maestro
       shell: bash
-      run: |
-        curl -fsSL "https://get.maestro.mobile.dev" | bash
-        echo "$HOME/.maestro/bin" >> "$GITHUB_PATH"
+      run: bash scripts/e2e/install-maestro.sh
 
     - name: Install Playwright for the helper
       if: inputs.playwright == 'true'
