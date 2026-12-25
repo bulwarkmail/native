@@ -8,7 +8,7 @@ import { spacing, radius, typography, type ThemePalette } from '../theme/tokens'
 import { useColors } from '../theme/colors';
 import { undoSnackbarColors } from './undo-snackbar-colors';
 import { useEmailStore } from '../stores/email-store';
-import { useSendUndoStore, restoreUndoneSend, undoSendLabel, type PendingUndoSend } from '../stores/send-undo-store';
+import { useSendUndoStore, reopenUndoneSend, undoSendLabel, type PendingUndoSend } from '../stores/send-undo-store';
 import { useLocaleStore } from '../stores/locale-store';
 import type { RootStackParamList } from '../navigation/types';
 import { announce } from '../lib/announce';
@@ -138,12 +138,11 @@ export function UndoSnackbar() {
     const ok = await useSendUndoStore.getState().undo();
     if (!ok) return;
     // Bring the message back as an editable draft and reopen the composer.
-    try {
-      const draft = await restoreUndoneSend(send, useEmailStore.getState().mailboxes);
-      navigation.navigate('Compose', { draft });
-    } catch (err) {
-      console.warn('[send-undo] reopen failed', err);
-    }
+    await reopenUndoneSend(
+      send,
+      () => useEmailStore.getState().mailboxes,
+      (draft) => navigation.navigate('Compose', { draft }),
+    );
   };
 
   const onSendNow = () => {

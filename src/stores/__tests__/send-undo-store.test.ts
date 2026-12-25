@@ -48,7 +48,7 @@ import { RescheduleLostError, RescheduleRestoredError } from '../../api/email';
 import * as submissions from '../../api/submissions';
 import { NoLongerScheduledError, RecipientsRefusedError, SubmissionQuotaError } from '../../api/jmap-result';
 import type { Email, Mailbox } from '../../api/types';
-import { useSendUndoStore, restoreUndoneSend, type PendingUndoSend } from '../send-undo-store';
+import { useSendUndoStore, reopenUndoneSend, restoreUndoneSend, type PendingUndoSend } from '../send-undo-store';
 import { useToastStore } from '../toast-store';
 import { useAccountStore } from '../account-store';
 
@@ -357,6 +357,30 @@ describe('send-undo-store', () => {
       const draft = await restoreUndoneSend(entry({ accountId: 'team' }), MAILBOXES.slice(0, 2));
       expect(api.restoreEmailToDraft).not.toHaveBeenCalled();
       expect(draft.id).toBe('mail-1');
+    });
+  });
+
+  describe('reopenUndoneSend', () => {
+    it('says the message is still in Sent when it could not be moved, and retries', async () => {
+      vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+      api.restoreEmailToDraft.mockRejectedValueOnce(new Error('offline'));
+      const open = vi.fn();
+      await reopenUndoneSend(entry(), () => MAILBOXES, open);
+      expect(open).not.toHaveBeenCalled();
+      const [shown] = useToastStore.getState().toasts;
+      expect(shown).toMatchObject({ type: 'error', message: 'The message will not be sent. It is still in Sent.' });
+
+      shown.action!.onPress();
+      await vi.waitFor(() => expect(open).toHaveBeenCalledWith(expect.objectContaining({ id: 'mail-1' })));
+    });
+
+    it('points to Drafts when the moved message could not be loaded', async () => {
+      vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+      api.getFullEmail.mockRejectedValueOnce(new Error('offline'));
+      await reopenUndoneSend(entry(), () => MAILBOXES, vi.fn());
+      expect(useToastStore.getState().toasts).toMatchObject([
+        { type: 'error', message: expect.stringContaining('back in Drafts') },
+      ]);
     });
   });
 });

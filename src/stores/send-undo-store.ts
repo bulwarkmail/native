@@ -244,7 +244,55 @@ export async function restoreUndoneSend(
       accountId,
     );
   }
-  return draftContextFromEmail(await getFullEmail(entry.emailId, accountId), accountId);
+  try {
+    return draftContextFromEmail(await getFullEmail(entry.emailId, accountId), accountId);
+  } catch (err) {
+    if (drafts) throw new RestoredNotLoadedError(err);
+    throw err;
+  }
+}
+
+/** The undone message is back in Drafts, but could not be loaded for the composer. */
+class RestoredNotLoadedError extends Error {
+  constructor(readonly reason: unknown) {
+    super('The message is in Drafts but could not be loaded');
+    this.name = 'RestoredNotLoadedError';
+  }
+}
+
+/**
+ * After an undo: bring the message back as a draft and hand it to `open`.
+ * When that fails, say that nothing was sent and where the message lies,
+ * with a retry.
+ */
+export async function reopenUndoneSend(
+  entry: PendingUndoSend,
+  mailboxes: () => Mailbox[],
+  open: (draft: ComposeDraftContext) => void,
+): Promise<void> {
+  let draft: ComposeDraftContext;
+  try {
+    draft = await restoreUndoneSend(entry, mailboxes());
+  } catch (err) {
+    console.warn('[send-undo] reopen failed', err);
+    const action = {
+      label: t('common.retry', 'Retry'),
+      onPress: () => { void reopenUndoneSend(entry, mailboxes, open); },
+    };
+    if (err instanceof RestoredNotLoadedError) {
+      toast.error(t('scheduled.send_cancelled', 'Send cancelled'), {
+        message: t('scheduled.reschedule_lost_drafts', 'The message is no longer scheduled. It is back in Drafts, where you can send it again.'),
+        action,
+      });
+    } else {
+      toast.error(t('scheduled.cancelled_not_moved', 'Send cancelled, but not moved to Drafts'), {
+        message: t('scheduled.cancelled_not_moved_body', 'The message will not be sent. It is still in Sent.'),
+        action,
+      });
+    }
+    return;
+  }
+  open(draft);
 }
 
 // A switch to another login takes the undo bar away, since its actions
