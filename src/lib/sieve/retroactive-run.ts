@@ -77,12 +77,17 @@ function stepPatch(step: RetroStep): Record<string, unknown> {
   }
 }
 
-/** Carries out the plan's steps in order, in Email/set calls of at most maxObjectsInSet. */
+/**
+ * Carries out the plan's steps in order, in Email/set calls of at most
+ * maxObjectsInSet. A message deleted meanwhile is skipped. One the server
+ * refuses doesn't stop the others: the refusal is thrown at the end.
+ */
 export async function executeRetroPlan(
   plan: RetroPlan, accountId: string = jmapClient.accountId, send: Request = request(),
 ): Promise<void> {
   const size = Math.max(1, jmapClient.getMaxObjectsInSet());
   const stay = stayInLogin(jmapClient);
+  let refused: Record<string, unknown> | undefined;
   for (const step of plan.steps) {
     const patch = stepPatch(step);
     for (let i = 0; i < step.ids.length; i += size) {
@@ -91,10 +96,11 @@ export async function executeRetroPlan(
       const res = await send([['Email/set', { accountId, update: Object.fromEntries(ids.map((id) => [id, patch])) }, '0']]);
       const [name, body] = res.methodResponses[0] ?? [];
       if (name !== 'Email/set') throw methodError('Email/set', body ?? {});
-      const refused = Object.values((body.notUpdated as Record<string, Record<string, unknown>> | undefined) ?? {})[0];
-      if (refused) throw methodError('Email/set', refused);
+      const notUpdated = Object.values((body.notUpdated as Record<string, Record<string, unknown>> | undefined) ?? {});
+      refused ??= notUpdated.find((error) => error.type !== 'notFound');
     }
   }
+  if (refused) throw methodError('Email/set', refused);
 }
 
 /** Runs `rule` over the mail in `mailboxId`; the number of messages it changed. */

@@ -54,6 +54,23 @@ describe('running a rule over the Inbox', () => {
     ]);
   });
 
+  it('goes on past a message deleted meanwhile and one the server refuses', async () => {
+    const { send, sets } = server();
+    const answer = send.getMockImplementation()!;
+    let error = { type: 'notFound' };
+    send.mockImplementation(async (calls) => {
+      const res = await answer(calls);
+      if (calls[0][0] === 'Email/set' && 'm1' in (calls[0][1].update as object)) res.methodResponses[0][1].notUpdated = { m1: error };
+      return res;
+    });
+    expect(await applyRuleToMailbox(rule, 'inbox', 'own', send)).toBe(2);
+    expect(sets).toHaveLength(2);
+
+    error = { type: 'forbidden' };
+    await expect(applyRuleToMailbox(rule, 'inbox', 'own', send)).rejects.toThrow('forbidden');
+    expect(sets).toHaveLength(4);
+  });
+
   it('changes nothing for a rule old mail cannot be run through', async () => {
     const { send } = server();
     const forward: FilterRule = { ...rule, actions: [{ type: 'forward', value: 'x@example.org' }] };
