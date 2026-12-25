@@ -29,6 +29,16 @@ describe('htmlToReadableText', () => {
     expect(htmlToReadableText(html)).toBe('Name Ann\nCity Berlin\n\n• one\n• two');
   });
 
+  it('keeps a paragraph in a list item beside its bullet', () => {
+    expect(htmlToReadableText('<ul>\n<li>\n<p>one</p>\n</li>\n<li><div>two</div><div>more</div></li></ul>')).toBe('• one\n\n• two\nmore');
+    expect(htmlToReadableText('<ul><li><ul><li>inner</li></ul></li><li></li><li>last</li></ul>')).toBe('•\n• inner\n•\n• last');
+  });
+
+  it('puts no empty line between lines that only the source breaks apart', () => {
+    expect(htmlToReadableText('<div>a</div>\n<div>b</div>\n\n<div>&nbsp;</div>\n<div>c <b>d</b> <i>e</i></div>')).toBe('a\nb\n\nc d e');
+    expect(htmlToReadableText('<pre>a\n\n b</pre>')).toBe('a\n\n b');
+  });
+
   it('skips hidden preheaders and images without alt text', () => {
     expect(htmlToReadableText('<div style="display:none">preheader</div><img src="t.gif"><p>Body</p>')).toBe('Body');
   });
