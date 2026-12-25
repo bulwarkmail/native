@@ -1,5 +1,5 @@
 import React from 'react';
-import { View, Text, StyleSheet, FlatList, Pressable, TextInput, Image, ActivityIndicator, Modal, Platform, ScrollView, TouchableWithoutFeedback, Alert, useWindowDimensions } from 'react-native';
+import { View, Text, StyleSheet, FlatList, Pressable, TextInput, Image, ActivityIndicator, Modal, Platform, ScrollView, TouchableWithoutFeedback, Alert, Keyboard, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import DateTimePicker, { type DateTimePickerEvent } from '@react-native-community/datetimepicker';
 import * as DocumentPicker from 'expo-document-picker';
@@ -1501,6 +1501,49 @@ export default function EmailListScreen({
   };
 
   const [datePickerField, setDatePickerField] = React.useState<'dateAfter' | 'dateBefore' | null>(null);
+  const openDatePicker = (field: 'dateAfter' | 'dateBefore') => {
+    // The iOS picker sits at the bottom, where the keyboard would cover it.
+    Keyboard.dismiss();
+    setDatePickerField(field);
+  };
+  // iOS presents one Modal at a time from a screen, so the picker is drawn
+  // inside the filter sheet's. Android has its own dialog.
+  const renderDatePicker = () => {
+    if (datePickerField === null) return null;
+    const current = filters[datePickerField];
+    const value = (current && dayStart(current)) || new Date();
+    const close = () => setDatePickerField(null);
+    const onChange = (event: DateTimePickerEvent, selected?: Date) => {
+      if (Platform.OS === 'android') close();
+      if (event.type === 'dismissed' || !selected) return;
+      setFilterField(datePickerField, localDay(selected));
+    };
+    if (Platform.OS !== 'ios') {
+      return <DateTimePicker value={value} mode="date" display="default" onChange={onChange} />;
+    }
+    // The wheels report only a turn: Done also takes the day they start on.
+    const done = () => {
+      if (!current) setFilterField(datePickerField, localDay(value));
+      close();
+    };
+    return (
+      <View style={StyleSheet.absoluteFill}>
+        <Pressable style={styles.pickerOverlay} onPress={close} />
+        <View style={styles.pickerSheet}>
+          <View style={styles.pickerHeader}>
+            <Pressable onPress={done} hitSlop={8}>
+              <Text style={styles.pickerDone}>{t('common.done', 'Done')}</Text>
+            </Pressable>
+          </View>
+          <DateTimePicker value={value} mode="date" display="spinner" onChange={onChange} />
+        </View>
+      </View>
+    );
+  };
+  const closeFilterMenu = () => {
+    setDatePickerField(null);
+    setFilterMenuOpen(false);
+  };
   // "Custom size" with nothing typed yet has no value to tell it from "Any
   // size" (webmail search-filter-panel).
   const [customSize, setCustomSize] = React.useState(false);
@@ -2318,9 +2361,9 @@ export default function EmailListScreen({
         visible={filterMenuOpen}
         transparent
         animationType="fade"
-        onRequestClose={() => setFilterMenuOpen(false)}
+        onRequestClose={closeFilterMenu}
       >
-        <TouchableWithoutFeedback accessible={false} onPress={() => setFilterMenuOpen(false)}>
+        <TouchableWithoutFeedback accessible={false} onPress={closeFilterMenu}>
           <View
             style={[styles.filterBackdrop, { paddingTop: filterFrame.paddingTop, paddingBottom: filterFrame.paddingBottom }]}
             onLayout={(e) => onFilterBackdropLayout(e.nativeEvent.layout.height)}
@@ -2340,7 +2383,7 @@ export default function EmailListScreen({
                       <Text style={styles.filterMenuHeaderBtnText}>{t('advanced_search.clear', 'Clear')}</Text>
                     </Pressable>
                     <Pressable
-                      onPress={() => setFilterMenuOpen(false)}
+                      onPress={closeFilterMenu}
                       style={styles.filterMenuClose}
                       hitSlop={10}
                       accessibilityRole="button"
@@ -2451,7 +2494,7 @@ export default function EmailListScreen({
                       <Text style={styles.filterFieldLabel}>{t('advanced_search.date_after', 'After')}</Text>
                       <Pressable
                         style={styles.filterDateButton}
-                        onPress={() => setDatePickerField('dateAfter')}
+                        onPress={() => openDatePicker('dateAfter')}
                       >
                         <Calendar size={14} color={c.textMuted} />
                         <Text style={[styles.filterDateText, !filters.dateAfter && styles.filterDateTextEmpty]}>
@@ -2473,7 +2516,7 @@ export default function EmailListScreen({
                       <Text style={styles.filterFieldLabel}>{t('advanced_search.date_before', 'Before')}</Text>
                       <Pressable
                         style={styles.filterDateButton}
-                        onPress={() => setDatePickerField('dateBefore')}
+                        onPress={() => openDatePicker('dateBefore')}
                       >
                         <Calendar size={14} color={c.textMuted} />
                         <Text style={[styles.filterDateText, !filters.dateBefore && styles.filterDateTextEmpty]}>
@@ -2580,47 +2623,9 @@ export default function EmailListScreen({
             </TouchableWithoutFeedback>
           </View>
         </TouchableWithoutFeedback>
+        {Platform.OS === 'ios' && renderDatePicker()}
       </Modal>
-
-      {datePickerField !== null && (() => {
-        const current = filters[datePickerField];
-        const initial = (current && dayStart(current)) || new Date();
-        const onChange = (event: DateTimePickerEvent, selected?: Date) => {
-          if (Platform.OS === 'android') {
-            setDatePickerField(null);
-          }
-          if (event.type === 'dismissed' || !selected) return;
-          setFilterField(datePickerField, localDay(selected));
-        };
-        if (Platform.OS === 'ios') {
-          return (
-            <Modal supportedOrientations={MODAL_ORIENTATIONS} transparent animationType="fade" onRequestClose={() => setDatePickerField(null)}>
-              <Pressable style={styles.pickerOverlay} onPress={() => setDatePickerField(null)} />
-              <View style={styles.pickerSheet}>
-                <View style={styles.pickerHeader}>
-                  <Pressable onPress={() => setDatePickerField(null)} hitSlop={8}>
-                    <Text style={styles.pickerDone}>{t('common.done', 'Done')}</Text>
-                  </Pressable>
-                </View>
-                <DateTimePicker
-                  value={initial}
-                  mode="date"
-                  display="spinner"
-                  onChange={onChange}
-                />
-              </View>
-            </Modal>
-          );
-        }
-        return (
-          <DateTimePicker
-            value={initial}
-            mode="date"
-            display="default"
-            onChange={onChange}
-          />
-        );
-      })()}
+      {Platform.OS !== 'ios' && renderDatePicker()}
 
       {/* Every account's folders are offered: a move into another account's
           folder is a copy+delete through the blob (webmail 1.7.2). */}
