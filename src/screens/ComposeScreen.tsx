@@ -2089,10 +2089,13 @@ export default function ComposeScreen({ route, navigation }: Props) {
       if (discardedRef.current || !(await savesWithoutFailedFiles())) return;
       if (discardedRef.current || refuseSaveAfterSwitch()) return;
       await saveDraftRef.current({ live: true });
+      // Back and Discard during the save closed the composer already.
+      if (discardedRef.current) return;
       allowLeaveRef.current = true;
       announceKeptDraft();
       proceed();
     } catch (err) {
+      if (discardedRef.current) return;
       if (err instanceof DraftKeptOnDeviceError) {
         // Kept on the device: it goes to Drafts once the session is back.
         closedWithKeptDraftRef.current = true;

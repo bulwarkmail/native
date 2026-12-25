@@ -54,7 +54,7 @@ describe('draft saved notice', () => {
   it('draws the second button and announces a kept draft on every close that keeps one', () => {
     expect(read('components/ToastHost.tsx')).toMatch(/\{toast\.secondaryAction \? \(\s+<Pressable\s+onPress=\{\(\) => \{ toast\.secondaryAction\?\.onPress\(\); removeToast\(toast\.id\); \}\}/);
     const src = read('screens/ComposeScreen.tsx');
-    expect(src).toMatch(/await saveDraftRef\.current\(\{ live: true \}\);\s+allowLeaveRef\.current = true;\s+announceKeptDraft\(\);\s+proceed\(\);/);
+    expect(src).toMatch(/await saveDraftRef\.current\(\{ live: true \}\);\s+[^\n]*\n\s+if \(discardedRef\.current\) return;\s+allowLeaveRef\.current = true;\s+announceKeptDraft\(\);\s+proceed\(\);/);
     expect(src).toMatch(/if \(await savedAlready\(\)\) \{\s+allowLeaveRef\.current = true;\s+announceKeptDraft\(\);/);
     expect(src).toMatch(/return navigation\.addListener\('beforeRemove', \(\) => \{\s+if \(!allowLeaveRef\.current\) announceKeptDraft\(\);/);
   });
