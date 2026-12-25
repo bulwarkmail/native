@@ -275,12 +275,20 @@ struct CalendarDateProvider: TimelineProvider {
 
   func getTimeline(in context: Context, completion: @escaping (Timeline<CalendarDateEntry>) -> Void) {
     let now = Date()
+    let midnight = DateComponents(hour: 0, minute: 0)
     let nextMidnight = Calendar.current.nextDate(
       after: now,
-      matching: DateComponents(hour: 0, minute: 0),
+      matching: midnight,
       matchingPolicy: .nextTime
     ) ?? now.addingTimeInterval(60 * 60)
-    completion(Timeline(entries: [CalendarDateEntry(date: now)], policy: .after(nextMidnight)))
+    // An entry for each of the next days: the date changes at midnight even
+    // when iOS loads the next timeline later than asked.
+    var dates = [now, nextMidnight]
+    while dates.count < 8,
+          let next = Calendar.current.nextDate(after: dates[dates.count - 1], matching: midnight, matchingPolicy: .nextTime) {
+      dates.append(next)
+    }
+    completion(Timeline(entries: dates.map { CalendarDateEntry(date: $0) }, policy: .after(nextMidnight)))
   }
 }
 
