@@ -5,7 +5,7 @@ import type {
 } from './types';
 import { getDownloadUrl, uploadBlob, type UploadBlobOptions } from './blob';
 import { batched, JMAPSetError, requireMethodResult } from './jmap-result';
-import { assertSignedIn, signedInLogin } from './signed-in-login';
+import { assertSignedIn, LoginSwitchedError, signedInLogin } from './signed-in-login';
 import { decodeFileNodeName, getUniqueName } from '../lib/filenode-name';
 import { acceptedFileName, fileNameRulesFrom, type FileNameRules } from '../lib/file-name-rules';
 import { mediaTypeEssence } from '../lib/media-type';
@@ -697,7 +697,9 @@ export async function uploadFileNode(
   parentId: string | null,
   options: UploadBlobOptions = {},
 ): Promise<FileNode> {
+  const login = signedInLogin();
   const blob = await uploadBlob(uri, mimeType, options);
+  assertSignedIn(login);
   return createFileNodeFromBlob(name, blob.blobId, blob.type || mimeType, parentId);
 }
 
@@ -723,7 +725,8 @@ export interface UploadBatchResult {
  * stored under a variant the server accepts, made unique among
  * `existingNames`. A file the server refuses no longer stops the rest; it
  * comes back in `failed`. Cancelling through `signal` stops after the file in
- * flight.
+ * flight. Once another login is active nothing more is sent: the files left
+ * come back in `failed` with LoginSwitchedError.
  */
 export async function uploadFileBatch(
   assets: UploadAsset[],
@@ -746,20 +749,36 @@ export async function uploadFileBatch(
   // Duplicate names get " (1)", " (2)", ... so two nodes never share a name.
   const existing = new Set(existingNames);
   const result: UploadBatchResult = { uploaded: [], replaced: [], failed: [] };
+  const login = signedInLogin();
+  const loginSwitch = (): LoginSwitchedError | null => {
+    try {
+      assertSignedIn(login);
+      return null;
+    } catch (err) {
+      return err as LoginSwitchedError;
+    }
+  };
   for (let i = 0; i < assets.length; i++) {
-    if (signal?.aborted) break;
     const asset = assets[i];
+    const switched = loginSwitch();
+    if (switched) {
+      result.failed.push({ name: asset.name, error: switched });
+      continue;
+    }
+    if (signal?.aborted) break;
     const replaceId = replace?.get(asset.name);
     if (replaceId) {
       onFile?.(i, asset.name);
       try {
         const mimeType = asset.mimeType || 'application/octet-stream';
         const blob = await uploadBlob(asset.uri, mimeType, { signal, onProgress });
+        assertSignedIn(login);
         await replaceFileNodeBlob(replaceId, blob.blobId);
         result.replaced.push(replaceId);
       } catch (err) {
-        if (signal?.aborted || (err instanceof Error && err.name === 'AbortError')) break;
-        result.failed.push({ name: asset.name, error: err });
+        const moved = loginSwitch();
+        if (!moved && (signal?.aborted || (err instanceof Error && err.name === 'AbortError'))) break;
+        result.failed.push({ name: asset.name, error: moved ?? err });
       }
       continue;
     }
@@ -775,8 +794,9 @@ export async function uploadFileBatch(
         { signal, onProgress },
       ));
     } catch (err) {
-      if (signal?.aborted || (err instanceof Error && err.name === 'AbortError')) break;
-      result.failed.push({ name: asset.name, error: err });
+      const moved = loginSwitch();
+      if (!moved && (signal?.aborted || (err instanceof Error && err.name === 'AbortError'))) break;
+      result.failed.push({ name: asset.name, error: moved ?? err });
     }
   }
   return result;
