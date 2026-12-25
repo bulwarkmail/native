@@ -14,7 +14,7 @@ import { sendReadReceipt, patchKeywordsForEmails } from '../../api/email';
 import { jmapClient } from '../../api/jmap-client';
 import { pruneEmailSubmissions } from '../../api/submissions';
 import { findReceivingIdentity } from '../../lib/email-headers';
-import { mailboxesOfAccount } from '../../lib/mailbox-tree';
+import { sendTargetFor } from '../../lib/compose-send-account';
 import { sendFailureMessage } from '../../lib/send-failure-message';
 
 interface Props {
@@ -85,17 +85,22 @@ export function ReadReceiptBanner({ email, requestedBy, jmapAccountId, currentMa
       if (!automatic) toast.error(t('account.not_connected', "This account isn't connected"));
       return;
     }
-    // Sent of the account the receipt is submitted from: the message's.
-    const scoped = mailboxesOfAccount(mailboxes, jmapAccountId);
-    const sent = scoped.find((m) => m.role === 'sent');
-    if (!sent) throw new Error(t('email_composer.no_sent_folder', 'No Sent folder found'));
+    // Submitted and filed as the composer would for this identity: the
+    // message's account has no identity by its id.
+    const target = await sendTargetFor(identity, identity.email, mailboxes);
+    if (!target.sentMailboxId) throw new Error(t('email_composer.no_sent_folder', 'No Sent folder found'));
+    // The lookup may have outlasted a switch of logins.
+    if (!isSameLoginEpoch(originRef.current.login, originRef.current.epoch, useAuthStore.getState().activeAccountId)) {
+      if (automatic) return;
+      throw new Error(t('account.not_connected', "This account isn't connected"));
+    }
     await sendReadReceipt({
       to: requestedBy,
       fromEmail: identity.email,
       fromName: identity.name,
-      identityId: identity.id,
-      sentMailboxId: sent.originalId ?? sent.id,
-      accountId: jmapAccountId,
+      identityId: target.identityId,
+      sentMailboxId: target.sentMailboxId,
+      accountId: target.accountId,
       originalMessageId: email.messageId,
       originalSubject: email.subject,
       originalRecipient: identity.email,
@@ -109,7 +114,7 @@ export function ReadReceiptBanner({ email, requestedBy, jmapAccountId, currentMa
     });
     void pruneEmailSubmissions();
     await flagSent();
-  }, [identity, mailboxes, requestedBy, jmapAccountId, email.messageId, email.subject, t, flagSent]);
+  }, [identity, mailboxes, requestedBy, email.messageId, email.subject, t, flagSent]);
 
   // "always" mode: auto-send once when the message is actually displayed,
   // and the session is up (a message can be open while another account
