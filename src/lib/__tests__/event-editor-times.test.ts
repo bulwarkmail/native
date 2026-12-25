@@ -19,6 +19,7 @@ import {
   durationBetween,
   editorTimesChanged,
   editorTimesFromEvent,
+  endForMovedStart,
   eventTimeFieldsToSave,
   type EditorTimes,
 } from '../event-editor-times';
@@ -146,6 +147,23 @@ describe('event editor round trip', () => {
     expect(eventTimeFieldsToSave(longer, event)).toEqual({
       start: '2026-03-29T00:00:00', duration: 'P2D', timeZone: null, showWithoutTime: true,
     });
+  });
+
+  it('keeps the length of an all-day event across a clock change', () => {
+    // The device's clocks (New York) go forward on 14 March 2027, back on 7 November.
+    for (const [start, duration] of [['2027-03-14', 'P1D'], ['2027-03-13', 'P2D'], ['2027-11-07', 'P1D']]) {
+      const event = ev({ start: `${start}T00:00:00`, showWithoutTime: true, timeZone: null, duration });
+      const times = editorTimesFromEvent(event);
+      // The editor holds the days at midnight.
+      const end = new Date(times.end);
+      end.setHours(0, 0, 0, 0);
+      expect(eventTimeFieldsToSave({ ...times, end }, event).duration).toBe(duration);
+    }
+    // Two days over the change, moved to April and back.
+    const over = { allDay: true, start: new Date(2027, 2, 14), end: new Date(2027, 2, 15) };
+    expect(endForMovedStart(over, new Date(2027, 3, 1))).toEqual(new Date(2027, 3, 2));
+    const april = { allDay: true, start: new Date(2027, 3, 1), end: new Date(2027, 3, 2) };
+    expect(endForMovedStart(april, new Date(2027, 2, 14))).toEqual(new Date(2027, 2, 15));
   });
 
   it('keeps the real length across a DST change in the calendar zone', () => {

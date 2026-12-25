@@ -1,4 +1,4 @@
-import { format, isSameDay, parseISO } from 'date-fns';
+import { addDays, differenceInCalendarDays, format, isSameDay, parseISO } from 'date-fns';
 import type { CalendarEvent } from '../api/types';
 import {
   buildAllDayDuration,
@@ -55,6 +55,16 @@ export function editorTimesChanged(times: EditorTimes, event: CalendarEvent): bo
   if (times.allDay) return !isSameDay(seed.start, times.start) || !isSameDay(seed.end, times.end);
   const minute = (date: Date) => Math.floor(date.getTime() / 60_000);
   return minute(seed.start) !== minute(times.start) || minute(seed.end) !== minute(times.end);
+}
+
+/**
+ * The end that goes with a start moved to `start`: the event keeps its
+ * length, in calendar days when it is all-day (a day on which the clocks
+ * change has 23 or 25 hours). A timed one stays at least 15 minutes long.
+ */
+export function endForMovedStart(times: EditorTimes, start: Date): Date {
+  if (times.allDay) return addDays(start, Math.max(0, differenceInCalendarDays(times.end, times.start)));
+  return new Date(start.getTime() + Math.max(times.end.getTime() - times.start.getTime(), 15 * 60_000));
 }
 
 export type EventTimeFields = Pick<CalendarEvent, 'start' | 'duration' | 'timeZone' | 'showWithoutTime'>;

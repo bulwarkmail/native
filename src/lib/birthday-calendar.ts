@@ -1,6 +1,6 @@
 import { eachYearOfInterval, parseISO } from 'date-fns';
 import type { Calendar, CalendarEvent, ContactCard, AnniversaryDate } from '../api/types';
-import { getContactDisplayName } from './contact-utils';
+import { contactDateParts, getContactDisplayName } from './contact-utils';
 
 export const BIRTHDAY_CALENDAR_ID = '__birthday-calendar__';
 export const BIRTHDAY_CALENDAR_COLOR = '#eab308'; // yellow
@@ -31,18 +31,17 @@ function parseBirthdayDate(date: AnniversaryDate): { month: number; day: number;
       const m = date.match(/^--(\d{2})-(\d{2})$/);
       return m ? { month: parseInt(m[1], 10), day: parseInt(m[2], 10) } : null;
     }
-    const parsed = parseISO(date);
+    // The day it names; a time after it is a point in time in UTC.
+    const parsed = parseISO(date.split('T')[0]);
     if (!isNaN(parsed.getTime())) {
       return { month: parsed.getMonth() + 1, day: parsed.getDate(), year: parsed.getFullYear() };
     }
     return null;
   }
   if ('utc' in date && date['@type'] === 'Timestamp') {
-    const parsed = parseISO(date.utc);
-    if (!isNaN(parsed.getTime())) {
-      return { month: parsed.getMonth() + 1, day: parsed.getDate(), year: parsed.getFullYear() };
-    }
-    return null;
+    // The day in UTC, as the contact shows it.
+    const { year, month, day } = contactDateParts(date);
+    return month && day ? { month, day, year } : null;
   }
   // PartialDate
   if (date.month && date.day) {

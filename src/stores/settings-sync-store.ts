@@ -26,7 +26,7 @@ import {
 import { jmapClient } from '../api/jmap-client';
 import {
   MAX_PLAIN_VALUE_BYTES, nextStamp, planSettingsSync, readRemoteSettings, sameJson, settingsWrites,
-  type LocalSetting, type SettingPush,
+  type LocalSetting, type RemoteSettings, type SettingPush,
 } from '../lib/settings-sync';
 import { serverHostLabel } from '../lib/account-utils';
 import { onStateChangeType } from '../lib/state-change-bus';
@@ -35,7 +35,7 @@ import { useNetworkStore } from './network-store';
 import { usePolicyStore } from './policy-store';
 import {
   acceptSyncedValue, DEFAULT_PERSISTED, isPolicySettingKey, isSettingLockedByPolicy, setSettingsUserChangeListener,
-  SETTINGS_KEY_MAP, SYNCED_SETTING_KEYS, useSettingsStore,
+  SETTINGS_KEY_MAP, SWIPE_KEYS, SYNCED_SETTING_KEYS, toWebmailValue, useSettingsStore,
   type PersistedSettings, type SettingsUserChange,
 } from './settings-store';
 
@@ -205,6 +205,25 @@ function onUserChange(change: SettingsUserChange): void {
   persistMarks();
   // A round under way was planned before this change: the request makes one follow it.
   if (enabled) requestSettingsSync(CHANGE_DELAY_MS);
+}
+
+/**
+ * What a round sends, in the webmail's words. A swipe action the app stored
+ * under its own name goes again under the webmail's, which knows no other;
+ * it is no change, so it keeps its stamp.
+ */
+function inWebmailWords(push: SettingPush[], remote: RemoteSettings): SettingPush[] {
+  const out = push.map((item) => (item.reset
+    ? item
+    : { ...item, value: toWebmailValue(KEY_OF_NAME.get(item.name) ?? item.name, item.value) }));
+  for (const key of SWIPE_KEYS) {
+    const name = webName(key);
+    const theirs = remote.settings.get(name);
+    if (!theirs?.hasValue || out.some((item) => item.name === name)) continue;
+    const value = toWebmailValue(key, theirs.value);
+    if (value !== theirs.value) out.push({ name, at: theirs.at, value, reset: false, ownEntry: false });
+  }
+  return out;
 }
 
 let lastRoundAt = 0;
@@ -467,7 +486,7 @@ async function round(): Promise<void> {
     void announceReplaced(Object.keys(marks.replaced).length);
   }
 
-  const outcome = await send(plan.push, remote.shards, entries, accountId, client, registryId);
+  const outcome = await send(inWebmailWords(plan.push, remote), remote.shards, entries, accountId, client, registryId);
   if (outcome === 'moved') return;
   if (outcome === 'retry') {
     // A shard another device removed meanwhile: read again, once.

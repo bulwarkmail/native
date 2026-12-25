@@ -13,15 +13,15 @@ import { zonedWallTimeToUtc } from './recurrence-expansion';
 import { getEffectiveTimeZone, localDateTimeToInstant, toDisplayDate } from './calendar-timezone';
 
 // ─── Duration ────────────────────────────────────────────
-// Parse an ISO 8601 duration ("PT1H30M", "P2D", "PT45M") to milliseconds.
+// Parse an ISO 8601 duration ("PT1H30M", "P2D", "P1W") to milliseconds.
 // Mobile's webmail equivalent lives in components/calendar/event-card; we
 // inline it here so this lib has no UI deps.
 export function parseDuration(iso: string | undefined): number {
   if (!iso) return 0;
-  const match = /^P(?:(\d+)D)?(?:T(?:(\d+)H)?(?:(\d+)M)?(?:(\d+(?:\.\d+)?)S)?)?$/.exec(iso);
+  const match = /^P(?:(\d+)W)?(?:(\d+)D)?(?:T(?:(\d+)H)?(?:(\d+)M)?(?:(\d+(?:\.\d+)?)S)?)?$/.exec(iso);
   if (!match) return 0;
-  const [, d, h, m, s] = match;
-  const days = d ? parseInt(d, 10) : 0;
+  const [, w, d, h, m, s] = match;
+  const days = (w ? parseInt(w, 10) * 7 : 0) + (d ? parseInt(d, 10) : 0);
   const hours = h ? parseInt(h, 10) : 0;
   const minutes = m ? parseInt(m, 10) : 0;
   const seconds = s ? parseFloat(s) : 0;
@@ -123,6 +123,10 @@ export function getEventEndDate(event: CalendarEvent): Date {
     if (!isNaN(utc.getTime())) return toDisplayDate(utc);
   }
   const start = getEventStartDate(event);
+  // An all-day event ends at a midnight, whole calendar days later: a day on
+  // which the clocks change has 23 or 25 hours. Without a duration it lasts
+  // its one day (RFC 5545, 3.6.1).
+  if (event.showWithoutTime) return startOfDay(addDays(start, allDayCount(event.duration)));
   if (!event.duration) return start;
   return new Date(start.getTime() + parseDuration(event.duration));
 }
@@ -164,7 +168,7 @@ export function eventsOnDay(events: CalendarEvent[], day: Date): CalendarEvent[]
   return events.filter((event) => {
     const start = getEventStartDate(event);
     const end = getEventDisplayEndDate(event);
-    return end > dayStart && start < nextDayStart;
+    return (end > dayStart || start >= dayStart) && start < nextDayStart;
   });
 }
 
@@ -189,12 +193,14 @@ export function buildEventDayIndex(events: CalendarEvent[]): EventDayIndex {
   for (const event of events) {
     const start = getEventStartDate(event);
     const end = getEventDisplayEndDate(event);
+    if (isNaN(start.getTime())) continue;
     let day = startOfDay(start);
-    // Cap at 366 days: matches the original semantics (end > dayStart) - we
-    // include day while day < end. Safety bound guards against malformed
-    // multi-year events that would otherwise blow up the loop.
+    // The start day always counts, also for an event of no length at
+    // midnight; the days after it while they begin before the end. Safety
+    // bound of 366 days guards against malformed multi-year events that
+    // would otherwise blow up the loop.
     let safety = 0;
-    while (day < end && safety < 366) {
+    while ((safety === 0 || day < end) && safety < 366) {
       const key = dayKey(day);
       const arr = idx.get(key);
       if (arr) arr.push(event);
@@ -241,11 +247,14 @@ export function getEventDayBounds(event: CalendarEvent): { startDay: Date; endDa
 }
 
 // ─── All-day duration helpers ────────────────────────────
+/** The days an all-day event of `duration` covers: at least one, a part of a day as a whole one. */
+function allDayCount(duration: string | undefined): number {
+  return Math.max(1, Math.ceil(parseDuration(duration) / (24 * 60 * 60 * 1000)));
+}
+
 export function normalizeAllDayDuration(duration: string | undefined): string | undefined {
   if (!duration) return undefined;
-  const totalMs = parseDuration(duration);
-  const totalDays = Math.max(1, Math.ceil(totalMs / (24 * 60 * 60 * 1000)));
-  return `P${totalDays}D`;
+  return `P${allDayCount(duration)}D`;
 }
 
 export function buildAllDayDuration(start: Date, inclusiveEnd: Date): string {
@@ -284,7 +293,10 @@ export function getTimedEventBoundsForDay(
   const dayStart = startOfDay(day);
   const nextDayStart = addDays(dayStart, 1);
 
-  if (eventEnd <= dayStart || eventStart >= nextDayStart) return null;
+  // An end at midnight closes the day before; an event of no length there
+  // is on the day it starts.
+  if (eventEnd < dayStart || eventStart >= nextDayStart) return null;
+  if (eventEnd <= dayStart && eventStart < dayStart) return null;
 
   // Wall-clock minutes, not elapsed time since midnight: on a DST change day
   // the day has 23 or 25 hours, and elapsed time would shift every event

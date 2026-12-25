@@ -1485,8 +1485,21 @@ export default function ComposeScreen({ route, navigation }: Props) {
   const [savingDraft, setSavingDraft] = React.useState(false);
 
   const [, bumpBaseline] = React.useReducer((n: number) => n + 1, 0);
-  const isDirty = currentSnapshot !== baselineRef.current;
-  const needsSave = currentSnapshot !== (lastSavedRef.current ?? baselineRef.current);
+  // The From on screen, as the user picks it: the identity, a custom address
+  // or a tag. Null until the identity is chosen.
+  const fromKey = primaryIdentity && selectedIdentityId
+    ? JSON.stringify([
+      primaryIdentity.id, activeFromOverride(fromOverride, customFromEnabled), subAddressingEnabled ? subAddressTag : '',
+    ])
+    : null;
+  // The From of the saved draft; an opened one shows the From it was saved with.
+  const savedFromRef = React.useRef<string | null>(null);
+  if (draft && savedFromRef.current === null) savedFromRef.current = fromKey;
+  /** Another From than the saved draft holds. In a message never saved, picking a From is no change to keep. */
+  const fromUnsaved = () => !!draftIdRef.current && !!fromKey && !!savedFromRef.current && fromKey !== savedFromRef.current;
+  const fromChanged = fromUnsaved();
+  const isDirty = currentSnapshot !== baselineRef.current || fromChanged;
+  const needsSave = currentSnapshot !== (lastSavedRef.current ?? baselineRef.current) || fromChanged;
 
   // Latest state for callbacks that outlive a render (autosave timer,
   // beforeRemove listener, hydration).
@@ -1854,7 +1867,7 @@ export default function ComposeScreen({ route, navigation }: Props) {
       to: finalTo, cc: finalCc, bcc: finalBcc, subject,
       body: plainTextMode ? plainBody : html, attachments, priority, tags: tagTokens, label: labelChoice,
     });
-    if (snapshot === lastSavedRef.current) return draftIdRef.current;
+    if (snapshot === lastSavedRef.current && !fromUnsaved()) return draftIdRef.current;
     if (snapshot === baselineRef.current && !draftIdRef.current) return null;
     // A part of the opened draft that couldn't be copied exists nowhere else:
     // that draft stays, and this one is saved next to it.
@@ -1897,6 +1910,7 @@ export default function ComposeScreen({ route, navigation }: Props) {
       // Not the state on screen while a picture is missing: it is saved again
       // once its upload is through.
       lastSavedRef.current = lacksPicture ? `${snapshot}\0incomplete` : snapshot;
+      savedFromRef.current = fromKey;
       lastSaveAtRef.current = Date.now();
       setDraftStatus('saved');
       // The reader and the list show the draft in its conversation now, not
@@ -1984,7 +1998,7 @@ export default function ComposeScreen({ route, navigation }: Props) {
     // The end of an upload is one more reason: a picture in the text changes
     // nothing in the snapshot.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [currentSnapshot, draftsMailbox?.id, primaryIdentity?.id, hasUploadInFlight, copyingDraftParts, unsentRuns]);
+  }, [currentSnapshot, draftsMailbox?.id, primaryIdentity?.id, hasUploadInFlight, copyingDraftParts, fromKey, fromChanged, unsentRuns]);
 
   // A draft that couldn't reach the server while the composer stayed open
   // goes there once the session (or the connection) is back.
@@ -2129,6 +2143,7 @@ export default function ComposeScreen({ route, navigation }: Props) {
     if (!id || loginMoved() || sendingRef.current) return;
     const account = draftAccountRef.current;
     showDraftSavedNotice({
+      loginMoved,
       open: () => {
         getFullEmail(id, account)
           .then((full) => navigation.navigate('Compose', { draft: draftContextFromEmail(full, account) }))
@@ -2197,6 +2212,7 @@ export default function ComposeScreen({ route, navigation }: Props) {
   // whose change messages can lag the last keystrokes.
   const savedAlready = async (): Promise<boolean> => {
     if (!draftIdRef.current || !lastSavedRef.current || draftStatus === 'failed' || sendingRef.current) return false;
+    if (fromUnsaved()) return false;
     // The saved draft lacks a file that is still uploading or failed to.
     if (latestRef.current.attachments.some((a) => a.uploading || !!a.error)) return false;
     let html = latestRef.current.bodyHtml;

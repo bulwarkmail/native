@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest';
+import { beforeEach, describe, it, expect } from 'vitest';
 import {
   parseDuration,
   parseLocalDateTime,
@@ -6,9 +6,12 @@ import {
   eventsOnDay,
   normalizeAllDayDuration,
   buildAllDayDuration,
+  buildEventDayIndex,
   changedCalendarFields,
+  dayKey,
   getCalendarColor,
   getEventColor,
+  getEventDayBounds,
   getEventStartDate,
   getEventEndDate,
   getTaskDueDate,
@@ -40,6 +43,10 @@ describe('parseDuration', () => {
   });
   it('parses days', () => {
     expect(parseDuration('P2D')).toBe(2 * 24 * 60 * 60 * 1000);
+  });
+  it('parses weeks', () => {
+    expect(parseDuration('P1W')).toBe(7 * 24 * 60 * 60 * 1000);
+    expect(parseDuration('P1W2D')).toBe(9 * 24 * 60 * 60 * 1000);
   });
   it('parses minutes only', () => {
     expect(parseDuration('PT45M')).toBe(45 * 60 * 1000);
@@ -198,6 +205,9 @@ describe('normalizeAllDayDuration', () => {
   });
   it('returns at least P1D', () => {
     expect(normalizeAllDayDuration('PT1H')).toBe('P1D');
+  });
+  it('keeps the length of a stay counted in weeks', () => {
+    expect(normalizeAllDayDuration('P2W')).toBe('P14D');
   });
   it('returns undefined when input undefined', () => {
     expect(normalizeAllDayDuration(undefined)).toBe(undefined);
@@ -528,6 +538,78 @@ describe('getTimedEventBoundsForDay on DST change days', () => {
     } finally {
       process.env.TZ = tz;
     }
+  });
+});
+
+describe('all-day events across a clock change', () => {
+  const days = (event: CalendarEvent) => [...buildEventDayIndex([event]).keys()];
+  const allDay = (start: string, duration: string) =>
+    ev({ start: `${start}T00:00:00`, showWithoutTime: true, timeZone: null, duration });
+
+  // The clocks change on 28 March and 31 October 2027 in Berlin, on 14 March
+  // and 7 November in New York, on 4 April and 26 September in Auckland, and
+  // at midnight on 5 September in Santiago.
+  it.each([
+    ['Europe/Berlin', '2027-03-28', 'P1D', ['2027-03-28']],
+    ['Europe/Berlin', '2027-03-27', 'P2D', ['2027-03-27', '2027-03-28']],
+    ['Europe/Berlin', '2027-10-31', 'P1D', ['2027-10-31']],
+    ['Europe/Berlin', '2027-10-30', 'P2D', ['2027-10-30', '2027-10-31']],
+    ['America/New_York', '2027-03-14', 'P1D', ['2027-03-14']],
+    ['America/New_York', '2027-03-13', 'P2D', ['2027-03-13', '2027-03-14']],
+    ['America/New_York', '2027-11-07', 'P1D', ['2027-11-07']],
+    ['Pacific/Auckland', '2027-04-04', 'P1D', ['2027-04-04']],
+    ['Pacific/Auckland', '2027-04-03', 'P2D', ['2027-04-03', '2027-04-04']],
+    ['Pacific/Auckland', '2027-09-26', 'P1D', ['2027-09-26']],
+    ['Pacific/Auckland', '2027-09-23', 'P1W', [
+      '2027-09-23', '2027-09-24', '2027-09-25', '2027-09-26', '2027-09-27', '2027-09-28', '2027-09-29',
+    ]],
+    ['America/Santiago', '2027-09-05', 'P1D', ['2027-09-05']],
+    ['America/Santiago', '2027-09-04', 'P1D', ['2027-09-04']],
+  ])('covers its own days only, in %s from %s for %s', (zone, start, duration, expected) => {
+    const tz = process.env.TZ;
+    process.env.TZ = zone;
+    try {
+      const event = allDay(start, duration);
+      expect(days(event)).toEqual(expected);
+      expect(dayKey(getEventDayBounds(event).endDay)).toBe(expected[expected.length - 1]);
+    } finally {
+      if (tz === undefined) delete process.env.TZ;
+      else process.env.TZ = tz;
+    }
+  });
+});
+
+describe('events without a length', () => {
+  // Made in each test: the ones above change the device's zone.
+  let day: Date;
+  let before: Date;
+  let after: Date;
+  beforeEach(() => {
+    day = new Date(2026, 3, 20);
+    before = new Date(2026, 3, 19);
+    after = new Date(2026, 3, 21);
+  });
+
+  it('gives an all-day event without a duration its one day', () => {
+    const event = ev({ start: '2026-04-20T00:00:00', showWithoutTime: true, timeZone: null });
+    expect([...buildEventDayIndex([event]).keys()]).toEqual(['2026-04-20']);
+    expect(eventsOnDay([event], day)).toHaveLength(1);
+    expect(eventsOnDay([event], after)).toHaveLength(0);
+  });
+
+  it('keeps an event that starts and ends at midnight on the day it starts', () => {
+    const event = ev({ start: '2026-04-20T00:00:00', duration: 'PT0S' });
+    expect([...buildEventDayIndex([event]).keys()]).toEqual(['2026-04-20']);
+    expect(eventsOnDay([event], day)).toHaveLength(1);
+    expect(eventsOnDay([event], before)).toHaveLength(0);
+    expect(getTimedEventBoundsForDay(event, day)).toMatchObject({ startMinutes: 0, endMinutes: 0 });
+    expect(getTimedEventBoundsForDay(event, before)).toBeNull();
+  });
+
+  it('does not carry an event that ends at midnight into the next day', () => {
+    const event = ev({ start: '2026-04-19T22:00:00', duration: 'PT2H' });
+    expect([...buildEventDayIndex([event]).keys()]).toEqual(['2026-04-19']);
+    expect(getTimedEventBoundsForDay(event, day)).toBeNull();
   });
 });
 
