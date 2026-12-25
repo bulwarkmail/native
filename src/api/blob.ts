@@ -1,6 +1,6 @@
 import { File } from 'expo-file-system';
 import type * as LegacyFileSystemTypes from 'expo-file-system/legacy';
-import { jmapClient } from './jmap-client';
+import { jmapClient, type RequestLogin } from './jmap-client';
 import { batched } from './jmap-result';
 import { downloadNameSegment } from './download-name';
 import { CAPABILITIES } from './types';
@@ -89,19 +89,20 @@ export async function uploadBlob(
 ): Promise<UploadResult> {
   const accountId = jmapClient.accountId;
   const uploadUrl = uploadUrlFor(accountId);
+  const { login } = jmapClient;
   const contentType = type || 'application/octet-stream';
   const { signal } = options;
   if (signal?.aborted) throw abortError();
 
   const alias = await getClientCertAlias();
   if (alias) {
-    return uploadBlobBuffered(uri, contentType, accountId, uploadUrl, signal);
+    return uploadBlobBuffered(uri, contentType, accountId, uploadUrl, login, signal);
   }
 
   const LegacyFileSystem = await loadLegacyFileSystem();
   const cacheCopy = await copyContentUriToCache(LegacyFileSystem, uri);
   try {
-    return await uploadFileStreamed(LegacyFileSystem, cacheCopy ?? uri, contentType, accountId, uploadUrl, options);
+    return await uploadFileStreamed(LegacyFileSystem, cacheCopy ?? uri, contentType, accountId, uploadUrl, login, options);
   } finally {
     if (cacheCopy) {
       await LegacyFileSystem.deleteAsync(cacheCopy, { idempotent: true }).catch(() => undefined);
@@ -148,6 +149,7 @@ async function uploadFileStreamed(
   contentType: string,
   accountId: string,
   uploadUrl: string,
+  login: RequestLogin | null,
   { onProgress, signal }: UploadBlobOptions,
 ): Promise<UploadResult> {
   if (signal?.aborted) throw abortError();
@@ -159,7 +161,7 @@ async function uploadFileStreamed(
       uploadType: LegacyFileSystem.FileSystemUploadType.BINARY_CONTENT,
       headers: {
         'Content-Type': contentType,
-        Authorization: jmapClient.authHeader,
+        Authorization: jmapClient.authHeaderFor(login),
       },
     },
     onProgress
@@ -196,6 +198,7 @@ async function uploadBlobBuffered(
   contentType: string,
   accountId: string,
   uploadUrl: string,
+  login: RequestLogin | null,
   signal?: AbortSignal,
 ): Promise<UploadResult> {
   // Read via the file-system API so this works for both `file://` (image
@@ -210,7 +213,7 @@ async function uploadBlobBuffered(
     method: 'POST',
     headers: {
       'Content-Type': contentType,
-      Authorization: jmapClient.authHeader,
+      Authorization: jmapClient.authHeaderFor(login),
     },
     body: bytes.buffer as ArrayBuffer,
     signal,

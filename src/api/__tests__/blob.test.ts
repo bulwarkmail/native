@@ -37,9 +37,16 @@ vi.mock('../jmap-client', () => ({
       uploadUrl: 'https://mail.example.com/upload/{accountId}/',
     },
     authHeader: 'Basic dXNlcjpwYXNz',
+    login: { serverUrl: 'https://mail.example.com', username: 'user' },
+    // As the client does: only for the login it holds now.
+    authHeaderFor(login: unknown) {
+      if (login !== this.login) throw Object.assign(new Error('Another account was opened'), { name: 'SessionSupersededError' });
+      return this.authHeader;
+    },
   },
 }));
 
+import { jmapClient } from '../jmap-client';
 import { getDownloadUrl, isStaleUploadCopy, uploadBlob } from '../blob';
 
 beforeEach(() => {
@@ -159,6 +166,21 @@ describe('uploadBlob', () => {
     expect(to).toMatch(/^file:\/\/\/cache\/upload-/);
     expect(createUploadTask.mock.calls[0][1]).toBe(to);
     expect(deleteAsync).toHaveBeenCalledWith(to, { idempotent: true });
+  });
+
+  it('keeps an upload with the account it was started for', async () => {
+    const { login } = jmapClient;
+    copyAsync.mockImplementationOnce(async () => {
+      Object.assign(jmapClient, { login: { serverUrl: 'https://mail.example.net', username: 'other' } });
+    });
+    try {
+      await expect(uploadBlob('content://com.example.provider/doc/6', 'application/pdf'))
+        .rejects.toMatchObject({ name: 'SessionSupersededError' });
+    } finally {
+      Object.assign(jmapClient, { login });
+    }
+    expect(createUploadTask).not.toHaveBeenCalled();
+    expect(deleteAsync).toHaveBeenCalledTimes(1);
   });
 
   it('deletes the cache copy when the upload fails', async () => {

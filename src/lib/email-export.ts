@@ -230,12 +230,14 @@ function isUnauthorizedError(err: unknown): boolean {
 // Both paths bypass the JMAP client's fetch wrapper, so the OAuth token has to
 // be refreshed here: proactively before the header is captured, and once
 // reactively when the server still answers 401 (a token that expired between
-// the check and the request).
+// the check and the request). Called in the same step as `url` was read from
+// the session.
 async function downloadInto(
   url: string,
   dest: File,
   parent: Directory,
 ): Promise<File> {
+  const { login } = jmapClient;
   await jmapClient.ensureFreshToken();
   const alias = await getClientCertAlias();
   ensureDir(parent);
@@ -245,13 +247,13 @@ async function downloadInto(
       // have a fully-typed `File` referencing the same uri, so we ignore the
       // return value and re-use our `dest` reference for downstream code.
       await File.downloadFileAsync(url, dest, {
-        headers: { Authorization: jmapClient.authHeader },
+        headers: { Authorization: jmapClient.authHeaderFor(login) },
         idempotent: true,
       });
       return dest;
     }
     const response = await secureFetch(url, {
-      headers: { Authorization: jmapClient.authHeader },
+      headers: { Authorization: jmapClient.authHeaderFor(login) },
     });
     if (!response.ok) {
       throw new Error(t('files.download_failed_status', 'Download failed (HTTP {status})', { status: response.status }));
@@ -265,7 +267,7 @@ async function downloadInto(
   try {
     return await attempt();
   } catch (err) {
-    if (isUnauthorizedError(err) && (await jmapClient.forceRefreshToken())) {
+    if (isUnauthorizedError(err) && (await jmapClient.forceRefreshToken(login))) {
       return attempt();
     }
     throw err;
@@ -584,11 +586,13 @@ export async function shareAttachmentViaSheet(
   await shareLocalFile(downloaded, mimeType, filename, { forceSheet: true });
 }
 
+// Like downloadInto, called in the same step as `url` was read.
 async function authedBlobFetch(url: string): Promise<Response> {
+  const { login } = jmapClient;
   await jmapClient.ensureFreshToken();
-  let r = await secureFetch(url, { headers: { Authorization: jmapClient.authHeader } });
-  if (r.status === 401 && (await jmapClient.forceRefreshToken())) {
-    r = await secureFetch(url, { headers: { Authorization: jmapClient.authHeader } });
+  let r = await secureFetch(url, { headers: { Authorization: jmapClient.authHeaderFor(login) } });
+  if (r.status === 401 && (await jmapClient.forceRefreshToken(login))) {
+    r = await secureFetch(url, { headers: { Authorization: jmapClient.authHeaderFor(login) } });
   }
   if (!r.ok) throw new Error(t('files.download_failed_status', 'Download failed (HTTP {status})', { status: r.status }));
   return r;

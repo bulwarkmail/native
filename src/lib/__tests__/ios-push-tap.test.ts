@@ -8,6 +8,7 @@ vi.mock('../ios-push-shared', () => ({
   removeIosPushAccount: vi.fn(async () => undefined),
 }));
 
+import { jmapClient } from '../../api/jmap-client';
 import { iosTapPayload, shareAccountWithExtension } from '../push-notifications';
 import { removeIosPushAccount, writeIosPushAccount } from '../ios-push-shared';
 
@@ -36,6 +37,23 @@ describe('shareAccountWithExtension', () => {
     await AsyncStorage.setItem('push:jmapAccountIds:v1', JSON.stringify({ 'ada@mail.example.org': 'c' }));
     await shareAccountWithExtension('ada@mail.example.org', 'c', API, 'ada');
     expect(writeIosPushAccount).toHaveBeenCalledWith('c', { credentialsKey: expect.any(String), apiUrl: API, label: 'ada' });
+  });
+
+  it('takes the address from the client only while it serves the account', async () => {
+    const saved = jmapClient.snapshot();
+    jmapClient.restoreSnapshot({
+      session: { apiUrl: API, accounts: {}, primaryAccounts: {}, capabilities: {} } as never,
+      credentials: { serverUrl: 'https://mail.example.org', username: 'ada', password: 'x' },
+      accountId: 'c',
+    });
+    try {
+      await shareAccountWithExtension('bea@other.example.net', 'c');
+      expect(writeIosPushAccount).not.toHaveBeenCalled();
+      await shareAccountWithExtension('ada@mail.example.org', 'c');
+      expect(writeIosPushAccount).toHaveBeenCalledWith('c', expect.objectContaining({ apiUrl: API, label: 'ada' }));
+    } finally {
+      jmapClient.restoreSnapshot(saved);
+    }
   });
 
   it('shares neither of two logins with the same JMAP account id, so the extension shows its placeholder', async () => {

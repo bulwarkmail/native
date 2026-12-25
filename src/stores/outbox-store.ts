@@ -18,7 +18,9 @@
 // server errors to the caller). Otherwise it's persisted to AsyncStorage and
 // replayed by flush() once connectivity returns, and not before the auth store
 // has resumed the account (see `resumed`). Storage is keyed per account,
-// mirroring offline-cache-store, so queues never leak between logins.
+// mirroring offline-cache-store, so queues never leak between logins: an op
+// whose request breaks after the app went to another account waits in the
+// stored queue of the account it was made in (enqueueFor).
 //
 // Messages sent while offline wait here too (`sends`, see lib/send-queue.ts):
 // the same flush sends them after the mutation ops, once each, looking for
@@ -258,6 +260,36 @@ function opFamily(op: OutboxOp): string {
   return op.kind === 'archive' ? 'mailboxes' : op.kind;
 }
 
+// A queue with `op` added.
+function withOp(queue: OutboxEntry[], op: OutboxOp): OutboxEntry[] {
+  // Message identity is (account, id): JMAP ids are only unique within an
+  // account, and the queue can hold ops for shared accounts alongside own.
+  const sameMessage = (other: OutboxOp) =>
+    other.emailId === op.emailId && other.accountId === op.accountId;
+  const added: OutboxEntry = { id: generateUUID(), op, createdAt: Date.now(), attempts: 0 };
+
+  if (op.kind === 'destroy') {
+    // Destroy is terminal — drop any pending edits for this message and
+    // append the destroy so it runs last.
+    return [...queue.filter((e) => !sameMessage(e.op)), added];
+  }
+  // A queued destroy wins; further edits to a doomed message are pointless.
+  if (queue.some((e) => sameMessage(e.op) && e.op.kind === 'destroy')) return queue;
+  // Coalesce: replace any pending op of the same family for this message
+  // (full-state replace makes the latest one authoritative; keyword
+  // patches merge, the later value winning per keyword). Keep its
+  // position so creation order is preserved for replay.
+  const idx = queue.findIndex((e) => sameMessage(e.op) && opFamily(e.op) === opFamily(op));
+  if (idx < 0) return [...queue, added];
+  const prev = queue[idx].op;
+  const merged: OutboxOp = prev.kind === 'keywords' && op.kind === 'keywords'
+    ? { ...op, patch: { ...prev.patch, ...op.patch } }
+    : op;
+  const entries = [...queue];
+  entries[idx] = { ...entries[idx], op: merged, attempts: 0, lastError: undefined };
+  return entries;
+}
+
 let retryTimer: ReturnType<typeof setTimeout> | null = null;
 let retryAttempt = 0;
 /**
@@ -299,6 +331,38 @@ function clientServes(accountId: string | null): boolean {
   if (!accountId || !jmapClient.isConnected) return false;
   const { username, serverUrl } = jmapClient;
   return !!username && !!serverUrl && generateAccountId(username, serverUrl) === accountId;
+}
+
+// How often each account's queue was dropped (signed out, another server
+// behind it): what was on its way before that must not come back after it.
+const drops = new Map<string, number>();
+const dropsOf = (accountId: string) => drops.get(accountId) ?? 0;
+const noteDrop = (accountId: string) => { drops.set(accountId, dropsOf(accountId) + 1); };
+
+// Changes to the stored queue of an account that isn't attached, one after
+// another so none overwrites the one before.
+let storedChanges: Promise<void> = Promise.resolve();
+
+/** Queue ops for the account they were made in, also when another one is attached now. */
+function enqueueFor(accountId: string, ops: OutboxOp[]): Promise<void> {
+  const before = dropsOf(accountId);
+  const enqueueAttached = (): boolean => {
+    const store = useOutboxStore.getState();
+    if (store.activeAccountId !== accountId) return false;
+    for (const op of ops) store.enqueue(op);
+    void store.flush();
+    return true;
+  };
+  if (enqueueAttached()) return Promise.resolve();
+  storedChanges = storedChanges.then(async () => {
+    const queue = await load(accountId);
+    // Attached again while its queue was read, or dropped.
+    if (dropsOf(accountId) !== before || enqueueAttached()) return;
+    await AsyncStorage.setItem(storageKey(accountId), JSON.stringify(ops.reduce(withOp, queue)));
+  }).catch((err) => {
+    console.warn('[outbox] could not keep an action for its account', err);
+  });
+  return storedChanges;
 }
 
 // Revert the optimistic edit the dropped op stood for: re-read the list.
@@ -405,35 +469,9 @@ export const useOutboxStore = create<OutboxState>((set, get) => ({
       console.warn('[outbox] enqueue with no active account; dropping op', op.kind);
       return;
     }
-    let entries = [...get().entries];
-    // Message identity is (account, id): JMAP ids are only unique within an
-    // account, and the queue can hold ops for shared accounts alongside own.
-    const sameMessage = (other: OutboxOp) =>
-      other.emailId === op.emailId && other.accountId === op.accountId;
-
-    if (op.kind === 'destroy') {
-      // Destroy is terminal — drop any pending edits for this message and
-      // append the destroy so it runs last.
-      entries = entries.filter((e) => !sameMessage(e.op));
-      entries.push({ id: generateUUID(), op, createdAt: Date.now(), attempts: 0 });
-    } else {
-      // A queued destroy wins; further edits to a doomed message are pointless.
-      if (entries.some((e) => sameMessage(e.op) && e.op.kind === 'destroy')) return;
-      // Coalesce: replace any pending op of the same family for this message
-      // (full-state replace makes the latest one authoritative; keyword
-      // patches merge, the later value winning per keyword). Keep its
-      // position so creation order is preserved for replay.
-      const idx = entries.findIndex((e) => sameMessage(e.op) && opFamily(e.op) === opFamily(op));
-      if (idx >= 0) {
-        const prev = entries[idx].op;
-        const merged: OutboxOp = prev.kind === 'keywords' && op.kind === 'keywords'
-          ? { ...op, patch: { ...prev.patch, ...op.patch } }
-          : op;
-        entries[idx] = { ...entries[idx], op: merged, attempts: 0, lastError: undefined };
-      } else {
-        entries.push({ id: generateUUID(), op, createdAt: Date.now(), attempts: 0 });
-      }
-    }
+    const queue = get().entries;
+    const entries = withOp(queue, op);
+    if (entries === queue) return;
 
     set({ entries });
     persist(accountId, entries);
@@ -658,6 +696,7 @@ export const useOutboxStore = create<OutboxState>((set, get) => ({
     clearRetry();
     set({ entries: [], failed: [], sends: [] });
     if (accountId) {
+      noteDrop(accountId);
       await AsyncStorage.removeItem(storageKey(accountId)).catch(() => undefined);
       await AsyncStorage.removeItem(storageKey(accountId) + FAILED_SUFFIX).catch(() => undefined);
       await AsyncStorage.removeItem(storageKey(accountId) + SENDS_SUFFIX).catch(() => undefined);
@@ -665,6 +704,7 @@ export const useOutboxStore = create<OutboxState>((set, get) => ({
   },
 
   clearAccount: async (accountId) => {
+    noteDrop(accountId);
     const state = get();
     const loaded = state.activeAccountId === accountId && state.hydrated;
     let dropped = loaded ? state.entries.length + state.failed.length + state.sends.length : 0;
@@ -937,13 +977,15 @@ export interface ApplyResult {
 // optional `onlineRun` lets callers keep a richer single-round-trip online
 // path (e.g. batch move) while still degrading to the idempotent primitives
 // offline — which replay with the same semantics (an `archive` op re-applies
-// the year/month foldering on replay).
+// the year/month foldering on replay). They wait in the queue of the account
+// they were made in, also when the app went to another one meanwhile.
 export async function applyOrQueueBatch(
   ops: OutboxOp[],
   onlineRun?: () => Promise<void>,
 ): Promise<ApplyResult> {
   if (ops.length === 0) return { queued: false };
   const store = useOutboxStore.getState();
+  const madeIn = store.activeAccountId;
   // Until the auth store resumes the queue, the client may still serve the
   // account being left, or a server not yet checked: queue, replay later.
   // And only through the account whose messages these are.
@@ -954,6 +996,7 @@ export async function applyOrQueueBatch(
   const hasQueued = ops.some((op) =>
     store.entries.some((e) => e.op.emailId === op.emailId),
   );
+  const before = madeIn ? dropsOf(madeIn) : 0;
 
   if (online && !hasQueued) {
     try {
@@ -966,8 +1009,12 @@ export async function applyOrQueueBatch(
     }
   }
 
-  for (const op of ops) store.enqueue(op);
-  if (online) void store.flush();
+  // Nobody to queue for, or signed out while the request was out.
+  if (!madeIn || dropsOf(madeIn) !== before) {
+    console.warn('[outbox] no account to queue for; dropping', ops.length, 'op(s)');
+    return { queued: true };
+  }
+  await enqueueFor(madeIn, ops);
   return { queued: true };
 }
 

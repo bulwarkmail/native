@@ -12,6 +12,11 @@ const { client, mockFetch, share } = vi.hoisted(() => ({
     username: 'ada@example.com' as string | null,
     usesBearerAuth: true,
     authHeader: 'Bearer test-token',
+    get login() { return this.username; },
+    authHeaderFor(login: unknown) {
+      if (login !== this.username) throw new Error('Another account was opened');
+      return this.authHeader;
+    },
     currentSession: null as unknown,
     accountId: 'jmap-primary',
     ensureFreshToken: vi.fn(async () => undefined),
