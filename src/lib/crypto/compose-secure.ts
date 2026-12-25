@@ -71,11 +71,8 @@ export function resolveRecipientKeys(kind: SecureMode, emails: string[], contact
   const missing: string[] = [];
   for (const email of [...new Set(emails.map((e) => e.trim().toLowerCase()).filter(Boolean))]) {
     const stored = keysForEmail(keys, email).filter((k): k is CryptoKeyRecord => k.kind === kind && isRecordCurrent(k));
-    let usable = kind === 'smime' ? stored.filter((k) => (k as SmimeCertRecord).canEncrypt) : stored;
-    // Certificates the user chose go before those an app version kept from
-    // signed messages on its own.
-    const chosen = usable.filter((k) => k.kind === 'pgp' || isChosenCertificate(k));
-    if (chosen.length) usable = chosen;
+    // Not a certificate an app version kept from a signed message on its own.
+    const usable = stored.filter((k) => k.kind === 'pgp' || (k.canEncrypt && isChosenCertificate(k)));
     if (usable.length) {
       for (const k of usable) found.push(k.kind === 'pgp' ? (k as PgpKeyRecord).publicKeyArmored : base64Decode((k as SmimeCertRecord).certificate));
       continue;

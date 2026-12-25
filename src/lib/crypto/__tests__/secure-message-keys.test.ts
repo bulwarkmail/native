@@ -164,16 +164,19 @@ describe('an S/MIME signer certificate', () => {
     expect(res?.status).toMatchObject({ signature: 'valid', signerVerified: true });
   }, 60_000);
 
-  it('kept from a message before is encrypted to until the user chose one for the address', async () => {
+  it('kept from a message before stays listed and is encrypted to only once the user trusts it', async () => {
     const kept = await importCertificate(signer.certificate, 'message');
-    expect(resolveRecipientKeys('smime', [signer.email]).found).toHaveLength(1);
+    expect(resolveRecipientKeys('smime', [signer.email])).toEqual({ found: [], missing: [signer.email] });
     const res = await openSecureMessage(await signedBy(signer), signer.email, keyringAccess());
     expect(res?.status.signerVerified).toBe(false);
 
+    const found = () => resolveRecipientKeys('smime', [signer.email]).found.map((k) => Buffer.from(k as Uint8Array));
     const chosen = await makeSmimeCert(signer.email);
     await importCertificate(chosen.certificate);
     expect(stored()).toContainEqual(kept);
-    expect(resolveRecipientKeys('smime', [signer.email]).found.map((k) => Buffer.from(k as Uint8Array))).toEqual([Buffer.from(chosen.certificate)]);
+    expect(found()).toEqual([Buffer.from(chosen.certificate)]);
+    await trustSignerCertificate(signer.certificate, signer.email);
+    expect(found()).toEqual([Buffer.from(signer.certificate), Buffer.from(chosen.certificate)]);
   }, 60_000);
 });
 

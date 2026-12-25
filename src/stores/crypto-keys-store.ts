@@ -102,7 +102,7 @@ export function keysForEmail(keys: CryptoKeyRecord[], email: string): CryptoKeyR
 /**
  * Did the user choose this certificate, by importing it or by trusting it
  * from a signed message? One without that came from a signed message on its
- * own: it can be encrypted to, but vouches for no signature.
+ * own: it vouches for no signature and nothing is encrypted to it.
  */
 export function isChosenCertificate(record: SmimeCertRecord): boolean {
   return record.source !== 'message' || record.hasPrivate || record.trusted === true;
