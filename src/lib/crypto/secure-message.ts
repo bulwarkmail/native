@@ -149,9 +149,12 @@ export function secureKindHint(email: Pick<Email, 'bodyStructure' | 'attachments
   return null;
 }
 
+/** Fields a MIME entity's or a message's header block has and a line of text hardly starts with. */
+const MIME_FIELD = /^(content-[a-z-]+|mime-version|message-id|hp-outer):/im;
+
 /**
- * Whether a payload starts with a MIME header block rather than plain text.
- * The whole block is checked, however long: with header protection
+ * Whether a payload starts with a MIME header block rather than plain text,
+ * whose first lines may read like header fields too ("Note: ..."). The whole block is checked, however long: with header protection
  * (RFC 9788, Stalwart's encryption at rest) the encrypted part carries every
  * protected header plus an HP-Outer copy of each, often well over 512 bytes.
  */
@@ -160,8 +163,8 @@ function looksLikeMime(bytes: Uint8Array): boolean {
   if (/^content-type:/i.test(head)) return true;
   const end = head.search(/\r?\n\r?\n/);
   if (end <= 0) return false;
-  return head
-    .slice(0, end)
+  const block = head.slice(0, end);
+  return MIME_FIELD.test(block) && block
     .split(/\r?\n/)
     .every((line, i) => /^[A-Za-z][A-Za-z0-9-]*:/.test(line) || (i > 0 && /^[ \t]/.test(line)));
 }

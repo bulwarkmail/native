@@ -159,6 +159,14 @@ describe('PGP/MIME', () => {
     expect(sig?.body?.text).toBe('signed in the clear');
   }, 30_000);
 
+  it('shows a decrypted text whose first line looks like a header field in full', async () => {
+    const text = 'Achtung: Treffen verschoben\r\n\r\nZweiter Absatz';
+    const armored = await openpgp.encrypt({ message: await openpgp.createMessage({ binary: encode(text) }), encryptionKeys: await openpgp.readKey({ armoredKey: bob.publicKey }) });
+    const raw = encode(`From: ${alice.email}\r\nContent-Type: text/plain\r\n\r\n${armored}`);
+    const res = await openSecureMessage(raw, alice.email, pgpAccess([{ id: 'bob', publicKey: bob.publicKey, unlocked: bob.unlocked }], []));
+    expect(res?.body?.text).toBe(text);
+  }, 30_000);
+
   it('renders a header-protected inner part (RFC 9788) instead of showing its source (#98)', async () => {
     // What Stalwart's encryption at rest encrypts: the protected headers,
     // an HP-Outer copy of each, then the original body. The header block
