@@ -75,6 +75,12 @@ describe('ComposeScreen wiring', () => {
     expect(autosave).toMatch(/\}, \[currentSnapshot,[^\]]*\bunsentRuns\]\);/);
   });
 
+  it('previews an attachment from the draft version that holds it now', () => {
+    const preview = source.slice(source.indexOf('const previewAttachment'), source.indexOf('const togglePlainTextMode'));
+    expect(preview).toMatch(/const live = liveBlobId\(draftPartBlobsRef\.current, entry\.blobId\);/);
+    expect(preview).toMatch(/from: 'blob', blobId: live, accountId,/);
+  });
+
   it('forwards the pictures of a message as files in plain text', () => {
     expect(source).toMatch(/const \[picturesAsFiles\] = React\.useState\(\(\) => plainTextMode && isReplyLike && mode === 'forward'\);/);
     expect(source).toMatch(/!picturesAsFiles && !!a\.cid && seedCidSet\.has\(/);

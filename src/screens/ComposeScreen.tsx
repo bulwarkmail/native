@@ -2565,7 +2565,11 @@ export default function ComposeScreen({ route, navigation }: Props) {
       if (entry.uri) {
         await filePreview.open({ from: 'local', uri: entry.uri, name: entry.name, type: entry.type, size: entry.size });
       } else if (entry.blobId) {
-        await filePreview.open({ from: 'blob', blobId: entry.blobId, name: entry.name, type: entry.type, size: entry.size });
+        // After a save the file is a part of the draft version just made, in
+        // the account that one was saved in.
+        const live = liveBlobId(draftPartBlobsRef.current, entry.blobId);
+        const accountId = live === entry.blobId ? undefined : draftAccountRef.current;
+        await filePreview.open({ from: 'blob', blobId: live, accountId, name: entry.name, type: entry.type, size: entry.size });
       }
     } catch (err) {
       Alert.alert(t('email_composer.attach', 'Attach'), err instanceof Error ? err.message : String(err));
