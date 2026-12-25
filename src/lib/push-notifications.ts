@@ -2454,29 +2454,62 @@ export async function readPushAccountStates(accountIds: string[]): Promise<Recor
   return out;
 }
 
+// How long signing out of all accounts waits for their mail servers.
+const TEARDOWN_ALL_WAIT_MS = 5_000;
+
+/**
+ * Destroy the subscriptions the accounts' servers hold for this device, each
+ * account's through a client that serves it. By the device client id, since
+ * the ids repeat across accounts. Best effort: after TEARDOWN_ALL_WAIT_MS
+ * nothing more is asked, and what is left expires on the server (Stalwart
+ * keeps a subscription for at most seven days without a refresh).
+ */
+async function destroyDeviceSubscriptions(accountIds: string[]): Promise<void> {
+  let waiting = true;
+  const ownClients: JMAPClient[] = [];
+  const destroyFor = async (accountId: string) => {
+    const storedSubId = await AsyncStorage.getItem(subscriptionIdKey(accountId));
+    const storedDcid = await AsyncStorage.getItem(deviceClientIdKey(accountId));
+    if (!storedSubId && !storedDcid) return;
+    let client = jmapClient;
+    if (servedAccountId() !== accountId) {
+      client = new JMAPClient();
+      ownClients.push(client);
+      if (!(await client.loadAccount(accountId))) return;
+    }
+    for (const s of await listPushSubscriptions(client)) {
+      if (s.deviceClientId ? s.deviceClientId !== storedDcid : s.id !== storedSubId) continue;
+      if (!waiting || (client === jmapClient && servedAccountId() !== accountId)) return;
+      await destroyPushSubscription(s.id, client).catch(() => undefined);
+    }
+  };
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  await Promise.race([
+    Promise.all(accountIds.map((accountId) => destroyFor(accountId).catch(() => undefined))),
+    new Promise<void>((resolve) => {
+      timer = setTimeout(resolve, TEARDOWN_ALL_WAIT_MS);
+    }),
+  ]);
+  clearTimeout(timer);
+  waiting = false;
+  // A token refresh still under way keeps nothing once its client is empty.
+  for (const client of ownClients) client.reset();
+}
+
 /**
  * Tear down push for ALL accounts on this device. Used by the logout-all
- * flow; best-effort because we typically aren't authenticated to every
- * account's JMAP server at the moment we need to call destroy on it. The
- * FCM token is always deleted so no push gets through regardless.
+ * flow; best-effort, as a server may not answer. The FCM token is always
+ * deleted so no push gets through regardless.
  */
 export async function teardownPushNotifications(): Promise<void> {
   await migrateLegacyPushKeys();
 
   const accountIds = await readPushAccountIds();
   const relayBaseUrl = await getStoredRelayBaseUrl();
+  await destroyDeviceSubscriptions(accountIds);
 
   for (const accountId of accountIds) {
-    const storedSubId = await AsyncStorage.getItem(subscriptionIdKey(accountId));
     const storedDcid = await AsyncStorage.getItem(deviceClientIdKey(accountId));
-
-    if (storedSubId) {
-      // Will only succeed if the jmapClient happens to be authenticated to
-      // this account right now. We don't switch the client to attempt each
-      // one; the subscription expires server-side instead (Stalwart keeps
-      // one for at most seven days without a refresh).
-      await destroyPushSubscription(storedSubId).catch(() => undefined);
-    }
     if (relayBaseUrl && storedDcid) {
       await deregisterFromRelay(relayBaseUrl, storedDcid);
     }

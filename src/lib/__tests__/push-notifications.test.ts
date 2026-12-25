@@ -93,6 +93,7 @@ vi.mock('../../api/jmap-client', () => ({
       DETACHED.log.push(['load', id]);
       return DETACHED.loaded;
     }
+    reset() {}
     get username() {
       return 'bob';
     }
@@ -158,6 +159,7 @@ import {
   renewOtherPushAccounts,
   resyncPushNotifications,
   revokePushDevice,
+  teardownPushNotifications,
   teardownPushNotificationsForAccount,
 } from '../push-notifications';
 import {
@@ -2293,6 +2295,53 @@ describe('teardownPushNotificationsForAccount', () => {
       await teardownPushNotificationsForAccount(OTHER);
       expect(destroyMock).not.toHaveBeenCalled();
       expect(await AsyncStorage.getItem(`push:subscriptionId:v2:${OTHER}`)).toBeNull();
+    });
+  });
+
+  describe('when signing out of all accounts', () => {
+    const OTHER = 'bob@other.example.net';
+    const OTHER_DCID = 'bobsphonebobsphonebobsphonebobsp';
+    const FOREIGN = 'ffffffffffffffffffffffffffffffff';
+
+    beforeEach(async () => {
+      await AsyncStorage.setItem('push:accountIds:v1', JSON.stringify([OTHER, ACCOUNT_ID]));
+      await AsyncStorage.setItem(`push:subscriptionId:v2:${OTHER}`, 'b');
+      await AsyncStorage.setItem(deviceClientIdKey(OTHER), OTHER_DCID);
+      await AsyncStorage.setItem(SUB_KEY, 'c');
+      await AsyncStorage.setItem(deviceClientIdKey(ACCOUNT_ID), OUR_DCID);
+      // On the open account the other login's recorded id is another phone's.
+      listMock.mockImplementation(listingOwnAccount([sub('b', FOREIGN), sub('c', OUR_DCID)]));
+      Object.assign(DETACHED, { loaded: true, all: [sub('b', OTHER_DCID), sub('c', FOREIGN)], listFails: false, log: [] });
+    });
+
+    afterEach(() => {
+      listMock.mockImplementation(async () => []);
+      Object.assign(DETACHED, { loaded: true, all: [], listFails: false });
+    });
+
+    it("destroys each account's own subscriptions on its own server only", async () => {
+      await teardownPushNotifications();
+
+      expect(destroyMock.mock.calls.map(([id, by]) => [id, ownClient(by)]).sort()).toEqual([['b', true], ['c', false]]);
+      expect(await readPushAccountIds()).toEqual([]);
+    });
+
+    it('goes on when a server does not answer', async () => {
+      vi.useFakeTimers();
+      try {
+        const answer = listingOwnAccount([sub('b', FOREIGN), sub('c', OUR_DCID)]);
+        listMock.mockImplementation((client?: unknown) => (ownClient(client) ? new Promise(() => undefined) : answer(client)));
+
+        const done = teardownPushNotifications();
+        await vi.advanceTimersByTimeAsync(10_000);
+        await done;
+
+        expect(destroyMock.mock.calls.map((c) => c[0])).toEqual(['c']);
+        expect(await AsyncStorage.getItem(`push:subscriptionId:v2:${OTHER}`)).toBeNull();
+        expect(await readPushAccountIds()).toEqual([]);
+      } finally {
+        vi.useRealTimers();
+      }
     });
   });
 
