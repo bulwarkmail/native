@@ -44,6 +44,10 @@ describe('parseDuration', () => {
   it('parses days', () => {
     expect(parseDuration('P2D')).toBe(2 * 24 * 60 * 60 * 1000);
   });
+  it('parses weeks', () => {
+    expect(parseDuration('P1W')).toBe(7 * 24 * 60 * 60 * 1000);
+    expect(parseDuration('P1W2D')).toBe(9 * 24 * 60 * 60 * 1000);
+  });
   it('parses minutes only', () => {
     expect(parseDuration('PT45M')).toBe(45 * 60 * 1000);
   });
@@ -201,6 +205,9 @@ describe('normalizeAllDayDuration', () => {
   });
   it('returns at least P1D', () => {
     expect(normalizeAllDayDuration('PT1H')).toBe('P1D');
+  });
+  it('keeps the length of a stay counted in weeks', () => {
+    expect(normalizeAllDayDuration('P2W')).toBe('P14D');
   });
   it('returns undefined when input undefined', () => {
     expect(normalizeAllDayDuration(undefined)).toBe(undefined);

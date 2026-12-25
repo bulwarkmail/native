@@ -13,15 +13,15 @@ import { zonedWallTimeToUtc } from './recurrence-expansion';
 import { getEffectiveTimeZone, localDateTimeToInstant, toDisplayDate } from './calendar-timezone';
 
 // ─── Duration ────────────────────────────────────────────
-// Parse an ISO 8601 duration ("PT1H30M", "P2D", "PT45M") to milliseconds.
+// Parse an ISO 8601 duration ("PT1H30M", "P2D", "P1W") to milliseconds.
 // Mobile's webmail equivalent lives in components/calendar/event-card; we
 // inline it here so this lib has no UI deps.
 export function parseDuration(iso: string | undefined): number {
   if (!iso) return 0;
-  const match = /^P(?:(\d+)D)?(?:T(?:(\d+)H)?(?:(\d+)M)?(?:(\d+(?:\.\d+)?)S)?)?$/.exec(iso);
+  const match = /^P(?:(\d+)W)?(?:(\d+)D)?(?:T(?:(\d+)H)?(?:(\d+)M)?(?:(\d+(?:\.\d+)?)S)?)?$/.exec(iso);
   if (!match) return 0;
-  const [, d, h, m, s] = match;
-  const days = d ? parseInt(d, 10) : 0;
+  const [, w, d, h, m, s] = match;
+  const days = (w ? parseInt(w, 10) * 7 : 0) + (d ? parseInt(d, 10) : 0);
   const hours = h ? parseInt(h, 10) : 0;
   const minutes = m ? parseInt(m, 10) : 0;
   const seconds = s ? parseFloat(s) : 0;
