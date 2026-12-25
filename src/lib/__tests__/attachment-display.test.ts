@@ -29,12 +29,28 @@ describe('visibleAttachments', () => {
   };
 
   it('hides only inline-disposition cid images, report parts, shown calendar parts and unpacked TNEF', () => {
-    const shown = visibleAttachments(email, { hideInlineImageAttachments: true, calendarBannerShown: true, tnefUnpacked: true });
+    const shown = visibleAttachments(email, { hideInlineImageAttachments: true, bannerPart: email.attachments[3], tnefUnpacked: true });
     expect(shown.map((a) => a.blobId)).toEqual(['2', '6']);
   });
 
+  it('lists every calendar file but the one in the banner and its copy', () => {
+    const inline = { blobId: 'a', type: 'text/calendar', size: 900 };
+    const files = {
+      attachments: [
+        inline,
+        { blobId: 'b', type: 'application/ics', name: 'invite.ics', size: 900 },
+        { blobId: 'c', type: 'text/calendar', name: 'training.ics', size: 640 },
+      ],
+    };
+    const ids = (bannerPart: typeof inline | null) => (
+      visibleAttachments(files, { hideInlineImageAttachments: true, bannerPart }).map((a) => a.blobId)
+    );
+    expect(ids(inline)).toEqual(['c']);
+    expect(ids(null)).toEqual(['a', 'b', 'c']);
+  });
+
   it('keeps calendar parts and inline images when asked', () => {
-    const shown = visibleAttachments(email, { hideInlineImageAttachments: false, calendarBannerShown: false });
+    const shown = visibleAttachments(email, { hideInlineImageAttachments: false, bannerPart: null });
     expect(shown.map((a) => a.blobId)).toEqual(['1', '2', '4', '5', '6']);
   });
 
@@ -51,9 +67,9 @@ describe('visibleAttachments', () => {
   };
 
   it('hides generically typed parts the rendered HTML body embeds by cid', () => {
-    const shown = visibleAttachments(sloppy, { hideInlineImageAttachments: true, calendarBannerShown: false });
+    const shown = visibleAttachments(sloppy, { hideInlineImageAttachments: true, bannerPart: null });
     expect(shown.map((a) => a.blobId)).toEqual(['b', 'c']);
-    const all = visibleAttachments(sloppy, { hideInlineImageAttachments: false, calendarBannerShown: false });
+    const all = visibleAttachments(sloppy, { hideInlineImageAttachments: false, bannerPart: null });
     expect(all.map((a) => a.blobId)).toEqual(['a', 'b', 'c']);
   });
 
@@ -64,7 +80,7 @@ describe('visibleAttachments', () => {
       // A minimal wrapper around the text alternative renders as text.
       bodyValues: { '1': { value: '<div>cid:signaturImage</div>' }, '2': { value: 'Thanks' } },
     };
-    const shown = visibleAttachments(text, { hideInlineImageAttachments: true, calendarBannerShown: false });
+    const shown = visibleAttachments(text, { hideInlineImageAttachments: true, bannerPart: null });
     expect(shown.map((a) => a.blobId)).toEqual(['a', 'b', 'c']);
   });
 });

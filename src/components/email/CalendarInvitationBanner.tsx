@@ -58,6 +58,8 @@ interface Props {
   // Account the email lives in (a shared mailbox's owner); the .ics blob is
   // parsed against it. Undefined for the user's own mailboxes.
   jmapAccountId?: string;
+  /** The banner doesn't show all the file of this invitation (calendarInvitationKey) holds. */
+  onFileNeeded?: (invitationKey: string) => void;
 }
 
 // Literal t() calls so the keys are harvested into the catalog.
@@ -80,7 +82,7 @@ function trustReasonText(
   }
 }
 
-export function CalendarInvitationBanner({ email, jmapAccountId }: Props) {
+export function CalendarInvitationBanner({ email, jmapAccountId, onFileNeeded }: Props) {
   const enabled = useSettingsStore((s) => s.calendarInvitationParsingEnabled);
   const attachment = React.useMemo(() => findCalendarAttachment(email), [email]);
   const invitationKey = calendarInvitationKey(email, attachment, jmapAccountId);
@@ -92,6 +94,7 @@ export function CalendarInvitationBanner({ email, jmapAccountId }: Props) {
       jmapAccountId={jmapAccountId}
       attachment={attachment}
       invitationKey={invitationKey}
+      onFileNeeded={onFileNeeded}
     />
   );
 }
@@ -101,6 +104,7 @@ function MessageInvitationBanner({
   jmapAccountId,
   attachment,
   invitationKey,
+  onFileNeeded,
 }: Props & {
   attachment: NonNullable<ReturnType<typeof findCalendarAttachment>>;
   invitationKey: string;
@@ -129,8 +133,8 @@ function MessageInvitationBanner({
   const internalMailDomains = useInternalMailDomains();
   // The invitation is loaded once per message, account and calendar part;
   // a mark-read or star hands a new `email` for the same one.
-  const latest = React.useRef({ email, attachment });
-  latest.current = { email, attachment };
+  const latest = React.useRef({ email, attachment, onFileNeeded });
+  latest.current = { email, attachment, onFileNeeded };
 
   const [state, setState] = React.useState<BannerState>('loading');
   const [event, setEvent] = React.useState<Partial<CalendarEvent> | null>(null);
@@ -161,9 +165,11 @@ function MessageInvitationBanner({
         if (cancelled) return;
         if (events.length === 0) {
           setState('error');
+          latest.current.onFileNeeded?.(invitationKey);
           return;
         }
         const parsed = events[0];
+        if (events.some((e) => e.uid !== parsed.uid)) latest.current.onFileNeeded?.(invitationKey);
         setEvent(parsed);
         // The store only holds the calendar's loaded window; look the event
         // up on the server so one already there counts as existing and the
@@ -184,7 +190,9 @@ function MessageInvitationBanner({
         setMethod(detected);
         setState('parsed');
       } catch {
-        if (!cancelled) setState('error');
+        if (cancelled) return;
+        setState('error');
+        latest.current.onFileNeeded?.(invitationKey);
       }
     })();
     return () => { cancelled = true; };
