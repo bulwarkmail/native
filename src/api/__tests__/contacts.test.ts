@@ -13,6 +13,7 @@ vi.mock('../jmap-client', () => ({
     get currentSession() { return session; },
     request: vi.fn(),
     getMaxObjectsInGet: () => 500,
+    getMaxObjectsInSet: () => 3,
   },
 }));
 
@@ -481,6 +482,15 @@ describe('contacts operations', () => {
         methodResponses: [['ContactCard/set', { destroyed: ['c1'], notDestroyed: { c2: { type: 'forbidden' } } }, '0']],
       });
       expect(await deleteContacts(['c1', 'c2'])).toEqual(['c1']);
+    });
+
+    it('sends no more cards per request than the server takes, and goes on after a refused one', async () => {
+      mockRequest
+        .mockResolvedValueOnce({ methodResponses: [['ContactCard/set', { destroyed: ['1', '2', '3'] }, '0']] })
+        .mockResolvedValueOnce({ methodResponses: [['error', { type: 'serverFail' }, '0']] })
+        .mockResolvedValueOnce({ methodResponses: [['ContactCard/set', { destroyed: ['7'] }, '0']] });
+      expect(await deleteContacts(['1', '2', '3', '4', '5', '6', '7'])).toEqual(['1', '2', '3', '7']);
+      expect(mockRequest.mock.calls.map((call) => call[0][0][1].destroy)).toEqual([['1', '2', '3'], ['4', '5', '6'], ['7']]);
     });
 
     it('throws when nothing was destroyed', async () => {

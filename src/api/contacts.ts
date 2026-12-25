@@ -1,5 +1,6 @@
 import { jmapClient } from './jmap-client';
-import { JMAPMethodError, JMAPSetError, isAccountAccessDenial, jmapErrorType } from './jmap-result';
+import { JMAPMethodError, JMAPSetError, batched, isAccountAccessDenial, jmapErrorType } from './jmap-result';
+import { assertSignedIn, signedInLogin } from './signed-in-login';
 import { CAPABILITIES } from './types';
 import type { ContactCard, ContactMedia, AddressBook, AddressBookRights } from './types';
 import { generateUUID } from '../lib/uuid';
@@ -320,28 +321,42 @@ export async function getContactMedia(
 }
 
 /**
- * Destroy cards. Returns the ids the server actually destroyed; throws when
- * nothing could be destroyed (with the first server description) so a
- * single-card delete surfaces the reason.
+ * Destroy cards, as many per request as the server takes. Returns the ids the
+ * server actually destroyed; throws when nothing could be destroyed (with the
+ * first reason) so a single-card delete surfaces it.
  */
 export async function deleteContacts(ids: string[], accountId?: string): Promise<string[]> {
   if (ids.length === 0) return [];
   const account = accountId || getContactsAccountId();
-  const res = await jmapClient.request(
-    [['ContactCard/set', { accountId: account, destroy: ids }, '0']],
-    USING,
-  );
-  const result = methodResult<{
-    destroyed?: string[];
-    notDestroyed?: Record<string, SetError>;
-  }>(res);
-  const failed = result.notDestroyed ?? {};
-  // Servers that omit `destroyed` still honoured everything not listed as failed.
-  const destroyed = result.destroyed ?? ids.filter((id) => !(id in failed));
-  if (destroyed.length === 0) {
-    const firstFailure = Object.values(failed)[0];
-    throw new Error(setErrorMessage(firstFailure, 'Failed to delete contact'));
+  const login = signedInLogin();
+  const destroyed: string[] = [];
+  let firstError: Error | null = null;
+  for (const batch of batched(ids, jmapClient.getMaxObjectsInSet())) {
+    assertSignedIn(login);
+    try {
+      const res = await jmapClient.request(
+        [['ContactCard/set', { accountId: account, destroy: batch }, '0']],
+        USING,
+      );
+      const result = methodResult<{
+        destroyed?: string[];
+        notDestroyed?: Record<string, SetError>;
+      }>(res);
+      const failed = result.notDestroyed ?? {};
+      // Servers that omit `destroyed` still honoured everything not listed as failed.
+      const gone = result.destroyed ?? batch.filter((id) => !(id in failed));
+      destroyed.push(...gone);
+      if (gone.length < batch.length) {
+        firstError ??= new Error(setErrorMessage(Object.values(failed)[0], 'Failed to delete contact'));
+      }
+    } catch (err) {
+      firstError ??= err instanceof Error ? err : new Error(String(err));
+      // A batch the server refuses says nothing about the next one; a request
+      // that failed does.
+      if (!(err instanceof JMAPMethodError)) break;
+    }
   }
+  if (destroyed.length === 0) throw firstError ?? new Error('Failed to delete contact');
   return destroyed;
 }
 
