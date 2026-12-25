@@ -186,6 +186,17 @@ describe('pushBackgroundTask notifications', () => {
     );
   });
 
+  it('shows a message of the own and of a shared mailbox that have the same id, each once', async () => {
+    const own = { kind: 'jmap-email-push', accountLabel: 'alice', accountId: 'jmap-primary', emailIds: '["m1"]' };
+    const shared = { ...own, accountId: 'team' };
+    for (const push of [own, shared, own, shared]) await pushBackgroundTask(push);
+
+    const ids = showNotification.mock.calls.map((call) => ((call as unknown[])[0] as { notificationId: string }).notificationId);
+    expect(ids).toEqual([`mail:m1:jmap-primary:${LOCAL}`, `mail:m1:team:${LOCAL}`]);
+    // The own message as the native lookup records it.
+    expect(JSON.parse((await AsyncStorage.getItem(`push:notifiedIds:v1:${LOCAL}`)) ?? '[]')).toEqual(['team/m1', 'm1']);
+  });
+
   it('leaves recording the notified message to the native side, which posts it once', async () => {
     // A native side that records nothing: whatever is in the ring after the
     // push, the push task wrote it.
@@ -423,7 +434,7 @@ describe('pushBackgroundTask notifications', () => {
 
       // The first says that something came; the second names it.
       const ids = showNotification.mock.calls.map((call) => ((call as unknown[])[0] as { notificationId: string }).notificationId);
-      expect(ids).toEqual([`mail-unknown:${LOCAL}`, 'mail:before', 'mail:after']);
+      expect(ids).toEqual([`mail-unknown:${LOCAL}`, `mail:before:jmap-primary:${LOCAL}`, `mail:after:jmap-primary:${LOCAL}`]);
     });
   });
 

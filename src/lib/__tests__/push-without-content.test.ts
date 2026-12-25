@@ -335,12 +335,17 @@ describe('the rule for groups, several messages, older notifications and the cac
     vi.mocked(Notifications.getPresentedNotificationsAsync).mockResolvedValue([
       foreign('mail:old1', 11),
       foreign('mail:somebody-elses', 12),
+      foreign(`mail:old2:jmap-primary:${LOCAL}`, 14),
+      foreign('mail:old2:jmap-primary:bob@other.example.net:8443', 15),
       foreign('bulwark-mail:' + LOCAL, 13),
       { request: { identifier: 'calendar-reminder-1' } },
     ] as never);
     await seedCache({ [LOCAL]: cacheEntry(orgPolicy({ devices: { pushWithoutContent: true } })) });
     await push(['m1']);
-    expect(vi.mocked(Notifications.dismissNotificationAsync).mock.calls).toEqual([[foreign('mail:old1', 11).request.identifier]]);
+    expect(vi.mocked(Notifications.dismissNotificationAsync).mock.calls).toEqual([
+      [foreign('mail:old1', 11).request.identifier],
+      [foreign(`mail:old2:jmap-primary:${LOCAL}`, 14).request.identifier],
+    ]);
 
     // Without the rule they stay.
     vi.mocked(Notifications.dismissNotificationAsync).mockClear();
