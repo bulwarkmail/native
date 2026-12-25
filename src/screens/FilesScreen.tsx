@@ -29,8 +29,7 @@ import {
 } from '../components/icons';
 import ActionListSheet, { type ActionListItem } from '../components/contacts/ActionListSheet';
 import { useFocusEffect } from '@react-navigation/native';
-import { File, Paths } from 'expo-file-system';
-import * as Sharing from 'expo-sharing';
+import { File } from 'expo-file-system';
 
 // expo-document-picker is loaded lazily on first upload. Its native module
 // is registered at app launch via Expo autolinking; on builds that predate
@@ -64,7 +63,7 @@ import {
 } from '../lib/files-trash';
 import { toast } from '../stores/toast-store';
 import { jmapClient, SessionSupersededError } from '../api/jmap-client';
-import { downloadAttachment, shareAttachment } from '../lib/email-export';
+import { downloadAttachment, shareAttachment, shareBytes } from '../lib/email-export';
 import { assertCanDownload } from '../lib/download-guard';
 import { zipFiles } from '../lib/files-zip';
 import { getUniqueName } from '../lib/filenode-name';
@@ -629,14 +628,8 @@ export default function FilesScreen() {
       assertCanDownload();
       const bytes = await zipFiles(entries, (count) => setBatchBusy(`${count}/${entries.length}`));
       const baseName = rows.length === 1 ? rows[0].name : (path[path.length - 1]?.name ?? rootLabel);
-      const dest = new File(Paths.cache, `${baseName.replace(/[\\/:*?"<>|]/g, '_')}.zip`);
-      if (dest.exists) dest.delete();
-      dest.create();
-      dest.write(bytes);
-      if (!(await Sharing.isAvailableAsync())) {
-        throw new Error(t('files.share_unavailable', 'Sharing is not available on this device'));
-      }
-      await Sharing.shareAsync(dest.uri, { mimeType: 'application/zip', dialogTitle: dest.name });
+      // Cut before the extension: a name made shorter later would lose it.
+      await shareBytes(bytes, `${baseName.slice(0, 100)}.zip`, 'application/zip', { forceSheet: true });
     } catch (e) {
       const detail = e instanceof SessionSupersededError ? undefined : e instanceof Error ? e.message : String(e);
       Alert.alert(t('files.download_error', 'Failed to download'), detail);
