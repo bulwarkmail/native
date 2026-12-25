@@ -8,6 +8,7 @@ vi.mock('../retroactive-run', () => ({ executeRetroPlan: (...args: unknown[]) =>
 vi.mock('../../../api/jmap-client', () => ({ jmapClient: { accountId: 'acc' } }));
 
 const { appliesToExisting, applyRuleToScope, planMatched, trashedBy, skipsJunk } = await import('../rule-scope');
+const { jmapClient } = await import('../../../api/jmap-client');
 
 function rule(overrides: Partial<FilterRule>): FilterRule {
   return {
@@ -139,6 +140,23 @@ describe('applying a rule to mail already received', () => {
     const target = { client: { queryEmailFields }, accountId: 'acc-2', mailboxes } as unknown as QuickRuleTarget;
     await applyRuleToScope(target, rule({ actions: [{ type: 'mark_read' }] }), 'all', null);
     expect(executePlan).toHaveBeenCalledWith({ ids: ['u'], steps: [{ kind: 'mark_read', ids: ['u'] }] }, 'acc-2');
+  });
+
+  it('changes nothing once another account is open', async () => {
+    const served = jmapClient as unknown as Record<string, unknown>;
+    Object.assign(served, { isConnected: true, username: 'me', serverUrl: 'https://a.example' });
+    const records = [{ id: 'u', mailboxIds: { inbox: true }, keywords: {}, 'header:From:asAddresses:all': [[{ name: '', email: 'north@x.example' }]] }];
+    const queryEmailFields = vi.fn(async (_filter: unknown) => {
+      served.serverUrl = 'https://b.example';
+      return records;
+    });
+    const target = { client: { queryEmailFields }, accountId: 'acc', mailboxes } as unknown as QuickRuleTarget;
+    try {
+      await expect(applyRuleToScope(target, rule({ actions: [{ type: 'mark_read' }] }), 'all', null)).rejects.toThrow('switched');
+      expect(executePlan).not.toHaveBeenCalled();
+    } finally {
+      for (const key of ['isConnected', 'username', 'serverUrl']) delete served[key];
+    }
   });
 
   it('does nothing for new mail only', async () => {

@@ -1,5 +1,7 @@
 import type { FilterAction, FilterRule } from './types';
 import type { Mailbox } from '../../api/types';
+import { jmapClient } from '../../api/jmap-client';
+import { stayInLogin } from '../login-guard';
 import { executeRetroPlan } from './retroactive-run';
 import type { RetroPlan, RetroStep } from './retroactive';
 import { findRuleMatches, previewPlan, type RulePreviewTarget } from './rule-preview';
@@ -114,13 +116,21 @@ export function trashedBy(plan: RetroPlan, mailboxes: Mailbox[]): number {
   return ids.size;
 }
 
+/**
+ * Run `rule` over the mail already received; the number of messages it changed.
+ * `stay` (lib/login-guard) throws once another login is served than the one the
+ * rule was saved in: the ids found name other messages there.
+ */
 export async function applyRuleToScope(
   target: QuickRuleTarget,
   rule: FilterRule,
   scope: ApplyScope,
   folderId: string | null,
+  stay: () => void = stayInLogin(jmapClient),
 ): Promise<number> {
+  stay();
   const plan = await planRuleForScope(target, rule, scope, folderId);
+  stay();
   if (plan.steps.length > 0) await executeRetroPlan(plan, target.accountId);
   return plan.ids.length;
 }

@@ -65,7 +65,7 @@ describe('running a rule over the Inbox', () => {
     const settings = readFileSync(join(__dirname, '../../../components/settings/FilterSettings.tsx'), 'utf-8');
     expect(settings).toMatch(/offerApplyToExisting=\{!!inboxOffer\}/);
     expect(settings).toMatch(/if \(!saved \|\| scope === 'new' \|\| !inboxOffer\) return;/);
-    expect(settings).toMatch(/await applyRuleToScope\(inboxOffer\.target, rule, scope, inboxOffer\.inbox\.id\)/);
+    expect(settings).toMatch(/await applyRuleToScope\(inboxOffer\.target, rule, scope, inboxOffer\.inbox\.id, stay\)/);
   });
 
   it('opens Filters before the session is up again after a cold start', () => {

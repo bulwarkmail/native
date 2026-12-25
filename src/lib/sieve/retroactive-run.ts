@@ -4,6 +4,7 @@
 // changes go out as Email/set patches.
 import { jmapClient } from '../../api/jmap-client';
 import { keywordPointer, mailboxPointer } from '../../api/patch-pointer';
+import { stayInLogin } from '../login-guard';
 import type { FilterRule } from './types';
 import {
   planRetroactive, retroactiveSupport, retroProperties, retroQueryFilter, toRetroMessage,
@@ -81,10 +82,12 @@ export async function executeRetroPlan(
   plan: RetroPlan, accountId: string = jmapClient.accountId, send: Request = request(),
 ): Promise<void> {
   const size = Math.max(1, jmapClient.getMaxObjectsInSet());
+  const stay = stayInLogin(jmapClient);
   for (const step of plan.steps) {
     const patch = stepPatch(step);
     for (let i = 0; i < step.ids.length; i += size) {
       const ids = step.ids.slice(i, i + size);
+      stay();
       const res = await send([['Email/set', { accountId, update: Object.fromEntries(ids.map((id) => [id, patch])) }, '0']]);
       const [name, body] = res.methodResponses[0] ?? [];
       if (name !== 'Email/set') throw methodError('Email/set', body ?? {});
