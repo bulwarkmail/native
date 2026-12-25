@@ -33,7 +33,7 @@ vi.mock('../../../stores/settings-store', () => {
 });
 vi.mock('../../../stores/auth-store', async () => {
   const { create } = await import('zustand');
-  return { useAuthStore: create(() => ({ activeAccountId: 'a@one.example', session: null, signInAgain: vi.fn() })) };
+  return { useAuthStore: create(() => ({ activeAccountId: 'a@one.example', session: null, isLoading: false, signInAgain: vi.fn() })) };
 });
 const client = vi.hoisted(() => ({
   currentSession: null as object | null,
@@ -63,9 +63,11 @@ vi.mock('../../../api/account-security', () => ({
   removeAppPassword: vi.fn(), createApiKey: vi.fn(), removeApiKey: vi.fn(),
 }));
 
-import { render, renderHook, textOf, unmountAllHooks, waitFor } from '../../email/structured-mail/__tests__/render-native';
+import { Alert } from 'react-native';
+import { byLabel, render, renderHook, textOf, unmountAllHooks, waitFor } from '../../email/structured-mail/__tests__/render-native';
 import { AccountSecuritySettings } from '../AccountSecuritySettings';
 import { useAuthStore } from '../../../stores/auth-store';
+import { fetchAuthInfo, removeAppPassword } from '../../../api/account-security';
 
 type Element = React.ReactElement<{ children?: React.ReactNode }>;
 
@@ -76,11 +78,19 @@ function accountPart(page: Element): Element {
   return parts[0];
 }
 
+function openAccountPart() {
+  const Part = accountPart(renderHook(() => AccountSecuritySettings() as Element).current).type as () => Element;
+  const part = renderHook(() => Part());
+  const tree = () => render(createElement(Fragment, null, part.current));
+  return { tree, text: () => textOf(tree()) };
+}
+
 const setAuth = (patch: object) => useAuthStore.setState(patch as never);
 
 beforeEach(() => {
-  client.currentSession = null;
-  setAuth({ activeAccountId: 'a@one.example', session: null });
+  Object.assign(client, { currentSession: null, username: 'a', serverUrl: 'https://one.example' });
+  setAuth({ activeAccountId: 'a@one.example', session: null, isLoading: false });
+  vi.mocked(fetchAuthInfo).mockClear();
 });
 afterEach(() => unmountAllHooks());
 
@@ -93,14 +103,45 @@ describe('the account settings on the Security page', () => {
   });
 
   it('load once the session is there', async () => {
-    const Part = accountPart(renderHook(() => AccountSecuritySettings() as Element).current).type as () => Element;
-    const part = renderHook(() => Part());
-    const text = () => textOf(render(createElement(Fragment, null, part.current)));
+    const { text } = openAccountPart();
     expect(text()).toContain('You are offline');
 
     client.currentSession = {};
     setAuth({ session: {} });
     await waitFor(() => expect(text()).toContain('Laptop'));
     expect(text()).not.toContain('You are offline');
+  });
+
+  it('wait for a switch under way, and load when it failed', async () => {
+    Object.assign(client, { currentSession: {}, username: 'b', serverUrl: 'https://two.example' });
+    setAuth({ session: {}, isLoading: true });
+    const { text } = openAccountPart();
+    expect(fetchAuthInfo).not.toHaveBeenCalled();
+    expect(text()).not.toContain('You are offline');
+
+    Object.assign(client, { username: 'a', serverUrl: 'https://one.example' });
+    setAuth({ isLoading: false });
+    await waitFor(() => expect(text()).toContain('Laptop'));
+  });
+
+  it('change nothing in the account the client went on to', async () => {
+    client.currentSession = {};
+    setAuth({ session: {} });
+    const { tree, text } = openAccountPart();
+    await waitFor(() => expect(text()).toContain('Laptop'));
+    const remove = async () => {
+      vi.mocked(Alert.alert).mockClear();
+      byLabel(tree(), 'Remove')[0].props.onPress();
+      await vi.mocked(Alert.alert).mock.calls[0][2]![1].onPress!();
+    };
+
+    Object.assign(client, { username: 'b', serverUrl: 'https://two.example' });
+    await remove();
+    expect(removeAppPassword).not.toHaveBeenCalled();
+    expect(Alert.alert).toHaveBeenLastCalledWith('Could not remove', expect.any(String));
+
+    Object.assign(client, { username: 'a', serverUrl: 'https://one.example' });
+    await remove();
+    expect(removeAppPassword).toHaveBeenCalledWith('1');
   });
 });
