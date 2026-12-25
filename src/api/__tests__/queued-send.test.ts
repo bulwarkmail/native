@@ -35,9 +35,9 @@ const PAYLOAD = {
   requestDsn: true,
 } as unknown as QueuedSendPayload;
 
-const found = (list: Array<{ id: string; keywords?: Record<string, boolean>; messageId?: string[] }>) => ({
+const found = (list: Array<{ id: string; keywords?: Record<string, boolean>; messageId?: string[] }>, total = list.length) => ({
   methodResponses: [
-    ['Email/query', { ids: list.map((e) => e.id) }, '0'],
+    ['Email/query', { ids: list.map((e) => e.id), total }, '0'],
     ['Email/get', { list }, '1'],
   ],
 });
@@ -159,6 +159,15 @@ describe('takeBackQueuedSend', () => {
 });
 
 describe('findCopiesByMessageId', () => {
+  it('finds a copy past the first page a server gives', async () => {
+    mockRequest
+      .mockResolvedValueOnce(found([{ id: 'new', keywords: {}, messageId: ['later@x.de'] }], 2))
+      .mockResolvedValueOnce(found([{ id: 'sent-1', keywords: {}, messageId: ['m1@x.de'] }], 2));
+    const copies = await findCopiesByMessageId('m1@x.de', { mailboxIds: ['sent'], since: 0 });
+    expect(copies.map((c) => c.id)).toEqual(['sent-1']);
+    expect(mockRequest.mock.calls.map(([calls]) => calls[0][1].position)).toEqual([0, 1]);
+  });
+
   it('reads the recent messages of Sent and Drafts and keeps exact matches only', async () => {
     mockRequest.mockResolvedValueOnce(found([
       { id: 'a', keywords: {}, messageId: ['m1@x.de'] },

@@ -15,15 +15,19 @@ import { classifySendFailure, holdForScheduled, verdictFromCopies, type CopyVerd
 
 /** How far before the queueing a copy can be dated (the server's clock may differ). */
 const CLOCK_SKEW_MS = 10 * 60_000;
-/** Messages filed in Sent and Drafts since the queueing that are compared. */
-const LOOKUP_LIMIT = 200;
+/** Messages filed in Sent and Drafts since the queueing that are compared at a time. */
+const LOOKUP_PAGE = 200;
+/** Pages read before the lookup gives up without an answer. */
+const LOOKUP_MAX_PAGES = 25;
 
 /**
  * The messages in the given folders of `accountId` whose Message-ID is
  * `messageId`, filed since `since` (ms). Not a header search: Stalwart
  * answers `{ header: ['Message-ID', …] }` from its full-text index, which
  * lags behind (0.16.27 and 1.0.1 found nothing seconds after the send), so
- * the folders' recent messages are read and compared instead.
+ * the folders' recent messages are read and compared instead, page by page to
+ * the end: the copy is among the oldest, and a server may give fewer than asked
+ * for. Throws when there are too many to tell.
  */
 export async function findCopiesByMessageId(
   messageId: string,
@@ -40,23 +44,42 @@ export async function findCopiesByMessageId(
     operator: 'AND',
     conditions: [{ after: new Date(opts.since - CLOCK_SKEW_MS).toISOString() }, inFolders],
   };
-  const res = await jmapClient.request([
-    ['Email/query', {
-      accountId: account, filter, sort: [{ property: 'receivedAt', isAscending: false }], limit: LOOKUP_LIMIT,
-    }, '0'],
-    ['Email/get', {
-      accountId: account,
-      '#ids': { resultOf: '0', name: 'Email/query', path: '/ids' },
-      properties: ['id', 'keywords', 'messageId'],
-    }, '1'],
-  ]);
-  requireMethodResult(res, '0', 'Email/query');
-  const list = (requireMethodResult(res, '1', 'Email/get').list ?? []) as Array<{
-    id: string; keywords?: Record<string, boolean>; messageId?: string[] | null;
-  }>;
-  return list
-    .filter((e) => (e.messageId ?? []).some((m) => stripMessageIdBrackets(m) === id))
-    .map((e) => ({ id: e.id, keywords: e.keywords ?? {} }));
+  const stay = stayInLogin(jmapClient);
+  const limit = Math.min(LOOKUP_PAGE, jmapClient.getMaxObjectsInGet?.() ?? LOOKUP_PAGE);
+  const copies: FoundCopy[] = [];
+  let position = 0;
+  for (let page = 0; page < LOOKUP_MAX_PAGES; page++) {
+    stay();
+    const res = await jmapClient.request([
+      ['Email/query', {
+        accountId: account,
+        filter,
+        sort: [{ property: 'receivedAt', isAscending: false }],
+        position,
+        limit,
+        calculateTotal: true,
+      }, '0'],
+      ['Email/get', {
+        accountId: account,
+        '#ids': { resultOf: '0', name: 'Email/query', path: '/ids' },
+        properties: ['id', 'keywords', 'messageId'],
+      }, '1'],
+    ]);
+    const query = requireMethodResult(res, '0', 'Email/query');
+    const list = (requireMethodResult(res, '1', 'Email/get').list ?? []) as Array<{
+      id: string; keywords?: Record<string, boolean>; messageId?: string[] | null;
+    }>;
+    for (const e of list) {
+      if (!(e.messageId ?? []).some((m) => stripMessageIdBrackets(m) === id)) continue;
+      if (!copies.some((c) => c.id === e.id)) copies.push({ id: e.id, keywords: e.keywords ?? {} });
+    }
+    const got = ((query.ids as string[] | undefined) ?? []).length;
+    position += got;
+    if (got === 0 || (got < limit && typeof query.total === 'number' && position >= query.total)) return copies;
+  }
+  // A copy that went out answers it; without one it may be further on.
+  if (copies.some((c) => !c.keywords?.$draft)) return copies;
+  throw new Error('Too many messages to tell whether this one was already sent');
 }
 
 export type QueuedSendOutcome =
