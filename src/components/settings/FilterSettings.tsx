@@ -240,12 +240,17 @@ export function FilterSettings({ onOpenVacation }: FilterSettingsProps = {}) {
   );
 
   const handleSaveRule = useCallback((rule: FilterRule, options?: { applyTo: ApplyScope }) => {
-    const previous = useFilterStore.getState().rules;
+    const previous = editingRule && useFilterStore.getState().rules.find((r) => r.id === rule.id);
     if (editingRule) updateRule(rule.id, rule);
     else addRule(rule);
     setShowRuleModal(false);
     setEditingRule(undefined);
-    void persist(() => useFilterStore.setState({ rules: previous })).then(async (saved) => {
+    // Only this rule goes back: the others may have changed since.
+    void persist(() => useFilterStore.setState((s) => ({
+      rules: previous
+        ? s.rules.map((r) => (r.id === rule.id ? previous : r))
+        : s.rules.filter((r) => r.id !== rule.id),
+    }))).then(async (saved) => {
       const scope = options?.applyTo ?? 'new';
       if (!saved || scope === 'new' || !inboxOffer) return;
       const progress = toast.info(t('settings.filters.editor.applying', undefined, { name: rule.name }));

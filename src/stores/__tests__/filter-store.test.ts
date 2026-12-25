@@ -407,6 +407,21 @@ describe('deleteRuleNow', () => {
     expect(api.updateSieveScript).toHaveBeenCalledTimes(2);
   });
 
+  it('Undo brings back that rule alone and keeps what changed since', async () => {
+    const c = makeRule({ id: 'c', name: 'C' });
+    serveScript([a, b, c]);
+    await useFilterStore.getState().selectAccount(null);
+    api.updateSieveScript.mockResolvedValue(undefined);
+    const undo = await useFilterStore.getState().deleteRuleNow('b');
+
+    useFilterStore.getState().toggleRule('c');
+    useFilterStore.getState().addRule(makeRule({ id: 'd', name: 'D' }));
+    await useFilterStore.getState().saveFilters();
+    expect(await undo!()).toBe(true);
+    expect(useFilterStore.getState().rules.map((r) => [r.id, r.enabled]))
+      .toEqual([['a', true], ['b', true], ['c', false], ['d', true]]);
+  });
+
   it('keeps the rule when the save fails', async () => {
     serveScript([a, b]);
     await useFilterStore.getState().selectAccount(null);

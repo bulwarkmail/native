@@ -78,9 +78,10 @@ interface FilterStore {
   /**
    * Delete a rule and save at once, as the webmail does with an Undo (R3).
    * Resolves to the undo, or null when there is no such rule; throws, with
-   * the rules put back, when the save fails. The undo puts the rules back as
-   * they were and saves again; it resolves false when there is nothing to
-   * undo any more (the rule is back, or another account's filters show).
+   * the rule put back, when the save fails. The undo puts that rule alone
+   * back, below the closest rule that stood above it, and saves again; it
+   * resolves false when there is nothing to undo any more (the rule is back,
+   * the script is edited by hand now, or another account's filters show).
    */
   deleteRuleNow: (ruleId: string) => Promise<(() => Promise<boolean>) | null>;
   reorderRules: (ruleIds: string[]) => void;
@@ -295,22 +296,31 @@ export const useFilterStore = create<FilterStore>()((set, get) => ({
   deleteRuleNow: async (ruleId) => {
     const before = get().rules;
     const account = get().selectedAccountId;
-    if (!before.some((r) => r.id === ruleId && r.origin !== 'external' && r.origin !== 'opaque')) return null;
+    const index = before.findIndex((r) => r.id === ruleId && r.origin !== 'external' && r.origin !== 'opaque');
+    if (index < 0) return null;
+    const deleted = before[index];
+    const above = new Set(before.slice(0, index).map((r) => r.id));
+    // The other rules may have changed since, so only this one goes back.
+    const putBack = (): boolean => {
+      const { rules, isOpaque, selectedAccountId } = get();
+      if (selectedAccountId !== account || isOpaque || rules.some((r) => r.id === ruleId)) return false;
+      const at = rules.reduce((last, r, i) => (above.has(r.id) ? i + 1 : last), 0);
+      set({ rules: [...rules.slice(0, at), deleted, ...rules.slice(at)] });
+      return true;
+    };
     get().deleteRule(ruleId);
     try {
       await get().saveFilters();
     } catch (error) {
-      set({ rules: before });
+      putBack();
       throw error;
     }
     return async () => {
-      if (get().selectedAccountId !== account || get().rules.some((r) => r.id === ruleId)) return false;
-      const current = get().rules;
-      set({ rules: before });
+      if (!putBack()) return false;
       try {
         await get().saveFilters();
       } catch (error) {
-        set({ rules: current });
+        if (get().selectedAccountId === account) get().deleteRule(ruleId);
         throw error;
       }
       return true;
@@ -326,7 +336,10 @@ export const useFilterStore = create<FilterStore>()((set, get) => ({
       );
       const external = state.rules.filter((r) => r.origin === 'external' || r.origin === 'opaque');
       const reordered = ruleIds.map((id) => bulwarkMap.get(id)).filter(Boolean) as FilterRule[];
-      return { rules: [...reordered, ...external] };
+      // A rule added since the order was read stays, at the end where it was added.
+      const named = new Set(ruleIds);
+      const others = [...bulwarkMap.values()].filter((r) => !named.has(r.id));
+      return { rules: [...reordered, ...others, ...external] };
     });
   },
 
