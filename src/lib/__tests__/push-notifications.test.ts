@@ -138,6 +138,11 @@ vi.mock('../../api/push', () => ({
   updatePushSubscription: vi.fn(async () => undefined),
 }));
 
+vi.mock('../random', async (importOriginal) => {
+  const real = await importOriginal<typeof import('../random')>();
+  return { ...real, randomHex: vi.fn(real.randomHex) };
+});
+
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import {
   setupPushNotifications,
@@ -176,6 +181,7 @@ import { jmapClient } from '../../api/jmap-client';
 import { NativeModules } from 'react-native';
 import { generateAccountId } from '../account-utils';
 import { reconcileServerFingerprint } from '../server-change';
+import { randomHex } from '../random';
 
 const OUR_DCID = 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
 const ACCOUNT_ID = generateAccountId('user@example.com', 'https://mail.example.com');
@@ -531,6 +537,19 @@ describe('setupPushNotifications subscription shape', () => {
       expect(await AsyncStorage.getItem(SUB_KEY)).toBe('new-server-id');
       expect(await readPushAccountIds()).toEqual([ACCOUNT_ID]);
     });
+  });
+
+  it('sets nothing up without a secure random source', async () => {
+    await AsyncStorage.clear();
+    vi.mocked(randomHex).mockImplementationOnce(() => {
+      throw new Error('No secure random source available');
+    });
+
+    await expect(setupPushNotifications({ relayBaseUrl: RELAY })).rejects.toThrow('No secure random source available');
+
+    expect(global.fetch).not.toHaveBeenCalled();
+    expect(createMock).not.toHaveBeenCalled();
+    expect(await AsyncStorage.getItem(deviceClientIdKey(ACCOUNT_ID))).toBeNull();
   });
 
   it('rejects plain-http relay URLs', async () => {

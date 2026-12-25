@@ -36,6 +36,7 @@ import { storedCredentialsKey } from '../api/jmap-client';
 import { apnsEnvironment, removeIosPushAccount, writeIosPushAccount } from './ios-push-shared';
 import { readArchiveEnabledFor } from './archive-gate';
 import { policySubjectFromSession, pushRuleEmails, pushWithoutContent, sanitizePolicy } from './org-policy';
+import { randomHex } from './random';
 import {
   getUnifiedPushDistributors,
   getUnifiedPushEndpoint,
@@ -897,21 +898,11 @@ function subscriptionError(err: unknown, relayBaseUrl: string): PushSetupError {
   );
 }
 
-function randomClientId(): string {
-  const bytes = new Uint8Array(16);
-  if (globalThis.crypto?.getRandomValues) {
-    globalThis.crypto.getRandomValues(bytes);
-  } else {
-    for (let i = 0; i < bytes.length; i++) bytes[i] = Math.floor(Math.random() * 256);
-  }
-  return Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
-}
-
 async function getOrCreateDeviceClientId(accountId: string): Promise<string> {
   const key = deviceClientIdKey(accountId);
   const existing = await AsyncStorage.getItem(key);
   if (existing) return existing;
-  const next = randomClientId();
+  const next = randomHex(16);
   await AsyncStorage.setItem(key, next);
   return next;
 }
