@@ -40,6 +40,14 @@ describe('search filter sheet', () => {
     expect(filterSheetFrame(615, 24, 48, 300, 16, 300)).toEqual({ paddingTop: 40, paddingBottom: 64, maxHeight: 511 });
   });
 
+  it('applies text still waiting for its pause when the sheet closes', () => {
+    const list = read('screens/EmailListScreen.tsx').replace(/\r\n/g, '\n');
+    expect(list).toMatch(/const closeFilterMenu = \(\) => \{\n\s+for \(const commit of \[\.\.\.waitingFilterCommits\.current\]\) commit\(\);/);
+    expect(list.match(/waiting=\{waitingFilterCommits\}/g)).toHaveLength((list.match(/<DebouncedFilterInput\n/g) ?? []).length);
+    // Every way out of the sheet goes through it.
+    expect(list.match(/setFilterMenuOpen\(false\)/g)).toHaveLength(1);
+  });
+
   it('wires the helpers into the list screen', () => {
     const list = read('screens/EmailListScreen.tsx');
     expect(list).toMatch(/accessibilityLabel=\{filterButtonLabel\(activeFilterCount, t\)\}/);

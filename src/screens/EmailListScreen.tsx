@@ -491,11 +491,14 @@ const EmailListItem = React.memo(function EmailListItem({
 function DebouncedFilterInput({
   value,
   onCommit,
+  waiting,
   accessibilityLabel,
   ...props
 }: Omit<React.ComponentProps<typeof TextInput>, 'value' | 'onChangeText' | 'accessibilityLabel'> & {
   value: string;
   onCommit: (value: string) => void;
+  /** Commits of the text still waiting for its pause: closing the sheet runs them. */
+  waiting: React.RefObject<Set<() => void>>;
   /** The field's name for screen readers: its label sits beside it as separate Text. */
   accessibilityLabel: string;
 }) {
@@ -505,9 +508,15 @@ function DebouncedFilterInput({
   commitRef.current = onCommit;
   React.useEffect(() => {
     if (text === value) return undefined;
-    const id = setTimeout(() => commitRef.current(text), 600);
-    return () => clearTimeout(id);
-  }, [text, value]);
+    const commits = waiting.current;
+    const commit = () => commitRef.current(text);
+    const id = setTimeout(commit, 600);
+    commits.add(commit);
+    return () => {
+      clearTimeout(id);
+      commits.delete(commit);
+    };
+  }, [text, value, waiting]);
   return (
     <TextInput
       {...props}
@@ -1494,7 +1503,8 @@ export default function EmailListScreen({
   };
 
   const setFilterField = (key: keyof EmailFilters, value: string | undefined) => {
-    const updated: EmailFilters = { ...filters };
+    // Read now: closing the sheet can set several fields in one go.
+    const updated: EmailFilters = { ...useEmailStore.getState().filters };
     if (!value) delete updated[key];
     else (updated as Record<string, unknown>)[key] = value;
     setFilters(updated);
@@ -1540,7 +1550,9 @@ export default function EmailListScreen({
       </View>
     );
   };
+  const waitingFilterCommits = React.useRef(new Set<() => void>());
   const closeFilterMenu = () => {
+    for (const commit of [...waitingFilterCommits.current]) commit();
     setDatePickerField(null);
     setFilterMenuOpen(false);
   };
@@ -2407,6 +2419,7 @@ export default function EmailListScreen({
                       <DebouncedFilterInput
                         value={filters.from ?? ''}
                         onCommit={(v) => setFilterField('from', v)}
+                        waiting={waitingFilterCommits}
                         accessibilityLabel={t('advanced_search.from', 'From')}
                         placeholder={t('advanced_search.from_placeholder', 'Sender email or name')}
                         placeholderTextColor={c.textMuted}
@@ -2420,6 +2433,7 @@ export default function EmailListScreen({
                       <DebouncedFilterInput
                         value={filters.to ?? ''}
                         onCommit={(v) => setFilterField('to', v)}
+                        waiting={waitingFilterCommits}
                         accessibilityLabel={t('advanced_search.to', 'To')}
                         placeholder={t('advanced_search.to_placeholder', 'Recipient email or name')}
                         placeholderTextColor={c.textMuted}
@@ -2435,6 +2449,7 @@ export default function EmailListScreen({
                     <DebouncedFilterInput
                       value={filters.subject ?? ''}
                       onCommit={(v) => setFilterField('subject', v)}
+                      waiting={waitingFilterCommits}
                       accessibilityLabel={t('advanced_search.subject', 'Subject')}
                       placeholder={t('advanced_search.subject_placeholder', 'Subject contains...')}
                       placeholderTextColor={c.textMuted}
@@ -2447,6 +2462,7 @@ export default function EmailListScreen({
                     <DebouncedFilterInput
                       value={filters.body ?? ''}
                       onCommit={(v) => setFilterField('body', v)}
+                      waiting={waitingFilterCommits}
                       accessibilityLabel={t('advanced_search.body', 'Body')}
                       placeholder={t('advanced_search.body_placeholder', 'Body contains...')}
                       placeholderTextColor={c.textMuted}
@@ -2566,6 +2582,7 @@ export default function EmailListScreen({
                           <DebouncedFilterInput
                             value={filters.minSizeKb ?? ''}
                             onCommit={(v) => setFilterField('minSizeKb', v.trim())}
+                            waiting={waitingFilterCommits}
                             placeholder={t('advanced_search.size_min', 'Larger than (KB)')}
                             accessibilityLabel={t('advanced_search.size_min', 'Larger than (KB)')}
                             placeholderTextColor={c.textMuted}
@@ -2579,6 +2596,7 @@ export default function EmailListScreen({
                           <DebouncedFilterInput
                             value={filters.maxSizeKb ?? ''}
                             onCommit={(v) => setFilterField('maxSizeKb', v.trim())}
+                            waiting={waitingFilterCommits}
                             placeholder={t('advanced_search.size_max', 'Smaller than (KB)')}
                             accessibilityLabel={t('advanced_search.size_max', 'Smaller than (KB)')}
                             placeholderTextColor={c.textMuted}
