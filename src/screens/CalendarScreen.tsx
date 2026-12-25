@@ -937,8 +937,10 @@ export default function CalendarScreen() {
         await updateEvent(event.id, fields);
         setDetailEvent((current) => (current?.id === event.id ? { ...current, ...fields } : current));
         toast.success(t('calendar.detail.note_saved', 'Note saved'));
+        return true;
       } catch (err) {
         reportError(err);
+        return false;
       }
     },
     [updateEvent, reportError, t],

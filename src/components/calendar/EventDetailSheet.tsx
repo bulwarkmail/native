@@ -91,7 +91,8 @@ interface EventDetailSheetProps {
   onCopyLink?: (event: CalendarEvent, link: string) => void;
   onRsvp?: (event: CalendarEvent, participantId: string, status: RsvpStatus) => void | Promise<void>;
   /** Append a quick note to the description (webmail's "Add note"); offered where the event can be edited. */
-  onSaveNote?: (event: CalendarEvent, note: string) => Promise<void>;
+  /** False when the note could not be saved; its text then stays in the field. */
+  onSaveNote?: (event: CalendarEvent, note: string) => Promise<boolean>;
 }
 
 function formatRange(event: CalendarEvent, timeFormat: TimeFormat | undefined, locale: Locale): string {
@@ -268,7 +269,7 @@ export function EventDetailSheet({
     if (!event || !onSaveNote || !note || noteBusy) return;
     setNoteBusy(true);
     try {
-      await onSaveNote(event, note);
+      if (!(await onSaveNote(event, note))) return;
       setNoteText('');
       setNoteOpen(false);
     } finally {
