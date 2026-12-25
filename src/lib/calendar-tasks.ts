@@ -71,12 +71,13 @@ export function expandTaskOccurrences(tasks: CalendarEvent[], rangeStart: Date, 
     if (Number.isNaN(due.getTime())) continue;
     const overrides = (task.recurrenceOverrides || {}) as Record<string, TaskOverride>;
     const seen = new Set<string>();
+    const given = new Set<string>();
     for (const rule of task.recurrenceRules) {
       for (const date of generateDates(due, rule, from, until, true)) {
-        const key = format(date, 'yyyy-MM-dd');
-        if (seen.has(key)) continue;
-        seen.add(key);
+        seen.add(format(date, 'yyyy-MM-dd'));
         const recurrenceId = taskRecurrenceId(task, date);
+        if (given.has(recurrenceId)) continue;
+        given.add(recurrenceId);
         const override = findTaskOverride(overrides, recurrenceId);
         if (override?.excluded) continue;
         out.push(occurrence(task, date, recurrenceId, override));

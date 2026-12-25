@@ -105,6 +105,36 @@ describe('weekly on several weekdays every few weeks', () => {
   });
 });
 
+describe('a rule that names several times of day', () => {
+  const startsOf = (start: string, rule: RecurrenceRule, to = '2026-05-01T00:00:00') =>
+    expandRecurringEvents([ev({ start, recurrenceRules: [rule] })], '2026-04-01T00:00:00', to).map((e) => e.start);
+
+  it('gives each of them on every day, up to the count', () => {
+    expect(startsOf('2026-04-06T09:00:00', { frequency: 'daily', byHour: [17, 9], count: 5 })).toEqual([
+      '2026-04-06T09:00:00', '2026-04-06T17:00:00', '2026-04-07T09:00:00', '2026-04-07T17:00:00', '2026-04-08T09:00:00',
+    ]);
+    expect(startsOf('2026-04-06T09:15:00', { frequency: 'weekly', byHour: [9, 10], byMinute: [15, 45], count: 5 })).toEqual([
+      '2026-04-06T09:15:00', '2026-04-06T09:45:00', '2026-04-06T10:15:00', '2026-04-06T10:45:00', '2026-04-13T09:15:00',
+    ]);
+  });
+
+  it('starts within the first day and ends within the last', () => {
+    expect(startsOf('2026-04-06T17:00:00', { frequency: 'daily', byHour: [9, 17], until: '2026-04-07T12:00:00' }))
+      .toEqual(['2026-04-06T17:00:00', '2026-04-07T09:00:00']);
+  });
+
+  it('picks bySetPosition out of all times of the period', () => {
+    expect(startsOf('2026-04-06T17:00:00', { frequency: 'daily', byHour: [9, 17], bySetPosition: [-1], count: 2 }))
+      .toEqual(['2026-04-06T17:00:00', '2026-04-07T17:00:00']);
+  });
+
+  it('gives the minutes of an hourly rule', () => {
+    expect(startsOf('2026-04-06T09:30:00', { frequency: 'hourly', interval: 2, byMinute: [0, 30], count: 4 })).toEqual([
+      '2026-04-06T09:30:00', '2026-04-06T11:00:00', '2026-04-06T11:30:00', '2026-04-06T13:00:00',
+    ]);
+  });
+});
+
 describe('expandRecurringEvents - interval > 1 (#13)', () => {
   it('expands an every-5-weeks rule', () => {
     const rule: RecurrenceRule = { frequency: 'weekly', interval: 5 };

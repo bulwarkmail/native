@@ -601,13 +601,32 @@ function isSubDaily(frequency: RecurrenceRule['frequency']): boolean {
 
 /** The first moment an occurrence of the period around `anchor` can have. */
 function startOfPeriod(anchor: Date, rule: RecurrenceRule): Date {
-  if (isSubDaily(rule.frequency)) return anchor;
   switch (rule.frequency) {
+    case 'secondly': return anchor;
+    case 'minutely': return new Date(anchor.getTime() - anchor.getSeconds() * 1000);
+    case 'hourly': return new Date(anchor.getTime() - (anchor.getMinutes() * 60 + anchor.getSeconds()) * 1000);
     case 'yearly': return new Date(anchor.getFullYear(), 0, 1);
     case 'monthly': return new Date(anchor.getFullYear(), anchor.getMonth(), 1);
     case 'weekly': return startOfRuleWeek(anchor, rule);
     default: return new Date(anchor.getFullYear(), anchor.getMonth(), anchor.getDate());
   }
+}
+
+/** The times of day a rule names, addImplicitByX having filled in the start's. */
+function timesOfRule(rule: RecurrenceRule): WallTime[] {
+  const below = (limit: number, values: number[] = []) => [...new Set(values)].filter((v) => v >= 0 && v < limit);
+  return below(24, rule.byHour).flatMap((h) =>
+    below(60, rule.byMinute).flatMap((m) =>
+      below(60, rule.bySecond).map((s): WallTime => [h, m, s])));
+}
+
+/** The times an hourly or minutely rule names within the hour or minute of `at`. */
+function timesWithin(at: Date, rule: RecurrenceRule): Date[] {
+  const [, , , hour, minute, second] = wallFields(at);
+  const minutes = rule.frequency === 'hourly' ? rule.byMinute : [minute];
+  const seconds = rule.frequency === 'secondly' ? [second] : rule.bySecond;
+  return timesOfRule({ ...rule, byHour: [hour], byMinute: minutes, bySecond: seconds })
+    .map(([, m, s]) => new Date(at.getTime() + ((m - minute) * 60 + s - second) * 1000));
 }
 
 function generateCandidatesForPeriod(
@@ -618,8 +637,9 @@ function generateCandidatesForPeriod(
   timeZone?: string,
 ): Date[] {
   if (isSubDaily(rule.frequency)) {
-    const [, , , ...time] = wallFields(periodStart);
-    return matchesByX(periodStart, rule, time) ? [new Date(periodStart)] : [];
+    return timesWithin(periodStart, rule)
+      .filter((date) => matchesDay(date, rule) && matchesTime(date, rule))
+      .sort((a, b) => a.getTime() - b.getTime());
   }
   let days: Date[];
   switch (rule.frequency) {
@@ -637,13 +657,13 @@ function generateCandidatesForPeriod(
       break;
   }
 
-  // An occurrence is judged by the time it is built for: on the day of a DST
-  // gap that time does not exist and the occurrence moves past the gap
-  // (RFC 5545 3.3.5), which is still this occurrence.
-  const [, , , ...time] = wallFields(eventStart);
+  // Not checked against the rule's times again: on the day of a DST gap a
+  // time does not exist and the occurrence moves past the gap (RFC 5545
+  // 3.3.5), which is still this occurrence.
+  const times = timesOfRule(rule);
   return days
-    .filter((day) => matchesByX(day, rule, time))
-    .map((day) => occurrenceOn(day, time, eventStart, timeZone))
+    .filter((day) => matchesDay(day, rule))
+    .flatMap((day) => times.map((time) => occurrenceOn(day, time, eventStart, timeZone)))
     .sort((a, b) => a.getTime() - b.getTime());
 }
 
@@ -766,8 +786,8 @@ function startOfRuleWeek(date: Date, rule: RecurrenceRule): Date {
   return new Date(date.getFullYear(), date.getMonth(), date.getDate() - ((date.getDay() - first + 7) % 7));
 }
 
-/** Whether `rule` allows an occurrence on the day of `date` at the time given. */
-function matchesByX(date: Date, rule: RecurrenceRule, [hour, minute, second]: WallTime): boolean {
+/** Whether `rule` allows an occurrence on the day of `date`. */
+function matchesDay(date: Date, rule: RecurrenceRule): boolean {
   if (rule.byMonth?.length) {
     const month = String(date.getMonth() + 1);
     if (!rule.byMonth.some((m) => m.replace('L', '') === month)) return false;
@@ -813,9 +833,14 @@ function matchesByX(date: Date, rule: RecurrenceRule, [hour, minute, second]: Wa
       })
     ) return false;
   }
-  if (rule.byHour?.length && !rule.byHour.includes(hour)) return false;
-  if (rule.byMinute?.length && !rule.byMinute.includes(minute)) return false;
-  if (rule.bySecond?.length && !rule.bySecond.includes(second)) return false;
+  return true;
+}
+
+/** Whether `rule` allows an occurrence at the time of `date`. */
+function matchesTime(date: Date, rule: RecurrenceRule): boolean {
+  if (rule.byHour?.length && !rule.byHour.includes(date.getHours())) return false;
+  if (rule.byMinute?.length && !rule.byMinute.includes(date.getMinutes())) return false;
+  if (rule.bySecond?.length && !rule.bySecond.includes(date.getSeconds())) return false;
   return true;
 }
 
@@ -934,7 +959,7 @@ function expandByDayInMonth(
   return dates;
 }
 
-/** These weekdays over the whole year; matchesByX picks the numbered ones. */
+/** These weekdays over the whole year; matchesDay picks the numbered ones. */
 function expandByDayInYear(year: number, byDay: NDay[]): Date[] {
   const weekdays = [...new Set(byDay.map(({ day }) => day))].map((day) => ({ day }));
   return Array.from({ length: 12 }, (_, month) => expandByDayInMonth(year, month, weekdays)).flat();
