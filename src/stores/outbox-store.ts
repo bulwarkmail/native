@@ -421,11 +421,6 @@ function changeSends(accountId: string, change: (sends: QueuedSend[]) => QueuedS
   );
 }
 
-/** Put a message taken out of the queue back into the queue it came from. */
-function putSendBack(accountId: string, send: QueuedSend): Promise<void> {
-  return changeSends(accountId, (sends) => [...sends, send].sort((a, b) => a.createdAt - b.createdAt));
-}
-
 // Revert the optimistic edit the dropped op stood for: re-read the list.
 async function refreshAfterDrop(): Promise<void> {
   try {
@@ -671,7 +666,7 @@ export const useOutboxStore = create<OutboxState>((set, get) => ({
   retrySend: async (id) => {
     const accountId = get().activeAccountId;
     const send = get().sends.find((s) => s.id === id);
-    if (!accountId || !send || send.status !== 'failed') return;
+    if (!accountId || !send || send.status !== 'failed' || send.takingBack) return;
     // The attempts start over; an unconfirmed one keeps its mark, so the
     // message is looked for first.
     updateSend(accountId, { ...send, status: 'queued', attempts: 0, lastError: undefined });
@@ -683,14 +678,18 @@ export const useOutboxStore = create<OutboxState>((set, get) => ({
     const accountId = get().activeAccountId;
     const send = get().sends.find((s) => s.id === id);
     if (!accountId || !send || !canCancel(send)) return false;
-    // Out of the queue first, so a flush can't send it while it is saved.
-    removeSend(accountId, id);
+    const gone = () => {
+      removeSend(accountId, id);
+      return true;
+    };
     // Nothing reached the server: a discard needs no lookup.
-    if (!opts?.keepAsDraft && !send.maybeSent) return true;
+    if (!opts?.keepAsDraft && !send.maybeSent) return gone();
+    // It leaves the queue only once it is taken back. Until then no flush
+    // sends it, and an app killed meanwhile still has it.
+    updateSend(accountId, { ...send, status: 'failed', takingBack: true, lastError: undefined });
     const p = send.payload;
     // Each step only in the login whose Outbox the message is in.
     const stay = stayInLogin(jmapClient, accountId);
-    const before = dropsOf(accountId);
     try {
       // An attempt that may have reached the server is looked for first, as
       // before a resend: a message that went out must not come back as a
@@ -720,7 +719,7 @@ export const useOutboxStore = create<OutboxState>((set, get) => ({
               await cancelScheduledSend(found.emailSubmissionId, found.accountId);
               void notifySendCancelled('sent');
             }
-            return true;
+            return gone();
           } catch (err) {
             // The server refused the cancel: it let the message go meanwhile.
             if (!(err instanceof JMAPSetError)) throw err;
@@ -730,18 +729,22 @@ export const useOutboxStore = create<OutboxState>((set, get) => ({
         if (released) {
           flagOriginal(accountId, send);
           void notifyAlreadySent(send);
-          return true;
+          return gone();
         }
       }
-      if (!opts?.keepAsDraft) return true;
+      if (!opts?.keepAsDraft) return gone();
       if (!p.draftsMailboxId) throw new Error('No Drafts folder');
       const { saveDraftVersion } = await import('../api/email');
       stay();
       await saveDraftVersion(p.outgoing, p.draftsMailboxId, p.draftId, undefined, p.draftAccountId);
-      return true;
+      return gone();
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
-      if (dropsOf(accountId) === before) await putSendBack(accountId, { ...send, status: 'failed', lastError: message });
+      await changeSends(accountId, (sends) => (
+        sends.some((s) => s.id === id)
+          ? sends.map((s) => (s.id === id ? { ...s, status: 'failed', takingBack: undefined, lastError: message } : s))
+          : sends
+      ));
       return false;
     }
   },

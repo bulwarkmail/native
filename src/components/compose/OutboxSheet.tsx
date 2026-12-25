@@ -66,7 +66,7 @@ export function OutboxSheet({ visible, onClose }: { visible: boolean; onClose: (
           <Text style={styles.title} accessibilityRole="header">{t('outbox.title', 'Outbox')}</Text>
           <ScrollView style={styles.list}>
             {sends.map((send) => {
-              const busy = busyId === send.id || send.status === 'sending';
+              const busy = busyId === send.id || send.status === 'sending' || !!send.takingBack;
               const cancellable = canCancel(send) && busyId !== send.id;
               return (
                 <View key={send.id} style={styles.row}>
@@ -84,7 +84,7 @@ export function OutboxSheet({ visible, onClose }: { visible: boolean; onClose: (
                     </Text>
                   </View>
                   <View style={styles.actions}>
-                    {send.status === 'failed' && (
+                    {send.status === 'failed' && !send.takingBack && (
                       <Pressable
                         style={styles.action}
                         onPress={() => { void useOutboxStore.getState().retrySend(send.id); }}

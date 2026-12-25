@@ -329,6 +329,24 @@ describe('offline send queue', () => {
     expect(useOutboxStore.getState().sends[0]).toMatchObject({ id: again, status: 'failed' });
   });
 
+  it('keeps a message stored while it is moved to Drafts, and does not send it then', async () => {
+    const id = useOutboxStore.getState().enqueueSend(payload('moving'))!;
+    let saved!: () => void;
+    saveDraftVersion.mockImplementationOnce(() => new Promise((r) => { saved = () => r({ id: 'draft-2', attachments: [] }); }));
+    const moving = useOutboxStore.getState().cancelSend(id, { keepAsDraft: true });
+    await vi.waitFor(() => expect(saveDraftVersion).toHaveBeenCalledTimes(1));
+    useNetworkStore.setState({ online: true, connected: true });
+    await useOutboxStore.getState().flush();
+    expect(JSON.parse((await AsyncStorage.getItem(SENDS_KEY))!)).toMatchObject([{ id, status: 'failed' }]);
+    expect(await useOutboxStore.getState().cancelSend(id)).toBe(false);
+
+    saved();
+    expect(await moving).toBe(true);
+    expect(runQueuedSend).not.toHaveBeenCalled();
+    expect(useOutboxStore.getState().sends).toEqual([]);
+    expect(JSON.parse((await AsyncStorage.getItem(SENDS_KEY))!)).toEqual([]);
+  });
+
   it('does not turn a message an earlier attempt sent into a draft, and says it was sent', async () => {
     const id = useOutboxStore.getState().enqueueSend(payload('went-out'), { maybeSent: true })!;
     takeBackQueuedSend.mockResolvedValueOnce({ kind: 'released' });
