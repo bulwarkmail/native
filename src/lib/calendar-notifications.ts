@@ -21,6 +21,7 @@ import {
   type LoginReminders,
   type ReminderPlan,
 } from './calendar-reminder-plan';
+import { serverHostLabel } from './account-utils';
 import { composerLoginMoved, servedLoginOf } from './draft-login';
 import type { CalendarReminderTarget } from '../navigation/pending-calendar-open';
 import { onDeviceRemindersChange, remindedOnDevice } from '../device-sync/app/reminders';
@@ -178,6 +179,33 @@ function loginOf(request: Notifications.NotificationRequest): string {
   const data = request.content.data as { appAccountId?: unknown } | undefined;
   if (typeof data?.appAccountId === 'string') return data.appAccountId;
   return useAuthStore.getState().activeAccountId ?? '';
+}
+
+/**
+ * `plan` with the pending reminders of the logins it knows nothing of, such
+ * as those an earlier version scheduled. They then count among the next ones
+ * due, and stay until their account was read.
+ */
+async function withPendingReminders(plan: ReminderPlan, signedIn: ReadonlySet<string>): Promise<ReminderPlan> {
+  const found: ReminderPlan = {};
+  for (const request of await Notifications.getAllScheduledNotificationsAsync()) {
+    const key = alertKeyOf(request);
+    const login = loginOf(request);
+    const target = reminderTargetOf(request);
+    if (key === null || !target || plan[login] || !signedIn.has(login)) continue;
+    // `${event}:${alertId}:${fireTimeMs}` (buildAlertKey)
+    const [alertId, fireTime] = key.split(':').slice(-2);
+    const fireTimeMs = Number(fireTime);
+    if (!Number.isFinite(fireTimeMs)) continue;
+    const { kind, eventId, serverId, accountId, recurrenceId, startMs } = target;
+    found[login] ??= { alerts: [] };
+    if (found[login].alerts.some((alert) => alert.key === key)) continue;
+    found[login].alerts.push({
+      key, eventId, alertId, fireTimeMs, kind, serverId, accountId, recurrenceId, startMs,
+      title: request.content.title ?? '', body: request.content.body ?? '',
+    });
+  }
+  return Object.keys(found).length > 0 ? { ...plan, ...found } : plan;
 }
 
 /** Cancel the calendar reminders this app scheduled: every one, or those of the logins `of` picks. */
@@ -353,7 +381,13 @@ function withoutRemindedOnDevice(plan: ReminderPlan): ReminderPlan {
  * the new ones. Those of a login nothing is known of yet are left alone.
  */
 async function applyPlan(plan: ReminderPlan): Promise<void> {
-  const wanted = nextReminders(withoutRemindedOnDevice(plan), { now: Date.now(), horizonMs: HORIZON_MS, limit: MAX_SCHEDULED });
+  const servers = new Map(useAccountStore.getState().accounts
+    .map(({ id, serverUrl }) => [id, serverUrl ? serverHostLabel(serverUrl) : id]));
+  const wanted = nextReminders(
+    withoutRemindedOnDevice(plan),
+    { now: Date.now(), horizonMs: HORIZON_MS, limit: MAX_SCHEDULED },
+    (login) => servers.get(login) ?? login,
+  );
   const idOf = (login: string, key: string) => JSON.stringify([login, key]);
   const wantedIds = new Set(wanted.map(({ login, alert }) => idOf(login, alert.key)));
   const { locale } = useLocaleStore.getState();
@@ -366,7 +400,7 @@ async function applyPlan(plan: ReminderPlan): Promise<void> {
     if (key === null || !plan[login]) continue;
     const id = idOf(login, key);
     if (
-      wantedIds.has(id) && !isStaleLanguage(request, locale) && !isStaleDelivery(request)
+      wantedIds.has(id) && !present.has(id) && !isStaleLanguage(request, locale) && !isStaleDelivery(request)
       && !isStaleInexact(request, exact)
     ) {
       present.add(id);
@@ -408,6 +442,11 @@ export async function rescheduleCalendarNotifications(): Promise<void> {
       // Until the settings load, the switch holds its default, not the
       // user's choice.
       if (!settings.hydrated) return;
+      if (signedIn) {
+        const known = await withPendingReminders(plan, signedIn);
+        if (known !== plan) await writeReminderPlan(known);
+        plan = known;
+      }
       if (!settings.calendarNotificationsEnabled || settings.doNotDisturb) {
         await cancelAllCalendarNotifications();
         return;
@@ -532,12 +571,14 @@ export function startCalendarNotificationSync(options?: { askPermission?: boolea
   // Invitations, changes and cancellations others made (CalendarEventNotification).
   startCalendarEventNotificationSync();
   // Edits in the app, a refresh after a push, tasks loading. Moving the
-  // calendar to another window changes no reminder.
+  // calendar to another window changes no reminder, unless it shows an event
+  // whose reminder comes longer before it than the reminders load.
   useCalendarStore.subscribe((state, prev) => {
     const sameWindow =
       state.loadedRange?.after === prev.loadedRange?.after &&
       state.loadedRange?.before === prev.loadedRange?.before;
-    if (state.tasks !== prev.tasks || (state.events !== prev.events && sameWindow)) {
+    if (state.tasks !== prev.tasks || (state.events !== prev.events
+      && (sameWindow || farReminders(undefined, state.events, state.calendars, Date.now()).length > 0))) {
       scheduleSoon();
     }
   });
@@ -551,7 +592,11 @@ export function startCalendarNotificationSync(options?: { askPermission?: boolea
     }
   });
   useAuthStore.subscribe((state, prev) => {
-    if (state.session !== prev.session || state.isAuthenticated !== prev.isAuthenticated) {
+    if (
+      state.session !== prev.session || state.isAuthenticated !== prev.isAuthenticated ||
+      // A start that found no account to restore: what the last one left goes.
+      state.hasRestoredSession !== prev.hasRestoredSession
+    ) {
       scheduleSoon();
     }
   });

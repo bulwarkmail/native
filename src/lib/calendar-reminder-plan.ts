@@ -107,14 +107,30 @@ export function planForLogins(plan: ReminderPlan, signedIn: ReadonlySet<string>)
   return Object.fromEntries(Object.entries(plan).filter(([login]) => signedIn.has(login)));
 }
 
-/** The reminders due within the horizon over all logins, soonest first, at most `limit`. */
+/**
+ * The reminders due within the horizon over all logins, soonest first, at
+ * most `limit`. One event seen from two logins of a server (`serverOf`), its
+ * owner's and one it is shared with, reminds once at a time: the owner's.
+ */
 export function nextReminders(
   plan: ReminderPlan,
   window: { now: number; horizonMs: number; limit: number },
+  serverOf: (login: string) => string,
 ): { login: string; alert: ScheduledAlert }[] {
+  const loginOfEvent = new Map<string, string>();
   return Object.entries(plan)
     .flatMap(([login, { alerts }]) => alerts.map((alert) => ({ login, alert })))
     .filter(({ alert }) => alert.fireTimeMs > window.now && alert.fireTimeMs <= window.now + window.horizonMs)
-    .sort((a, b) => a.alert.fireTimeMs - b.alert.fireTimeMs)
+    .sort((a, b) => a.alert.fireTimeMs - b.alert.fireTimeMs || Number(!!a.alert.accountId) - Number(!!b.alert.accountId))
+    .filter(({ login, alert }) => {
+      const account = alert.accountId ?? plan[login].jmapAccountId;
+      if (!account || !alert.serverId) return true;
+      const event = JSON.stringify([
+        serverOf(login), account, alert.kind, alert.serverId, alert.recurrenceId ?? null, alert.fireTimeMs,
+      ]);
+      const other = loginOfEvent.get(event);
+      if (other === undefined) loginOfEvent.set(event, login);
+      return other === undefined || other === login;
+    })
     .slice(0, window.limit);
 }

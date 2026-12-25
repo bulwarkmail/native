@@ -280,10 +280,16 @@ describe('calendar reminders (B17)', () => {
     await vi.advanceTimersByTimeAsync(1500);
     expect(h.loadEventsInRange).toHaveBeenCalledTimes(2);
 
+    // One that shows an event with a reminder months ahead does.
+    const far = { id: 'far', start: '2026-12-20T10:00:00', utcStart: '2026-12-20T10:00:00Z', alerts: { a1: { trigger: { '@type': 'OffsetTrigger', offset: '-P10W' } } } };
+    h.calendarListener!({ ...prev, events: [far], loadedRange: { after: 'c', before: 'd' } }, prev);
+    await vi.advanceTimersByTimeAsync(1500);
+    expect(h.loadEventsInRange).toHaveBeenCalledTimes(3);
+
     // An edit in the same window does.
     h.calendarListener!({ ...prev, events: [{}], loadedRange: { after: 'a', before: 'b' } }, prev);
     await vi.advanceTimersByTimeAsync(1500);
-    expect(h.loadEventsInRange).toHaveBeenCalledTimes(3);
+    expect(h.loadEventsInRange).toHaveBeenCalledTimes(4);
   });
 });
 
@@ -506,6 +512,60 @@ describe('reminders of several accounts', () => {
     h.pending = h.pending.filter((r) => String(r.content.data.eventId).startsWith('a'));
     await openAccount('app-2', []);
     expect(pendingEvents()).toHaveLength(40);
+  });
+
+  it('reminds once of an event two accounts of a server see', async () => {
+    const own = at('a', '2026-09-24T10:00:00Z');
+    const shared = { ...own, id: 'acc-1:a', originalId: 'a', accountId: 'acc-1', isShared: true };
+    const onServer = (second: string) => accounts.setState({
+      accounts: [{ id: 'app-1', serverUrl: 'https://mail.example' }, { id: 'app-2', serverUrl: second }] as ReturnType<typeof accounts.getState>['accounts'],
+    });
+    onServer('https://mail.example/');
+    await openAccount('app-2', [shared]);
+    expect(pendingEvents()).toEqual(['app-2:acc-1:a']);
+    await openAccount('app-1', [own]);
+    expect(pendingEvents()).toEqual(['app-1:a']);
+
+    // The same ids on another server are another event.
+    onServer('https://other.example');
+    await openAccount('app-1', [own]);
+    expect(pendingEvents()).toEqual(['app-1:a', 'app-2:acc-1:a']);
+  });
+
+  describe('after an update from a version that kept no plan', () => {
+    /** Leaves only what the phone has pending, as the first start after the update finds it. */
+    const updated = () => AsyncStorage.clear();
+
+    it('counts the pending reminders of an account not opened yet among the next ones due', async () => {
+      await openAccount('app-1', many('a', 48, NOW + 48 * HOUR));
+      await updated();
+      await openAccount('app-2', many('b', 40, NOW + 24 * HOUR));
+      expect(h.pending).toHaveLength(48);
+      expect(pendingEvents().filter((id) => id.startsWith('app-2'))).toHaveLength(40);
+
+      // They come back in turn, and once each.
+      vi.setSystemTime(NOW + 26 * HOUR);
+      h.pending = h.pending.filter((r) => String(r.content.data.eventId).startsWith('a'));
+      await openAccount('app-2', []);
+      expect(new Set(pendingEvents()).size).toBe(48);
+      expect(h.pending).toHaveLength(48);
+    });
+
+    it('keeps them once each, and through Do not disturb', async () => {
+      await openAccount('app-1', [at('a', '2026-09-24T10:00:00Z')]);
+      h.pending = [...h.pending, { ...h.pending[0], identifier: 'twice' }];
+      await updated();
+      h.client.isConnected = false;
+      await mod.rescheduleCalendarNotifications();
+      expect(pendingEvents()).toEqual(['app-1:a']);
+
+      Object.assign(h.settings, { doNotDisturb: true });
+      await mod.rescheduleCalendarNotifications();
+      expect(h.pending).toEqual([]);
+      Object.assign(h.settings, { doNotDisturb: false });
+      await mod.rescheduleCalendarNotifications();
+      expect(pendingEvents()).toEqual(['app-1:a']);
+    });
   });
 
   it('brings them all back after Do not disturb', async () => {
