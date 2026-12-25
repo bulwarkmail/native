@@ -32,6 +32,8 @@ export interface LoginReminders {
   far?: FarReminder[];
   /** The login's own JMAP account: where events without an account of their own are from. */
   jmapAccountId?: string | null;
+  /** The login's name and accounts as its session listed them, for the organisation's rules by group. */
+  session?: { username?: string; accounts: Record<string, { name: string; isPersonal: boolean }> };
 }
 
 /** Keyed by the login's registry id (lib/account-utils). */
