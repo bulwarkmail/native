@@ -434,13 +434,16 @@ export async function rsvp(
  * Same flip as calendar-store's toggleTaskComplete; progressUpdated is left to
  * the server. A repeating task the widget lists is the series: checking it
  * off moves it to its next due date (seriesCompletionUpdates, #1621) instead
- * of completing every occurrence at once.
+ * of completing every occurrence at once. `occurrence` is the due (or start)
+ * the tapped drawing showed: when the series is past it already, an earlier
+ * tap got through and there is nothing left to do.
  */
 export async function setTaskDone(
   client: JMAPClient,
   taskId: string,
   done: boolean,
   jmapAccountId?: string,
+  occurrence?: string,
 ): Promise<boolean> {
   const accountId = jmapAccountId ?? client.getPrimaryAccountId(CAPABILITIES.CALENDARS);
   const using = [CAPABILITIES.CORE, CAPABILITIES.CALENDARS];
@@ -457,7 +460,10 @@ export async function setTaskDone(
       }, 'g'],
     ], using);
     const raw = (responseOf(got, 'g')?.list ?? [])[0] as CalendarEvent | undefined;
-    const next = raw ? seriesCompletionUpdates(normalizeTaskProgress(normalizeRecurrenceProperties(raw))) : null;
+    const task = raw ? normalizeTaskProgress(normalizeRecurrenceProperties(raw)) : null;
+    // LocalDateTimes compare as text.
+    if (task?.recurrenceRules?.length && occurrence && (task.due || task.start || '') > occurrence) return true;
+    const next = task ? seriesCompletionUpdates(task) : null;
     if (next) update = next;
   }
   const { recurrenceRules, ...rest } = update;

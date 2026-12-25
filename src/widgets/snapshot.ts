@@ -139,6 +139,8 @@ export interface TaskItem {
   title: string;
   /** A display date, see WidgetSnapshot.calendarTimeZone. */
   due?: number;
+  /** The due as the server stores it, else the start: which occurrence of a repeating task this is. */
+  occurrence?: string;
   /** false for date-only due dates. */
   dueHasTime: boolean;
   done: boolean;

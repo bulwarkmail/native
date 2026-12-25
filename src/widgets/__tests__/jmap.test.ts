@@ -84,6 +84,17 @@ describe('setTaskDone', () => {
     expect(sets).toEqual([{ t1: { progress: 'needs-action', due: '2026-11-13T09:00:00' } }]);
   });
 
+  it('leaves a repeating task alone that has moved past the occurrence of the tap', async () => {
+    const { client: c, sets } = client({
+      id: 't1', progress: 'needs-action', due: '2026-11-13T09:00:00',
+      recurrenceRule: { '@type': 'RecurrenceRule', frequency: 'daily' },
+    });
+    expect(await setTaskDone(c, 't1', true, undefined, '2026-11-12T09:00:00')).toBe(true);
+    expect(sets).toEqual([]);
+    expect(await setTaskDone(c, 't1', true, undefined, '2026-11-13T09:00:00')).toBe(true);
+    expect(sets).toHaveLength(1);
+  });
+
   it('writes a counted rule back in the singular, one occurrence shorter', async () => {
     const { client: c, sets } = client({
       id: 't1', progress: 'needs-action', due: '2026-11-12T09:00:00',

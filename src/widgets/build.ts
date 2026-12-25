@@ -300,6 +300,7 @@ export function toTaskItem(
     ...(t.accountId ? { jmapAccountId: t.accountId } : {}),
     title: t.title || '',
     ...(due !== undefined ? { due } : {}),
+    ...(t.due || t.start ? { occurrence: t.due || t.start } : {}),
     // Some clients write a due day as midnight.
     dueHasTime: !!t.due && !isDateOnlyDue(t) && !/T00:00(:00)?$/.test(t.due),
     done: t.progress === 'completed',
