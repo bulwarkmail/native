@@ -334,8 +334,12 @@ export default function FilesScreen() {
   // Only the latest read is shown: one started before an account switch or a
   // write may finish after the next one.
   const loadSeqRef = useRef(0);
+  // Whether the drive on screen has been read. Until then there is nothing a
+  // quiet read could keep, so it shows its spinner and its error.
+  const driveReadRef = useRef(false);
   const loadFiles = useCallback(
-    async (mode: 'initial' | 'refresh' | 'quiet' = 'initial') => {
+    async (requested: 'initial' | 'refresh' | 'quiet' = 'initial') => {
+      const mode = requested === 'quiet' && !driveReadRef.current ? 'initial' : requested;
       const seq = ++loadSeqRef.current;
       const account = useAuthStore.getState().activeAccountId;
       if (mode === 'refresh') setRefreshing(true);
@@ -346,6 +350,8 @@ export default function FilesScreen() {
         // principals shared with us (tagged isShared, ids namespaced).
         const nodes = await getAllFileNodesAcrossAccounts();
         if (seq === loadSeqRef.current) {
+          driveReadRef.current = true;
+          setError(null);
           setAllNodes(nodes);
           // Recent files that are gone or in the trash drop off.
           if (account && account === useAuthStore.getState().activeAccountId) {
@@ -409,6 +415,7 @@ export default function FilesScreen() {
       // The last delete's Undo belongs to the previous drive.
       if (undoToastRef.current) toast.dismiss(undoToastRef.current);
       undoToastRef.current = null;
+      driveReadRef.current = false;
       setAllNodes([]);
       setPath([]);
       setInTrash(false);
