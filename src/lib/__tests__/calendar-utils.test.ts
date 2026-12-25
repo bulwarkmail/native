@@ -18,6 +18,7 @@ import {
   timePattern,
   layoutOverlappingEvents,
   CALENDAR_COLOR_PALETTE,
+  duplicateEventData,
   reopenedEdit,
   getTimedEventBoundsForDay,
   timedTextHeight,
@@ -502,6 +503,30 @@ describe('reopenedEdit', () => {
     expect(reopened.start).toBe('2026-10-19T11:00:00');
     expect(reopened.duration).toBe('PT30M');
     expect('locations' in reopened).toBe(false);
+  });
+});
+
+describe('duplicateEventData', () => {
+  const event = ev({
+    privacy: 'private', color: '#3b82f6', categories: { work: true }, keywords: { plan: true },
+    alerts: { a: { '@type': 'Alert', trigger: { '@type': 'OffsetTrigger', offset: '-PT15M' }, action: 'display' } },
+  } as Partial<CalendarEvent>);
+
+  it('keeps the privacy, colour, categories and reminders of the event', () => {
+    expect(duplicateEventData(event)).toMatchObject({
+      title: 't', start: '2026-04-21T09:00:00', privacy: 'private', color: '#3b82f6',
+      categories: { work: true }, keywords: { plan: true }, alerts: event.alerts,
+    });
+  });
+
+  it('puts the copy on the default reminders when the event uses them', () => {
+    const copy = duplicateEventData({ ...event, useDefaultAlerts: true });
+    expect(copy.useDefaultAlerts).toBe(true);
+    expect(copy).not.toHaveProperty('alerts');
+  });
+
+  it('leaves the privacy to the owner in a calendar shared with the user', () => {
+    expect(duplicateEventData({ ...event, isShared: true })).not.toHaveProperty('privacy');
   });
 });
 

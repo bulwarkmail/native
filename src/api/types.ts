@@ -573,6 +573,8 @@ export interface CalendarEvent {
   priority?: number;
   percentComplete?: number;
   color?: string;
+  keywords?: Record<string, boolean>;
+  categories?: Record<string, boolean>;
   // Client-only: account the event/occurrence belongs to (for shared/virtual).
   localAccountId?: string;
   // Client-only: JMAP account the event was fetched from. Absent for the

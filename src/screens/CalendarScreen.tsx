@@ -87,7 +87,7 @@ import {
 import { coversRange, createRangeLoader } from '../lib/calendar-range-cache';
 import { newEventStart, shownDays } from '../lib/calendar-new-event';
 import {
-  addDaysToLocalDateTime,
+  duplicateEventData,
   applySharedCalendarColors,
   buildEventDayIndex,
   changedCalendarFields,
@@ -957,23 +957,7 @@ export default function CalendarScreen() {
   const handleDuplicateFromDetail = React.useCallback(
     async (event: CalendarEvent) => {
       setDetailEvent(null);
-      const data: Partial<CalendarEvent> = {
-        title: event.title,
-        description: event.description,
-        // A copy keeps the formatted description it was made from.
-        ...(event.descriptionContentType ? { descriptionContentType: event.descriptionContentType } : {}),
-        // A day later at the same wall clock in the event's own zone.
-        start: addDaysToLocalDateTime(event.start, 1),
-        duration: event.duration,
-        timeZone: event.timeZone,
-        showWithoutTime: event.showWithoutTime,
-        status: 'confirmed',
-        freeBusyStatus: event.freeBusyStatus,
-      };
-      if (event.locations) data.locations = JSON.parse(JSON.stringify(event.locations));
-      if (event.virtualLocations) data.virtualLocations = JSON.parse(JSON.stringify(event.virtualLocations));
-      if (event.recurrenceRules?.length) data.recurrenceRules = JSON.parse(JSON.stringify(event.recurrenceRules));
-      if (event.alerts) data.alerts = JSON.parse(JSON.stringify(event.alerts));
+      const data = duplicateEventData(event);
       const calendarId = getPrimaryCalendarId(event) || '';
       try {
         const created = await createEvent(data, calendarId);

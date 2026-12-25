@@ -215,7 +215,7 @@ const CALENDAR_EVENT_PROPERTIES = [
   'replyTo', 'organizerCalendarAddress', 'isOrigin', 'sequence',
   'locations', 'virtualLocations',
   'progress', 'due', 'priority', 'percentComplete',
-  'links', 'created', 'updated', 'color',
+  'links', 'created', 'updated', 'color', 'keywords', 'categories',
 ];
 
 /** The second get of getEvents: the overrides, by id. */

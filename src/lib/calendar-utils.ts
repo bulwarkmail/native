@@ -798,3 +798,31 @@ export function reopenedEdit(event: CalendarEvent, updates: Partial<CalendarEven
   }
   return merged as unknown as CalendarEvent;
 }
+
+/** What a copy of an event keeps as it is, besides its time, its privacy and its reminders. */
+const DUPLICATED_KEYS = [
+  'title', 'description', 'descriptionContentType', 'duration', 'timeZone', 'showWithoutTime', 'freeBusyStatus',
+  'color', 'keywords', 'categories', 'locations', 'virtualLocations',
+] as const;
+
+/**
+ * The copy "Duplicate" makes of `event`: a day later at the same wall clock
+ * in the event's own zone, confirmed, without the attendees. It is as private
+ * as the original, but in a calendar someone else shares, where only the
+ * owner may set that. An event on its calendar's default reminders gives a
+ * copy on them: the server fills them in, and sending them as alerts too
+ * would double them.
+ */
+export function duplicateEventData(event: CalendarEvent): Partial<CalendarEvent> {
+  const data: Record<string, unknown> = { start: addDaysToLocalDateTime(event.start, 1), status: 'confirmed' };
+  for (const key of DUPLICATED_KEYS) {
+    if (event[key] !== undefined && event[key] !== null) data[key] = JSON.parse(JSON.stringify(event[key]));
+  }
+  // An all-day event has no zone, said with null.
+  if (event.timeZone === null) data.timeZone = null;
+  if (event.recurrenceRules?.length) data.recurrenceRules = JSON.parse(JSON.stringify(event.recurrenceRules));
+  if (event.privacy && !event.isShared) data.privacy = event.privacy;
+  if (event.useDefaultAlerts) data.useDefaultAlerts = true;
+  else if (event.alerts) data.alerts = JSON.parse(JSON.stringify(event.alerts));
+  return data as Partial<CalendarEvent>;
+}
