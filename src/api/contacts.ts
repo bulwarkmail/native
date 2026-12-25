@@ -147,7 +147,7 @@ export async function queryContacts(
   const allIds: string[] = [];
   let position = 0;
   for (;;) {
-    const args: Record<string, unknown> = { accountId: account, position, limit: batchSize };
+    const args: Record<string, unknown> = { accountId: account, position, limit: batchSize, calculateTotal: true };
     if (filter && Object.keys(filter).length > 0) args.filter = filter;
     const res = await jmapClient.request(
       [['ContactCard/query', args, '0']],
@@ -157,7 +157,8 @@ export async function queryContacts(
     const ids = result.ids ?? [];
     allIds.push(...ids);
     const total = typeof result.total === 'number' ? result.total : -1;
-    if (ids.length === 0 || ids.length < batchSize || (total >= 0 && allIds.length >= total)) break;
+    // A page shorter than asked for ends the list only when no total says more is left.
+    if (ids.length === 0 || (total >= 0 ? allIds.length >= total : ids.length < batchSize)) break;
     position += ids.length;
   }
   return allIds;

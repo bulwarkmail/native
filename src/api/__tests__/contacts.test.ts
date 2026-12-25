@@ -189,6 +189,16 @@ describe('contacts operations', () => {
       expect(mockRequest.mock.calls[2][0][0][1].position).toBe(4);
     });
 
+    it('goes on after a page shorter than asked for while the total says there is more', async () => {
+      mockRequest
+        .mockResolvedValueOnce({ methodResponses: [['ContactCard/query', { ids: ['a', 'b'], total: 3 }, '0']] })
+        .mockResolvedValueOnce({ methodResponses: [['ContactCard/query', { ids: ['c'], total: 3 }, '0']] });
+
+      expect(await queryContacts()).toEqual(['a', 'b', 'c']);
+      expect(mockRequest.mock.calls[0][0][0][1]).toMatchObject({ limit: 500, calculateTotal: true });
+      expect(mockRequest.mock.calls[1][0][0][1].position).toBe(2);
+    });
+
     it('stops when the server returns a short page without a total', async () => {
       mockRequest.mockResolvedValue({
         methodResponses: [['ContactCard/query', { ids: ['a'] }, '0']],
