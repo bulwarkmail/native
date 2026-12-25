@@ -138,8 +138,8 @@ import {
 } from '../lib/draft-part-blobs';
 import {
   signatureIdentityFor, buildEmbeddedSignatureHtml, containsEmbeddedSignature, spliceSignature,
-  insertSignatureAboveQuote, getPlainTextSignature, appendPlainTextSignature,
-  plainTextBodyHasSignature, plainTextBodyWithoutSignature, SIGNATURE_RANGE_MARKER, wantsSignatureSeparator,
+  insertSignatureAboveQuote, getPlainTextSignature,
+  plainTextBodyHasSignature, SIGNATURE_RANGE_MARKER, swapPlainTextSignature,
 } from '../lib/signature-utils';
 import {
   embedTemplateImages, getAutoFilledPlaceholders, getPlaceholdersFromTemplate, placeholderPromptValues, substitutePlaceholders, templateBodyToHtml,
@@ -618,22 +618,24 @@ export default function ComposeScreen({ route, navigation }: Props) {
     [],
   );
 
-  // Plain-text mode seed: the same quote as text, `> `-prefixed for replies.
-  const initialPlainBody = React.useMemo(() => {
-    if (draft) return draft.textBody ?? (draft.htmlBody ? htmlToPlainText(stripDangerousTags(draft.htmlBody)) : '');
-    if (!replyTo) return prefillBody ?? '';
-    const header = buildQuoteHeader({
+  const [plainQuoteHeader] = React.useState(() => (replyTo && !draft
+    ? buildQuoteHeader({
       mode: mode === 'compose' ? 'reply' : mode,
       email: { from: replyTo.from, to: replyTo.to, cc: replyTo.cc, subject: replyTo.subject, receivedAt: replyTo.sentAt ?? replyTo.receivedAt },
       timeFormat,
       locale,
       unknownLabel: t('common.unknown', 'Unknown'),
       labels: quoteLabels,
-    });
+    }).text
+    : ''));
+  // Plain-text mode seed: the same quote as text, `> `-prefixed for replies.
+  const initialPlainBody = React.useMemo(() => {
+    if (draft) return draft.textBody ?? (draft.htmlBody ? htmlToPlainText(stripDangerousTags(draft.htmlBody)) : '');
+    if (!replyTo) return prefillBody ?? '';
     const body = replyTo.body ?? (replyTo.htmlBody ? htmlToPlainText(stripDangerousTags(replyTo.htmlBody)) : '');
     if (!body) return '';
-    if (mode === 'forward') return `\n\n${header.text}\n${body}`;
-    return `\n\n${header.text}${quoteLines(body)}`;
+    if (mode === 'forward') return `\n\n${plainQuoteHeader}\n${body}`;
+    return `\n\n${plainQuoteHeader}${quoteLines(body)}`;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -1484,18 +1486,12 @@ export default function ComposeScreen({ route, navigation }: Props) {
     return `${html}${sigHtml}`;
   }, [isReplyLike, signaturePosition]);
 
-  const placeSignaturePlain = React.useCallback((body: string, identity: Identity): string => {
-    const sig = getPlainTextSignature(identity);
-    if (!sig) return body;
-    const sep = wantsSignatureSeparator(signatureSeparatorEnabled, identity) ? '\n\n-- \n' : '\n\n';
-    if (isReplyLike && signaturePosition === 'above_quote') {
-      const idx = body.indexOf('\n\n');
-      const head = idx === -1 ? body : body.slice(0, idx);
-      const tail = idx === -1 ? '' : body.slice(idx);
-      return `${head}${sep}${sig}${tail}`;
-    }
-    return appendPlainTextSignature(body, identity, { separator: signatureSeparatorEnabled });
-  }, [isReplyLike, signaturePosition, signatureSeparatorEnabled]);
+  const placeSignaturePlain = React.useCallback((body: string, previous: Identity | null, next: Identity | null): string => (
+    swapPlainTextSignature(body, previous, next, {
+      separator: signatureSeparatorEnabled,
+      aboveQuote: isReplyLike && signaturePosition === 'above_quote' ? plainQuoteHeader.split('\n')[0] : null,
+    })
+  ), [isReplyLike, signaturePosition, signatureSeparatorEnabled, plainQuoteHeader]);
 
   // A reply opens with the caret in the body, where the user's text goes
   // (webmail email-composer.tsx handleEditorReady): in front of the
@@ -1527,6 +1523,9 @@ export default function ComposeScreen({ route, navigation }: Props) {
     : '';
   const prevSignatureKeyRef = React.useRef('');
   const plainSignatureAtEndRef = React.useRef<boolean | undefined>(draft?.signatureAtEnd);
+  // A draft saved with `X-Bulwark-Signature: none` ends with text that is no
+  // signature, also when it reads like one; until one is put in here.
+  const draftUnsignedRef = React.useRef(draft?.signatureAtEnd === false);
   const signatureEmbeddedRef = React.useRef(false);
   const prevSignatureIdentityRef = React.useRef<Identity | null>(null);
   React.useEffect(() => {
@@ -1547,7 +1546,7 @@ export default function ComposeScreen({ route, navigation }: Props) {
         return;
       }
       if (plainTextMode) {
-        const next = placeSignaturePlain(latestRef.current.plainBody, signatureIdentity);
+        const next = placeSignaturePlain(latestRef.current.plainBody, null, signatureIdentity);
         plainSignatureAtEndRef.current = !isReplyLike || signaturePosition !== 'above_quote';
         setPlainBody(next);
         baselineRef.current = snapshotOf({
@@ -1599,23 +1598,12 @@ export default function ComposeScreen({ route, navigation }: Props) {
     prevSignatureIdentityRef.current = signatureIdentity;
     prevSignatureKeyRef.current = signatureKey;
     if (plainTextMode) {
-      const priorAtEnd = plainSignatureAtEndRef.current;
+      const replaced = draftUnsignedRef.current ? null : prev;
+      if (signatureIdentity) draftUnsignedRef.current = false;
       plainSignatureAtEndRef.current = signatureIdentity
         ? (!isReplyLike || signaturePosition !== 'above_quote')
         : false;
-      setPlainBody((body) => {
-        let stripped = body;
-        // Only strip a trailing match when the draft didn't explicitly mark
-        // its end as non-signature (`X-Bulwark-Signature: none`).
-        if (priorAtEnd !== false && prev && plainTextBodyHasSignature(body, prev)) {
-          stripped = plainTextBodyWithoutSignature(body, prev);
-        } else if (priorAtEnd !== false && prev) {
-          const old = getPlainTextSignature(prev);
-          const marker = `${wantsSignatureSeparator(signatureSeparatorEnabled, prev) ? '\n\n-- \n' : '\n\n'}${old}`;
-          if (old && body.includes(marker)) stripped = body.replace(marker, '');
-        }
-        return signatureIdentity ? placeSignaturePlain(stripped, signatureIdentity) : stripped;
-      });
+      setPlainBody((body) => placeSignaturePlain(body, replaced, signatureIdentity));
       return;
     }
     const sigHtml = signatureIdentity
