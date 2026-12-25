@@ -131,19 +131,31 @@ function flattenHeaders(input: HeadersInit | undefined): Record<string, string> 
   return { ...(input as Record<string, string>) };
 }
 
+/**
+ * The native module's answer in the shape of a `Response`, with what the
+ * callers of `secureFetch` read. React Native builds neither a Blob nor a
+ * Response from bytes: `new Blob([bytes])` throws, and a Response over an
+ * ArrayBuffer decodes its text byte by byte instead of as UTF-8.
+ */
 function buildResponse(raw: {
   status: number;
   statusText: string;
   headers: Record<string, string>;
   bodyBase64: string;
-}): Response {
+}, url: string, redirected: boolean): Response {
   const bytes = raw.bodyBase64 ? base64ToBytes(raw.bodyBase64) : new Uint8Array(0);
-  const blob = new Blob([bytes as unknown as BlobPart]);
-  return new Response(blob, {
+  const text = async () => new TextDecoder('utf-8').decode(bytes);
+  return {
     status: raw.status,
     statusText: raw.statusText,
-    headers: raw.headers,
-  });
+    ok: raw.status >= 200 && raw.status < 300,
+    headers: new Headers(raw.headers),
+    url,
+    redirected,
+    text,
+    json: async () => JSON.parse(await text()) as unknown,
+    arrayBuffer: async () => bytes.slice().buffer,
+  } as Response;
 }
 
 /**
@@ -245,7 +257,7 @@ export async function secureFetch(
         continue;
       }
     }
-    return buildResponse(raw);
+    return buildResponse(raw, currentUrl, currentUrl !== url);
   }
 }
 

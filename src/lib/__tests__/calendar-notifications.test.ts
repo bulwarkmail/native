@@ -315,6 +315,17 @@ describe('reminders of events synced to the device (#34)', () => {
     expect(request.content.data).toMatchObject({ kind: 'task', eventId: 'task-1' });
   });
 
+  it("keeps the reminders the device's calendar app can't hold", async () => {
+    const fromEnd = { trigger: { '@type': 'OffsetTrigger', offset: '-PT5M', relativeTo: 'end' }, action: 'display' };
+    h.loadEventsInRange.mockResolvedValue([{ ...upcoming, alerts: { ...upcoming.alerts, a2: fromEnd } }]);
+    h.onDevice = () => true;
+
+    await mod.rescheduleCalendarNotifications();
+
+    const scheduled = vi.mocked(N.scheduleNotificationAsync).mock.calls.map(([request]) => request.content.data);
+    expect(scheduled).toEqual([expect.objectContaining({ key: `ev1:a2:${new Date('2026-09-24T10:25:00Z').getTime()}` })]);
+  });
+
   it('cancels the reminders the calendar app took over', async () => {
     h.pending = [reminder('ours', upcomingKey)];
     h.onDevice = () => true;

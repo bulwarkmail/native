@@ -86,7 +86,7 @@ export function ContactFiltersPanel({ filters, onChange, onClose }: Props) {
         {field('emailDomain', t('contacts.filters.email_domain', 'Email domain'), t('contacts.filters.email_domain_placeholder', 'example.com'))}
       </View>
       <Text style={styles.label}>{t('contacts.filters.birthday_month', 'Birthday in')}</Text>
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.months}>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.months} keyboardShouldPersistTaps="handled">
         <Pressable
           onPress={() => set('birthdayMonth', null)}
           style={[styles.chip, filters.birthdayMonth === null && styles.chipOn]}

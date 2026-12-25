@@ -22,7 +22,7 @@ import {
 import type { RootStackParamList } from '../navigation/types';
 import { openExternalUrl } from '../lib/open-url';
 import type { ContactCard } from '../api/types';
-import { selectGroupsForContact, useContactsStore } from '../stores/contacts-store';
+import { selectGroupMembers, selectGroupsForContact, useContactsStore } from '../stores/contacts-store';
 import {
   getContactDisplayName, getContactPrimaryEmail, getContactPhotoRef,
   getPrimaryOrg, formatPartialDate, formatAddress,
@@ -171,14 +171,10 @@ export default function ContactDetailScreen() {
   // Every hook runs before the not-found return: deleting the contact (or a
   // sync removing it) re-renders this screen without it, and a hook that only
   // ran with a contact crashed React with "fewer hooks than expected".
-  const members = contact?.members;
-  const memberContacts = React.useMemo(() => {
-    if (!members) return [];
-    const memberIds = Object.keys(members).filter((k) => members[k]);
-    return memberIds
-      .map((mid) => allContacts.find((c) => c.id === mid || c.uid === mid))
-      .filter(Boolean) as ContactCard[];
-  }, [members, allContacts]);
+  const memberContacts = React.useMemo(
+    () => (contact?.members ? selectGroupMembers({ contacts: allContacts }, contact.id) : []),
+    [contact, allContacts],
+  );
   const memberOfGroups = React.useMemo(
     () => (contact && !isGroup(contact) ? selectGroupsForContact({ contacts: allContacts }, contact) : []),
     [contact, allContacts],

@@ -15,7 +15,7 @@ import { ArrowLeft, MapPin, Repeat, Search, X } from '../icons';
 import type { Calendar, CalendarEvent } from '../../api/types';
 import { radius, spacing, typography, type ThemePalette } from '../../theme/tokens';
 import { useColors, useCvdColor } from '../../theme/colors';
-import { useCalendarStore, searchCalendarEvents } from '../../stores/calendar-store';
+import { useCalendarStore, rememberFoundEvent, searchCalendarEvents } from '../../stores/calendar-store';
 import { useCalendarLocale } from '../../lib/calendar-locale';
 import { formatCalendarDay } from '../../lib/calendar-system';
 import { displayNow } from '../../lib/calendar-timezone';
@@ -98,6 +98,7 @@ export function CalendarSearchSheet({
   // the event opens once it is gone (onDismiss, iOS only).
   const pending = React.useRef<CalendarEvent | null>(null);
   const choose = (event: CalendarEvent) => {
+    rememberFoundEvent(event);
     if (Platform.OS === 'ios') {
       pending.current = event;
       onClose();
@@ -139,8 +140,7 @@ export function CalendarSearchSheet({
     const inactive = isInactiveEvent(event, currentUserEmails);
     const place = event.locations ? Object.values(event.locations)[0]?.name : undefined;
     const meta = [place, calendar?.name].filter(Boolean).join(' · ');
-    // A series the server found by its stored event.
-    const repeats = !event.recurrenceId && !!event.recurrenceRules?.length;
+    const repeats = !!event.recurrenceRules?.length;
     const title = event.title || t('calendar.events.no_title', '(No title)');
     return (
       <Pressable

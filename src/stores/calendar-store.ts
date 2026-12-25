@@ -619,6 +619,15 @@ export async function searchCalendarEvents(terms: string[]): Promise<CalendarEve
   return found;
 }
 
+/**
+ * Makes an event the search opens known like the stored ones it found: an
+ * occurrence outside the loaded days is not in `events`, and a change to it
+ * has to reach its series.
+ */
+export function rememberFoundEvent(event: CalendarEvent): void {
+  if (!useCalendarStore.getState().events.some((e) => e.id === event.id)) knownMasters.set(event.id, event);
+}
+
 export interface MutationTarget {
   storeEvent?: CalendarEvent;
   /** Raw JMAP id the change is sent to. */

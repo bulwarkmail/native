@@ -752,7 +752,9 @@ export async function uploadFileBatch(
     replace?: ReadonlyMap<string, string>;
   } = {},
 ): Promise<UploadBatchResult> {
-  const { signal, onFile, onProgress, replace } = options;
+  const { signal, onFile, onProgress } = options;
+  // Each file there is replaced once: another picked file of the same name is added beside it.
+  const replace = new Map(options.replace);
   const rules = getFileNameRules();
   // Duplicate names get " (1)", " (2)", ... so two nodes never share a name.
   const existing = new Set(existingNames);
@@ -774,8 +776,9 @@ export async function uploadFileBatch(
       continue;
     }
     if (signal?.aborted) break;
-    const replaceId = replace?.get(asset.name);
+    const replaceId = replace.get(asset.name);
     if (replaceId) {
+      replace.delete(asset.name);
       onFile?.(i, asset.name);
       try {
         const mimeType = asset.mimeType || 'application/octet-stream';

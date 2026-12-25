@@ -26,15 +26,16 @@ export interface ReminderValue {
 type Alerts = Record<string, Alert> | null | undefined;
 
 /**
- * The alerts that are in force: with `useDefaultAlerts` the calendar's
- * defaults for timed or all-day events (and the event's own `alerts` are
- * ignored, as the server and the app's scheduler do), else the event's own.
+ * The alerts that are in force: the event's own when it has any, else, with
+ * `useDefaultAlerts`, the calendar's defaults for timed or all-day events.
+ * The server puts the defaults into the event, and the ones there are what
+ * the event shows (as getEffectiveAlerts in lib/calendar-alert-scheduler).
  */
 export function effectiveAlerts(
   event: { useDefaultAlerts?: boolean | null; alerts?: Alerts; showWithoutTime?: boolean | null },
   calendar: CalendarLike | undefined,
 ): Record<string, Alert> {
-  if (event.useDefaultAlerts) {
+  if (event.useDefaultAlerts && !Object.keys(event.alerts ?? {}).length) {
     const defaults = event.showWithoutTime ? calendar?.defaultAlertsWithoutTime : calendar?.defaultAlertsWithTime;
     return { ...(defaults ?? {}) };
   }

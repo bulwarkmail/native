@@ -362,14 +362,15 @@ async function loadReminders(
 /**
  * The plan without what the device reminds of: events of calendars synced to
  * it get their reminders from the device's calendar app when the user chose
- * it to remind them (#34); tasks are not synced and keep theirs.
+ * it to remind them (#34). Tasks are not synced and keep theirs, and so do
+ * alerts the calendar app can't hold, such as one counted from the end.
  */
 function withoutRemindedOnDevice(plan: ReminderPlan): ReminderPlan {
   return Object.fromEntries(Object.entries(plan).map(([login, entry]) => {
     const onDevice = remindedOnDevice(login, entry.jmapAccountId);
     if (!onDevice) return [login, entry];
-    const ours = ({ kind, eventId, accountId, calendarIds }: ScheduledAlert) =>
-      kind === 'task' || !onDevice({ id: eventId, accountId, calendarIds } as CalendarEvent);
+    const ours = ({ kind, notOnDevice, eventId, accountId, calendarIds }: ScheduledAlert) =>
+      kind === 'task' || notOnDevice || !onDevice({ id: eventId, accountId, calendarIds } as CalendarEvent);
     return [login, { ...entry, alerts: entry.alerts.filter(ours) }];
   }));
 }

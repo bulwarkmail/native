@@ -1,5 +1,6 @@
 import { parseISO } from 'date-fns';
 import type { Alert, Calendar, CalendarEvent } from '../api/types';
+import { isRepresentableAlert } from '../device-sync/calendar/reminders';
 import { formatMessage, type MessageParams } from '../i18n/format';
 import { getDeviceTimeZone, getEffectiveTimeZone, isValidTimeZone, shiftInstant } from './calendar-timezone';
 import { getTaskDueDate, isDateOnlyDue } from './calendar-utils';
@@ -31,6 +32,8 @@ export interface ScheduledAlert {
   startMs?: number;
   /** The event's calendars, by their raw ids: whether the device's calendar app reminds of it. */
   calendarIds?: Record<string, boolean>;
+  /** The device's calendar app can't hold this reminder: Bulwark reminds, whoever does the others. */
+  notOnDevice?: boolean;
 }
 
 const DURATION_RE = /^(-?)P(?:(\d+)W)?(?:(\d+)D)?(?:T(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?)?$/;
@@ -208,6 +211,7 @@ export function getUpcomingAlerts(
         recurrenceId: event.recurrenceId,
         startMs,
         calendarIds: event.originalCalendarIds ?? event.calendarIds,
+        ...(isRepresentableAlert(alert) ? {} : { notOnDevice: true }),
       });
     }
   }

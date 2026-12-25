@@ -35,6 +35,11 @@ describe('stripMarkdown', () => {
     const out = stripMarkdown('# Title\nseverity: security\n\n- **bold** and [link](https://x.y) `code`\n> quote');
     expect(out).toBe('Title\n\n• bold and link code\nquote');
   });
+
+  it('keeps the underscores of names', () => {
+    expect(stripMarkdown('max_objects_in_get, `JMAP_SERVER_URL` and `__DEV__`, _new_ and __bold `a_b_c` text__'))
+      .toBe('max_objects_in_get, JMAP_SERVER_URL and __DEV__, new and bold a_b_c text');
+  });
 });
 
 describe('fetchLatestRelease', () => {

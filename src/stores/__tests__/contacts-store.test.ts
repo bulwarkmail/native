@@ -66,14 +66,13 @@ import * as blobApi from '../../api/blob';
 import * as filesApi from '../../api/files';
 import { jmapClient } from '../../api/jmap-client';
 import { resetContactBlobMediaRefusals } from '../../lib/contact-media';
+import { cleanGroupMembers, memberKeyMatchesContact } from '../../lib/contact-related';
 import * as recentApi from '../../api/recent-recipients';
 import {
   useContactsStore,
-  cleanGroupMembers,
   isTrustedSenderOnlyContact,
   normalizeSuggestions,
   selectVisibleContacts,
-  memberKeyMatchesContact,
   selectGroupMembers,
   sortContactsByName,
   selectCreateTargetBookId,
@@ -550,6 +549,31 @@ describe('contacts-store', () => {
       expect(useContactsStore.getState().error).toMatch(/1 contact/);
     });
 
+    it('saves the related contacts of the cards that named a deleted one', async () => {
+      const relation = { relation: { spouse: true } };
+      useContactsStore.setState({
+        addressBooks: [
+          { id: 'ab-1', name: 'P' },
+          { id: 'acc-team:ro', name: 'Team', isShared: true, myRights: { mayWrite: false } },
+        ] as AddressBook[],
+        contacts: [
+          card('c1', { uid: 'u1' }),
+          card('c2', { uid: 'u2' }),
+          card('c3', { relatedTo: { u1: relation, u2: relation, u4: relation } }),
+          card('acc-team:c5', {
+            originalId: 'c5', accountId: 'acc-team', isShared: true,
+            addressBookIds: { 'acc-team:ro': true }, relatedTo: { u1: relation },
+          }),
+        ],
+      });
+      mockDeleteContacts.mockResolvedValue(['c1', 'c2']);
+      mockUpdateContact.mockResolvedValue(undefined);
+
+      await useContactsStore.getState().bulkDelete(['c1', 'c2']);
+
+      expect(mockUpdateContact.mock.calls).toEqual([['c3', { relatedTo: { u4: relation } }, undefined]]);
+    });
+
     it('groups cards by account', async () => {
       useContactsStore.setState({
         contacts: [card('c1'), card('acc-team:c2', { originalId: 'c2', accountId: 'acc-team', isShared: true })],
@@ -907,13 +931,46 @@ describe('contacts-store', () => {
     it('removeFromTrustedSendersBook deletes the matching card', async () => {
       useContactsStore.setState({ trustedSendersBookId: 'ab-ts', trustedSenderEmails: ['x@y.com', 'z@y.com'] });
       mockGetContactsInBook.mockResolvedValue([
-        card('t1', { emails: { e: { address: 'X@y.com' } } }),
-        card('t2', { emails: { e: { address: 'z@y.com' } } }),
+        card('t1', { emails: { e: { address: 'X@y.com' } }, addressBookIds: { 'ab-ts': true } }),
+        card('t2', { emails: { e: { address: 'z@y.com' } }, addressBookIds: { 'ab-ts': true } }),
       ]);
       mockDeleteContacts.mockResolvedValue(['t1']);
       await useContactsStore.getState().removeFromTrustedSendersBook('Someone <x@y.com>');
       expect(mockDeleteContacts).toHaveBeenCalledWith(['t1']);
       expect(useContactsStore.getState().trustedSenderEmails).toEqual(['z@y.com']);
+    });
+
+    it('keeps a whole contact when its trust ends, and Undo files it back', async () => {
+      useContactsStore.setState({ trustedSendersBookId: 'ab-ts', trustedSenderEmails: ['x@y.com', 'x@work.com', 'z@y.com'] });
+      const emails = { e: { address: 'x@y.com' }, w: { address: 'x@work.com' } };
+      mockGetContactsInBook.mockResolvedValue([
+        card('t1', { emails, notes: { n: { note: 'met in Rome' } }, addressBookIds: { 'ab-ts': true } }),
+        card('t2', { emails: { e: { address: 'x@y.com' } }, addressBookIds: { 'ab-ts': true, 'ab-2': true } }),
+        card('t3', { emails: { e: { address: 'x@y.com' } }, addressBookIds: { 'ab-ts': true } }),
+        card('t4', { emails: { e: { address: 'z@y.com' } }, addressBookIds: { 'ab-ts': true } }),
+      ]);
+      mockGetAddressBooks.mockResolvedValue([
+        { id: 'ab-ts', name: 'Trusted Senders' }, { id: 'ab-2', name: 'Work' }, { id: 'ab-1', name: 'Contacts', isDefault: true },
+      ]);
+      mockUpdateContact.mockResolvedValue(undefined);
+      mockDeleteContacts.mockResolvedValue(['t3']);
+
+      const undo = await useContactsStore.getState().removeFromTrustedSendersBook('x@y.com');
+      expect(mockUpdateContact.mock.calls).toEqual([
+        ['t1', { addressBookIds: { 'ab-1': true } }],
+        ['t2', { addressBookIds: { 'ab-2': true } }],
+      ]);
+      expect(mockDeleteContacts.mock.calls).toEqual([[['t3']]]);
+      expect(useContactsStore.getState().trustedSenderEmails).toEqual(['z@y.com']);
+
+      mockUpdateContact.mockClear();
+      await undo();
+      expect(mockUpdateContact.mock.calls).toEqual([
+        ['t1', { addressBookIds: { 'ab-ts': true } }],
+        ['t2', { addressBookIds: { 'ab-ts': true, 'ab-2': true } }],
+      ]);
+      expect(mockCreateContact).not.toHaveBeenCalled();
+      expect(useContactsStore.getState().trustedSenderEmails.sort()).toEqual(['x@work.com', 'x@y.com', 'z@y.com']);
     });
 
     it('keeps trusted-sender-only cards out of All, Uncategorized, and Keyword views (#2108)', () => {
@@ -1154,10 +1211,10 @@ describe('helpers', () => {
 
   it('selectGroupMembers resolves shared cards by originalId', () => {
     const contacts = [
-      card('g1', { kind: 'group', members: { c9: true } }),
-      card('acc-team:c9', { originalId: 'c9', isShared: true }),
+      card('acc-team:g1', { originalId: 'g1', accountId: 'acc-team', isShared: true, kind: 'group', members: { c9: true } }),
+      card('acc-team:c9', { originalId: 'c9', accountId: 'acc-team', isShared: true }),
     ];
-    expect(selectGroupMembers({ contacts }, 'g1').map((c) => c.id)).toEqual(['acc-team:c9']);
+    expect(selectGroupMembers({ contacts }, 'acc-team:g1').map((c) => c.id)).toEqual(['acc-team:c9']);
   });
 });
 

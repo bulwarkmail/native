@@ -196,8 +196,8 @@ async function isTrustedHandoffEndpoint(
           signal: controller.signal,
           timeoutMs: 8000,
         });
-        // The native client-certificate bridge omits the final URL. Without
-        // transport evidence of its destination, external-IdP trust must fail.
+        // The answer has to come from the address that was asked: one from
+        // anywhere else, or that doesn't say, is no ground for trust.
         if (!response.ok || response.url !== url || response.redirected) {
           throw new Error('Untrusted metadata response');
         }

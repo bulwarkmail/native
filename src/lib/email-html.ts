@@ -25,6 +25,7 @@
 
 import { DARK_PENDING_CLASS, emailColorScheme, emailDarkCanvas, emailDarkModeCss, resolveColorSchemeMedia } from './email-dark-mode';
 import { mailFontStack, readingFontFaceCss, type AppFont } from '../theme/reading-fonts';
+import { readCssToken } from './css-tokens';
 import { decodeCharacterReferences } from './structured-mail/html-parser';
 import { MEASURE_RELEASED_ATTR, READING_MEASURE, type ReadingColumn } from './mail-reading';
 import { splitTextLinks } from './linkify-text';
@@ -487,174 +488,112 @@ export function plainTextToSafeHtml(text: string): string {
  * engine normalizes it. The URL parser removes ASCII tab/newline characters
  * anywhere in the string and trims leading/trailing C0-control + space before
  * resolving, so `"\n\nhttps://t"` and `"h\ttps://t"` are both external even
- * though they don't literally start with "https://". Protocol-relative
- * `//host` is external too. data:, blob:, and cid: never count as external.
+ * though they don't literally start with "https://". It also takes
+ * `https:/t` and `https:t` for `https://t`, and a backslash for a slash.
+ * Protocol-relative `//host` is external too. data:, blob:, and cid: never
+ * count as external.
  */
 export function isExternalResourceUrl(value: string | null | undefined): boolean {
   if (!value) return false;
   // eslint-disable-next-line no-control-regex
   const normalized = value.replace(/[\u0000-\u0020]+/g, '');
-  return /^(?:https?:\/\/|\/\/)/i.test(normalized);
+  return /^(?:https?:|[/\\]{2})/i.test(normalized);
 }
+
+/** The functions besides `url()` that take an address as a plain string: image-set("a.png" 1x). */
+const CSS_IMAGE_FUNCTION = /^(?:(?:-webkit-)?image-set|image|src)$/i;
+const CSS_CLOSER: Record<string, string> = { '(': ')', '[': ']', '{': '}' };
 
 /**
- * Decode CSS escape sequences so escaped tracking URLs can be recognised.
- * `\68ttp://x` and `\000068ttp://x` both decode to `http://x`. Handles the two
- * CSS escape forms: 1-6 hex digits (optionally followed by one whitespace)
- * and a backslash before any other character.
- */
-export function decodeCssEscapes(value: string): string {
-  return value.replace(/\\([0-9a-fA-F]{1,6})\s?|\\(.)/g, (_full, hex, char) => {
-    if (hex) return cssEscapeChar(parseInt(hex, 16));
-    return char ?? '';
-  });
-}
-
-// The character a hex escape stands for. Past U+10FFFF and surrogates are
-// U+FFFD to CSS; String.fromCodePoint would throw on the former.
-function cssEscapeChar(code: number): string {
-  if (!code) return '';
-  if (code > 0x10ffff || (code >= 0xd800 && code <= 0xdfff)) return '\ufffd';
-  return String.fromCodePoint(code);
-}
-
-/**
- * `css` with its escapes decoded, plus for every decoded UTF-16 unit the
- * index in `css` its source starts at (and `css.length` at the end), so a
- * match in the decoded text can be cut out of the original.
- */
-function decodeCssEscapesMapped(css: string): { text: string; from: number[] } {
-  const parts: string[] = [];
-  const from: number[] = [];
-  const escape = /\\([0-9a-fA-F]{1,6})\s?|\\(.)/y;
-  let i = 0;
-  while (i < css.length) {
-    const start = i;
-    let piece = css[i];
-    if (piece === '\\') {
-      escape.lastIndex = i;
-      const m = escape.exec(css);
-      if (m) {
-        piece = m[1] ? cssEscapeChar(parseInt(m[1], 16)) : m[2];
-        i += m[0].length;
-      } else {
-        i++;
-      }
-    } else {
-      i++;
-    }
-    parts.push(piece);
-    for (let k = 0; k < piece.length; k++) from.push(start);
-  }
-  from.push(css.length);
-  return { text: parts.join(''), from };
-}
-
-// A `url(` the text ends in without closing it still loads: the end of the
-// sheet or the attribute closes it.
-const CSS_URL_PATTERN = /url\(\s*['"]?([^)]*)\)?/gi;
-const CSS_EXTERNAL_IMPORT = /@import\s+(['"])\s*(?:https?:)?\/\/[^'"]*\1[^;]*;?/gi;
-// image-set() also takes its images as plain strings: image-set("a.png" 1x).
-const CSS_IMAGE_SET = /(?:-webkit-)?image-set\(/gi;
-
-/**
- * The strings inside each image-set(...) of `text` that name an external
- * resource. All of them are read in one pass: an image-set( may start where
- * an earlier one still reads a string, so at every character there is one
- * reading outside a string and one inside each kind of quote, each with the
- * parentheses it has open (0: no image-set there).
- */
-function externalImageSetStrings(text: string): Array<{ start: number; end: number }> {
-  const found: Array<{ start: number; end: number }> = [];
-  const inString: Record<string, { open: number; start: number }> = {
-    '"': { open: 0, start: 0 },
-    "'": { open: 0, start: 0 },
-  };
-  const endString = (start: number, valueEnd: number, end: number) => {
-    if (isExternalResourceUrl(text.slice(start + 1, valueEnd))) found.push({ start, end });
-  };
-  let outside = 0;
-  CSS_IMAGE_SET.lastIndex = 0;
-  let next = CSS_IMAGE_SET.exec(text);
-  for (let i = next ? next.index + next[0].length : text.length; i < text.length; i++) {
-    if (next && i === next.index + next[0].length) {
-      outside = Math.max(outside, 1);
-      next = CSS_IMAGE_SET.exec(text);
-    }
-    const ch = text[i];
-    if (ch === '"' || ch === "'") {
-      const string = inString[ch];
-      if (string.open > 0) endString(string.start, i, i + 1);
-      const open = outside;
-      outside = string.open;
-      string.open = open;
-      string.start = i;
-    } else if (outside > 0) {
-      if (ch === '(') outside++;
-      else if (ch === ')') outside--;
-    }
-  }
-  for (const string of Object.values(inString)) {
-    if (string.open > 0) endString(string.start, text.length, text.length);
-  }
-  return found;
-}
-
-/**
- * Neutralise external references in CSS: background `url()` (also one the
- * text ends in), `@font-face` sources, `@import` and the strings of
- * `image-set()`. Matching runs on the text with its escapes decoded,
- * because the "css escape" tracker escapes the `url` keyword itself
- * (`\75\72\6C(` -> `url(`), but only the matches are cut from the original:
- * the rest keeps its escapes. Writing the decoded text back turned
- * `\5c 75rl(` into `\75rl(`, which the engine reads as `url(` again, and an
- * escaped quote into one that ends the string. Returns the original string
- * when nothing external is present, so callers can detect a change by
- * identity. (#457)
+ * Neutralise external references in CSS: `url()` in every spelling, whole
+ * `@import` rules, and the strings of `image-set()` and of custom properties,
+ * which can end up in one. The text is read token by token as the browser
+ * does (./css-tokens), so an address in a comment, a selector or a `content`
+ * text stays: nothing loads it. Only the matches are cut from the original,
+ * and what stands in their place keeps their neighbours apart. Returns the
+ * original string when nothing external is present, so callers can detect a
+ * change by identity. (#457)
  */
 export function stripExternalStyleSheetCss(css: string): string {
-  if (!css || !/url|@import|image-set|\\/i.test(css)) return css;
-  const { text, from } = decodeCssEscapesMapped(css);
+  // Nothing else loads anything; a backslash may spell one of them. A custom
+  // property counts by itself: another sheet or a style attribute may use it.
+  if (!css || !/@import|url|image|src|--|\\/i.test(css)) return css;
   const cuts: Array<{ start: number; end: number; with: string }> = [];
-  for (const m of text.matchAll(CSS_URL_PATTERN)) {
-    if (isExternalResourceUrl(m[1])) cuts.push({ start: m.index, end: m.index + m[0].length, with: 'url()' });
+  /** The open brackets and functions: what closes each, and where a `url("…")` with an external address starts. */
+  const open: Array<{ closer: string; image: boolean; url: number | null; external: boolean }> = [];
+  let images = 0;
+  let importRule: { start: number; depth: number; external: boolean } | null = null;
+  /** How deep the value of the custom property being read stands, or -1. */
+  let customProperty = -1;
+  let afterCustomName = false;
+
+  const closeTop = (end: number) => {
+    const block = open.pop()!;
+    if (block.image) images--;
+    if (block.url !== null && block.external) cuts.push({ start: block.url, end, with: 'url()' });
+  };
+  const endImport = (end: number) => {
+    // A space, so `u@import "a";rl(` doesn't become `url(`.
+    if (importRule?.external) cuts.push({ start: importRule.start, end, with: ' ' });
+    importRule = null;
+  };
+
+  for (let i = 0; i < css.length;) {
+    const token = readCssToken(css, i);
+    const { type, value } = token;
+    i = token.end;
+    if (type === 'space' || type === 'comment') continue;
+
+    const closes = type === 'char' && open.length > 0 && open[open.length - 1].closer === value;
+    const ends = (depth: number) => open.length === depth && (closes || (type === 'char' && value === ';'));
+    if (importRule) {
+      const depth: number = importRule.depth;
+      // The `;` stays where it also ends the custom property around the rule.
+      if (open.length === depth && type === 'char' && value === ';') endImport(customProperty >= 0 ? token.start : token.end);
+      else if (ends(depth) || (open.length === depth && type === 'char' && value === '{')) endImport(token.start);
+    }
+    if (customProperty >= 0 && ends(customProperty)) customProperty = -1;
+    if (afterCustomName && type === 'char' && value === ':' && customProperty < 0) customProperty = open.length;
+    // `initial-value` is what `@property` gives one to begin with.
+    afterCustomName = type === 'ident' && (value.startsWith('--') || value.toLowerCase() === 'initial-value');
+
+    if (type === 'at-keyword') {
+      if (value.toLowerCase() === 'import' && !importRule) importRule = { start: token.start, depth: open.length, external: false };
+    } else if (type === 'url' || type === 'bad-url') {
+      if (!isExternalResourceUrl(value)) continue;
+      if (importRule) importRule.external = true;
+      else cuts.push({ start: token.start, end: token.end, with: 'url()' });
+    } else if (type === 'string' || type === 'bad-string') {
+      if (!isExternalResourceUrl(value)) continue;
+      const block = open[open.length - 1];
+      if (importRule) importRule.external = true;
+      else if (block && block.url !== null) block.external = true;
+      else if (images > 0 || customProperty >= 0) cuts.push({ start: token.start, end: token.end, with: '""' });
+    } else if (type === 'function') {
+      const image = CSS_IMAGE_FUNCTION.test(value);
+      if (image) images++;
+      open.push({ closer: ')', image, url: value.toLowerCase() === 'url' ? token.start : null, external: false });
+    } else if (closes) {
+      closeTop(token.end);
+    } else if (type === 'char' && CSS_CLOSER[value]) {
+      open.push({ closer: CSS_CLOSER[value], image: false, url: null, external: false });
+    }
   }
-  for (const m of text.matchAll(CSS_EXTERNAL_IMPORT)) {
-    cuts.push({ start: m.index, end: m.index + m[0].length, with: '' });
-  }
-  for (const s of externalImageSetStrings(text)) cuts.push({ ...s, with: '""' });
-  for (const u of externalUrlsByThemselves(text)) cuts.push({ ...u, with: 'url()' });
+  // The end of the text closes what is still open.
+  while (open.length > 0) closeTop(css.length);
+  endImport(css.length);
   if (cuts.length === 0) return css;
+
   cuts.sort((a, b) => a.start - b.start);
   let out = '';
   let at = 0;
   for (const cut of cuts) {
-    const start = from[cut.start];
-    // One that starts inside the cut before it can end after it: the rest goes too.
-    if (start >= at) out += css.slice(at, start) + cut.with;
-    at = Math.max(at, from[cut.end]);
+    // One inside the cut before it is gone already.
+    if (cut.start < at) continue;
+    out += css.slice(at, cut.start) + cut.with;
+    at = cut.end;
   }
   return out + css.slice(at);
-}
-
-// A `url(` and its address, up to the `)` or the next `url(`.
-const CSS_URL_ALONE = /url\(\s*['"]?([^)]*?)(?=\)|url\(|$)/gi;
-
-/**
- * Every `url(` of `text` with an external address, each read by itself: one
- * that stands in a comment or a string ends at the next `)`, which can be
- * that of another `url(`.
- */
-function externalUrlsByThemselves(text: string): Array<{ start: number; end: number }> {
-  const found: Array<{ start: number; end: number }> = [];
-  let end = 0;
-  for (const m of text.matchAll(CSS_URL_ALONE)) {
-    if (!isExternalResourceUrl(m[1])) continue;
-    const from = m.index + m[0].length;
-    if (end <= from) end = text.indexOf(')', from) + 1 || text.length;
-    found.push({ start: m.index, end });
-  }
-  return found;
 }
 
 /** True if any `url(...)` in a CSS string resolves to an external resource. */

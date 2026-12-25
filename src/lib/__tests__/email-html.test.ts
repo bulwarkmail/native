@@ -5,7 +5,6 @@ import {
   plainTextToSafeHtml,
   stripDangerousTags,
   isExternalResourceUrl,
-  decodeCssEscapes,
   stripExternalStyleSheetCss,
   blockExternalResources,
   hasRemoteContent,
@@ -210,17 +209,18 @@ describe('isExternalResourceUrl', () => {
     expect(isExternalResourceUrl('\n\nhttps://x/p.gif')).toBe(true);
     expect(isExternalResourceUrl('ht\ttps://x')).toBe(true);
     expect(isExternalResourceUrl('//x/p.gif')).toBe(true);
+    for (const url of ['https:/x/p.gif', 'http:x/p.gif', '\\\\x/p.gif', '/\\x/p.gif']) expect(isExternalResourceUrl(url)).toBe(true);
+    expect(isExternalResourceUrl('/p.gif')).toBe(false);
     expect(isExternalResourceUrl('data:image/png;base64,AA')).toBe(false);
     expect(isExternalResourceUrl('cid:abc')).toBe(false);
     expect(isExternalResourceUrl(undefined)).toBe(false);
   });
 });
 
-describe('decodeCssEscapes / stripExternalStyleSheetCss', () => {
-  it('decodes hex and char escapes', () => {
-    expect(decodeCssEscapes('\\68ttp://x')).toBe('http://x');
-    expect(decodeCssEscapes('\\000068ttp://x')).toBe('http://x');
-    expect(decodeCssEscapes('\\75\\72\\6C(')).toBe('url(');
+describe('stripExternalStyleSheetCss', () => {
+  it('reads escapes in addresses and keywords', () => {
+    expect(stripExternalStyleSheetCss('a{b:url(\\68ttp://x)}')).toBe('a{b:url()}');
+    expect(stripExternalStyleSheetCss('a{b:\\75\\72\\6C(\\000068ttp://x)}')).toBe('a{b:url()}');
   });
 
   it('neutralises external url(), @import and @font-face sources', () => {
@@ -250,7 +250,38 @@ describe('decodeCssEscapes / stripExternalStyleSheetCss', () => {
 
   it('leaves nothing of an @import that starts inside a url( and ends after it', () => {
     const css = `/*url(*/@foo url(//t/x @import '//t/a)'\n{} @import "//t/b";.c{color:red}`;
-    expect(stripExternalStyleSheetCss(css)).toBe('/*url(*/@foo url().c{color:red}');
+    expect(stripExternalStyleSheetCss(css)).toBe("/*url(*/@foo url()'\n{}  .c{color:red}");
+  });
+
+  it.each([
+    ['@import"//t/a.css";.b{color:red}', ' .b{color:red}'],
+    ['@import/**/"//t/a.css" screen;.b{color:red}', ' .b{color:red}'],
+    ['@media print{@import url("//t/a.css")}', '@media print{ }'],
+    [`a{b:image-set(/*'*/"//t/x.png" 1x)}`, `a{b:image-set(/*'*/"" 1x)}`],
+    ['a{--x:"//t/x.png";b:image-set(var(--x) 1x)}', 'a{--x:"";b:image-set(var(--x) 1x)}'],
+    // Used in an image-set() of another sheet or of a style attribute.
+    [':root{--x:"//t/x.png"}', ':root{--x:""}'],
+    ['@property --x{syntax:"*";inherits:true;initial-value:"//t/x.png"}', '@property --x{syntax:"*";inherits:true;initial-value:""}'],
+    // What is left on both sides doesn't become one word.
+    ['a{b:u@import "//t/a";rl(//t/x.png)}', 'a{b:u rl(//t/x.png)}'],
+  ])('reads a sheet the way the browser does: %s', (css, expected) => {
+    expect(stripExternalStyleSheetCss(css)).toBe(expected);
+  });
+
+  it('leaves addresses alone that nothing loads', () => {
+    for (const css of [
+      '/* @import url(https://t/a.css); */ .a{color:red}',
+      'a[href^="https://t/"]{content:"url(https://t/x.png)"}',
+      '.a{b:1url(//t/x.png)}',
+    ]) expect(stripExternalStyleSheetCss(css)).toBe(css);
+  });
+
+  it('reads a long sheet in one pass', () => {
+    for (const unit of ['url(', '"', '@import ', 'image-set("//a"', '{', '/*', '--x:', '\\']) {
+      const started = performance.now();
+      stripExternalStyleSheetCss(`a{${unit.repeat(50_000)}`);
+      expect(performance.now() - started, unit).toBeLessThan(2000);
+    }
   });
 
   it('returns the identical string when nothing is external', () => {
@@ -329,7 +360,6 @@ describe('blockExternalResources', () => {
   });
 
   it('reads an escape past the last code point as U+FFFD instead of throwing', () => {
-    expect(decodeCssEscapes('\\FFFFFF')).toBe('\ufffd');
     expect(() => blockExternalResources('<style>a{b:\\FFFFFF url(https://t/)}</style>')).not.toThrow();
   });
 

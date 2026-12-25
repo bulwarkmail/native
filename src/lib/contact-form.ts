@@ -9,6 +9,7 @@ import {
   partialDateToString, stringToPartialDate, deriveFullName, getCustomFullName,
 } from './contact-utils';
 import type { PhotoEdit } from './contact-media';
+import { cardsForMemberKey, memberKeyFor } from './contact-related';
 import { linksToPatch } from './contact-wire';
 
 // A row read from a card carries the `key` of the entry it came from (and an
@@ -257,19 +258,6 @@ export function contactToForm(contact: ContactCard, memberIds: string[]): FormSt
     freeBusyUri: contact.freeBusyUri || '',
     members: memberIds,
   };
-}
-
-/** Group-membership key for a card (RFC 9553 members are keyed by UID). */
-function memberKey(contact: ContactCard): string {
-  return contact.uid || contact.originalId || contact.id;
-}
-
-function memberKeyMatches(key: string, contact: ContactCard): boolean {
-  const bare = key.startsWith('urn:uuid:') ? key.slice(9) : key;
-  const bareUid = contact.uid?.startsWith('urn:uuid:') ? contact.uid.slice(9) : contact.uid;
-  return key === contact.id || bare === contact.id
-    || (!!contact.originalId && (key === contact.originalId || bare === contact.originalId))
-    || (!!contact.uid && (key === contact.uid || bare === bareUid));
 }
 
 /** Deep equality that ignores the order of object keys. */
@@ -705,18 +693,18 @@ export function formToPatch(
   if (asGroup) {
     // Start from the stored map so members we cannot resolve locally survive;
     // drop the resolved ones that were deselected and add the new picks.
+    const group = existing ?? {};
     const members: Record<string, boolean> = { ...(existing?.members || {}) };
     const selected = form.members
       .map((id) => allContacts.find((c) => c.id === id))
       .filter((c): c is ContactCard => !!c);
     for (const key of Object.keys(members)) {
-      const owner = allContacts.find((c) => memberKeyMatches(key, c));
-      if (owner && !selected.some((s) => s.id === owner.id)) delete members[key];
+      const named = cardsForMemberKey(key, group, allContacts);
+      if (named.length > 0 && !named.some((c) => selected.some((s) => s.id === c.id))) delete members[key];
     }
+    const listed = new Set(Object.keys(members).flatMap((key) => cardsForMemberKey(key, group, allContacts)).map((c) => c.id));
     for (const contact of selected) {
-      if (!Object.keys(members).some((key) => memberKeyMatches(key, contact))) {
-        members[memberKey(contact)] = true;
-      }
+      if (!listed.has(contact.id)) members[memberKeyFor(contact, existing)] = true;
     }
     patch.members = members;
   }

@@ -1,4 +1,5 @@
 import type { CalendarEvent } from '../api/types';
+import { formatUntil } from '../device-sync/calendar/rrule';
 import { t } from '../stores/locale-store';
 import { seriesOccursAt } from './recurrence-expansion';
 import { applyOverridePatch } from './recurrence-instances';
@@ -96,13 +97,23 @@ function pushDateProp(
   }
 }
 
+/**
+ * RFC 5545, 3.3.10: UNTIL is a date next to an all-day start and an instant in
+ * UTC next to one with a zone. Next to a floating start it is floating too.
+ */
+function untilValue(until: string, event: CalendarEvent): string {
+  const zoned = event.showWithoutTime || event.timeZone;
+  return (zoned && formatUntil(until, { allDay: !!event.showWithoutTime, zone: event.timeZone ?? '' }))
+    || stripDateSeparators(until);
+}
+
 function pushFrequencyRule(lines: string[], event: CalendarEvent): void {
   const rule = event.recurrenceRules?.[0];
   if (!rule) return;
   const parts: string[] = [`FREQ=${rule.frequency.toUpperCase()}`];
   if (rule.interval && rule.interval > 1) parts.push(`INTERVAL=${rule.interval}`);
   if (rule.count != null) parts.push(`COUNT=${rule.count}`);
-  if (rule.until) parts.push(`UNTIL=${stripDateSeparators(rule.until)}`);
+  if (rule.until) parts.push(`UNTIL=${untilValue(rule.until, event)}`);
   if (rule.byDay?.length) {
     const days = rule.byDay
       .map((d) => `${d.nthOfPeriod ?? ''}${d.day.toUpperCase()}`)
