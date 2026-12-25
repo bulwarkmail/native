@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { customColorGrid, HEX_FIELD_MAX_LENGTH, hexFieldText, normalizeHexColor } from '../calendar-custom-color';
+import { customColorGrid, HEX_FIELD_MAX_LENGTH, hexFieldColor, hexFieldText, normalizeHexColor } from '../calendar-custom-color';
 
 describe('normalizeHexColor', () => {
   it('takes a typed hex colour in its usual spellings', () => {
@@ -25,6 +25,13 @@ describe('customColorGrid', () => {
 });
 
 describe('the hex field', () => {
+  it('accepts the colour the calendar has in any form, and only that one', () => {
+    expect(hexFieldColor('#FF2968FF', '#FF2968FF')).toBe('#FF2968FF');
+    expect(hexFieldColor('tomato', 'tomato')).toBe('tomato');
+    expect(hexFieldColor('tomat', 'tomato')).toBeNull();
+    expect(hexFieldColor('3b82f6', 'tomato')).toBe('#3b82f6');
+  });
+
   it('shows a colour typed without "#" with it once the user leaves the field', () => {
     expect(hexFieldText('3b82f6')).toBe('#3b82f6');
     expect(hexFieldText('3B82F6')).toBe('#3b82f6');

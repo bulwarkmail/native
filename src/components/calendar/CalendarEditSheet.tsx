@@ -27,7 +27,7 @@ import { radius, spacing, typography, type ThemePalette } from '../../theme/toke
 import { useColors } from '../../theme/colors';
 import { useLocaleStore, type TranslateFn } from '../../stores/locale-store';
 import { CALENDAR_COLOR_PALETTE, calendarColorName, getCalendarColor } from '../../lib/calendar-utils';
-import { customColorGrid, HEX_FIELD_MAX_LENGTH, hexFieldText, normalizeHexColor } from '../../lib/calendar-custom-color';
+import { customColorGrid, HEX_FIELD_MAX_LENGTH, hexFieldColor, hexFieldText } from '../../lib/calendar-custom-color';
 
 const CUSTOM_COLOR_GRID = customColorGrid();
 import Button from '../Button';
@@ -189,7 +189,10 @@ export function CalendarEditSheet({ visible, calendar, onSave, onClose }: Calend
     setColor(col);
     setHexInput(col);
   };
-  const hexInvalid = normalizeHexColor(hexInput) === null;
+  // The calendar's own colour stands even where it is no plain hex (Apple
+  // Calendar writes eight digits, others a CSS name).
+  const ownColor = calendar ? getCalendarColor(calendar) : undefined;
+  const hexInvalid = hexFieldColor(hexInput, ownColor) === null;
 
   const handleSave = async () => {
     const trimmed = name.trim();
@@ -260,7 +263,7 @@ export function CalendarEditSheet({ visible, calendar, onSave, onClose }: Calend
                     value={hexInput}
                     onChangeText={(v) => {
                       setHexInput(v);
-                      const hex = normalizeHexColor(v);
+                      const hex = hexFieldColor(v, ownColor);
                       if (hex) setColor(hex);
                     }}
                     // "3b82f6" works as well as "#3b82f6"; leaving the field
