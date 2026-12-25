@@ -20,6 +20,11 @@ class MainActivity : ReactActivity() {
     // coloring the background, status bar, and navigation bar.
     // This is required for expo-splash-screen.
     setTheme(R.style.AppTheme);
+    // Recreated, or opened from Recents: Android hands over the intent the app
+    // was first started with, whose notification, share or link was opened
+    // then. A new one comes through onNewIntent.
+    val fromHistory = ((intent?.flags ?: 0) and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0
+    if (savedInstanceState != null || fromHistory) setIntent(Intent(Intent.ACTION_MAIN))
     ShareIntentStore.rewriteSendToAsView(intent)
     super.onCreate(null)
     NotificationTapStore.captureFromIntent(intent)

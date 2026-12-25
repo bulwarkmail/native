@@ -50,13 +50,14 @@ object NotificationTapStore {
         val action = extras.getString(EXTRA_ACTION)?.takeIf { it == "reply" }
         val payload = TapPayload(emailId, threadId, subject, accountId, jmapAccountId, action)
         pending = payload
-        // Clear so a subsequent activity lifecycle event doesn't replay this.
-        extras.remove(EXTRA_EMAIL_ID)
-        extras.remove(EXTRA_THREAD_ID)
-        extras.remove(EXTRA_SUBJECT)
-        extras.remove(EXTRA_ACCOUNT_ID)
-        extras.remove(EXTRA_JMAP_ACCOUNT_ID)
-        extras.remove(EXTRA_ACTION)
+        // Clear so a subsequent activity lifecycle event doesn't replay this:
+        // on the intent itself, `extras` is a copy.
+        intent.removeExtra(EXTRA_EMAIL_ID)
+        intent.removeExtra(EXTRA_THREAD_ID)
+        intent.removeExtra(EXTRA_SUBJECT)
+        intent.removeExtra(EXTRA_ACCOUNT_ID)
+        intent.removeExtra(EXTRA_JMAP_ACCOUNT_ID)
+        intent.removeExtra(EXTRA_ACTION)
         return payload
     }
 
