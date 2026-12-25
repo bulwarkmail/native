@@ -8,6 +8,7 @@
 // snapshot stays correct as the day moves on.
 
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import type { FirstDayOfWeek } from '../stores/settings-store';
 
 export const SNAPSHOT_KEY = 'widgets:snapshot:v1';
 
@@ -199,8 +200,8 @@ export interface WidgetSnapshot {
   /** Resolved app language (for date names). */
   locale: string;
   hour12: boolean;
-  /** First day of the week, 0 = Sunday, 1 = Monday. */
-  weekStart: 0 | 1;
+  /** First day of the week, 0 = Sunday, 1 = Monday, 6 = Saturday. */
+  weekStart: FirstDayOfWeek;
   accounts: AccountSummary[];
   /** The signed-in account the single-account widgets show. */
   activeAccountId: string | null;

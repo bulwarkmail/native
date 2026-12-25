@@ -206,7 +206,7 @@ async function buildCalendar(
 
   const first = new Date(now);
   first.setDate(1);
-  const rangeStart = startOfWeek(first.getTime(), useSettingsStore.getState().calendarFirstDayOfWeek === 0 ? 0 : 1);
+  const rangeStart = startOfWeek(first.getTime(), useSettingsStore.getState().calendarFirstDayOfWeek);
   const rangeEnd = Math.max(addDays(startOfDay(now), 36), addDays(rangeStart, 42));
   let raw: CalendarEvent[];
   try {
@@ -396,7 +396,7 @@ async function buildSnapshot(previous: WidgetSnapshot): Promise<WidgetSnapshot> 
     widgetOpacities,
     locale: await notificationLocale(),
     hour12: timeFormat === '12h',
-    weekStart: calendarFirstDayOfWeek === 0 ? 0 : 1,
+    weekStart: calendarFirstDayOfWeek,
     activeAccountId,
     archiveEnabled: await readArchiveEnabled(accounts.find((a) => a.id === activeAccountId)),
   };

@@ -61,6 +61,8 @@ describe('calendar views', () => {
   it('starts the week on the configured day', () => {
     expect(new Date(startOfWeek(NOW, 1)).getDate()).toBe(28);
     expect(new Date(startOfWeek(NOW, 0)).getDate()).toBe(27);
+    expect(new Date(startOfWeek(NOW, 6)).getDate()).toBe(26);
+    expect(monthGrid([], NOW, 6)[0][0].day).toBe(29);
   });
 
   it('builds the month as whole weeks with dots and today', () => {

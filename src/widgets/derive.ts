@@ -4,6 +4,7 @@
 
 import { addDays, startOfDay } from './format';
 import type { EventItem, TaskItem, WidgetSnapshot } from './snapshot';
+import type { FirstDayOfWeek } from '../stores/settings-store';
 
 const DAY = 86400000;
 
@@ -47,8 +48,8 @@ export function agendaDays(events: EventItem[], now: number, maxDays: number, ho
   return out;
 }
 
-/** Start of the week containing `ms` for the given first weekday (0 Sun, 1 Mon). */
-export function startOfWeek(ms: number, weekStart: 0 | 1): number {
+/** Start of the week containing `ms` for the given first weekday (0 Sun, 1 Mon, 6 Sat). */
+export function startOfWeek(ms: number, weekStart: FirstDayOfWeek): number {
   const day = startOfDay(ms);
   const dow = new Date(day).getDay();
   const diff = (dow - weekStart + 7) % 7;
@@ -65,7 +66,7 @@ export interface MonthCell {
 }
 
 /** The month containing `now` as whole weeks (5 or 6 rows). */
-export function monthGrid(events: EventItem[], now: number, weekStart: 0 | 1): MonthCell[][] {
+export function monthGrid(events: EventItem[], now: number, weekStart: FirstDayOfWeek): MonthCell[][] {
   const first = new Date(now);
   first.setDate(1);
   first.setHours(0, 0, 0, 0);

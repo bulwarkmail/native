@@ -37,6 +37,7 @@ import {
 import { avatarImageFor } from '../avatar-images';
 import type { EventItem, TaskItem } from '../snapshot';
 import { normalizeHex, type WidgetPalette } from '../theme';
+import type { FirstDayOfWeek } from '../../stores/settings-store';
 import type { Layout } from './types';
 
 const MINUTE = 60000;
@@ -174,8 +175,8 @@ export const InvitationsLayout: Layout = ({ s, p, f, height }) => {
 // ── Free time ───────────────────────────────────────────────────────────────
 
 /** Monday of the week the bars show; on a weekend that is next week's Monday. */
-function barsMonday(now: number, weekStart: 0 | 1): number {
-  const monday = addDays(startOfWeek(now, weekStart), weekStart === 0 ? 1 : 0);
+function barsMonday(now: number, weekStart: FirstDayOfWeek): number {
+  const monday = addDays(startOfWeek(now, weekStart), (1 - weekStart + 7) % 7);
   // Saturday 00:00 or later: this week's Mon-Fri is over, show the coming one.
   return now >= addDays(monday, 5) ? addDays(monday, 7) : monday;
 }
