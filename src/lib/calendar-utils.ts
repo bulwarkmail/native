@@ -123,10 +123,11 @@ export function getEventEndDate(event: CalendarEvent): Date {
     if (!isNaN(utc.getTime())) return toDisplayDate(utc);
   }
   const start = getEventStartDate(event);
-  if (!event.duration) return start;
   // An all-day event ends at a midnight, whole calendar days later: a day on
-  // which the clocks change has 23 or 25 hours.
+  // which the clocks change has 23 or 25 hours. Without a duration it lasts
+  // its one day (RFC 5545, 3.6.1).
   if (event.showWithoutTime) return startOfDay(addDays(start, allDayCount(event.duration)));
+  if (!event.duration) return start;
   return new Date(start.getTime() + parseDuration(event.duration));
 }
 
@@ -167,7 +168,7 @@ export function eventsOnDay(events: CalendarEvent[], day: Date): CalendarEvent[]
   return events.filter((event) => {
     const start = getEventStartDate(event);
     const end = getEventDisplayEndDate(event);
-    return end > dayStart && start < nextDayStart;
+    return (end > dayStart || start >= dayStart) && start < nextDayStart;
   });
 }
 
@@ -192,12 +193,14 @@ export function buildEventDayIndex(events: CalendarEvent[]): EventDayIndex {
   for (const event of events) {
     const start = getEventStartDate(event);
     const end = getEventDisplayEndDate(event);
+    if (isNaN(start.getTime())) continue;
     let day = startOfDay(start);
-    // Cap at 366 days: matches the original semantics (end > dayStart) - we
-    // include day while day < end. Safety bound guards against malformed
-    // multi-year events that would otherwise blow up the loop.
+    // The start day always counts, also for an event of no length at
+    // midnight; the days after it while they begin before the end. Safety
+    // bound of 366 days guards against malformed multi-year events that
+    // would otherwise blow up the loop.
     let safety = 0;
-    while (day < end && safety < 366) {
+    while ((safety === 0 || day < end) && safety < 366) {
       const key = dayKey(day);
       const arr = idx.get(key);
       if (arr) arr.push(event);
@@ -290,7 +293,10 @@ export function getTimedEventBoundsForDay(
   const dayStart = startOfDay(day);
   const nextDayStart = addDays(dayStart, 1);
 
-  if (eventEnd <= dayStart || eventStart >= nextDayStart) return null;
+  // An end at midnight closes the day before; an event of no length there
+  // is on the day it starts.
+  if (eventEnd < dayStart || eventStart >= nextDayStart) return null;
+  if (eventEnd <= dayStart && eventStart < dayStart) return null;
 
   // Wall-clock minutes, not elapsed time since midnight: on a DST change day
   // the day has 23 or 25 hours, and elapsed time would shift every event

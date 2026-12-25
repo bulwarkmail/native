@@ -572,6 +572,34 @@ describe('all-day events across a clock change', () => {
   });
 });
 
+describe('events without a length', () => {
+  const day = new Date(2026, 3, 20);
+  const before = new Date(2026, 3, 19);
+  const after = new Date(2026, 3, 21);
+
+  it('gives an all-day event without a duration its one day', () => {
+    const event = ev({ start: '2026-04-20T00:00:00', showWithoutTime: true, timeZone: null });
+    expect([...buildEventDayIndex([event]).keys()]).toEqual(['2026-04-20']);
+    expect(eventsOnDay([event], day)).toHaveLength(1);
+    expect(eventsOnDay([event], after)).toHaveLength(0);
+  });
+
+  it('keeps an event that starts and ends at midnight on the day it starts', () => {
+    const event = ev({ start: '2026-04-20T00:00:00', duration: 'PT0S' });
+    expect([...buildEventDayIndex([event]).keys()]).toEqual(['2026-04-20']);
+    expect(eventsOnDay([event], day)).toHaveLength(1);
+    expect(eventsOnDay([event], before)).toHaveLength(0);
+    expect(getTimedEventBoundsForDay(event, day)).toMatchObject({ startMinutes: 0, endMinutes: 0 });
+    expect(getTimedEventBoundsForDay(event, before)).toBeNull();
+  });
+
+  it('does not carry an event that ends at midnight into the next day', () => {
+    const event = ev({ start: '2026-04-19T22:00:00', duration: 'PT2H' });
+    expect([...buildEventDayIndex([event]).keys()]).toEqual(['2026-04-19']);
+    expect(getTimedEventBoundsForDay(event, day)).toBeNull();
+  });
+});
+
 describe('getEventEndDate', () => {
   // #837: Stalwart stores a DTEND equal to DTSTART as no duration and ends
   // the event at 23:59:59 of its day.
