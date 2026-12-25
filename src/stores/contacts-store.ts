@@ -41,6 +41,7 @@ import {
   isGroup,
   matchesContactSearch,
 } from '../lib/contact-utils';
+import { cardsForMemberKey, cleanGroupMembers, memberKeyFor, memberKeyMatchesContact } from '../lib/contact-related';
 import { sanitizeDisplayName, splitMailbox } from '../lib/rfc5322-mailbox';
 import { listPrincipals, supportsSharing } from '../api/files';
 import {
@@ -288,58 +289,6 @@ function parseTrustedSenderInput(input: string): { name?: string; email: string 
 }
 
 /**
- * Strip a deleted card's id / uid / `urn:uuid:` variants from every group's
- * member map so drawer counts and group views stop counting it until the next
- * full refresh (webmail cleanGroupMembers).
- */
-export function cleanGroupMembers(contacts: ContactCard[], removedIds: Set<string>): ContactCard[] {
-  const removedKeys = new Set<string>();
-  for (const c of contacts) {
-    if (!removedIds.has(c.id)) continue;
-    removedKeys.add(c.id);
-    if (c.uid) {
-      removedKeys.add(c.uid);
-      removedKeys.add(c.uid.startsWith('urn:uuid:') ? c.uid.slice(9) : c.uid);
-    }
-    if (c.originalId) removedKeys.add(c.originalId);
-  }
-  if (removedKeys.size === 0) return contacts;
-  return contacts.map((c) => {
-    let changed = false;
-    let next = c;
-    if (c.kind === 'group' && c.members) {
-      const newMembers: Record<string, boolean> = {};
-      for (const [key, val] of Object.entries(c.members)) {
-        const bareKey = key.startsWith('urn:uuid:') ? key.slice(9) : key;
-        if (removedKeys.has(key) || removedKeys.has(bareKey)) {
-          changed = true;
-        } else {
-          newMembers[key] = val;
-        }
-      }
-      if (changed) next = { ...next, members: newMembers };
-    }
-    if (c.relatedTo) {
-      let relChanged = false;
-      const newRelated: NonNullable<ContactCard['relatedTo']> = {};
-      for (const [key, val] of Object.entries(c.relatedTo)) {
-        const bareKey = key.startsWith('urn:uuid:') ? key.slice(9) : key;
-        if (removedKeys.has(key) || removedKeys.has(bareKey)) {
-          relChanged = true;
-        } else {
-          newRelated[key] = val;
-        }
-      }
-      if (relChanged) {
-        changed = true;
-        next = { ...next, relatedTo: Object.keys(newRelated).length > 0 ? newRelated : undefined };
-      }
-    }
-    return changed ? next : c;
-  });
-}
-
-/**
  * Reduces every suggestion to a clean display name plus a bare address and
  * collapses the ones that resolve to the same address (webmail #672). Groups
  * carry no address and pass through untouched.
@@ -469,6 +418,27 @@ export const useContactsStore = create<ContactsState>()(
             Object.entries(changes.addressBookIds).map(([k, v]) => [k.startsWith(prefix) ? k.slice(prefix.length) : k, v]),
           ),
         };
+      };
+
+      /**
+       * Takes deleted cards out of the list and out of the groups and related
+       * contacts that name them, and saves the changed `relatedTo` entries
+       * (#1707). A card that can't be saved keeps its entries on the server.
+       */
+      const dropDeleted = (deleted: ContactCard[]): void => {
+        // The list as it is now: others may have changed meanwhile, and a
+        // reload may have dropped the cards already.
+        const listed = get().contacts;
+        const ids = new Set(deleted.map((c) => c.id));
+        const present = new Set(listed.map((c) => c.id));
+        const before = [...listed, ...deleted.filter((c) => !present.has(c.id))];
+        const cleaned = cleanGroupMembers(before, ids, get().addressBooks);
+        contactsOutdated = true;
+        set({ contacts: cleaned.filter((c) => !ids.has(c.id)) });
+        cleaned.forEach((next, i) => {
+          if (ids.has(next.id) || next.relatedTo === before[i].relatedTo) return;
+          void get().updateContact(next.id, { relatedTo: next.relatedTo ?? {} }).catch(() => undefined);
+        });
       };
 
       const loadAddressBooks = async (): Promise<void> => {
@@ -701,26 +671,14 @@ export const useContactsStore = create<ContactsState>()(
           const card = get().contacts.find((c) => c.id === id);
           await apiDeleteContacts([originalId], accountId);
           check();
-          // The list as it is now: others may have changed meanwhile, and a
-          // reload may have dropped the card already.
-          const listed = get().contacts;
-          const before = card && !listed.some((c) => c.id === id) ? [...listed, card] : listed;
-          const cleaned = cleanGroupMembers(before, new Set([id]));
           contactsOutdated = true;
-          set({ contacts: cleaned.filter((c) => c.id !== id) });
-          // Best-effort persist scrubbed relatedTo references on writable cards (#1707).
-          for (let i = 0; i < before.length; i++) {
-            const orig = before[i];
-            const next = cleaned[i];
-            if (orig.id !== id && orig.relatedTo !== next.relatedTo) {
-              void get().updateContact(orig.id, { relatedTo: next.relatedTo ?? {} }).catch(() => undefined);
-            }
-          }
+          if (card) dropDeleted([card]);
           requestDeviceSync(CONTACTS_AUTHORITY);
         },
 
         bulkDelete: async (ids) => {
           if (ids.length === 0) return;
+          const cards = get().contacts.filter((c) => ids.includes(c.id));
           // Group by owning account; each account gets one ContactCard/set.
           const byAccount = new Map<string | undefined, Array<{ id: string; originalId: string }>>();
           for (const id of ids) {
@@ -749,10 +707,8 @@ export const useContactsStore = create<ContactsState>()(
           }
           check();
           contactsOutdated = true;
-          set({
-            contacts: cleanGroupMembers(get().contacts, removed).filter((c) => !removed.has(c.id)),
-            ...(failed > 0 ? { error: `Failed to delete ${failed} contact${failed === 1 ? '' : 's'}` } : {}),
-          });
+          if (removed.size > 0) dropDeleted(cards.filter((c) => removed.has(c.id)));
+          if (failed > 0) set({ error: `Failed to delete ${failed} contact${failed === 1 ? '' : 's'}` });
           if (removed.size > 0) requestDeviceSync(CONTACTS_AUTHORITY);
         },
 
@@ -969,9 +925,7 @@ export const useContactsStore = create<ContactsState>()(
           for (const id of contactIds) {
             const contact = get().contacts.find((c) => c.id === id);
             if (!contact || isGroup(contact)) continue;
-            // Members are referenced by UID (RFC 9553 §2.1.6); fall back to the
-            // id for legacy cards that never got one (#644).
-            members[contact.uid || contact.originalId || contact.id] = true;
+            members[memberKeyFor(contact, group)] = true;
           }
           await get().updateContact(groupId, { members });
         },
@@ -981,11 +935,12 @@ export const useContactsStore = create<ContactsState>()(
           if (!trimmed) throw new Error('Group name is required');
           const bookId = addressBookId || get().getDefaultAddressBookId();
           if (!bookId) throw new Error('No address book available');
+          const { accountId } = bookTarget(bookId);
           const members: Record<string, boolean> = {};
           for (const id of memberIds) {
             const contact = get().contacts.find((c) => c.id === id);
             if (!contact || isGroup(contact)) continue;
-            members[contact.uid || contact.originalId || contact.id] = true;
+            members[memberKeyFor(contact, { accountId })] = true;
           }
           return get().createContact(
             {
@@ -1428,24 +1383,6 @@ export function selectCreateTargetBookId(
   return book && book.myRights?.mayWrite !== false ? book.id : undefined;
 }
 
-function bareContactKey(key: string): string {
-  const withoutMail = key.replace(/^urn:uuid:/i, '');
-  const colonIdx = withoutMail.indexOf(':');
-  return colonIdx > 0 && !withoutMail.includes('@') ? withoutMail.slice(colonIdx + 1) : withoutMail;
-}
-
-/** Whether a group's member key names this card, by its id (also a shared card's own) or uid. */
-export function memberKeyMatchesContact(key: string, contact: ContactCard): boolean {
-  const bare = bareContactKey(key);
-  if (key === contact.id || bare === contact.id || bare === bareContactKey(contact.id)) return true;
-  if (contact.originalId && (key === contact.originalId || bare === contact.originalId)) return true;
-  if (contact.uid) {
-    const bareUid = contact.uid.replace(/^urn:uuid:/i, '');
-    if (key === contact.uid || bare === contact.uid || bare === bareUid) return true;
-  }
-  return false;
-}
-
 function extractAddressMember(key: string): string | null {
   const stripped = key.trim().replace(/^mailto:/i, '');
   return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(stripped) ? stripped : null;
@@ -1456,7 +1393,8 @@ export function selectGroupMembers(state: Pick<ContactsState, 'contacts'>, group
   if (!group?.members) return [];
   const memberKeys = Object.keys(group.members).filter((k) => group.members![k]);
   if (memberKeys.length === 0) return [];
-  return state.contacts.filter((c) => memberKeys.some((k) => memberKeyMatchesContact(k, c)));
+  const members = new Set(memberKeys.flatMap((k) => cardsForMemberKey(k, group, state.contacts)));
+  return state.contacts.filter((c) => members.has(c));
 }
 
 /**
@@ -1475,7 +1413,7 @@ export function selectAddressOnlyGroupMembers(
   for (const key of memberKeys) {
     const addr = extractAddressMember(key);
     if (!addr) continue;
-    if (state.contacts.some((c) => memberKeyMatchesContact(key, c))) continue;
+    if (cardsForMemberKey(key, group, state.contacts).length > 0) continue;
     const norm = addr.toLowerCase();
     if (!seen.has(norm)) {
       seen.add(norm);
@@ -1502,7 +1440,8 @@ export function selectGroupsForContact(
     if (!isGroup(g) || g.id === contact.id || !g.members) return false;
     for (const [key, active] of Object.entries(g.members)) {
       if (!active) continue;
-      if (memberKeyMatchesContact(key, contact)) return true;
+      if (memberKeyMatchesContact(key, contact)
+        && cardsForMemberKey(key, g, state.contacts).some((c) => c.id === contact.id)) return true;
       const addr = extractAddressMember(key);
       if (addr && emails.has(addr.toLowerCase())) return true;
     }

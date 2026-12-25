@@ -14,13 +14,13 @@ import type { ContactCard } from '../api/types';
 import {
   useContactsStore,
   selectAddressOnlyGroupMembers,
-  memberKeyMatchesContact,
   selectGroupMembers,
 } from '../stores/contacts-store';
 import {
   getContactDisplayName,
   getContactPrimaryEmail,
 } from '../lib/contact-utils';
+import { cardsForMemberKey } from '../lib/contact-related';
 import type { EmailAddress } from '../api/types';
 import ContactListRow from '../components/contacts/ContactListRow';
 import ContactPickerSheet from '../components/contacts/ContactPickerSheet';
@@ -117,7 +117,7 @@ export default function GroupDetailScreen() {
     const existing = group.members ? { ...group.members } : {};
     // Every key the member list shows this card for.
     for (const key of Object.keys(existing)) {
-      if (memberKeyMatchesContact(key, member)) delete existing[key];
+      if (cardsForMemberKey(key, group, allContacts).some((m) => m.id === member.id)) delete existing[key];
     }
     try {
       await updateContact(group.id, { members: existing });
