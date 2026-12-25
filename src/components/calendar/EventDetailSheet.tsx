@@ -93,6 +93,8 @@ interface EventDetailSheetProps {
   /** Append a quick note to the description (webmail's "Add note"); offered where the event can be edited. */
   /** False when the note could not be saved; its text then stays in the field. */
   onSaveNote?: (event: CalendarEvent, note: string) => Promise<boolean>;
+  /** Dialogs asked from the open sheet. iOS shows them only from inside its Modal. */
+  children?: React.ReactNode;
 }
 
 function formatRange(event: CalendarEvent, timeFormat: TimeFormat | undefined, locale: Locale): string {
@@ -146,6 +148,7 @@ export function EventDetailSheet({
   onCopyLink,
   onRsvp,
   onSaveNote,
+  children,
 }: EventDetailSheetProps) {
   const c = useColors();
   const collectionNames = useCollectionNames();
@@ -560,6 +563,7 @@ export function EventDetailSheet({
       {/* The screen's own toast host sits under this Modal; this one shows
           the copy confirmation above the sheet. */}
       <ToastHost />
+      {children}
     </SafeAreaModal>
   );
 }

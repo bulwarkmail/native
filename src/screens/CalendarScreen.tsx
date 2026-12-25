@@ -1367,7 +1367,15 @@ export default function CalendarScreen() {
             );
           }
         }}
-      />
+      >
+        {/* The sheet stays open behind this question, so it is asked from inside it. */}
+        <RecurrenceScopeDialog
+          visible={pendingAction?.kind === 'rsvp' && pendingAction.event.id === detailEvent?.id}
+          actionType="rsvp"
+          onSelect={handleScopeSelect}
+          onClose={cancelScope}
+        />
+      </EventDetailSheet>
 
       <EventModal
         visible={modalVisible}
@@ -1383,7 +1391,7 @@ export default function CalendarScreen() {
       />
 
       <RecurrenceScopeDialog
-        visible={!!pendingAction}
+        visible={!!pendingAction && pendingAction.kind !== 'rsvp'}
         actionType={pendingAction?.kind ?? 'edit'}
         onSelect={handleScopeSelect}
         onClose={cancelScope}
