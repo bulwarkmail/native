@@ -23,6 +23,8 @@ const h = vi.hoisted(() => ({
   },
   client: { isConnected: true, accountId: 'acc-1' } as Record<string, unknown>,
   loadEventsInRange: vi.fn(),
+  // The calendar store's reset count.
+  generation: 0,
   calendarListener: null as Listener | null,
   // Device sync (#34): which events the device's calendar app reminds of.
   onDevice: null as ((event: { id: string }) => boolean) | null,
@@ -73,6 +75,7 @@ vi.mock('../../stores/calendar-store', () => ({
     subscribe: vi.fn((listener: Listener) => { h.calendarListener = listener; }),
   },
   loadEventsInRange: h.loadEventsInRange,
+  calendarStoreGeneration: () => h.generation,
 }));
 vi.mock('../exact-alarms', () => ({ exactAlarmsAllowed: vi.fn(async () => h.exact) }));
 vi.mock('../capabilities', () => ({ hasCalendarCapability: () => true }));
@@ -324,6 +327,47 @@ describe('reminders of events synced to the device (#34)', () => {
     h.reminderListener!();
     await vi.advanceTimersByTimeAsync(1500);
     expect(h.loadEventsInRange).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('task reminders while the tasks are not loaded', () => {
+  const task = {
+    id: 'task-1',
+    '@type': 'Task',
+    title: 'Pay rent',
+    calendarIds: { 'cal-1': true },
+    alerts: { a1: { trigger: { '@type': 'AbsoluteTrigger', when: '2026-09-24T09:30:00Z' }, action: 'display' } },
+  };
+  const cancelled = () => vi.mocked(N.cancelScheduledNotificationAsync).mock.calls.length;
+
+  beforeEach(async () => {
+    h.settings.enableCalendarTasks = true;
+    h.loadEventsInRange.mockResolvedValue([]);
+    h.calendar.fetchTasks.mockImplementation(async () => { h.calendar.tasks = [task]; return undefined; });
+    await mod.rescheduleCalendarNotifications();
+    const [request] = vi.mocked(N.scheduleNotificationAsync).mock.calls[0];
+    h.pending = [{ identifier: 'rent', content: { data: request.content.data! } }];
+  });
+
+  afterEach(() => {
+    h.calendar.fetchTasks.mockImplementation(async () => undefined);
+  });
+
+  it('keeps them when the scan fails, and scans again', async () => {
+    // Signed out and in again in one run: the store is empty.
+    h.generation += 1;
+    h.calendar.tasks = [];
+    h.calendar.fetchTasks.mockClear();
+    h.calendar.fetchTasks.mockImplementation(async () => undefined);
+    await mod.rescheduleCalendarNotifications();
+    await mod.rescheduleCalendarNotifications();
+    expect(h.calendar.fetchTasks).toHaveBeenCalledTimes(2);
+    expect(cancelled()).toBe(0);
+
+    // The scan works, and the task is gone.
+    h.calendar.fetchTasks.mockImplementation(async () => { h.calendar.tasks = []; return undefined; });
+    await mod.rescheduleCalendarNotifications();
+    expect(N.cancelScheduledNotificationAsync).toHaveBeenCalledWith('rent');
   });
 });
 

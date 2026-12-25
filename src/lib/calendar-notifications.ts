@@ -4,7 +4,7 @@ import type { CalendarEvent } from '../api/types';
 import { jmapClient } from '../api/jmap-client';
 import { useAccountStore } from '../stores/account-store';
 import { useAuthStore } from '../stores/auth-store';
-import { loadEventsInRange, useCalendarStore } from '../stores/calendar-store';
+import { calendarStoreGeneration, loadEventsInRange, useCalendarStore } from '../stores/calendar-store';
 import { useSettingsStore } from '../stores/settings-store';
 import { useLocaleStore } from '../stores/locale-store';
 import { hasCalendarCapability } from './capabilities';
@@ -78,7 +78,9 @@ let rescheduleTimer: ReturnType<typeof setTimeout> | null = null;
 let rescheduling: Promise<void> | null = null;
 let queued = false;
 let syncStarted = false;
-let tasksLoadedFor: string | null = null;
+// The calendar store's reset count the tasks were loaded under. Each account
+// switch and sign-out empties the store and moves it.
+let tasksLoadedIn: number | null = null;
 
 function isGranted(status: Notifications.NotificationPermissionsStatus): boolean {
   return status.granted || status.ios?.status === Notifications.IosAuthorizationStatus.PROVISIONAL;
@@ -283,20 +285,20 @@ async function loadUpcomingEvents(
 }
 
 // Task reminders read the store's tasks, which the Calendar tab loads. When
-// it hasn't, and tasks are switched on, scan them once per account.
-async function ensureTasksLoaded(): Promise<void> {
-  let accountId: string;
-  try {
-    accountId = jmapClient.accountId;
-  } catch {
-    return;
-  }
-  if (tasksLoadedFor === accountId) return;
-  tasksLoadedFor = accountId;
+// it hasn't, and tasks are switched on, scan them once per account. False
+// while the tasks are not known: the scan failed, and the next run tries it
+// again.
+async function ensureTasksLoaded(): Promise<boolean> {
   const { tasks, taskOnlyCalendarIds, fetchTasks } = useCalendarStore.getState();
-  if (tasks.length > 0 || taskOnlyCalendarIds.length > 0) return;
-  if (!useSettingsStore.getState().enableCalendarTasks) return;
-  await fetchTasks();
+  if (!useSettingsStore.getState().enableCalendarTasks) return true;
+  const generation = calendarStoreGeneration();
+  if (tasksLoadedIn !== generation && tasks.length === 0 && taskOnlyCalendarIds.length === 0) {
+    await fetchTasks();
+    // A scan that worked puts a new list in the store, an empty one too.
+    if (calendarStoreGeneration() !== generation || useCalendarStore.getState().tasks === tasks) return false;
+  }
+  tasksLoadedIn = generation;
+  return true;
 }
 
 /**
@@ -309,25 +311,24 @@ async function loadReminders(
   known: LoginReminders | undefined,
   now: number,
 ): Promise<LoginReminders | null> {
-  const moved = () => composerLoginMoved(login, {
+  const generation = calendarStoreGeneration();
+  const moved = () => calendarStoreGeneration() !== generation || composerLoginMoved(login, {
     activeAccountId: useAuthStore.getState().activeAccountId,
     servedLogin: servedLoginOf(jmapClient),
   });
   if (moved()) return null;
   const upcoming = await loadUpcomingEvents(now, known?.far);
   if (!upcoming) return null;
-  await ensureTasksLoaded();
+  const tasksKnown = await ensureTasksLoaded();
   if (moved()) return null;
   const { tasks, calendars } = useCalendarStore.getState();
-  return {
-    jmapAccountId: primaryJmapAccountId(),
-    far: upcoming.far,
-    alerts: getUpcomingAlerts(upcoming.events, tasks, calendars, {
-      now,
-      horizonMs: Math.max(HORIZON_MS, upcoming.until - now),
-      limit: MAX_REMEMBERED,
-    }, useLocaleStore.getState().t),
-  };
+  const alerts = getUpcomingAlerts(upcoming.events, tasks, calendars, {
+    now,
+    horizonMs: Math.max(HORIZON_MS, upcoming.until - now),
+    limit: MAX_REMEMBERED,
+  }, useLocaleStore.getState().t);
+  if (!tasksKnown) alerts.push(...(known?.alerts ?? []).filter(({ kind }) => kind === 'task'));
+  return { jmapAccountId: primaryJmapAccountId(), far: upcoming.far, alerts };
 }
 
 /**
