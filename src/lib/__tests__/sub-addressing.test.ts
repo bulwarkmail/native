@@ -23,6 +23,7 @@ describe('sub-addressing', () => {
   it('suggests tags for known and generic domains', () => {
     expect(suggestTagsForDomain('amazon.de')).toEqual(['amazon', 'shopping', 'orders']);
     expect(suggestTagsForDomain('mail.acme.io')).toEqual(['acme', 'newsletter', 'registration']);
+    expect(suggestTagsForDomain('shop.example.co.uk')[0]).toBe('example');
   });
 
   it('validates tags and delimiters', () => {

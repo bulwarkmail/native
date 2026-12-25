@@ -7,6 +7,8 @@
  * choices: "+" (Postfix, Stalwart default), "-" (qmail), ".", "=".
  */
 
+import { getRootDomain } from './root-domain';
+
 const MAX_TAG_LENGTH = 30;
 const TAG_REGEX = /^[a-zA-Z0-9-]{1,30}$/;
 
@@ -141,9 +143,8 @@ export function suggestTagsForDomain(domain: string): string[] {
     return suggestions[domainLower];
   }
 
-  // Extract main domain (e.g., "mail.google.com" -> "google")
-  const parts = domainLower.split('.');
-  const mainDomain = parts.length >= 2 ? parts[parts.length - 2] : parts[0];
+  // Extract main domain (e.g., "mail.google.com" -> "google", "shop.example.co.uk" -> "example")
+  const mainDomain = getRootDomain(domainLower).split('.')[0];
 
   return [mainDomain, 'newsletter', 'registration'];
 }
