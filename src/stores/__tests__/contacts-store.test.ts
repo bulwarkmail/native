@@ -967,6 +967,22 @@ describe('an account switch while contacts load or save', () => {
     expect(mockCreateContact).toHaveBeenCalledTimes(1);
     expect(useContactsStore.getState().contacts).toEqual([]);
   });
+
+  it.each([
+    ['renaming', () => useContactsStore.getState().renameKeyword('Old', 'New')],
+    ['deleting', () => useContactsStore.getState().removeKeyword('Old')],
+  ])('stops %s a category at the switch', async (_label, change) => {
+    useContactsStore.setState({
+      contacts: [card('c1', { keywords: { Old: true } }), card('c2', { keywords: { Old: true } })],
+    });
+    const first = deferred<void>();
+    mockUpdateContact.mockReturnValueOnce(first.promise);
+    const run = change();
+    useContactsStore.getState().reset();
+    first.resolve();
+    await expect(run).rejects.toThrow(/account changed/);
+    expect(mockUpdateContact).toHaveBeenCalledTimes(1);
+  });
 });
 
 describe('persistence', () => {

@@ -809,12 +809,15 @@ export const useContactsStore = create<ContactsState>()(
           const affected = get().contacts.filter((c) => c.keywords?.[oldKw]);
           const failed: string[] = [];
           let updated = 0;
+          const { check } = generationGuard();
           for (const contact of affected) {
             const { [oldKw]: _old, ...rest } = contact.keywords || {};
             try {
               await get().updateContact(contact.id, { keywords: { ...rest, [newKw]: true } });
               updated += 1;
             } catch {
+              // The ids left name other contacts in the next account.
+              check();
               const name = getContactDisplayName(contact) || contact.id;
               failed.push(name);
             }
