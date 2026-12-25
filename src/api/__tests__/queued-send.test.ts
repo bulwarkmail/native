@@ -4,6 +4,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 // sent is looked up by its Message-ID first and not sent again when a copy
 // went out.
 
+vi.mock('../../stores/network-store', () => ({ useNetworkStore: { getState: () => ({ online: true }) } }));
 vi.mock('../jmap-client', () => ({
   jmapClient: { accountId: 'acc-1', request: vi.fn(), getAccountCapability: vi.fn(() => undefined) },
 }));
@@ -19,7 +20,8 @@ vi.mock('../../lib/compose-send-account', () => ({
 
 import { jmapClient } from '../jmap-client';
 import { findCopiesByMessageId, runQueuedSend, takeBackQueuedSend } from '../queued-send';
-import { newQueuedSend, type QueuedSendPayload } from '../../lib/send-queue';
+import { classifySendFailure, newQueuedSend, type QueuedSendPayload } from '../../lib/send-queue';
+import { isTransientNetworkError } from '../../lib/network-error';
 
 const mockRequest = jmapClient.request as ReturnType<typeof vi.fn>;
 
@@ -76,6 +78,23 @@ describe('runQueuedSend', () => {
     expect(outcome.kind).toBe('sent');
     expect(destroyEmails).toHaveBeenCalledWith(['left-1'], 'acc-1');
     expect(sendEmail).toHaveBeenCalledTimes(1);
+  });
+
+  it('sends nothing once another login is served, and leaves the message for its own', async () => {
+    const served = jmapClient as unknown as Record<string, unknown>;
+    Object.assign(served, { isConnected: true, username: 'me', serverUrl: 'https://a.x.de' });
+    mockRequest.mockImplementationOnce(async () => {
+      served.serverUrl = 'https://b.x.de';
+      return found([{ id: 'left-1', keywords: { $draft: true }, messageId: ['m1@x.de'] }]);
+    });
+    try {
+      const err = await runQueuedSend(newQueuedSend('q', PAYLOAD, 0, true), []).catch((e) => e);
+      expect(classifySendFailure(err, isTransientNetworkError)).toBe('offline');
+      expect(destroyEmails).not.toHaveBeenCalled();
+      expect(sendEmail).not.toHaveBeenCalled();
+    } finally {
+      for (const key of ['isConnected', 'username', 'serverUrl']) delete served[key];
+    }
   });
 
   it('holds a scheduled message for the time that is left', async () => {

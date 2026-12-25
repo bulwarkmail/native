@@ -7,6 +7,7 @@ import { requireMethodResult } from './jmap-result';
 import { SUBMISSION_ONLY_USING } from './submissions';
 import type { Mailbox } from './types';
 import { sendTargetFor } from '../lib/compose-send-account';
+import { stayInLogin } from '../lib/login-guard';
 import { supportsSubmissionExtension } from '../lib/submission-options';
 import { stripMessageIdBrackets } from '../lib/email-threading';
 import { holdForScheduled, verdictFromCopies, type CopyVerdict, type FoundCopy, type QueuedSend } from '../lib/send-queue';
@@ -86,9 +87,9 @@ type Resolved = Awaited<ReturnType<typeof queuedSendTarget>>;
 
 /**
  * Whether an earlier, unanswered attempt at `send` went out. When it did, the
- * old draft that send would have removed is removed now.
+ * old draft that send would have removed is removed now, while `stay` lets it.
  */
-async function earlierAttempt(send: QueuedSend, r: Resolved): Promise<CopyVerdict> {
+async function earlierAttempt(send: QueuedSend, r: Resolved, stay: () => void): Promise<CopyVerdict> {
   const p = send.payload;
   const copies = await findCopiesByMessageId(p.outgoing.messageId!, {
     accountId: r.target.accountId,
@@ -101,9 +102,12 @@ async function earlierAttempt(send: QueuedSend, r: Resolved): Promise<CopyVerdic
   if (verdict.kind === 'sent' && p.draftId && p.draftId !== verdict.copyId) {
     // The send went out but its answer was lost, so the old draft it would
     // have removed is still there.
-    await destroyEmails([p.draftId], r.draftAccountId).catch((err) => {
+    try {
+      stay();
+      await destroyEmails([p.draftId], r.draftAccountId);
+    } catch (err) {
       console.warn('[send-queue] could not remove the draft of a sent message', err);
-    });
+    }
   }
   return verdict;
 }
@@ -130,9 +134,12 @@ export type QueuedSendTakeBack =
  */
 export async function takeBackQueuedSend(send: QueuedSend, mailboxes: Mailbox[]): Promise<QueuedSendTakeBack> {
   if (!send.maybeSent || !send.payload.outgoing.messageId) return { kind: 'notSent' };
+  const stay = stayInLogin(jmapClient);
   const resolved = await queuedSendTarget(send, mailboxes);
-  const verdict = await earlierAttempt(send, resolved);
+  stay();
+  const verdict = await earlierAttempt(send, resolved, stay);
   if (verdict.kind !== 'sent') return { kind: 'notSent' };
+  stay();
   const accountId = resolved.accountId;
   // EmailSubmission/query by emailIds finds it on 0.16.27 and 1.0.1.
   const res = await jmapClient.request([
@@ -155,17 +162,23 @@ export async function takeBackQueuedSend(send: QueuedSend, mailboxes: Mailbox[])
 
 export async function runQueuedSend(send: QueuedSend, mailboxes: Mailbox[], now = Date.now()): Promise<QueuedSendOutcome> {
   const p = send.payload;
+  // The message goes out through the login it was queued in, or waits: its
+  // identity and folder ids name others in another account.
+  const stay = stayInLogin(jmapClient);
   const resolved = await queuedSendTarget(send, mailboxes);
+  stay();
   const { target, accountId, sentMailboxId, draftsMailboxId } = resolved;
 
   if (send.maybeSent && p.outgoing.messageId) {
-    const verdict = await earlierAttempt(send, resolved);
+    const verdict = await earlierAttempt(send, resolved, stay);
     if (verdict.kind === 'sent') return { kind: 'alreadySent', accountId: target.accountId };
     if (verdict.staleIds.length > 0) {
+      stay();
       await destroyEmails(verdict.staleIds, accountId);
     }
   }
 
+  stay();
   const result = await sendEmail(
     p.outgoing,
     target.identityId,

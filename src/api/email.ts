@@ -20,6 +20,7 @@ import { hasTruncatedDisplayedBody } from '../lib/email-body';
 import { withInlineBodyParts } from '../lib/email-inline-parts';
 import { stalwartStateWentBack } from './stalwart-state';
 import { isTransientNetworkError } from '../lib/network-error';
+import { servedLoginOf } from '../lib/draft-login';
 import { stayInLogin } from '../lib/login-guard';
 import { LIST_AUTH_RESULTS_PROPERTY, LIST_RECEIVED_PROPERTY } from '../lib/email-headers';
 import { messagePriorityHeaders, type MessagePriority } from '../lib/message-priority';
@@ -1990,6 +1991,10 @@ export async function sendEmail(
   opts?: SendEmailOptions,
 ): Promise<SendEmailResult> {
   const accountId = opts?.accountId ?? jmapClient.accountId;
+  // The ids below are this login's: what follows the send is left out once the
+  // app has gone to another account.
+  const login = servedLoginOf(jmapClient);
+  const stay = stayInLogin(jmapClient, login);
   const raw = !!opts?.rawBlobId;
   const emailCreate: Record<string, unknown> = raw ? { blobId: opts!.rawBlobId } : buildEmailCreate(email);
   const viaDrafts = !!opts?.draftsMailboxId;
@@ -2061,7 +2066,9 @@ export async function sendEmail(
   const copyCreated = res.methodResponses.find(([name, , callId]) => (name === 'Email/set' || name === 'Email/import') && callId === '0');
   const copyId = (copyCreated?.[1] as { created?: Record<string, { id?: string }> } | undefined)?.created?.draft?.id;
   if (copyCreated && copyId && submissionCreateError(res, 'sub-1')?.type === 'overQuota') {
+    stay();
     await makeRoomForSubmission(accountId);
+    stay();
     const retry = await jmapClient.request(
       [
         ['EmailSubmission/set', {
@@ -2147,6 +2154,7 @@ export async function sendEmail(
     // previous draft version is untouched.
     if (emailId) {
       try {
+        stay();
         await destroyEmails([emailId], accountId);
       } catch (err) {
         console.warn('[email] failed to remove the unsent copy:', err);
@@ -2165,12 +2173,15 @@ export async function sendEmail(
   if (delivery.all) {
     if (emailId) {
       try {
+        stay();
         await destroyEmails([emailId], accountId);
       } catch (err) {
         console.warn('[email] failed to remove the unsent copy:', err);
       }
     }
-    if (isStalwartAccount(accountId)) await destroyEmailSubmissions([emailSubmissionId!], accountId);
+    if (servedLoginOf(jmapClient) === login && isStalwartAccount(accountId)) {
+      await destroyEmailSubmissions([emailSubmissionId!], accountId);
+    }
     throw new RecipientsRefusedError(delivery.recipients);
   }
 
@@ -2182,7 +2193,8 @@ export async function sendEmail(
   // Other servers are left to the prune. Decided by the request, not by the
   // undoStatus the create returned, which 0.16.10-0.16.16 report as final
   // even for a held send.
-  const recordToDestroy = holdFor === 0 && emailSubmissionId && isStalwartAccount(accountId)
+  const recordToDestroy = holdFor === 0 && emailSubmissionId
+    && servedLoginOf(jmapClient) === login && isStalwartAccount(accountId)
     ? emailSubmissionId
     : undefined;
 
@@ -2193,6 +2205,7 @@ export async function sendEmail(
   if (opts?.draftId && emailSubmissionId) {
     const draftAccountId = opts.draftAccountId ?? accountId;
     try {
+      stay();
       if (recordToDestroy) {
         const cleanup = await jmapClient.request(
           [
