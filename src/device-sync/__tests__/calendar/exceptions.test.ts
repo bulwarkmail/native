@@ -79,6 +79,28 @@ describe('calendar planner: recurrence edits made on the device', () => {
     });
   });
 
+  it('sends the occurrences deleted and moved in an event that was just made repeating along with its rule', async () => {
+    const { h, id } = await synced(single());
+    h.fake.user.updateEvent(id, { [Events.RRULE]: 'FREQ=WEEKLY', [Events.DTEND]: null, [Events.DURATION]: 'P3600S' });
+    h.fake.user.cancelInstance(id, utc('2026-10-13T10:00:00Z'), utc('2026-10-13T11:00:00Z'));
+    h.fake.user.insertException(id, utc('2026-10-20T10:00:00Z'), { [Events.DTSTART]: utc('2026-10-20T12:00:00Z'), [Events.DTEND]: utc('2026-10-20T13:00:00Z') });
+    const local = (await h.local('e1'))!;
+    const plan = calendarPlanner.planUpload(local, h.ctx);
+    expect(patchOf(plan).patch).toMatchObject({
+      recurrenceRule: { frequency: 'weekly' },
+      recurrenceOverrides: {
+        '2026-10-13T12:00:00': { excluded: true },
+        '2026-10-20T12:00:00': { start: '2026-10-20T14:00:00', duration: 'PT1H' },
+      },
+    });
+    await accept(h, single(), local, plan);
+    expect(h.masterRow('e1')[Events.EXDATE]).toBe('20261013T100000Z');
+    const after = (await h.local('e1'))!;
+    expect(after.exceptions.map((x) => [x.recurrenceId, x.dirty, x.cells[Events.DTSTART]])).toEqual([
+      ['2026-10-20T12:00:00', false, utc('2026-10-20T12:00:00Z')],
+    ]);
+  });
+
   it('uploads "delete this event" (a cancelled exception) as an exclusion and cleans up after', async () => {
     const { h, id } = await synced(weekly());
     h.fake.user.cancelInstance(id, utc('2026-10-14T13:00:00Z'), utc('2026-10-14T14:30:00Z'));

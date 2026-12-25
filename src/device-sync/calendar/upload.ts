@@ -24,7 +24,7 @@ import type { CalendarContext, LocalEvent, LocalEventRow, LocalException } from 
 import type { Row } from '../types';
 import type { CalendarEventWire } from '../wire';
 import { clone } from '../common/json';
-import { ptr, setInPatch, type PatchObject } from '../common/patch';
+import { applyPatch, ptr, setInPatch, type PatchObject } from '../common/patch';
 import { withNewOverrideDetails } from '../../lib/recurrence-instances';
 import { userIsOrganizer } from './attendees';
 import { isTruncatedBaseline } from './columns';
@@ -114,6 +114,12 @@ export function seriesZone(local: LocalEventRow, shadow: CalendarEventWire | nul
     canonicalZone(deviceZone) ??
     'UTC';
   return { allDay: false, zone };
+}
+
+/** The zone and all-day flag the master row is in now, whatever the server has. */
+function rowZoneOf(cells: Row): RuleZone {
+  if (Number(cells[Events.ALL_DAY] ?? 0) === 1) return { allDay: true, zone: 'UTC' };
+  return { allDay: false, zone: canonicalZone(cells[Events.EVENT_TIMEZONE]) ?? 'UTC' };
 }
 
 /** A wall time Stalwart would drop (skipped or repeated) moved an hour later. */
@@ -210,6 +216,7 @@ export function computeUpdate(local: LocalEvent, ctx: CalendarContext): UploadCo
   const image = eventImage(shadow, local.calendarRowId, calendarId, ctx);
   const baseline = local.baseline ?? (image ? baselineOfImage(image.master, false) : null);
   const zone = seriesZone(local, shadow, ctx.deviceZone);
+  const rowZone = rowZoneOf(local.cells);
   const lossy = isLossyEditor(local.mutators);
   const patch: PatchObject = {};
   const masterUnits = new Set<string>();
@@ -307,7 +314,7 @@ export function computeUpdate(local: LocalEvent, ctx: CalendarContext): UploadCo
           dropped.push(unit);
           continue;
         }
-        const ruleZone: RuleZone = { allDay: Number(cells[Events.ALL_DAY] ?? 0) === 1, zone: zone.zone };
+        const ruleZone: RuleZone = shadow.recurrenceRule && !zone.allDay ? { ...zone, allDay: rowZone.allDay } : rowZone;
         const rule = deviceRule(cells[Events.RRULE], baseline!.cells[Events.RRULE], shadow.recurrenceRule, ruleZone, lossy);
         if (!rule) {
           put(patch, ['recurrenceRule'], null);
@@ -333,15 +340,19 @@ export function computeUpdate(local: LocalEvent, ctx: CalendarContext): UploadCo
     masterUnits.add(unit);
   }
 
+  // A single event made repeating by this upload: its occurrences are named in the zone the row is in now.
+  const ruleAdded = !ruleRemoved && !shadow.recurrenceRule && !!patch.recurrenceRule;
+  const keyZone = ruleAdded ? rowZone : zone;
+
   // EXDATE entries added or removed on the device.
   if (bl && local.dirty && !ruleRemoved) {
     const now = exdateEntries(cur);
     const before = exdateEntries(bl);
     for (const entry of new Set([...now, ...before])) {
       if (now.has(entry) === before.has(entry)) continue;
-      const key = exdateEntryKey(entry, zone);
+      const key = exdateEntryKey(entry, keyZone);
       if (!key) continue;
-      if (!zone.allDay && classifyLocal(key, zone.zone) === 'overlap') throw new SkipUpload(SKIP.dstAmbiguous);
+      if (!keyZone.allDay && classifyLocal(key, keyZone.zone) === 'overlap') throw new SkipUpload(SKIP.dstAmbiguous);
       if (now.has(entry) && !isExcluded(serverOverrides[key])) overrides.whole.set(key, { excluded: true });
       else if (!now.has(entry) && isExcluded(serverOverrides[key])) overrides.whole.set(key, null);
       else continue;
@@ -373,9 +384,10 @@ export function computeUpdate(local: LocalEvent, ctx: CalendarContext): UploadCo
 
   // Exception rows.
   let answersOnly = true;
-  if (!ruleRemoved && shadow.recurrenceRule) {
+  if (!ruleRemoved && (shadow.recurrenceRule || ruleAdded)) {
+    const series = ruleAdded ? applyPatch(shadow, patch) ?? shadow : shadow;
     for (const x of local.exceptions) {
-      const units = exceptionChanges(x, local, shadow, calendarId, zone, overrides, removedExceptions, ctx, lossy);
+      const units = exceptionChanges(x, local, series, calendarId, keyZone, overrides, removedExceptions, ctx, lossy);
       if (units.dropped) dropped.push(...units.dropped);
       if (units.units.size) {
         exceptionUnits.set(x.eventId, units.units);
