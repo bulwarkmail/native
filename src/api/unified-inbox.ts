@@ -35,6 +35,8 @@ const EMAIL_LIST_PROPERTIES = [
   LIST_RECEIVED_PROPERTY,
 ];
 
+// What a server that names no limit is asked for at once.
+const DEFAULT_MAX_OBJECTS = 500;
 const SESSION_CACHE_TTL_MS = 10 * 60 * 1000;
 const MAILBOX_CACHE_TTL_MS = 60 * 1000;
 
@@ -247,6 +249,8 @@ interface AccountEntry {
   shared: { id: string; name: string }[];
   /** Registry account served by the live jmapClient right now. */
   live: boolean;
+  /** Most messages the server takes in one Email/get. */
+  maxObjectsInGet: number;
   discoveredAt: number;
   mailboxes: Map<string, { list: Mailbox[]; at: number }>;
 }
@@ -289,6 +293,7 @@ async function entryFor(accountId: string): Promise<AccountEntry> {
           return (await jmapClient.request(calls)).methodResponses as MethodResponses;
         },
       },
+      maxObjectsInGet: jmapClient.getMaxObjectsInGet?.() ?? DEFAULT_MAX_OBJECTS,
       primaryJmapId: jmapClient.accountId,
       shared: jmapClient.getSharedMailAccounts(),
       discoveredAt: Date.now(),
@@ -312,6 +317,7 @@ async function entryFor(accountId: string): Promise<AccountEntry> {
   const primaryJmapId = resolveJmapAccountId(session);
   if (!primaryJmapId) throw new Error('No mail account in session');
   const slots = detachedRequestSlots(session);
+  const core = session.capabilities?.[CAPABILITIES.CORE] as { maxObjectsInGet?: number } | undefined;
 
   const entry: AccountEntry = {
     accountId,
@@ -327,6 +333,7 @@ async function entryFor(accountId: string): Promise<AccountEntry> {
         }
       },
     },
+    maxObjectsInGet: core?.maxObjectsInGet || DEFAULT_MAX_OBJECTS,
     primaryJmapId,
     shared: sharedMailAccountsOf(session, primaryJmapId),
     discoveredAt: Date.now(),
@@ -477,30 +484,43 @@ async function fetchTarget(
   const filter = buildFilter(mailboxes, opts);
   if (!filter) return { emails: [], hasMore: false };
 
-  const res = await entry.transport.post([
-    ['Email/query', {
-      accountId: target.jmapId,
-      filter,
-      sort: [{ property: 'receivedAt', isAscending: false }],
-      position,
-      limit,
-      calculateTotal: true,
-    }, '0'],
-    ['Email/get', {
-      accountId: target.jmapId,
-      '#ids': { resultOf: '0', name: 'Email/query', path: '/ids' },
-      properties: EMAIL_LIST_PROPERTIES,
-    }, '1'],
-  ]);
-  const [qName, qBody] = res[0] ?? [];
-  if (qName !== 'Email/query') throw methodError(qBody, 'Email/query failed');
-  const ids = (qBody.ids as string[]) ?? [];
-  const total = typeof qBody.total === 'number' ? qBody.total : undefined;
-  const list = ((res[1]?.[1]?.list as Email[]) ?? []);
+  // A refresh asks for as many rows as are on screen, which can be more than
+  // one Email/get takes, so a long page is read in parts.
+  const ids: string[] = [];
+  const list: Email[] = [];
+  let hasMore = true;
+  while (hasMore && ids.length < limit) {
+    const part = Math.min(limit - ids.length, entry.maxObjectsInGet);
+    const res = await entry.transport.post([
+      ['Email/query', {
+        accountId: target.jmapId,
+        filter,
+        sort: [{ property: 'receivedAt', isAscending: false }],
+        position: position + ids.length,
+        limit: part,
+        calculateTotal: true,
+      }, '0'],
+      ['Email/get', {
+        accountId: target.jmapId,
+        '#ids': { resultOf: '0', name: 'Email/query', path: '/ids' },
+        properties: EMAIL_LIST_PROPERTIES,
+      }, '1'],
+    ]);
+    const [qName, qBody] = res[0] ?? [];
+    if (qName !== 'Email/query') throw methodError(qBody, 'Email/query failed');
+    const [gName, gBody] = res[1] ?? [];
+    if (gName !== 'Email/get') throw methodError(gBody, 'Email/get failed');
+    const page = (qBody.ids as string[]) ?? [];
+    ids.push(...page);
+    list.push(...((gBody.list as Email[]) ?? []));
+    hasMore = page.length > 0
+      && (typeof qBody.total === 'number' ? position + ids.length < qBody.total : page.length === part);
+  }
   const byId = new Map(list.map((e) => [e.id, e]));
   const nameOf = (e: Email): string | undefined =>
     mailboxes.find((m) => e.mailboxIds?.[m.id])?.name;
-  const emails = ids.flatMap((id) => {
+  // Mail that arrives between two parts moves a message into both.
+  const emails = [...new Set(ids)].flatMap((id) => {
     const e = byId.get(id);
     if (!e) return [];
     return [{
@@ -512,7 +532,6 @@ async function fetchTarget(
       sourceFolder: opts.view ? nameOf(e) : undefined,
     } as UnifiedEmail];
   });
-  const hasMore = total !== undefined ? position + ids.length < total : ids.length === limit;
   // The highlights of a search, in a request of their own so the page
   // doesn't wait for the server to excerpt every hit.
   if (emails.length === 0 || !filterHasSnippetTerms(filter)) return { emails, hasMore };
