@@ -411,11 +411,15 @@ function planPairs(
 
 // ─── Device zone and reminder owner ─────────────────────
 
-function planZoneChange(local: LocalEvent, previousZone: string, ctx: CalendarContext): OpGroup | null {
+/**
+ * Planned whatever `previousZone` says: a pass that was cut off left some
+ * events in a third zone, and one that is right writes nothing.
+ */
+function planZoneChange(local: LocalEvent, _previousZone: string, ctx: CalendarContext): OpGroup | null {
   const shadow = local.shadow;
   if (!shadow || local.split || local.deleted || local.dirty || local.exceptions.some((x) => x.dirty || x.deleted)) return null;
   refuseTask(shadow);
-  if (previousZone === ctx.deviceZone || !eventZone(shadow, ctx.deviceZone).floating) return null;
+  if (!eventZone(shadow, ctx.deviceZone).floating) return null;
   const target = pickCalendar(shadow, local, ctx);
   if (!target) return null;
   const image = eventImage(shadow, target.calendarRowId, target.calendarId, ctx);

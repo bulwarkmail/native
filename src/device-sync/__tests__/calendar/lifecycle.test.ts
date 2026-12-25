@@ -644,6 +644,10 @@ describe('calendar planner: baselines, zones and reminder owners', () => {
     await h.apply(group);
     expect(h.row(id)).toMatchObject({ [Events.DTSTART]: utc('2026-10-06T18:00:00Z'), [Events.EVENT_TIMEZONE]: 'America/New_York' });
     expect(calendarPlanner.planZoneChange((await h.local('f'))!, 'Europe/Berlin', h.ctx)).toBeNull();
+    // The pass was cut off, and the device is back in the zone the state still names.
+    h.ctx = { ...h.ctx, deviceZone: 'Europe/Berlin' };
+    await h.apply(calendarPlanner.planZoneChange((await h.local('f'))!, 'Europe/Berlin', h.ctx)!);
+    expect(h.row(id)[Events.DTSTART]).toBe(utc('2026-10-06T12:00:00Z'));
     // Events with a zone are not floating.
     const t = await synced(single());
     expect(calendarPlanner.planZoneChange((await t.h.local('e1'))!, 'Europe/Berlin', { ...t.h.ctx, deviceZone: 'Asia/Tokyo' })).toBeNull();
