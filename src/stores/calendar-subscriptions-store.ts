@@ -366,7 +366,8 @@ async function syncFeedIntoCalendar(
     } catch (err) {
       // An event the server never takes is the only new one on every later
       // sync: the mirror is as far in step as it gets, so the sync is done.
-      if (!linkedBefore || !(err instanceof ImportRefusedError)) throw err;
+      // A request that failed is no such refusal: the next sync tries again.
+      if (!linkedBefore || !(err instanceof ImportRefusedError) || err.interrupted) throw err;
       warning ??= err.message;
     }
   }

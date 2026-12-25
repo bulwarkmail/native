@@ -24,7 +24,9 @@ const calendarStore = vi.hoisted(() => ({
   refresh: vi.fn(async () => undefined),
 }));
 const { CalendarAccountChangedError, ImportRefusedError } = vi.hoisted(() => ({
-  ImportRefusedError: class ImportRefusedError extends Error {},
+  ImportRefusedError: class ImportRefusedError extends Error {
+    constructor(message: string, readonly interrupted = false) { super(message); }
+  },
   CalendarAccountChangedError: class CalendarAccountChangedError extends Error {
     constructor() {
       super('The account changed while the calendar was loading or saving.');
@@ -467,6 +469,14 @@ describe('refreshing a subscription', () => {
     expect(only().lastError).toBe('The event could not be imported');
     // What the sync changed itself still shows.
     expect(calendarStore.refresh).toHaveBeenCalled();
+  });
+
+  it('stays due when the connection broke while the events were imported', async () => {
+    calendarStore.importEvents.mockRejectedValueOnce(new ImportRefusedError('Network request failed', true));
+
+    await useCalendarSubscriptionsStore.getState().syncSubscription('feed');
+
+    expect(only()).toMatchObject({ lastSyncAt: 5, lastError: 'Network request failed' });
   });
 
   it('counts the calendar store stopping for an account switch as no failure of the subscription', async () => {

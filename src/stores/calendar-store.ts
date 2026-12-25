@@ -43,6 +43,7 @@ import {
   resetTimeZoneChecks,
 } from '../api/calendar';
 import { jmapClient } from '../api/jmap-client';
+import { isJMAPSetError } from '../api/jmap-result';
 import { expandRecurringEvents } from '../lib/recurrence-expansion';
 import { isRecurringSeriesMember } from '../lib/recurrence-overrides';
 import {
@@ -202,13 +203,16 @@ export interface ImportResult {
 /** Nothing was imported: the server refused every event that was new. */
 export class ImportRefusedError extends Error {
   refused: RefusedImport[];
-  constructor(refused: RefusedImport[]) {
+  /** A request failed (a lost connection): the server did not judge every event. */
+  interrupted: boolean;
+  constructor(refused: RefusedImport[], interrupted = false) {
     super(t(
       'calendar.import.refused_message',
       '{count, plural, =1 {The event could not be imported: {reason}} one {# event could not be imported: {reason}} other {# events could not be imported: {reason}}}',
       { count: refused.length, reason: refused[0]?.reason ?? unknownReason() },
     ));
     this.name = 'ImportRefusedError';
+    this.interrupted = interrupted;
     this.refused = refused;
   }
 }
@@ -1434,6 +1438,7 @@ export const useCalendarStore = create<CalendarState>()(
     const accountId = writeAccount(scope, cal?.accountId);
     const serverCalendarId = cal?.originalId || calendarId;
     const refused: RefusedImport[] = [];
+    let interrupted = false;
     // Stalwart enforces UID uniqueness across calendars (#113):
     // - UID already in the target calendar -> skip (true duplicate)
     // - UID in another calendar -> link it to the target via calendarIds
@@ -1466,6 +1471,7 @@ export const useCalendarStore = create<CalendarState>()(
           linked++;
         } catch (err) {
           // Leave it where it is and say so; the import of the rest continues.
+          if (!isJMAPSetError(err)) interrupted = true;
           refused.push({ event: e, reason: errorReason(err) });
         }
       }
@@ -1490,6 +1496,7 @@ export const useCalendarStore = create<CalendarState>()(
         } catch (err) {
           // A method-level error (unknown calendar, lost connection) would
           // refuse the later chunks the same way: report them all.
+          interrupted = true;
           for (const event of toCreate.slice(i)) refused.push({ event, reason: errorReason(err) });
           break;
         }
@@ -1502,7 +1509,7 @@ export const useCalendarStore = create<CalendarState>()(
         await get().refresh();
       }
     }
-    if (count + linked === 0 && refused.length > 0) throw new ImportRefusedError(refused);
+    if (count + linked === 0 && refused.length > 0) throw new ImportRefusedError(refused, interrupted);
     return { imported: count + linked, refused };
   },
 
