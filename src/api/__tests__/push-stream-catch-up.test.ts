@@ -54,6 +54,12 @@ vi.mock('../jmap-client', () => ({
       },
     },
     authHeader: 'Basic dXNlcjpwYXNz',
+    login: { serverUrl: 'https://mail.example.com', username: 'user' },
+    // As the client does: only for the login it holds now.
+    authHeaderFor(login: unknown) {
+      if (login !== this.login) throw new Error('Another account was opened');
+      return this.authHeader;
+    },
     ensureFreshToken: vi.fn(async () => undefined),
     onTokenRefresh: vi.fn(() => () => undefined),
     isRateLimited: vi.fn(() => false),
