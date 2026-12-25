@@ -42,6 +42,7 @@ import { exdateEntryKey } from './exdate';
 import {
   FORBIDDEN_OVERRIDE_KEYS,
   instanceOf,
+  instanceTimeToKey,
   isExcluded,
   keyToInstanceTime,
   overridesOf,
@@ -344,14 +345,26 @@ export function computeUpdate(local: LocalEvent, ctx: CalendarContext): UploadCo
   const ruleAdded = !ruleRemoved && !shadow.recurrenceRule && !!patch.recurrenceRule;
   const keyZone = ruleAdded ? rowZone : zone;
 
+  // The series was switched between timed and all-day. What an app names since then is an occurrence of the
+  // series as it is now, while the overrides are put together under their old ids and moved in the end.
+  const switched = !!shadow.recurrenceRule && masterUnits.has('timing') && rowZone.allDay !== zone.allDay;
+  const moves = rekey !== null && Object.keys(serverOverrides).length > 0 ? rekey : 0;
+
   // EXDATE entries added or removed on the device.
   if (bl && local.dirty && !ruleRemoved) {
-    const now = exdateEntries(cur);
+    const now = exdateEntries(cur, bl);
     const before = exdateEntries(bl);
+    const keyOf = (entry: string) => {
+      if (!switched || before.has(entry)) return exdateEntryKey(entry, keyZone);
+      const key = exdateEntryKey(entry, rowZone);
+      return key && moveWall(key, -moves);
+    };
+    // An app may write an exclusion again in the series' new form: the same occurrence, still excluded.
+    const kept = new Set([...now].map(keyOf));
     for (const entry of new Set([...now, ...before])) {
       if (now.has(entry) === before.has(entry)) continue;
-      const key = exdateEntryKey(entry, keyZone);
-      if (!key) continue;
+      const key = keyOf(entry);
+      if (!key || (!now.has(entry) && kept.has(key))) continue;
       if (!keyZone.allDay && classifyLocal(key, keyZone.zone) === 'overlap') throw new SkipUpload(SKIP.dstAmbiguous);
       if (now.has(entry) && !isExcluded(serverOverrides[key])) overrides.whole.set(key, { excluded: true });
       else if (!now.has(entry) && isExcluded(serverOverrides[key])) overrides.whole.set(key, null);
@@ -387,7 +400,8 @@ export function computeUpdate(local: LocalEvent, ctx: CalendarContext): UploadCo
   if (!ruleRemoved && (shadow.recurrenceRule || ruleAdded)) {
     const series = ruleAdded ? applyPatch(shadow, patch) ?? shadow : shadow;
     for (const x of local.exceptions) {
-      const units = exceptionChanges(x, local, series, calendarId, keyZone, overrides, removedExceptions, ctx, lossy);
+      const named = switched ? { ...x, recurrenceId: switchedKey(x, zone, rowZone, rekey, moves !== 0) } : x;
+      const units = exceptionChanges(named, local, series, calendarId, keyZone, overrides, removedExceptions, ctx, lossy);
       if (units.dropped) dropped.push(...units.dropped);
       if (units.units.size) {
         exceptionUnits.set(x.eventId, units.units);
@@ -398,7 +412,7 @@ export function computeUpdate(local: LocalEvent, ctx: CalendarContext): UploadCo
     }
   }
 
-  if (!ruleRemoved) materializeOverrides(patch, shadow, overrides, rekey, zone);
+  if (!ruleRemoved) materializeOverrides(patch, shadow, overrides, rekey, switched ? rowZone : zone);
 
   const notifying = NOTIFYING_UNITS.some((u) => masterUnits.has(u)) || overridesChanged || attendeeOthers;
   const sendSchedulingMessages = sendsSchedulingMessages(shadow, { kind: 'update', notifying, rsvp, addsAttendees: attendeeOthers }, ctx);
@@ -561,6 +575,22 @@ function exceptionChanges(
   return { units, rsvp, others, dropped };
 }
 
+/**
+ * The recurrence id of an exception row an app added to a series that was
+ * switched between timed and all-day: an occurrence of the series before or
+ * after the switch, as ORIGINAL_ALL_DAY tells. In the terms from before when
+ * the overrides are moved by the series' offset (`moved`), else in the new ones.
+ */
+function switchedKey(x: LocalException, before: RuleZone, after: RuleZone, offset: number | null, moved: boolean): string | null {
+  const ours = typeof x.cells[Events.SYNC_DATA2] === 'string' && !!x.cells[Events.SYNC_DATA2];
+  if (ours || x.originalInstanceTime === null) return x.recurrenceId;
+  const old = (Number(x.cells[Events.ORIGINAL_ALL_DAY] ?? 0) === 1) === before.allDay;
+  const zone = old ? before : after;
+  const key = instanceTimeToKey(x.originalInstanceTime, zone.allDay, zone.zone);
+  if (offset === null || old === moved) return key;
+  return old ? shiftLocal(key, offset, after) : moveWall(key, -offset);
+}
+
 /** Units a new exception row inherits from its series when it leaves them empty. */
 const INHERITED_WHEN_EMPTY = new Set(['title', 'description', 'location', 'color']);
 
@@ -638,6 +668,12 @@ function materializeOverrides(patch: PatchObject, shadow: CalendarEventWire, wor
   }
   for (const [key, value] of work.whole) put(patch, ['recurrenceOverrides', key], value);
   for (const [key, props] of work.props) for (const [name, value] of Object.entries(props)) put(patch, ['recurrenceOverrides', key, name], value);
+}
+
+/** A LocalDateTime moved by wall-clock milliseconds. */
+function moveWall(value: string, deltaMs: number): string {
+  const wall = parseLocalDateTime(value);
+  return wall ? formatLocalDateTime(wallFromMs(wallMs(wall) + deltaMs)) : value;
 }
 
 /** A LocalDateTime moved by wall-clock milliseconds; a result in a skipped hour moves forward like the instance does. */

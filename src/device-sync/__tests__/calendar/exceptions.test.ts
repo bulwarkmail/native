@@ -444,6 +444,37 @@ describe('calendar planner: recurrence edits made on the device', () => {
     });
   });
 
+  it('keeps deleted occurrences deleted when a series is switched between timed and all-day', async () => {
+    const { h, id } = await synced(weekly());
+    const toAllDay = { [Events.ALL_DAY]: 1, [Events.EVENT_TIMEZONE]: 'UTC', [Events.DTSTART]: utc('2026-10-05T00:00:00Z'), [Events.DURATION]: 'P1D' };
+    h.fake.user.updateEvent(id, toAllDay);
+    // Another occurrence is deleted after the switch.
+    h.fake.user.cancelInstance(id, utc('2026-10-19T00:00:00Z'), utc('2026-10-20T00:00:00Z'));
+    const local = (await h.local('bl'))!;
+    const plan = calendarPlanner.planUpload(local, h.ctx);
+    const overrides = patchOf(plan).patch.recurrenceOverrides as Record<string, unknown>;
+    expect(Object.keys(overrides).sort()).toEqual(['2026-10-07T00:00:00', '2026-10-12T00:00:00', '2026-10-19T00:00:00']);
+    expect(overrides).toMatchObject({ '2026-10-12T00:00:00': { excluded: true }, '2026-10-19T00:00:00': { excluded: true } });
+
+    // A server change that arrives before the upload leaves the exclusion alone, too.
+    await h.download({ ...weekly(), title: 'Renamed' });
+    expect((await h.local('bl'))!.cells[Events.EXDATE]).toBe('20261012T130000Z');
+
+    const day = single({
+      start: '2026-10-05T00:00:00', timeZone: null, showWithoutTime: true, duration: 'P1D',
+      recurrenceRule: { frequency: 'daily' }, recurrenceOverrides: { '2026-10-12T00:00:00': { excluded: true } },
+    });
+    const t = await synced(day);
+    t.h.fake.user.updateEvent(t.id, {
+      [Events.ALL_DAY]: 0, [Events.EVENT_TIMEZONE]: 'Europe/Berlin', [Events.DTSTART]: utc('2026-10-05T07:00:00Z'), [Events.DURATION]: 'P3600S',
+    });
+    expect(patchOf(calendarPlanner.planUpload((await t.h.local('e1'))!, t.h.ctx)).patch).toMatchObject({
+      start: '2026-10-05T09:00:00',
+      showWithoutTime: false,
+      recurrenceOverrides: { '2026-10-12T09:00:00': { excluded: true } },
+    });
+  });
+
   it('resolves a CONTENT_EXCEPTION_URI split: the clone becomes a new event, the source uploads its capped rule', async () => {
     const event = weekly();
     event.recurrenceRule = { frequency: 'weekly', byDay: [{ day: 'mo' }, { day: 'we' }] };

@@ -150,7 +150,7 @@ export function mergeRow(input: RowMergeInput): RowMerge {
   }
 
   if (!input.isException) {
-    const curE = exdateEntries(cur);
+    const curE = exdateEntries(cur, bl);
     const blE = exdateEntries(bl);
     const bsE = exdateEntries(bs);
     const rmE = exdateEntries(rm);

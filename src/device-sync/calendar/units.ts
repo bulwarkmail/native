@@ -108,7 +108,17 @@ export function remindersDiffer(a: Side, b: Side): boolean {
   return !sameReminders(a.reminders, b.reminders);
 }
 
-/** EXDATE entries of a side, normalised (see `exdateSet`). */
-export function exdateEntries(side: Side): Set<string> {
-  return exdateSet(side.cells[Events.EXDATE], Number(side.cells[Events.ALL_DAY] ?? 0) === 1);
+const isAllDay = (side: Side) => Number(side.cells[Events.ALL_DAY] ?? 0) === 1;
+
+/**
+ * EXDATE entries of a side, normalised (see `exdateSet`), for a comparison
+ * with `against`. An app that switches a series between timed and all-day
+ * leaves the column's text alone: the same text means the same exclusions.
+ */
+export function exdateEntries(side: Side, against: Side = side): Set<string> {
+  const text = side.cells[Events.EXDATE];
+  if (isAllDay(side) === isAllDay(against) || sameCell(Events.EXDATE, text, against.cells[Events.EXDATE])) {
+    return exdateSet(text, isAllDay(against));
+  }
+  return exdateSet(text);
 }
