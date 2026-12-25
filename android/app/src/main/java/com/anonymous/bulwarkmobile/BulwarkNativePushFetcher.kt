@@ -386,12 +386,19 @@ object BulwarkNativePushFetcher {
     /**
      * Matches src/lib/notification-mutes.ts: an email is muted when every one of its
      * mailboxes is muted (per-folder override wins over the account flag), or when
-     * it has no mailboxes and its account is muted.
+     * it has no mailboxes and its account is muted. `login` is the account registry
+     * id; one without an entry of its own follows the settings that name no login.
      */
-    fun isEmailMutedInSettings(settingsJson: String?, jmapAccountId: String, mailboxIds: List<String>): Boolean {
+    fun isEmailMutedInSettings(
+        settingsJson: String?,
+        jmapAccountId: String,
+        mailboxIds: List<String>,
+        login: String? = null,
+    ): Boolean {
         if (settingsJson.isNullOrBlank()) return false
         return try {
-            val mutes = JSONObject(settingsJson).optJSONObject("notificationMutes") ?: return false
+            val all = JSONObject(settingsJson).optJSONObject("notificationMutes") ?: return false
+            val mutes = login?.let { all.optJSONObject("logins")?.optJSONObject(it) } ?: all
             val accounts = mutes.optJSONArray("accounts")
             var accountMuted = false
             if (accounts != null) {
@@ -1488,7 +1495,7 @@ object BulwarkNativePushFetcher {
                     val groupKey = "bulwark-mail:$localAccountId"
                     val groupTitle = label ?: localAccountId.substringBefore('@').ifBlank { localAccountId }
 
-                    val unmutedEmails = emails.filter { !isEmailMutedInSettings(settingsJson, jmapAccountId, it.mailboxIds) }
+                    val unmutedEmails = emails.filter { !isEmailMutedInSettings(settingsJson, jmapAccountId, it.mailboxIds, localAccountId) }
                     if (unmutedEmails.isEmpty()) {
                         Log.i(TAG, "Native push: all fetched messages are in muted folders; nothing to show")
                         return true

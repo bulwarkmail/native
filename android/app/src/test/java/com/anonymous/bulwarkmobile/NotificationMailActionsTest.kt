@@ -315,6 +315,16 @@ class NotificationMailActionsTest {
     }
 
     @Test
+    fun `isEmailMutedInSettings keeps two logins with the same ids apart`() {
+        val settings = """{"notificationMutes":{"accounts":["b"],"mailboxes":{},"logins":{
+            "me@one":{"accounts":["a1"],"mailboxes":{}},"me@two":{"accounts":[],"mailboxes":{}}}}}"""
+        assertTrue(BulwarkNativePushFetcher.isEmailMutedInSettings(settings, "a1", listOf("inbox"), "me@one"))
+        assertFalse(BulwarkNativePushFetcher.isEmailMutedInSettings(settings, "a1", listOf("inbox"), "me@two"))
+        // A login without an entry follows the settings stored without one.
+        assertTrue(BulwarkNativePushFetcher.isEmailMutedInSettings(settings, "b", listOf("inbox"), "me@three"))
+    }
+
+    @Test
     fun `buildJmapBodyFetchRequest and parseJmapBodyTexts handle bounded HTML body fetch`() {
         val req = BulwarkNativePushFetcher.buildJmapBodyFetchRequest("acc", listOf("e1", "e2", "e3", "e4", "e5", "e6"))
         val call = req.getJSONArray("methodCalls").getJSONArray(0)
