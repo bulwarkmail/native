@@ -287,6 +287,24 @@ describe('calendar-store', () => {
       expect(useCalendarStore.getState().tasks.map((t) => t.id)).toEqual(['t1', 't3', 't2']);
     });
 
+    it('reads the tasks again after a load that was under way when one was created', async () => {
+      const task = (id: string) => ({ id, '@type': 'Task', calendarIds: { 'cal-1': true } });
+      let answer: (scanned: unknown[]) => void = () => {};
+      mockScan.mockReturnValueOnce(new Promise((resolve) => { answer = resolve; }));
+      mockGetEvents.mockImplementation(async (ids: string[]) => ids.map(task));
+      const load = useCalendarStore.getState().fetchTasks();
+
+      mockCreateEvent.mockResolvedValueOnce(task('t2'));
+      const created = useCalendarStore.getState().createTask({ title: 'New' }, 'cal-1');
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      // Listed before the task was made.
+      mockScan.mockResolvedValueOnce([task('t1'), task('t2')]);
+      answer([task('t1')]);
+      await Promise.all([load, created]);
+
+      expect(useCalendarStore.getState().tasks.map((t) => t.id)).toEqual(['t1', 't2']);
+    });
+
     it('reclassifies task lists on rescan instead of accumulating stale ids', async () => {
       useCalendarStore.setState({
         calendars: [{ id: 'cal-old' }] as any,

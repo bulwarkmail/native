@@ -321,6 +321,8 @@ export interface CalendarState {
 // In-flight dedupe for the two whole-account loads (see loadCalendarList).
 let calendarsInFlight: Promise<boolean> | null = null;
 let tasksInFlight: Promise<void> | null = null;
+/** Tasks changed, here or on the server, since the load in flight asked for them. */
+let tasksOutdated = false;
 
 // One up with every reset (an account switch, a sign-out). A load still under
 // way from before keeps its answer to itself: landing after the reset, it put
@@ -954,43 +956,49 @@ export const useCalendarStore = create<CalendarState>()(
     const generation = storeGeneration;
     tasksInFlight = (async () => {
       try {
-        const calendars = get().calendars;
-        const accountIds = new Set<string | undefined>([undefined]);
-        for (const cal of calendars) if (cal.accountId) accountIds.add(cal.accountId);
-        const tasks: CalendarEvent[] = [];
-        const taskOnly: string[] = [];
-        for (const accountId of accountIds) {
-          // The client serves another account now: the rest would be read there.
-          if (generation !== storeGeneration) return;
-          if (accountId && isCalendarAccessDenied(accountId)) continue;
-          try {
-            const scanned = await scanCalendarObjects(accountId);
-            // Classify VTODO-only task lists from the full (undated) object
-            // set: a calendar counts as a task list when every object in it
-            // is a task. Empty calendars stay ordinary event calendars. (#28)
-            const rawIds = calendars
-              .filter((c) => (c.accountId ?? undefined) === accountId)
-              .map((c) => c.originalId || c.id);
-            for (const rawId of findTasksOnlyCalendarIds(scanned, rawIds)) {
-              const cal = calendars.find(
-                (c) => (c.originalId || c.id) === rawId && (c.accountId ?? undefined) === accountId,
-              );
-              taskOnly.push(cal?.id ?? rawId);
+        for (;;) {
+          tasksOutdated = false;
+          const calendars = get().calendars;
+          const accountIds = new Set<string | undefined>([undefined]);
+          for (const cal of calendars) if (cal.accountId) accountIds.add(cal.accountId);
+          const tasks: CalendarEvent[] = [];
+          const taskOnly: string[] = [];
+          for (const accountId of accountIds) {
+            // The client serves another account now: the rest would be read there.
+            if (generation !== storeGeneration) return;
+            if (accountId && isCalendarAccessDenied(accountId)) continue;
+            try {
+              const scanned = await scanCalendarObjects(accountId);
+              // Classify VTODO-only task lists from the full (undated) object
+              // set: a calendar counts as a task list when every object in it
+              // is a task. Empty calendars stay ordinary event calendars. (#28)
+              const rawIds = calendars
+                .filter((c) => (c.accountId ?? undefined) === accountId)
+                .map((c) => c.originalId || c.id);
+              for (const rawId of findTasksOnlyCalendarIds(scanned, rawIds)) {
+                const cal = calendars.find(
+                  (c) => (c.originalId || c.id) === rawId && (c.accountId ?? undefined) === accountId,
+                );
+                taskOnly.push(cal?.id ?? rawId);
+              }
+              const taskIds = scanned
+                .filter((o) => isTaskLikeObject(o))
+                .map((o) => o.id as string)
+                .filter(Boolean);
+              if (taskIds.length === 0) continue;
+              const fetched = (await fetchEvents(taskIds, accountId)) ?? [];
+              tasks.push(...fetched.map((e) => mapServerEventToStoreEvent(e, calendars, accountId)));
+            } catch (err) {
+              if (!accountId) throw err;
+              if (generation === storeGeneration) noteCalendarAccessError(accountId, err);
             }
-            const taskIds = scanned
-              .filter((o) => isTaskLikeObject(o))
-              .map((o) => o.id as string)
-              .filter(Boolean);
-            if (taskIds.length === 0) continue;
-            const fetched = (await fetchEvents(taskIds, accountId)) ?? [];
-            tasks.push(...fetched.map((e) => mapServerEventToStoreEvent(e, calendars, accountId)));
-          } catch (err) {
-            if (!accountId) throw err;
-            if (generation === storeGeneration) noteCalendarAccessError(accountId, err);
           }
+          if (generation !== storeGeneration) return;
+          // The answer may predate a change that came meanwhile, so the tasks
+          // are read again. An empty list shows it until then.
+          if (!tasksOutdated || get().tasks.length === 0) set({ tasks, taskOnlyCalendarIds: taskOnly });
+          if (!tasksOutdated) return;
         }
-        if (generation !== storeGeneration) return;
-        set({ tasks, taskOnlyCalendarIds: taskOnly });
       } catch (err) {
         if (generation === storeGeneration) {
           set({
@@ -1129,6 +1137,7 @@ export const useCalendarStore = create<CalendarState>()(
       await get().fetchCalendars();
     }
     if (eventChanged || calendarChanged) {
+      tasksOutdated = true;
       await get().refresh();
     }
   },
@@ -1489,6 +1498,7 @@ export const useCalendarStore = create<CalendarState>()(
       // Also when a chunk was refused: show what did get in.
       if ((count > 0 || linked > 0) && inScope(scope)) {
         requestDeviceSync(CALENDAR_AUTHORITY);
+        tasksOutdated = true;
         await get().refresh();
       }
     }
@@ -1569,6 +1579,7 @@ export const useCalendarStore = create<CalendarState>()(
       return cleared;
     } finally {
       // Also after a refused batch: earlier batches may have gone through.
+      tasksOutdated = true;
       await get().refresh();
     }
   },
@@ -1616,6 +1627,7 @@ export const useCalendarStore = create<CalendarState>()(
       undefined,
       writeAccount(scope, cal?.accountId),
     );
+    tasksOutdated = true;
     await get().fetchTasks();
   },
 
@@ -1659,12 +1671,15 @@ export const useCalendarStore = create<CalendarState>()(
       );
       await apiDeleteEvents([realId], undefined, writeAccount(scope, sourceAccount));
       // Under a new id in another account: reload rather than patch.
-      if (inScope(scope)) await get().fetchTasks();
+      if (!inScope(scope)) return;
+      tasksOutdated = true;
+      await get().fetchTasks();
       return;
     }
     await apiUpdateEvent(realId, patch, undefined, writeAccount(scope, sourceAccount));
     // Saved; the next account's tasks can carry the same ids.
     if (!inScope(scope)) return;
+    tasksOutdated = true;
     set({ tasks: get().tasks.map((t) => (t.id === id ? { ...t, ...changes } : t)) });
   },
 
@@ -1706,6 +1721,7 @@ export const useCalendarStore = create<CalendarState>()(
         if (inScope(scope)) patchSeries(before);
         throw err;
       }
+      tasksOutdated = true;
       return;
     }
     const nextInSeries = seriesCompletionUpdates(task);
@@ -1743,6 +1759,7 @@ export const useCalendarStore = create<CalendarState>()(
       if (inScope(scope)) patchTask({ progress: task.progress, percentComplete: task.percentComplete });
       throw err;
     }
+    tasksOutdated = true;
   },
 
   deleteTask: async (id) => {
@@ -1751,6 +1768,7 @@ export const useCalendarStore = create<CalendarState>()(
     const realId = task?.originalId || id;
     await apiDeleteEvents([realId], undefined, writeAccount(scope, task?.accountId));
     if (!inScope(scope)) return;
+    tasksOutdated = true;
     set({ tasks: get().tasks.filter((t) => t.id !== id) });
   },
 
