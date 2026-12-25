@@ -260,6 +260,23 @@ function decodeValue(raw: string): string {
   );
 }
 
+// The decoded parts of a list or structured value (N, ADR, ORG, CATEGORIES):
+// an escaped separator is part of its text.
+function splitValue(raw: string, delim: string): string[] {
+  const parts: string[] = [];
+  let start = 0;
+  for (let i = 0; i < raw.length; i++) {
+    if (raw[i] === '\\') {
+      i++;
+    } else if (raw[i] === delim) {
+      parts.push(raw.slice(start, i));
+      start = i + 1;
+    }
+  }
+  parts.push(raw.slice(start));
+  return parts.map(decodeValue);
+}
+
 function encodeValue(val: string): string {
   return val
     .replace(/\\/g, '\\\\')
@@ -608,10 +625,11 @@ function buildContact(raw: Record<string, string[]>): ContactCard | null {
     const isQuotedPrintable = params.ENCODING?.toUpperCase() === 'QUOTED-PRINTABLE';
 
     for (const rawValue of values) {
-      const decoded = isQuotedPrintable
+      // Still with its backslash escapes, to split with splitValue.
+      const escaped = isQuotedPrintable
         ? decodeQuotedPrintable(rawValue, params.CHARSET)
         : rawValue;
-      const val = decodeValue(decoded);
+      const val = decodeValue(escaped);
 
       switch (propName) {
         case 'FN':
@@ -637,7 +655,7 @@ function buildContact(raw: Record<string, string[]>): ContactCard | null {
           // Mapped to JSContact-standard kinds (RFC 9553 §2.2.1):
           //   prefix→title, additional→given2, suffix→generation.
           // Pushed in natural display order so `isOrdered: true` renders correctly.
-          const nParts = val.split(';');
+          const nParts = splitValue(escaped, ';');
           const components: NameComponent[] = [];
           if (nParts[3]) components.push({ kind: 'title', value: nParts[3] });
           if (nParts[1]) components.push({ kind: 'given', value: nParts[1] });
@@ -680,7 +698,7 @@ function buildContact(raw: Record<string, string[]>): ContactCard | null {
 
         case 'ORG': {
           if (!card.organizations) card.organizations = {};
-          const orgParts = val.split(';').filter(Boolean);
+          const orgParts = splitValue(escaped, ';').filter(Boolean);
           const idx = Object.keys(card.organizations).length;
           card.organizations[`o${idx}`] = {
             name: orgParts[0],
@@ -691,7 +709,7 @@ function buildContact(raw: Record<string, string[]>): ContactCard | null {
 
         case 'ADR': {
           if (!card.addresses) card.addresses = {};
-          const adrParts = val.split(';');
+          const adrParts = splitValue(escaped, ';');
           const idx = Object.keys(card.addresses).length;
           card.addresses[`a${idx}`] = {
             street: adrParts[2] || undefined,
@@ -858,7 +876,7 @@ function buildContact(raw: Record<string, string[]>): ContactCard | null {
 
         case 'CATEGORIES': {
           if (!card.keywords) card.keywords = {};
-          const cats = val.split(',').map((cat) => cat.trim()).filter(Boolean);
+          const cats = splitValue(escaped, ',').map((cat) => cat.trim()).filter(Boolean);
           for (const cat of cats) {
             card.keywords[cat] = true;
           }
@@ -938,7 +956,7 @@ function buildContact(raw: Record<string, string[]>): ContactCard | null {
           // sex letter to JSContact's grammaticalGender and stuff the free-
           // form identity into pronouns (a coarse approximation; RFC 9554's
           // PRONOUNS / GRAMGENDER, handled below, are preferred when present).
-          const gParts = val.split(';');
+          const gParts = splitValue(escaped, ';');
           const sexCode = gParts[0]?.toUpperCase();
           const identityText = gParts[1];
           if (sexCode || identityText) {
@@ -1143,7 +1161,7 @@ function buildContact(raw: Record<string, string[]>): ContactCard | null {
         case 'X-ANDROID-CUSTOM': {
           // Android's catch-all for fields vCard has no property for:
           //   vnd.android.cursor.item/<kind>;<value>;<type>;;;…
-          const parts = val.split(';');
+          const parts = splitValue(escaped, ';');
           const mime = (parts[0] || '').toLowerCase();
           const kind = mime.substring(mime.lastIndexOf('/') + 1);
           const value = parts[1] || '';
@@ -1598,7 +1616,7 @@ function generateSingleVCard(contact: ContactCard): string {
     const pronouns = contact.speakToAs.pronouns;
     const identity = pronouns ? Object.values(pronouns)[0]?.pronouns || '' : '';
     if (sex || identity) {
-      lines.push(`GENDER:${sex}${identity ? `;${identity}` : ''}`);
+      lines.push(`GENDER:${sex}${identity ? `;${encodeValue(identity)}` : ''}`);
     }
   }
 

@@ -196,6 +196,26 @@ describe('generateVCard', () => {
   });
 });
 
+describe('escaped separators inside a value', () => {
+  it('keeps names, company, address, categories and pronouns as they were after export and import', () => {
+    const card: ContactCard = {
+      id: 'c1',
+      addressBookIds: {},
+      name: { components: [{ kind: 'given', value: 'A;B' }, { kind: 'surname', value: 'C\\' }], isOrdered: true },
+      organizations: { o0: { name: 'Example; Inc', units: [{ name: 'R;D' }] } },
+      addresses: { a0: { street: 'Main St 1; Floor 2', locality: 'Town, North' } },
+      keywords: { 'a,b': true, c: true },
+      speakToAs: { pronouns: { p0: { pronouns: 'they; them' } } },
+    };
+    const [read] = parseVCard(generateVCard([card]));
+    expect(read.name?.components).toEqual(card.name?.components);
+    expect(read.organizations?.o0).toEqual(card.organizations?.o0);
+    expect(read.addresses?.a0).toMatchObject({ street: 'Main St 1; Floor 2', locality: 'Town, North' });
+    expect(read.keywords).toEqual({ 'a,b': true, c: true });
+    expect(read.speakToAs?.pronouns?.p0?.pronouns).toBe('they; them');
+  });
+});
+
 describe('detectDuplicates', () => {
   const existing: ContactCard[] = [
     { id: 'x1', addressBookIds: {}, emails: { e0: { address: 'dupe@x.com' } } },
