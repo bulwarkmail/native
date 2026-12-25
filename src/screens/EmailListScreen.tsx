@@ -2754,7 +2754,7 @@ export default function EmailListScreen({
               const changes = sortChoiceChanges(choice.key, messageListOrderScope, currentRole);
               if (!changes) return;
               const { updateSetting } = useSettingsStore.getState();
-              updateSetting('messageListOrder', changes.messageListOrder);
+              if (changes.messageListOrder) updateSetting('messageListOrder', changes.messageListOrder);
               updateSetting('mailSortAscending', changes.mailSortAscending);
               if (changes.messageListOrderScope) updateSetting('messageListOrderScope', changes.messageListOrderScope);
               invalidateListOrder();

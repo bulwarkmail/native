@@ -20,7 +20,12 @@ describe('list header sort menu', () => {
       messageListOrder: [{ criterion: 'size', direction: 'desc' }], mailSortAscending: false,
     });
     expect(sortChoiceChanges('starred', 'inbox', 'archive')?.messageListOrderScope).toBe('all');
-    expect(sortChoiceChanges('oldest', 'inbox', 'archive')).toEqual({ messageListOrder: [], mailSortAscending: true });
+    expect(sortChoiceChanges('newest', 'all', 'archive')).toEqual({ messageListOrder: [], mailSortAscending: false });
+  });
+
+  it('keeps the order of the Inbox when Newest or Oldest is picked in another folder', () => {
+    expect(sortChoiceChanges('newest', 'inbox', 'sent')).toEqual({ mailSortAscending: false });
+    expect(sortChoiceChanges('oldest', 'inbox', 'archive')).toEqual({ mailSortAscending: true });
   });
 
   it('opens from the header button', () => {
