@@ -62,6 +62,8 @@ describe('renderInline', () => {
   it('keeps image URLs for the sanitiser and drops unsafe ones', () => {
     expect(renderInline('![logo](https://example.org/l.png)')).toBe('<img src="https://example.org/l.png" alt="logo">');
     expect(renderInline('![x](data:image/png;base64,AAA)')).toBe('x');
+    expect(renderInline('[![Build](https://e.org/b.svg)](https://e.org/ci)'))
+      .toBe('<a href="https://e.org/ci"><img src="https://e.org/b.svg" alt="Build"></a>');
   });
 
   it('escapes attribute breakouts in link text and titles', () => {

@@ -39,6 +39,8 @@ export function renderInline(src: string): string {
     links.push(html);
     return `\u0002${links.length - 1}\u0002`;
   };
+  // A linked image stands in the link's text as a placeholder already.
+  const unstash = (html: string) => html.replace(/\u0002(\d+)\u0002/g, (_m, i: string) => links[Number(i)] ?? '');
   s = s.replace(/!\[([^\]]*)\]\(\s*(<[^>]*>|[^\s)]+)(?:\s+"([^"]*)")?\s*\)/g, (_m, alt: string, url: string, title?: string) => {
     const href = safeUrl(url);
     if (!href) return stash(escapeHtml(alt));
@@ -47,7 +49,7 @@ export function renderInline(src: string): string {
   });
   s = s.replace(/\[([^\]]+)\]\(\s*(<[^>]*>|[^\s)]+)(?:\s+"([^"]*)")?\s*\)/g, (_m, text: string, url: string, title?: string) => {
     const href = safeUrl(url);
-    const inner = renderEmphasis(escapeHtml(text));
+    const inner = unstash(renderEmphasis(escapeHtml(text)));
     if (!href) return stash(inner);
     const t = title ? ` title="${escapeHtml(title)}"` : '';
     return stash(`<a href="${escapeHtml(href)}"${t}>${inner}</a>`);
@@ -61,8 +63,7 @@ export function renderInline(src: string): string {
   // Hard line breaks: two trailing spaces or a backslash.
   s = s.replace(/ {2,}\n|\\\n/g, '<br>\n');
 
-  return s
-    .replace(/\u0002(\d+)\u0002/g, (_m, i: string) => links[Number(i)])
+  return unstash(s)
     .replace(/\u0001(\d+)\u0001/g, (_m, i: string) => escaped[Number(i)])
     .replace(/\u0000(\d+)\u0000/g, (_m, i: string) => codes[Number(i)]);
 }
