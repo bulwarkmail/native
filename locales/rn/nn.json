@@ -845,6 +845,7 @@
     }
   },
   "notifications": {
+    "none_in_spam": "Ikkje endra: Ingen av desse meldingane ligg i Søppelpost.",
     "vacation_filters_off": "Fråværsinnstillingane er lagra, men filtera dine er slått av. Lagre igjen for å slå dei på att.",
     "archive_own_copies": "{count, plural, one {Ikkje arkivert: Du sende denne meldinga, så ho vert liggjande i Sendt.} other {Ikkje arkivert: Du sende desse meldingane, så dei vert liggjande i Sendt.}}",
     "row_only_drafts": "{count, plural, one {Ikkje endra: Dette er eit utkast. Opne Utkast for å endre det.} other {Ikkje endra: Dette er utkast. Opne Utkast for å endre dei.}}",

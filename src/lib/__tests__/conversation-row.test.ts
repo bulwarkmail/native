@@ -21,6 +21,7 @@ const where = (folderRole: string | null) => ({
   folderRole,
   inSent: (e: Email) => !!e.mailboxIds.sent,
   inDrafts: (e: Email) => !!e.mailboxIds.drafts,
+  inJunk: (e: Email) => !!e.mailboxIds.junk,
 });
 
 describe('rowMessages', () => {
@@ -38,6 +39,13 @@ describe('rowMessages', () => {
     expect(rowMessages([inbox, sent], 'spam', where('inbox')).map((e) => e.id)).toEqual(['1']);
     expect(rowMessages([inbox, sent], 'archive', where('sent')).map((e) => e.id)).toEqual(['1', '2']);
     expect(rowMessages([inbox, sent], 'delete', where('inbox')).map((e) => e.id)).toEqual(['1', '2']);
+  });
+
+  it('takes only the messages in Junk for Not spam', () => {
+    const junk = email('4', { junk: true });
+    const filed = email('5', { project: true });
+    expect(rowMessages([junk, sent, filed], 'notSpam', where('junk')).map((e) => e.id)).toEqual(['4']);
+    expect(rowMessages([inbox, filed], 'notSpam', where('junk'))).toEqual([]);
   });
 
   it('returns single messages unchanged', () => {

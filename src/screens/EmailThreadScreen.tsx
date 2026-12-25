@@ -699,10 +699,12 @@ function EmailViewer({ route, navigation, embedded = false, onActiveChange }: Pr
   const conversationWhere = React.useCallback(() => {
     const sentIds = new Set(scopedMailboxes.filter((m) => m.role === 'sent').map((m) => m.originalId ?? m.id));
     const draftIds = new Set(scopedMailboxes.filter((m) => m.role === 'drafts').map((m) => m.originalId ?? m.id));
+    const junkIds = new Set(scopedMailboxes.filter((m) => m.role === 'junk' || m.role === 'spam').map((m) => m.originalId ?? m.id));
     return {
       folderRole: currentMailboxRole ?? sourceMailbox?.role ?? null,
       inSent: (e: Email) => Object.keys(e.mailboxIds ?? {}).some((id) => e.mailboxIds[id] && sentIds.has(id)),
       inDrafts: (e: Email) => Object.keys(e.mailboxIds ?? {}).some((id) => e.mailboxIds[id] && draftIds.has(id)),
+      inJunk: (e: Email) => Object.keys(e.mailboxIds ?? {}).some((id) => e.mailboxIds[id] && junkIds.has(id)),
     };
   }, [scopedMailboxes, currentMailboxRole, sourceMailbox]);
   const conversationMembers = React.useCallback((): Email[] => {

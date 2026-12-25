@@ -1771,6 +1771,7 @@
     "wrong_passphrase": "Bu parola doğru değil."
   },
   "notifications": {
+    "none_in_spam": "Değiştirilmedi: Bu iletilerin hiçbiri Spam klasöründe değil.",
     "vacation_filters_off": "Ofis dışında ayarları kaydedildi, ancak filtreleriniz kapalı. Yeniden açmak için tekrar kaydedin."
   },
   "offlineWipe": {

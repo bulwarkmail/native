@@ -1770,6 +1770,7 @@
     "wrong_passphrase": "Fraza de acces nu este corectă."
   },
   "notifications": {
+    "none_in_spam": "Nicio modificare: niciunul dintre aceste mesaje nu se află în Spam.",
     "vacation_filters_off": "Setările de absență au fost salvate, dar filtrele dvs. sunt dezactivate. Salvați din nou pentru a le reactiva."
   },
   "offlineWipe": {

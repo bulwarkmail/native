@@ -1772,6 +1772,7 @@
     "wrong_passphrase": "La passphrase non è corretta."
   },
   "notifications": {
+    "none_in_spam": "Nessuna modifica: nessuno di questi messaggi è in Spam.",
     "vacation_filters_off": "Impostazioni di assenza salvate, ma i tuoi filtri sono disattivati. Salva di nuovo per riattivarli."
   },
   "offlineWipe": {

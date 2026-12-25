@@ -954,6 +954,8 @@ export default function EmailListScreen({
       folderRole: currentRole,
       inSent: (e: Email) => Object.keys(e.mailboxIds ?? {}).some((id) => e.mailboxIds[id] && sentIds.has(id)),
       inDrafts: (e: Email) => Object.keys(e.mailboxIds ?? {}).some((id) => e.mailboxIds[id] && draftIds.has(id)),
+      inJunk: (e: Email) => mailboxesOfAccount(mailboxes, accountIdOfRow(e))
+        .some((m) => (m.role === 'junk' || m.role === 'spam') && !!e.mailboxIds?.[m.originalId ?? m.id]),
     };
   }, [mailboxes, currentRole]);
   const rowWhereRef = React.useRef(rowWhere);
@@ -976,6 +978,8 @@ export default function EmailListScreen({
       toast.info(t('notifications.spam_own_copies', '{count, plural, one {Not reported as spam: you sent this message.} other {Not reported as spam: you sent these messages.}}', { count }));
     } else if (action === 'archive') {
       toast.info(t('notifications.archive_own_copies', '{count, plural, one {Not archived: you sent this message, so it stays in Sent.} other {Not archived: you sent these messages, so they stay in Sent.}}', { count }));
+    } else if (action === 'notSpam') {
+      toast.info(t('notifications.none_in_spam', 'Not changed: none of these messages is in Spam.'));
     }
   }, [t]);
 
@@ -1049,8 +1053,13 @@ export default function EmailListScreen({
         // Sent/Drafts); inside Junk the same swipe means "not spam".
         if (currentRole === 'sent' || currentRole === 'drafts') break;
         if (inJunk) {
+          const allKeys = idsForRow(id);
           const ids = idsForRow(id, 'notSpam');
-          if (ids.length > 0) reportFailure(leave(unmarkSpam(ids)));
+          if (ids.length === 0) {
+            sayNothingTaken('notSpam', allKeys.length, emailsRef.current.filter((e) => allKeys.includes(rowKeyOf(e))));
+            break;
+          }
+          reportFailure(leave(unmarkSpam(ids)));
         } else if (junkMailboxId) {
           const allKeys = idsForRow(id);
           const ids = idsForRow(id, 'spam');

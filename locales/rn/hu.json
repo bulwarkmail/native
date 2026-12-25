@@ -1766,6 +1766,7 @@
     "wrong_passphrase": "Ez a jelszó nem megfelelő."
   },
   "notifications": {
+    "none_in_spam": "Nincs változás: ezek közül egyik üzenet sincs a Spam mappában.",
     "vacation_filters_off": "Távolléti beállítások elmentve, de a szűrőid ki vannak kapcsolva. Mentsd újra, hogy visszakapcsold őket."
   },
   "offlineWipe": {

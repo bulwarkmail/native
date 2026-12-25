@@ -1770,6 +1770,7 @@
     "wrong_passphrase": "Toto heslo není správné."
   },
   "notifications": {
+    "none_in_spam": "Beze změny: žádná z těchto zpráv není ve složce Spam.",
     "vacation_filters_off": "Nastavení nepřítomnosti bylo uloženo, ale vaše filtry jsou vypnuté. Uložte znovu, aby se zase zapnuly."
   },
   "offlineWipe": {

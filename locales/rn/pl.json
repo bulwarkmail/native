@@ -1770,6 +1770,7 @@
     "wrong_passphrase": "To hasło jest nieprawidłowe."
   },
   "notifications": {
+    "none_in_spam": "Nie zmieniono: żadna z tych wiadomości nie znajduje się w folderze Spam.",
     "vacation_filters_off": "Ustawienia nieobecności zapisane, ale Twoje filtry są wyłączone. Zapisz ponownie, aby je włączyć."
   },
   "offlineWipe": {

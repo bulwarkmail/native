@@ -19,12 +19,14 @@ export interface RowWhere {
   folderRole: string | null | undefined;
   inSent: (email: Email) => boolean;
   inDrafts: (email: Email) => boolean;
+  inJunk: (email: Email) => boolean;
 }
 
 /**
  * Rule for acting on a conversation row or the whole open conversation:
  * - No action touches a draft outside Drafts.
  * - Archive and Spam leave the user's Sent copies in Sent (unless Sent itself is open).
+ * - Not spam takes only what is in Junk: the rest stays where it is filed.
  * - Single-message actions act on the message as it is.
  */
 export function rowMessages(members: Email[], action: RowAction, where: RowWhere): Email[] {
@@ -35,6 +37,7 @@ export function rowMessages(members: Email[], action: RowAction, where: RowWhere
     if ((action === 'archive' || action === 'spam') && where.folderRole !== 'sent' && where.inSent(email)) {
       return false;
     }
+    if (action === 'notSpam' && !where.inJunk(email)) return false;
     return true;
   });
 }
