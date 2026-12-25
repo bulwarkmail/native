@@ -1314,7 +1314,7 @@ map (a patch below a missing property fails).
 | — | `HAS_ATTENDEE_DATA=1`; `SELF_ATTENDEE_STATUS` is never written (the provider derives it and throws on update) |
 | alerts with an offset before start (`relativeTo` start or absent, offset ≤ 0) | Reminders: `MINUTES` = −offset, `METHOD` = EMAIL for `action: email`, else ALERT |
 | alerts relative to the end, absolute alerts, offsets after the start | preserved, not shown; Bulwark's own scheduler reminds of them, whoever the reminder owner is |
-| `useDefaultAlerts: true` | the calendar's `defaultAlertsWithTime`/`WithoutTime` become the reminders (as the app's own scheduler does); a device edit uploads `useDefaultAlerts: false` plus explicit `alerts`; an edit of one occurrence's reminders does so in that occurrence's override only (Stalwart keeps an override's `useDefaultAlerts` as a JSPROP), so the series and its other occurrences stay on the defaults |
+| `useDefaultAlerts: true` | the event's own `alerts` become the reminders when it has any (Stalwart 0.16 copies the defaults into the event when it is created and leaves them as they are), else the calendar's `defaultAlertsWithTime`/`WithoutTime`, as the app's own scheduler does; a device edit uploads `useDefaultAlerts: false` plus explicit `alerts`; an edit of one occurrence's reminders does so in that occurrence's override only (Stalwart keeps an override's `useDefaultAlerts` as a JSPROP), so the series and its other occurrences stay on the defaults |
 | `uid` | `UID_2445` |
 | `keywords`, `categories`, `priority`, `virtualLocations`, `links`, `relatedTo`, `sequence`, `locale`, `replyTo`, locations after the first, participants without a `mailto:` address | preserved only |
 

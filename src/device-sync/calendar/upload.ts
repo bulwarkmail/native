@@ -622,7 +622,7 @@ function clearedInOverride(unit: 'description' | 'location' | 'color', instance:
  * A new override: the changes plus the details Stalwart needs on it (title,
  * locations, participants, sequence, …; `withNewOverrideDetails`), minus what
  * Stalwart drops from overrides. The master's own alerts are not copied
- * while it uses the calendar's defaults: they are not in force.
+ * while it uses the calendar's defaults: the occurrence takes them from the series.
  */
 export function newOverride(master: CalendarEventWire, key: string, values: Record<string, unknown>): Override {
   const occurrence = {

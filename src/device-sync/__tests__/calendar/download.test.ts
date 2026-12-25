@@ -131,12 +131,16 @@ describe('calendar planner: downloads', () => {
     expect(h.masterRow('ap')[Events.DTEND]).toBe(utc('2026-10-14T00:00:00Z'));
   });
 
-  it('writes the calendar defaults as reminders when the event uses them', async () => {
+  it('writes the calendar defaults as reminders when the event uses them and has none of its own', async () => {
     const h = await new Harness().setup();
+    await h.download(single({ id: 'db', useDefaultAlerts: true }));
+    const plain = h.fake.rows('reminders', `${Reminders.EVENT_ID} = ?`, [Number(h.masterRow('db')._id)]);
+    expect(plain.map((r) => r[Reminders.MINUTES])).toEqual([10]);
+    // The defaults as the server copied them into the event, before the calendar's changed.
     await h.download(single({ id: 'da', useDefaultAlerts: true, alerts: { own: { '@type': 'Alert', trigger: { '@type': 'OffsetTrigger', offset: '-PT1H' } } } }));
     const master = h.masterRow('da');
     const reminders = h.fake.rows('reminders', `${Reminders.EVENT_ID} = ?`, [Number(master._id)]);
-    expect(reminders.map((r) => r[Reminders.MINUTES])).toEqual([10]);
+    expect(reminders.map((r) => r[Reminders.MINUTES])).toEqual([60]);
   });
 
   it('writes no reminders when Bulwark owns them, and leaves the ones an app adds', async () => {

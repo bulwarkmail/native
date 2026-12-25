@@ -183,9 +183,8 @@ export interface AlertChanges {
 }
 
 /**
- * The device's reminders as alert changes. With `useDefaultAlerts` the
- * calendar's defaults were in force: the event switches to explicit alerts
- * (built from them). An event without alerts gets the whole map, since a
+ * The device's reminders as alert changes. An event with `useDefaultAlerts`
+ * switches to explicit alerts, built from the ones in force. An event without alerts gets the whole map, since a
  * pointer below a missing property fails.
  */
 export function reminderChanges(
