@@ -41,8 +41,19 @@ describe('a custom repeat still open when the event is saved', () => {
     expect(ruleInOpenEditor(rule, opened, { ...opened, interval: 2 }, monday).interval).toBe(2);
   });
 
+  it('leaves a monthly repeat monthly until something is changed', () => {
+    const monthly = { frequency: 'monthly', interval: 1 };
+    const opened = editorValueFromRule(monthly, monday);
+    expect(opened.frequency).toBe('monthly');
+    expect(ruleInOpenEditor(monthly, opened, opened, monday)).toBe(monthly);
+    expect(modal).toMatch(/recurrenceFromOption\(recurrence\)\?\.\[0\] \?\? null/);
+    expect(modal).toMatch(/rule=\{ruleToEdit\}/);
+    // Done as well.
+    expect(editor).toMatch(/onSave\(ruleInOpenEditor\(rule, opened, value, eventStart\)\)/);
+  });
+
   it('counts for Save and for the question before closing', () => {
-    expect(modal).toMatch(/const editedRule = recurrenceEditorOpen \? openRule : null;/);
+    expect(modal).toMatch(/const editedRule = recurrenceEditorOpen && openRule !== ruleToEdit \? openRule : null;/);
     expect(modal).toMatch(/recurrence: chosenRecurrence, customRule: chosenRule,/);
     const save = modal.slice(modal.indexOf('const handleSave'), modal.indexOf('const handleDelete'));
     expect(save).toMatch(/chosenRecurrence === 'custom'\s*\? chosenRule/);

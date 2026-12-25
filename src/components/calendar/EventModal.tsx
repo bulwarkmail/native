@@ -250,9 +250,16 @@ export function EventModal({
   const [recurrence, setRecurrence] = React.useState<RecurrenceOption>('none');
   const [customRule, setCustomRule] = React.useState<RecurrenceRule | null>(null);
   const [recurrenceEditorOpen, setRecurrenceEditorOpen] = React.useState(false);
-  // What the open custom editor stands for: it counts without Done too.
+  // The rule the custom editor opens on: a daily, monthly... repeat starts as
+  // that, not as the editor's weekly default.
+  const ruleToEdit = React.useMemo(
+    () => (recurrence === 'custom' ? customRule : recurrenceFromOption(recurrence)?.[0] ?? null),
+    [recurrence, customRule],
+  );
+  // What the open custom editor stands for: it counts without Done too,
+  // unless the rule it opened on was only looked at.
   const [openRule, setOpenRule] = React.useState<RecurrenceRule | null>(null);
-  const editedRule = recurrenceEditorOpen ? openRule : null;
+  const editedRule = recurrenceEditorOpen && openRule !== ruleToEdit ? openRule : null;
   const chosenRecurrence = editedRule ? 'custom' : recurrence;
   const chosenRule = editedRule ?? customRule;
   const [reminders, setReminders] = React.useState<Reminder[]>([]);
@@ -800,7 +807,7 @@ export function EventModal({
             )}
             {recurrenceEditorOpen && (
               <RecurrenceEditor
-                rule={customRule}
+                rule={ruleToEdit}
                 eventStart={start}
                 onChange={setOpenRule}
                 onSave={(rule) => {

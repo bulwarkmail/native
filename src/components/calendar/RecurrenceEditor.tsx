@@ -289,7 +289,7 @@ export function RecurrenceEditor({ rule, eventStart, onChange, onSave, onCancel 
           <Button variant="outline" size="sm" onPress={onCancel}>
             {t('common.cancel', 'Cancel')}
           </Button>
-          <Button variant="default" size="sm" onPress={() => onSave(builtRule)}>
+          <Button variant="default" size="sm" onPress={() => onSave(ruleInOpenEditor(rule, opened, value, eventStart))}>
             {t('common.done', 'Done')}
           </Button>
         </View>
