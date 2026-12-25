@@ -147,6 +147,22 @@ export function noteActivity(at: number = Date.now()): void {
   void AsyncStorage.setItem(LAST_ACTIVITY_KEY, String(at)).catch(() => undefined);
 }
 
+/** How often the time of use is noted while the app is in the foreground. */
+export const ACTIVITY_NOTE_MS = 60 * 1000;
+
+/**
+ * Notes the use of the app now and every minute, while it is in the
+ * foreground, until the returned function is called. For the time without an
+ * idle limit: one that is set later counts from the last use, not from the
+ * sign-in.
+ */
+export function keepNotingActivity(inForeground: () => boolean): () => void {
+  const note = () => { if (inForeground()) noteActivity(); };
+  note();
+  const timer = setInterval(note, ACTIVITY_NOTE_MS);
+  return () => clearInterval(timer);
+}
+
 export function lastActivity(): number | null {
   return lastActivityCache;
 }
