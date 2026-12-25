@@ -63,6 +63,12 @@ describe('ComposeScreen wiring', () => {
     expect(source).toMatch(/if \(!isDirty \|\| !needsSave \|\| copyingDraftParts \|\|/);
   });
 
+  it('saves on close only once a send under way is over', () => {
+    const close = source.slice(source.indexOf('const saveAndClose'), source.indexOf('const announceKeptDraft'));
+    expect(close).toMatch(/await sendRunRef\.current;\s+if \(allowLeaveRef\.current\) return;/);
+    expect(close.indexOf('await sendRunRef.current')).toBeLessThan(close.indexOf('await saveDraftRef.current('));
+  });
+
   it('offers Discard, which deletes a re-opened draft too', () => {
     const discard = source.slice(source.indexOf('const discardAndClose'), source.indexOf('const showCloseDialog'));
     expect(discard).toMatch(/if \(autosaved && !loginMoved\(\)\) \{/);

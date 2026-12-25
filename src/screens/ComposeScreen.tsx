@@ -1427,6 +1427,8 @@ export default function ComposeScreen({ route, navigation }: Props) {
   const lastSaveAtRef = React.useRef(0);
   const allowLeaveRef = React.useRef(false);
   const sendingRef = React.useRef(false);
+  /** The send under way; settles when it is through, was stopped or failed. */
+  const sendRunRef = React.useRef<Promise<void> | null>(null);
   // The login this message was started in (see lib/draft-login).
   const ownerLoginRef = React.useRef(useAccountStore.getState().activeAccountId);
   const discardedRef = React.useRef(false);
@@ -2046,10 +2048,11 @@ export default function ComposeScreen({ route, navigation }: Props) {
     return true;
   };
 
-  /** Save draft was picked and is still at it (it waits for uploads). */
+  /** Save draft was picked and is still at it (it waits for uploads and a send). */
   const closingRef = React.useRef(false);
   const saveAndClose = async (proceed: () => void) => {
-    if (closingRef.current) return;
+    // Already closing, or the message went out while the question was open.
+    if (closingRef.current || allowLeaveRef.current) return;
     if (saveTimerRef.current) {
       clearTimeout(saveTimerRef.current);
       saveTimerRef.current = null;
@@ -2064,6 +2067,10 @@ export default function ComposeScreen({ route, navigation }: Props) {
     closingRef.current = true;
     setSavingDraft(true);
     try {
+      // A send on its way closes the composer itself once it is through. One
+      // that was stopped or failed leaves the text to save.
+      await sendRunRef.current;
+      if (allowLeaveRef.current) return;
       // A file still on its way is part of the draft.
       await uploadsSettled();
       if (discardedRef.current || !(await savesWithoutFailedFiles())) return;
@@ -2101,7 +2108,8 @@ export default function ComposeScreen({ route, navigation }: Props) {
   // brings the draft back in a composer, as a draft opened from the list.
   const announceKeptDraft = () => {
     const id = draftIdRef.current;
-    if (!id || loginMoved()) return;
+    // Not while the message is being sent: it is no draft any more then.
+    if (!id || loginMoved() || sendingRef.current) return;
     const account = draftAccountRef.current;
     showDraftSavedNotice({
       open: () => {
@@ -2116,6 +2124,8 @@ export default function ComposeScreen({ route, navigation }: Props) {
   };
 
   const discardAndClose = (proceed: () => void) => {
+    // The message went out while the question was open.
+    if (allowLeaveRef.current) return;
     discardedRef.current = true;
     if (saveTimerRef.current) {
       clearTimeout(saveTimerRef.current);
@@ -2169,7 +2179,7 @@ export default function ComposeScreen({ route, navigation }: Props) {
   // nothing (webmail handleClose savedAlready). Read from the editor itself,
   // whose change messages can lag the last keystrokes.
   const savedAlready = async (): Promise<boolean> => {
-    if (!draftIdRef.current || !lastSavedRef.current || draftStatus === 'failed') return false;
+    if (!draftIdRef.current || !lastSavedRef.current || draftStatus === 'failed' || sendingRef.current) return false;
     // The saved draft lacks a file that is still uploading or failed to.
     if (latestRef.current.attachments.some((a) => a.uploading || !!a.error)) return false;
     let html = latestRef.current.bodyHtml;
@@ -3034,13 +3044,15 @@ export default function ComposeScreen({ route, navigation }: Props) {
   // twice. The same flag pauses the autosave while a send is in flight.
   const performSend = async (holdForSeconds?: number, scheduledAt?: Date) => {
     if (!canSend || !primaryIdentity || !sentMailbox) return;
-    if (sendingRef.current) return;
+    // Nor while Save draft is closing the composer.
+    if (sendingRef.current || closingRef.current) return;
     sendingRef.current = true;
-    try {
-      await performSendInner(holdForSeconds, scheduledAt);
-    } finally {
+    const run = performSendInner(holdForSeconds, scheduledAt).finally(() => {
       sendingRef.current = false;
-    }
+      sendRunRef.current = null;
+    });
+    sendRunRef.current = run.catch(() => undefined);
+    await run;
   };
 
   const performSendInner = async (holdForSeconds?: number, scheduledAt?: Date) => {
