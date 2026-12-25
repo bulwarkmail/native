@@ -87,6 +87,16 @@ describe('method detection', () => {
     expect(getInvitationMethod({ title: 'x' }, { rawIcs: 'METHOD:REPLY\n' })).toBe('reply');
   });
 
+  it('reads an attendee without a status as not answered yet', () => {
+    const invited = {
+      participants: {
+        a: { roles: { owner: true }, email: 'boss@example.org' },
+        b: { roles: { attendee: true }, email: 'me@example.org' },
+      },
+    };
+    expect(getInvitationMethod(invited)).toBe('request');
+  });
+
   it('finds inline text/calendar body parts, not just attachments', () => {
     const e = email({
       attachments: [],

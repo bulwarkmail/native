@@ -177,7 +177,8 @@ function looksLikeReply(event: Partial<CalendarEvent>): boolean {
     (p) =>
       p.roles?.attendee &&
       !isOrganizerParticipant(p) &&
-      (p.participationStatus !== 'needs-action' ||
+      // Left out, it is `needs-action` (RFC 8984, 4.4.6).
+      ((p.participationStatus ?? 'needs-action') !== 'needs-action' ||
         !!p.participationComment ||
         !!p.scheduleStatus?.length),
   );
