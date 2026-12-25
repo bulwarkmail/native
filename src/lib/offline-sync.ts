@@ -7,6 +7,7 @@
 import { jmapClient } from '../api/jmap-client';
 import { queryEmailsByFilter, getFullEmails, getEmailFlags } from '../api/email';
 import { useOfflineCacheStore, cacheKey } from '../stores/offline-cache-store';
+import { isAccountAccessDenial, jmapErrorType } from '../api/jmap-result';
 import type { Email } from '../api/types';
 import { generateAccountId } from './account-utils';
 import { offlineScopeFor } from './offline-scope';
@@ -129,14 +130,21 @@ async function syncOnce(defaults: RunOptions): Promise<void> {
     return;
   }
   let budget = Math.max(0, DISCOVERY_LIMIT - targets[0].ids.length);
+  // Shared accounts not asked, or that couldn't answer: their copies stay.
+  const unanswered = new Set<string>();
   for (const acc of jmapClient.getSharedMailAccounts()) {
-    if (budget <= 0) break;
+    if (budget <= 0) {
+      unanswered.add(acc.id);
+      continue;
+    }
     try {
       const ids = await queryEmailsByFilter({ after: since }, budget, acc.id);
       targets.push({ accountId: acc.id, ids });
       budget -= ids.length;
     } catch (err) {
       console.warn('[offline-sync] shared account discovery failed:', acc.id, err);
+      // One that refuses access is no longer shared.
+      if (!isAccountAccessDenial(jmapErrorType(err))) unanswered.add(acc.id);
     }
   }
   // The ids found name messages of whichever account the client served.
@@ -149,7 +157,7 @@ async function syncOnce(defaults: RunOptions): Promise<void> {
   const staleByAccount = new Map<string | undefined, string[]>();
   for (const entry of Object.values(useOfflineCacheStore.getState().index.entries)) {
     const key = cacheKey(entry.id, entry.jmapAccountId);
-    if (keepSet.has(key)) continue;
+    if (keepSet.has(key) || (entry.jmapAccountId && unanswered.has(entry.jmapAccountId))) continue;
     const list = staleByAccount.get(entry.jmapAccountId);
     if (list) list.push(entry.id); else staleByAccount.set(entry.jmapAccountId, [entry.id]);
   }

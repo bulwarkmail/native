@@ -12,6 +12,7 @@ const { client } = vi.hoisted(() => ({
     fetchGate: Promise.resolve() as Promise<unknown>,
     maxObjectsInGet: 500,
     bodyChars: 0,
+    shared: [] as Array<{ id: string }>,
   },
 }));
 
@@ -20,7 +21,7 @@ vi.mock('../../api/jmap-client', () => ({
     get isConnected() { return client.served !== null; },
     get username() { return client.served ? client.served.split('@')[0] : null; },
     get serverUrl() { return client.served ? 'https://mail.example.org' : null; },
-    getSharedMailAccounts: () => [],
+    getSharedMailAccounts: () => client.shared,
     getMaxObjectsInGet: () => client.maxObjectsInGet,
   },
 }));
@@ -65,6 +66,7 @@ beforeEach(async () => {
   client.fetchGate = Promise.resolve();
   client.maxObjectsInGet = 500;
   client.bodyChars = 0;
+  client.shared = [];
   await useOfflineCacheStore.getState().setAccount(null);
   await useOfflineCacheStore.getState().setAccount(A);
 });
@@ -144,6 +146,20 @@ describe('runOfflineSync', () => {
     await runOfflineSync({ days: 30, maxMB: 1 });
     expect(getFullEmails.mock.calls.flat(2).length).toBeLessThanOrEqual(1);
     expect(Object.keys(useOfflineCacheStore.getState().index.entries).sort()).toEqual(['m1', 'm2']);
+  });
+
+  it('keeps the copies of a shared account that could not answer, and drops them once it is not shared any more', async () => {
+    client.shared = [{ id: 'g' }];
+    await runOfflineSync({ days: 30 });
+    expect(useOfflineCacheStore.getState().totalCount()).toBe(4);
+
+    queryEmailsByFilter.mockResolvedValueOnce(['m1', 'm2']).mockRejectedValueOnce(new Error('Too many requests'));
+    await runOfflineSync({ days: 30 });
+    expect(useOfflineCacheStore.getState().totalCount()).toBe(4);
+
+    client.shared = [];
+    await runOfflineSync({ days: 30 });
+    expect(useOfflineCacheStore.getState().totalCount()).toBe(2);
   });
 
   it('does not start while the client still serves the account being left', async () => {
