@@ -187,6 +187,28 @@ describe('the first round of a device', () => {
   });
 });
 
+describe('the swipe action "mark as read"', () => {
+  it('goes to the account under the name the webmail knows', async () => {
+    settings().updateSetting('swipeLeftAction', 'read');
+    await settle();
+    expect(plain('swipeLeftAction')).toMatchObject({ v: 'markRead' });
+  });
+
+  it('is taken under both names, and the old one is replaced', async () => {
+    otherDeviceSets('swipeLeftAction', { v: 'markRead', at: 500 });
+    await settle();
+    expect(settings().swipeLeftAction).toBe('read');
+    expect(server.patches).toEqual([]);
+
+    otherDeviceSets('swipeLeftAction', { v: 'archive', at: 600 });
+    await settle();
+    otherDeviceSets('swipeLeftAction', { v: 'read', at: 700 });
+    await settle();
+    expect(settings().swipeLeftAction).toBe('read');
+    expect(plain('swipeLeftAction')).toEqual({ v: 'markRead', at: 700 });
+  });
+});
+
 describe('a change made on this device', () => {
   beforeEach(settle);
 

@@ -1008,15 +1008,25 @@ function userChanged(keys: (keyof PersistedSettings)[], reset = false): void {
 }
 
 /** The webmail calls the swipe action "mark as read" `markRead`. */
-const SWIPE_KEYS = ['swipeLeftAction', 'swipeRightAction'] as const;
+export const SWIPE_KEYS = ['swipeLeftAction', 'swipeRightAction'] as const;
+const isSwipeKey = (key: string): boolean => (SWIPE_KEYS as readonly string[]).includes(key);
+
+/** A setting's value under the webmail's name for it: what a settings file and the synced settings hold. */
+export function toWebmailValue(key: string, value: unknown): unknown {
+  return isSwipeKey(key) && value === 'read' ? 'markRead' : value;
+}
+
+/** The app's value for one the webmail, or the app itself, stored. */
+function fromWebmailValue(key: string, value: unknown): unknown {
+  return isSwipeKey(key) && value === 'markRead' ? 'read' : value;
+}
 
 export function toExportShape(state: PersistedSettings): Record<string, unknown> {
   const out: Record<string, unknown> = {};
   for (const k of PERSIST_KEYS) {
     if (DEVICE_LOCAL_KEYS.has(k)) continue;
-    out[SETTINGS_KEY_MAP[k] ?? k] = state[k];
+    out[SETTINGS_KEY_MAP[k] ?? k] = toWebmailValue(k, state[k]);
   }
-  for (const k of SWIPE_KEYS) if (out[k] === 'read') out[k] = 'markRead';
   out.explicitSettings = state.explicitSettings.map((k) => SETTINGS_KEY_MAP[k as keyof PersistedSettings] ?? k);
   return out;
 }
@@ -1030,9 +1040,8 @@ export function fromExportShape(input: Record<string, unknown>): Partial<Persist
   for (const [key, value] of Object.entries(input)) {
     const rnKey = reverse.get(key) ?? (PERSIST_KEYS.includes(key as keyof PersistedSettings) ? (key as keyof PersistedSettings) : null);
     if (!rnKey || DEVICE_LOCAL_KEYS.has(rnKey)) continue;
-    out[rnKey] = value;
+    out[rnKey] = fromWebmailValue(rnKey, value);
   }
-  for (const k of SWIPE_KEYS) if (out[k] === 'markRead') out[k] = 'read';
   if (Array.isArray(out.explicitSettings)) {
     // Files the app wrote earlier have its own names there.
     out.explicitSettings = out.explicitSettings.map((k: unknown) => (typeof k === 'string' ? reverse.get(k) ?? k : k));
@@ -1177,7 +1186,8 @@ function currentPolicyPatch(state: PersistedSettings): Partial<PersistedSettings
  * organisation doesn't allow here. Null stands for "none" where that is
  * what the setting starts as (no theme picked).
  */
-export function acceptSyncedValue(key: keyof PersistedSettings, value: unknown): unknown {
+export function acceptSyncedValue(key: keyof PersistedSettings, stored: unknown): unknown {
+  const value = fromWebmailValue(key, stored);
   if (value === null) return DEFAULT_PERSISTED[key] === null ? null : undefined;
   const check = SYNCED_VALUE_CHECKS[key];
   if (check && !check(value)) return undefined;

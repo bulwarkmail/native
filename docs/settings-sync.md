@@ -36,7 +36,8 @@ A metadata change moves the Mailbox state and is pushed as a `Mailbox` state cha
 
 A setting is stored under its **webmail name** (`firstDayOfWeek`, not the app's
 `calendarFirstDayOfWeek`; the app's map is `SETTINGS_KEY_MAP`). Names are letters and digits,
-starting with a letter, at most 64 characters.
+starting with a letter, at most 64 characters. Values are the webmail's too: the swipe action
+"mark as read" is `markRead`. The app also reads `read`, which it wrote before, and replaces it.
 
 **Plain values** (boolean, number, string, null) are members of one of eight shard entries:
 
