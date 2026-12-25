@@ -73,6 +73,11 @@ function accountKey(accountId: string | undefined): string {
   return `${jmapClient.serverUrl ?? ''}|${jmapClient.username ?? ''}|${accountId ?? own}`;
 }
 
+/** The signed-in login alone; `|` while there is none. */
+function loginKey(): string {
+  return `${jmapClient.serverUrl ?? ''}|${jmapClient.username ?? ''}`;
+}
+
 function keyOf(id: string, accountId: string | undefined): string {
   return `${accountKey(accountId)}|${id}`;
 }
@@ -286,18 +291,24 @@ async function fetchBodies(
   if (ids.length === 0) return;
   const gen = generation;
   const startedAt = localClock;
+  // The answer belongs to the account asked, also when another one is open by
+  // the time it arrives. Its state and the offline copy are only kept current
+  // while the account is the open one.
+  const account = accountKey(accountId);
   try {
     const res = await getFullEmailsWithState(ids, accountId);
     const keep = gen === generation;
-    if (keep) noteEmailState(accountId, res.state);
+    const open = keep && account === accountKey(accountId);
+    if (open) noteEmailState(accountId, res.state);
     const found = new Map<string, Email>();
     for (const fetched of res.list) {
-      const local = localSince(keyOf(fetched.id, accountId), startedAt);
+      const key = `${account}|${fetched.id}`;
+      const local = localSince(key, startedAt);
       const email = local ? { ...fetched, ...local } : fetched;
       found.set(email.id, email);
       if (!keep) continue;
-      putDetail(keyOf(email.id, accountId), { email, state: res.state, chars: bodyChars(email) });
-      refreshOfflineCopy(email, accountId);
+      putDetail(key, { email, state: res.state, chars: bodyChars(email) });
+      if (open) refreshOfflineCopy(email, accountId);
     }
     if (keep) emit();
     for (const id of ids) {
@@ -318,15 +329,17 @@ async function revalidate(
   if (ids.length === 0) return;
   const gen = generation;
   const startedAt = localClock;
+  const account = accountKey(accountId);
   let gone = new Set<string>();
   try {
     const res = await getEmailFlags(ids, accountId);
     if (gen !== generation) throw new Error('cleared');
-    noteEmailState(accountId, res.state);
+    const open = account === accountKey(accountId);
+    if (open) noteEmailState(accountId, res.state);
     gone = new Set(res.notFound);
     let changed = false;
     for (const read of res.list) {
-      const key = keyOf(read.id, accountId);
+      const key = `${account}|${read.id}`;
       const entry = details.get(key);
       if (!entry) continue;
       const flags = { ...read, ...localSince(key, startedAt) };
@@ -337,12 +350,12 @@ async function revalidate(
       details.set(key, { ...entry, email, state: res.state });
       if (!same) {
         changed = true;
-        refreshOfflineCopy(email, accountId);
+        if (open) refreshOfflineCopy(email, accountId);
       }
     }
     // Destroyed since it was read: not something to show as current.
     for (const id of gone) {
-      const key = keyOf(id, accountId);
+      const key = `${account}|${id}`;
       const entry = details.get(key);
       if (!entry) continue;
       details.delete(key);
@@ -354,7 +367,7 @@ async function revalidate(
     // Offline or refused: the copy held is still the best there is.
   }
   for (const id of ids) {
-    const email = peekDetail(id, accountId);
+    const email = details.get(`${account}|${id}`)?.email;
     if (email) waiting.get(id)?.resolve(email);
     else waiting.get(id)?.reject(gone.has(id) ? new EmailNotFoundError(id) : new Error(`Email ${id} not found`));
   }
@@ -410,12 +423,21 @@ function startLoads(
   }
   if (waiting.size === 0) return results;
 
+  // Another login opened while the device was read: these ids mean nothing there.
+  const login = loginKey();
+  const leftLogin = () => {
+    if (login === '|' || login === loginKey()) return false;
+    for (const d of waiting.values()) d.reject(new Error('Another account was opened'));
+    return true;
+  };
+
   void (async () => {
     // Until its index is read the offline cache knows no message: a message
     // opened right after launch or an account switch (offline, say) would
     // otherwise be downloaded, or fail, although a copy is on the device.
     if (missing.length > 0 && !offline.hydrated) {
       await offline.hydrate().catch(() => undefined);
+      if (leftLogin()) return;
       const held = useOfflineCacheStore.getState();
       for (const id of missing.splice(0)) {
         if (held.has(id, accountId)) fromOffline.push(id);
@@ -426,6 +448,7 @@ function startLoads(
     if (fromOffline.length > 0) {
       const gen = generation;
       const copies = await Promise.all(fromOffline.map((id) => offline.get(id, accountId).catch(() => null)));
+      if (leftLogin()) return;
       let shown = false;
       fromOffline.forEach((id, i) => {
         // A copy saved from Stalwart 1.0 before the inline parts were taken
@@ -530,13 +553,14 @@ const threadBatches = new Map<string, ThreadBatch>();
 
 async function fetchThreads({ accountId, waiting }: ThreadBatch): Promise<void> {
   const gen = generation;
+  const account = accountKey(accountId);
   // What was held when the load started: shown again if the refetch fails.
-  const fallback = (threadId: string) => (gen === generation ? threads.get(keyOf(threadId, accountId)) : undefined);
+  const fallback = (threadId: string) => (gen === generation ? threads.get(`${account}|${threadId}`) : undefined);
   const startedAt = localClock;
   try {
     const res = await getThreadsHeaders(Array.from(waiting.keys()), accountId);
     if (gen !== generation) throw new Error('cleared');
-    noteEmailState(accountId, res.state);
+    if (account === accountKey(accountId)) noteEmailState(accountId, res.state);
     for (const [threadId, d] of waiting) {
       const found = res.threads[threadId];
       if (!found) {
@@ -547,7 +571,7 @@ async function fetchThreads({ accountId, waiting }: ThreadBatch): Promise<void> 
       }
       // A change made here while the headers were on their way stays.
       const list = found.list.map((e) => {
-        const local = localSince(keyOf(e.id, accountId), startedAt);
+        const local = localSince(`${account}|${e.id}`, startedAt);
         return local ? { ...e, ...local } : e;
       });
       const entry: ThreadEntry = {
@@ -555,11 +579,11 @@ async function fetchThreads({ accountId, waiting }: ThreadBatch): Promise<void> 
         headers: new Map(list.map((e) => [e.id, e])),
         state: res.state,
       };
-      putThread(keyOf(threadId, accountId), entry);
+      putThread(`${account}|${threadId}`, entry);
       // The headers were just read: a member's copy held from an earlier
       // open takes their keywords and folders, which may have changed since.
       for (const header of list) {
-        const memberKey = keyOf(header.id, accountId);
+        const memberKey = `${account}|${header.id}`;
         const held = details.get(memberKey);
         if (!held) continue;
         if (sameFlags(header.keywords, held.email.keywords) && sameFlags(header.mailboxIds, held.email.mailboxIds)) {
