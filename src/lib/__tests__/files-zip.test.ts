@@ -59,6 +59,16 @@ describe('zipFiles', () => {
     expect(requests().slice(1)).toEqual(['https://ann.example.com/b.txt Bearer a-1', 'https://ann.example.com/b.txt Bearer a-2']);
   });
 
+  it('keeps files apart whose names differ in case only', async () => {
+    fetched.mockImplementationOnce(async () => file('one'));
+    fetched.mockImplementationOnce(async () => file('two'));
+    const pair = ['Report.pdf', 'report.pdf'].map((name) => ({ node: { id: name, name } as never, path: name }));
+    const zip = await JSZip.loadAsync(await zipFiles(pair, () => undefined));
+
+    expect(await zip.file('Report.pdf')!.async('string')).toBe('one');
+    expect(await zip.file('report (1).pdf')!.async('string')).toBe('two');
+  });
+
   it('stays with the account it was started for', async () => {
     fetched.mockImplementation(async () => { client.login = 'bob'; return file('one'); });
     await expect(zipFiles(entries, () => undefined)).rejects.toMatchObject({ name: 'SessionSupersededError' });
