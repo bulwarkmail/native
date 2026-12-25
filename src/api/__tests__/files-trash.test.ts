@@ -402,7 +402,7 @@ describe('undoMoveToTrash', () => {
       if (methodCalls[0][1].create) signIn('other@example.org');
       return out;
     });
-    await expect(moveToTrash(before, before.filter((n) => n.id === 'a'), 1730112000007)).rejects.toThrow('Another account');
+    await expect(moveToTrash(before, before.filter((n) => n.id === 'a'), 1730112000007)).rejects.toThrow('Account switched');
     expect(calls.some((c) => c.update)).toBe(false);
     expect(byId('a')!.parentId).toBe('docs');
   });
@@ -440,6 +440,24 @@ describe('purgeFromTrash and emptyTrash', () => {
     expect(byId('a')).toBeUndefined();
     expect(byId('b')).toMatchObject({ parentId: 'docs' });
     expect(store.some((n) => n.name === '1730112000007~docs')).toBe(false);
+  });
+
+  it('deletes nothing when another account is signed in once the drive was read', async () => {
+    const nodes = listed();
+    await moveToTrash(nodes, nodes.filter((n) => n.id === 'docs'), 1730112000007);
+    const rows = trashedItems(listed());
+    const before = store.map((n) => n.id);
+    const request = jmapClient.request as ReturnType<typeof vi.fn>;
+    const answer = request.getMockImplementation() as (c: any[]) => Promise<unknown>;
+    request.mockImplementation(async (methodCalls: any[]) => {
+      const res = await answer(methodCalls);
+      signIn('other@example.org');
+      return res;
+    });
+    await expect(purgeFromTrash(rows)).rejects.toMatchObject({ name: 'TrashDriveChangedError' });
+    signIn('me@example.org');
+    await expect(emptyTrash()).rejects.toMatchObject({ name: 'TrashDriveChangedError' });
+    expect(store.map((n) => n.id)).toEqual(before);
   });
 
   it('empties the trash, everything in it included', async () => {

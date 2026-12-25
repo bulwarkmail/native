@@ -3,6 +3,7 @@ import { CAPABILITIES } from './types';
 import type { FileNode, FileNodeRights, FileNodeType, JMAPAccountInfo, JMAPMethodCall, Principal } from './types';
 import { getDownloadUrl, uploadBlob, type UploadBlobOptions } from './blob';
 import { batched, JMAPSetError, requireMethodResult } from './jmap-result';
+import { assertSignedIn, signedInLogin } from './signed-in-login';
 import { decodeFileNodeName, getUniqueName } from '../lib/filenode-name';
 import { acceptedFileName, fileNameRulesFrom, type FileNameRules } from '../lib/file-name-rules';
 import { mediaTypeEssence } from '../lib/media-type';
@@ -524,6 +525,7 @@ export async function updateFileNodes(
   const result: FileNodeUpdateResult = { updated: [], notUpdated: {} };
   const ids = Object.keys(updates);
   if (ids.length === 0) return result;
+  const login = signedInLogin();
   const accountId = resolveFileNodeId(ids[0]).accountId;
   const listedIds = new Map<string, string>();
   const patches: Record<string, Record<string, unknown>> = {};
@@ -538,6 +540,7 @@ export async function updateFileNodes(
     patches[node.id as string] = patch;
   }
   for (const slice of batched(Object.keys(patches), jmapClient.getMaxObjectsInSet())) {
+    assertSignedIn(login);
     const res = await jmapClient.request(
       [['FileNode/set', { accountId, update: Object.fromEntries(slice.map((id) => [id, patches[id]])) }, '0']],
       fileUsing(),
@@ -560,6 +563,7 @@ export async function updateFileNodes(
  * returns the ids that went.
  */
 export async function destroyEmptyFolders(ids: string[]): Promise<string[]> {
+  const login = signedInLogin();
   const gone: string[] = [];
   const byAccount = new Map<string, Map<string, string>>();
   for (const id of ids) {
@@ -570,6 +574,7 @@ export async function destroyEmptyFolders(ids: string[]): Promise<string[]> {
   }
   for (const [accountId, listed] of byAccount) {
     for (const slice of batched([...listed.keys()], jmapClient.getMaxObjectsInSet())) {
+      assertSignedIn(login);
       const res = await jmapClient.request(
         [['FileNode/set', { accountId, destroy: slice }, '0']],
         fileUsing(),
@@ -594,6 +599,7 @@ export async function moveFileNode(id: string, parentId: string | null): Promise
 
 export async function deleteFileNodes(ids: string[]): Promise<void> {
   if (ids.length === 0) return;
+  const login = signedInLogin();
   // Each account gets its own FileNode/set with the ids it knows.
   const byAccount = new Map<string, string[]>();
   for (const id of ids) {
@@ -608,6 +614,7 @@ export async function deleteFileNodes(ids: string[]): Promise<void> {
   const refused: SetError[] = [];
   for (const [accountId, accountIds] of byAccount) {
     for (const slice of batched(accountIds, jmapClient.getMaxObjectsInSet())) {
+      assertSignedIn(login);
       const res = await jmapClient.request(
         [['FileNode/set', {
           accountId,
