@@ -14,6 +14,7 @@ import {
 import type { SmimeKeyMaterial, SmimeSignatureStatus } from './smime/cms';
 import { inlineCidParts } from '../cid-inline';
 import { installWindows1252Decoder } from '../single-byte-text-decoder';
+import { openSealedDraft, sealedText, SealedKeyLockedError, SealedNoKeyError } from './sealed-draft';
 
 export type SecureKind = 'pgp' | 'smime';
 export type SignatureState = 'none' | 'valid' | 'invalid' | 'unknown';
@@ -59,6 +60,8 @@ export interface SecureAttachment {
   type: string;
   size: number;
   bytes: Uint8Array;
+  /** The Content-ID of a picture the HTML shows; only with `keepCids`. */
+  cid?: string;
 }
 
 /**
@@ -148,6 +151,7 @@ export function secureKindHint(email: Pick<Email, 'bodyStructure' | 'attachments
     ...((email.textBody ?? []).map((p) => (p.partId ? email.bodyValues?.[p.partId]?.value ?? '' : ''))),
   ].join('\n');
   if (/-----BEGIN PGP (MESSAGE|SIGNED MESSAGE)-----/.test(text)) return 'pgp';
+  if (/-----BEGIN CMS-----/.test(text)) return 'smime';
   return null;
 }
 
@@ -233,6 +237,7 @@ function withoutLegacyDisplay(body: { html: string | null; text: string | null }
 async function renderPayload(
   bytes: Uint8Array,
   outerSubject?: string,
+  keepCids = false,
 ): Promise<{ body: SecureResult['body']; attachments: SecureAttachment[]; protectedHeaders?: ProtectedHeaders }> {
   if (!looksLikeMime(bytes)) {
     return { body: { html: null, text: new TextDecoder('utf-8', { fatal: false }).decode(bytes) }, attachments: [] };
@@ -244,7 +249,7 @@ async function renderPayload(
     ...att,
     data: typeof att.content === 'string' ? new TextEncoder().encode(att.content) : new Uint8Array(att.content as ArrayBuffer),
   }));
-  const inlined = inlineCidParts(
+  const inlined = keepCids ? { html: parsed.html ?? '', embedded: new Set<unknown>() } : inlineCidParts(
     parsed.html ?? '',
     parts,
     ({ data, mimeType }) => `data:${mimeType || 'application/octet-stream'};base64,${btoa(bytesToBinary(data))}`,
@@ -254,7 +259,7 @@ async function renderPayload(
   for (const att of parts) {
     if (inlined.embedded.has(att) && att.disposition === 'inline') continue;
     const { data } = att;
-    attachments.push({ name: att.filename || 'attachment', type: att.mimeType || 'application/octet-stream', size: data.byteLength, bytes: data });
+    attachments.push({ name: att.filename || 'attachment', type: att.mimeType || 'application/octet-stream', size: data.byteLength, bytes: data, ...(keepCids && att.contentId ? { cid: att.contentId.replace(/^<+|>+$/g, '') } : {}) });
   }
   let text = parsed.text ?? null;
   // Non-MIME content signed or encrypted by OpenSSL and older clients:
@@ -282,7 +287,7 @@ function applyPgpSignature(status: SecureStatus, sig: PgpSignatureSummary, fromE
   if (sig.status === 'invalid' && sig.error) status.error = sig.error;
 }
 
-async function openPgp(raw: Uint8Array, fromEmail: string | undefined, keys: SecureKeyAccess): Promise<SecureResult | null> {
+async function openPgp(raw: Uint8Array, fromEmail: string | undefined, keys: SecureKeyAccess, keepCids?: boolean): Promise<SecureResult | null> {
   const info = detectPgp(raw);
   if (info.kind === 'none') return null;
   const status: SecureStatus = { kind: 'pgp', encrypted: false, decrypted: false, signature: 'none' };
@@ -319,7 +324,7 @@ async function openPgp(raw: Uint8Array, fromEmail: string | undefined, keys: Sec
         }
       }
       applyPgpSignature(status, sig, fromEmail);
-      const rendered = await renderPayload(payload, outerSubjectOf(raw));
+      const rendered = await renderPayload(payload, outerSubjectOf(raw), keepCids);
       return withOfferedKey({ status, ...rendered }, rendered.body?.text, fromEmail);
     }
     if (info.kind === 'pgp-mime-signed') {
@@ -392,7 +397,7 @@ function applySmimeSignature(status: SecureStatus, sig: SmimeSignatureStatus, fr
   if (!sig.signatureValid && sig.signatureError) status.error = sig.signatureError;
 }
 
-async function openSmime(raw: Uint8Array, fromEmail: string | undefined, keys: SecureKeyAccess, receivedAt?: string): Promise<SecureResult | null> {
+async function openSmime(raw: Uint8Array, fromEmail: string | undefined, keys: SecureKeyAccess, receivedAt?: string, keepCids?: boolean): Promise<SecureResult | null> {
   const root = parseEntity(bytesToBinary(raw));
   const isDetached = (n: MimeNode) => n.type === 'multipart/signed' && /pkcs7-signature/i.test(n.params.protocol || '');
   const isOpaque = (n: MimeNode) => n.type === 'application/pkcs7-mime' || n.type === 'application/x-pkcs7-mime';
@@ -424,7 +429,7 @@ async function openSmime(raw: Uint8Array, fromEmail: string | undefined, keys: S
       const v = await cms.smimeVerifyOpaque(der, fromEmail, receivedAt);
       status.wrapped = true;
       applySmimeSignature(status, v.status, fromEmail, keys);
-      return { status, ...(await renderPayload(v.mimeBytes, outerSubjectOf(raw))) };
+      return { status, ...(await renderPayload(v.mimeBytes, outerSubjectOf(raw), keepCids)) };
     }
 
     status.encrypted = true;
@@ -474,7 +479,7 @@ async function openSmime(raw: Uint8Array, fromEmail: string | undefined, keys: S
         else status.partlySigned = true;
       }
     }
-    return { status, ...(await renderPayload(payload, outerSubjectOf(raw))) };
+    return { status, ...(await renderPayload(payload, outerSubjectOf(raw), keepCids)) };
   } catch (err) {
     status.error = err instanceof Error ? err.message : String(err);
     if (!status.encrypted && status.signature === 'none') status.signature = 'invalid';
@@ -488,15 +493,52 @@ function hasPartsBeside(structure: PartLike | undefined): boolean {
   return parts > 0 && !(parts === 2 && /^multipart\/(signed|encrypted)$/i.test(structure?.type ?? ''));
 }
 
+/** One of the user's own encrypted drafts, as the reader shows it; null for any other message. */
+async function openOwnDraft(raw: Uint8Array, keys: SecureKeyAccess): Promise<SecureResult | null> {
+  const root = parseEntity(bytesToBinary(raw));
+  const textPart = findNode(root, (n) => n.type === 'text/plain');
+  const sealed = textPart ? sealedText(bytesToBinary(decodeBody(textPart))) : null;
+  if (!sealed) return null;
+  const status: SecureStatus = { kind: sealed.mode, encrypted: true, decrypted: false, signature: 'none' };
+  try {
+    const { text, html, files } = await openSealedDraft(sealed, keys, async (name) => {
+      const part = findNode(root, (n) => n.params.name === name || !!n.headers['content-disposition']?.includes(name));
+      if (!part) throw new Error('A file of the draft is missing');
+      return decodeBody(part);
+    });
+    status.decrypted = true;
+    const inlined = inlineCidParts(
+      html ?? '', files.map((f) => ({ ...f, contentId: f.cid, mimeType: f.type })),
+      ({ bytes, mimeType }) => `data:${mimeType || 'application/octet-stream'};base64,${btoa(bytesToBinary(bytes))}`,
+    );
+    return {
+      status,
+      body: { html: inlined.html || null, text },
+      attachments: files.filter((f) => f.disposition !== 'inline')
+        .map((f) => ({ name: f.name, type: f.type || 'application/octet-stream', size: f.bytes.byteLength, bytes: f.bytes })),
+    };
+  } catch (err) {
+    if (err instanceof SealedKeyLockedError) status.lockedKeyIds = err.keyIds;
+    else {
+      if (err instanceof SealedNoKeyError) status.noKey = true;
+      status.error = err instanceof Error ? err.message : String(err);
+    }
+    return { status, body: null, attachments: [] };
+  }
+}
+
 /**
  * Open a raw message: PGP or S/MIME result, or null for an ordinary message.
  * `receivedAt` is when it arrived, `structure` its parts as the server reads
- * them.
+ * them. `keepCids` leaves the pictures in the HTML as `cid:` references with
+ * their parts among the attachments, for the composer.
  */
 export async function openSecureMessage(
-  raw: Uint8Array, fromEmail: string | undefined, keys: SecureKeyAccess, receivedAt?: string, structure?: BodyPart,
+  raw: Uint8Array, fromEmail: string | undefined, keys: SecureKeyAccess, receivedAt?: string, structure?: BodyPart, keepCids?: boolean,
 ): Promise<SecureResult | null> {
-  const result = (await openPgp(raw, fromEmail, keys)) ?? (await openSmime(raw, fromEmail, keys, receivedAt));
+  const draft = await openOwnDraft(raw, keys);
+  if (draft) return draft;
+  const result = (await openPgp(raw, fromEmail, keys, keepCids)) ?? (await openSmime(raw, fromEmail, keys, receivedAt, keepCids));
   if (result && result.status.signature !== 'none' && hasPartsBeside(structure as PartLike | undefined)) result.status.partlySigned = true;
   return result;
 }

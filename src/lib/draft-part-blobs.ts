@@ -75,7 +75,11 @@ export function rebaseDraftPartBlobs(
   sent: readonly OutgoingAttachment[],
   fresh: readonly Pick<Attachment, 'blobId' | 'name' | 'size' | 'cid'>[],
 ): DraftPartBlobState {
-  const pairs = matchDraftParts(sent, fresh);
+  return moveDraftPartBlobs(state, matchDraftParts(sent, fresh));
+}
+
+/** Point the entries sent as one blob at another that holds the same content (sent blobId → new blobId). */
+export function moveDraftPartBlobs(state: DraftPartBlobState, pairs: ReadonlyMap<string, string>): DraftPartBlobState {
   if (pairs.size === 0) return state;
   const live = new Map(state.live);
   const current = new Set(state.live.values());

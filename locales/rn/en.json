@@ -481,6 +481,11 @@
     "secure_missing_keys": "No key for {recipients}. Import one under Settings → Encryption.",
     "secure_no_key": "There is no key for {email} on this device. Import one under Settings → Encryption.",
     "secure_offline": "Signed or encrypted messages can't wait in the Outbox. Send it when you are online.",
+    "bcc_not_sent": "Not sent to these Bcc recipients: {recipients}",
+    "bcc_unconfirmed": "Not confirmed for these Bcc recipients, who may have the message already: {recipients}",
+    "bcc_not_cancelled": "These Bcc recipients get the message all the same: {recipients}",
+    "draft_encrypted_note": "Encrypted draft. Open it in Bulwark with your key unlocked.",
+    "readable_draft_left": "An earlier version of this draft is still in Drafts, not encrypted. Delete it there.",
     "secure_unlock_reason": "Your key signs this message.",
     "send_confirm": {
       "message": "It goes to {count, plural, one {# recipient} other {# recipients}}.",

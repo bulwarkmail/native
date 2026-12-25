@@ -62,6 +62,14 @@ export interface ComposeDraftContext {
   labelHeaders?: Array<{ name: string; value: string }>;
   /** Whether a plain-text draft ends with the composer's own signature (`X-Bulwark-Signature`). */
   signatureAtEnd?: boolean;
+  /**
+   * An encrypted draft (lib/crypto/sealed-draft), or an encrypted message
+   * whose send was undone or cancelled: decrypted before the composer opens
+   * (screens/ComposeRoute).
+   */
+  encrypted?: { kind: 'draft' | 'message'; mode: 'pgp' | 'smime'; blobId?: string };
+  /** What an encrypted draft was, once decrypted: its files are uploads of the login's own account. */
+  secured?: { mode: 'pgp' | 'smime'; encrypt: boolean; sign: boolean };
 }
 
 export type RootStackParamList = {

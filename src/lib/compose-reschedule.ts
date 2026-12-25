@@ -9,6 +9,7 @@
 import { RescheduleLostError, RescheduleRestoredError } from '../api/email';
 import { ScheduleTooLateError } from '../api/jmap-result';
 import type { TranslateFn } from '../stores/locale-store';
+import { BccCopiesGoOutError, bccStillSentMessage } from './bcc-copy-actions';
 import { rescheduleFailureNotice } from './send-failure-message';
 
 /** The submission a failed reschedule put back, which now stands for the message; null when none did. */
@@ -20,7 +21,7 @@ export function restoredSubmission(err: unknown): { emailSubmissionId: string; s
 
 /** Whether the message is not scheduled any more after the failure. */
 export function rescheduleLostMessage(err: unknown): boolean {
-  return err instanceof RescheduleLostError;
+  return err instanceof RescheduleLostError || err instanceof BccCopiesGoOutError;
 }
 
 /**
@@ -35,6 +36,10 @@ export function rescheduleErrorNotice(
   formatWhen?: (iso: string) => string,
   scheduledAt?: string,
 ): { title: string; message: string } {
+  if (err instanceof BccCopiesGoOutError) {
+    const { title, message } = rescheduleErrorNotice(err.reason, t, failTitle, formatWhen, scheduledAt);
+    return { title, message: `${message}\n\n${bccStillSentMessage(err.recipients, t)}` };
+  }
   if (err instanceof RescheduleLostError) {
     return {
       title: failTitle,

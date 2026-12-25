@@ -21,7 +21,7 @@ describe('ComposeScreen offline send', () => {
     const queued = send.indexOf('shouldQueueFailedSend(classifySendFailure(e, isTransientNetworkError))');
     expect(queued).toBeGreaterThan(-1);
     expect(send).toMatch(/&& queueForLater\(queuedOutgoing, true\)\) \{\s+return;/);
-    expect(queued).toBeLessThan(send.indexOf('if (e instanceof RequestTimeoutError)'));
+    expect(queued).toBeLessThan(send.indexOf('if (e instanceof RequestTimeoutError'));
   });
 
   it("queues into the login the message was written in, and hands the Outbox the autosaved draft", () => {

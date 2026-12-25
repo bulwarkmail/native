@@ -17,7 +17,7 @@ describe('Scheduled screen', () => {
   it('drops the row of a send cancelled but not moved to Drafts, and says so', () => {
     for (const name of ['onCancel', 'onEdit']) {
       const handler = body(name);
-      expect(handler).toMatch(/\{ (inDrafts, )?moveError \} = await cancelScheduledToDrafts\(/);
+      expect(handler).toMatch(/\{ (inDrafts, )?moveError, stillSentTo \} = await cancelScheduledToDrafts\(/);
       const handled = handler.slice(handler.indexOf('cancelScheduledToDrafts('), handler.indexOf('scheduled.cancelled_not_moved\''));
       expect(handled).toMatch(/removeItem\(item\);/);
       expect(handled).toMatch(/if \(moveError\) \{/);

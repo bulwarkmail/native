@@ -4,6 +4,7 @@
 // held in a shared or group account goes back to that account's Drafts.
 
 import { cancelScheduledSend, restoreEmailToDraft, type ScheduledEmail } from '../api/email';
+import { cancelBccCopies } from '../api/bcc-copies';
 import type { Mailbox } from '../api/types';
 import { mailboxesOfAccount } from './mailbox-tree';
 
@@ -22,6 +23,8 @@ export interface CancelledToDrafts {
    * Sent rather than "Cancel failed".
    */
   moveError?: unknown;
+  /** Bcc recipients whose own copy could not be cancelled any more. */
+  stillSentTo?: string[];
 }
 
 /**
@@ -32,16 +35,18 @@ export interface CancelledToDrafts {
  * message's id names another one; it then stays in Sent, too.
  */
 export async function cancelScheduledToDrafts(
-  item: Pick<ScheduledEmail, 'accountId' | 'emailSubmissionId' | 'emailId'>,
+  item: Pick<ScheduledEmail, 'accountId' | 'emailSubmissionId' | 'emailId' | 'bccCopies'>,
   mailboxes: Mailbox[],
   ownAccountId: string,
   stay: () => void = () => undefined,
 ): Promise<CancelledToDrafts> {
   await cancelScheduledSend(item.emailSubmissionId, item.accountId);
+  const left = item.bccCopies?.length ? await cancelBccCopies(item.bccCopies, item.accountId) : [];
+  const stillSent = left.length > 0 ? { stillSentTo: left.map((c) => c.recipient) } : {};
   const scope = mailboxesOfAccount(mailboxes, scheduledAccountOverride(item, ownAccountId));
   const drafts = scope.find((m) => m.role === 'drafts');
   const sent = scope.find((m) => m.role === 'sent');
-  if (!drafts) return { inDrafts: false };
+  if (!drafts) return { inDrafts: false, ...stillSent };
   try {
     stay();
     await restoreEmailToDraft(
@@ -51,7 +56,7 @@ export async function cancelScheduledToDrafts(
       item.accountId,
     );
   } catch (moveError) {
-    return { inDrafts: false, moveError };
+    return { inDrafts: false, moveError, ...stillSent };
   }
-  return { inDrafts: true };
+  return { inDrafts: true, ...stillSent };
 }

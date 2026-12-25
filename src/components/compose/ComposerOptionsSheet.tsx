@@ -162,7 +162,7 @@ export function ComposerOptionsSheet({
               options.requireTls,
               'requireTls',
             )}
-            {secureAvailable && (secureAvailable.pgp || secureAvailable.smime) && (
+            {secureAvailable && (secureAvailable.pgp || secureAvailable.smime || options.sign || options.encrypt) && (
               <>
                 <View style={styles.separator} />
                 <Text style={styles.groupLabel}>{t('email_composer.option_security', 'Signature and encryption')}</Text>

@@ -34,12 +34,12 @@ describe('ComposeScreen wiring', () => {
   it('counts another From than the saved draft holds as unsaved', () => {
     expect(source).toMatch(/const needsSave = [^;]* \|\| fromChanged;/);
     const save = source.slice(source.indexOf('const saveDraftOnce'), source.indexOf('const saveDraft = ('));
-    expect(save).toMatch(/if \(snapshot === lastSavedRef\.current && !fromUnsaved\(\)\) return draftIdRef\.current;/);
+    expect(save).toMatch(/if \(snapshot === lastSavedRef\.current && !fromUnsaved\(\) && !sealUnsaved\(\)\) return draftIdRef\.current;/);
     expect(save.indexOf('savedFromRef.current = fromKey;')).toBeGreaterThan(save.indexOf('await saveDraftVersion('));
     const autosave = source.slice(source.indexOf('// Debounced autosave'), source.indexOf('// ── Close guard'));
     expect(autosave).toMatch(/\}, \[currentSnapshot,[^\]]*\bfromKey, fromChanged\b/);
     const saved = source.slice(source.indexOf('const savedAlready'), source.indexOf('usePreventRemove('));
-    expect(saved).toMatch(/if \(fromUnsaved\(\)\) return false;/);
+    expect(saved).toMatch(/if \(fromUnsaved\(\) \|\| sealUnsaved\(\)\) return false;/);
   });
 
   it('counts a file that is uploading or failed as missing from the saved draft', () => {
@@ -83,7 +83,7 @@ describe('ComposeScreen wiring', () => {
   it('plans the autosave again after a send that was stopped or failed', () => {
     expect(source).toMatch(/if \(!allowLeaveRef\.current\) countUnsentRun\(\);/);
     const autosave = source.slice(source.indexOf('// Debounced autosave'), source.indexOf('// ── Close guard'));
-    expect(autosave).toMatch(/\}, \[currentSnapshot,[^\]]*\bunsentRuns\]\);/);
+    expect(autosave).toMatch(/\}, \[currentSnapshot,[^\]]*\bunsentRuns\b[^\]]*\]\);/);
   });
 
   it('previews an attachment from the draft version that holds it now', () => {

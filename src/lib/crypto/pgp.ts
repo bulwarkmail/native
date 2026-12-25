@@ -173,6 +173,29 @@ export async function encryptBytes(opts: {
   })) as string;
 }
 
+/** Marks the armor of a saved draft, next to armor the user has in a text. */
+export const PGP_DRAFT_COMMENT = 'Bulwark draft';
+
+/** Encrypt what the user keeps for themselves (a draft) to their own key: marked armor, or the bare packets. */
+export async function encryptForSelf(data: Uint8Array, publicKeyArmored: string, format: 'armored' | 'binary'): Promise<string | Uint8Array> {
+  const openpgp = await pgp();
+  return openpgp.encrypt({
+    message: await openpgp.createMessage({ binary: data }),
+    encryptionKeys: await openpgp.readKey({ armoredKey: publicKeyArmored }),
+    format: format as 'armored',
+    config: { preferredSymmetricAlgorithm: openpgp.enums.symmetric.aes256, showComment: true, commentString: PGP_DRAFT_COMMENT },
+  }) as Promise<string | Uint8Array>;
+}
+
+/** Decrypt what encryptForSelf made. A message that was changed doesn't open. */
+export async function decryptForSelf(message: string | Uint8Array, decryptionKeys: OpenPgp.PrivateKey[]): Promise<Uint8Array> {
+  const openpgp = await pgp();
+  const read = typeof message === 'string'
+    ? await openpgp.readMessage({ armoredMessage: message })
+    : await openpgp.readMessage({ binaryMessage: message });
+  return (await openpgp.decrypt({ message: read, decryptionKeys, format: 'binary' })).data as Uint8Array;
+}
+
 /** Detached armored signature over exact bytes (a PGP/MIME signed part). */
 export async function detachedSign(data: Uint8Array, signingKey: OpenPgp.PrivateKey): Promise<string> {
   const openpgp = await pgp();

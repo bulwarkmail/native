@@ -36,13 +36,19 @@ export interface SmimeSendKeys {
   senderCert?: Uint8Array;
 }
 
-/** Build the raw message for a signed and/or encrypted send. */
+/**
+ * Build the raw message for a signed and/or encrypted send. `outerHeaders`
+ * are header lines for the envelope of an encrypted message only: the
+ * recipients don't find them in what they decrypt.
+ */
 export async function buildSecureMessage(
   input: MimeMessageInput,
   opts: SecureSendOptions,
   keys: { pgp?: PgpSendKeys; smime?: SmimeSendKeys },
+  outerHeaders: string[] = [],
 ): Promise<Uint8Array> {
   if (!opts.sign && !opts.encrypt) throw new Error('Nothing to sign or encrypt');
+  const outer: MimeMessageInput = outerHeaders.length ? { ...input, extraHeaders: [...(input.extraHeaders ?? []), ...outerHeaders] } : input;
 
   if (opts.mode === 'pgp') {
     const k = keys.pgp ?? {};
@@ -51,7 +57,7 @@ export async function buildSecureMessage(
     if (opts.encrypt) {
       if (!k.encryptionKeys?.length) throw new Error('No recipient public keys available to encrypt to');
       const armored = await encryptBytes({ data: entity, recipientPublicKeysArmored: [...new Set(k.encryptionKeys)], signingKey: opts.sign ? k.signingKey : null });
-      return wrapPgpEncrypted(armored, input);
+      return wrapPgpEncrypted(armored, outer);
     }
     const signature = await detachedSign(entity, k.signingKey!);
     return wrapPgpSigned(entity, signature, input);
@@ -73,5 +79,5 @@ export async function buildSecureMessage(
   let payload = buildMimeMessage(input);
   if (opts.sign) payload = cmsInnerEntity(await cms.smimeSignOpaque(payload, k.signer!), 'signed-data');
   const enveloped = await cms.smimeEncrypt(payload, k.recipientCerts ?? [], k.senderCert ?? k.recipientCerts![0]);
-  return wrapCmsMessage(enveloped, 'enveloped-data', input);
+  return wrapCmsMessage(enveloped, 'enveloped-data', outer);
 }

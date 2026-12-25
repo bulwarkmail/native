@@ -15,14 +15,38 @@ describe('ComposeScreen sign / encrypt wiring', () => {
   });
 
   it('sends the signed / encrypted blob through sendEmail', () => {
-    expect(source).toMatch(/const blobId = await prepareSecureBlob\(secureChoice, outgoing, target\.accountId\);/);
-    expect(source).toMatch(/requireTls: requireTls && supportsSubmissionExtension\('REQUIRETLS', target\.accountId\),\s*rawBlobId,/);
+    expect(source).toMatch(/const prepared = await prepareSecureBlob\(secureChoice, outgoing, target\.accountId\);/);
+    expect(source).toMatch(/requireTls: requireTls && supportsSubmissionExtension\('REQUIRETLS', target\.accountId\),\s*\.\.\.secureSend,/);
   });
 
   it('keeps a secure send out of the Outbox', () => {
     const block = source.slice(source.indexOf('if (secureChoice) {'), source.indexOf('const target = await sendTargetFor(primaryIdentity'));
     expect(block).toMatch(/if \(!useNetworkStore\.getState\(\)\.online\) \{[\s\S]*?return;/);
     expect(block).toMatch(/\} else \{\s*queuedOutgoing = outgoing;/);
+  });
+});
+
+describe('drafts of a message marked for encryption', () => {
+  const save = source.slice(source.indexOf('const saveDraftOnce'), source.indexOf('const saveDraft = ('));
+
+  it('saves the encrypted version, never the readable one, and nothing without a key', () => {
+    expect(save.indexOf('if (noSealKey) {')).toBeLessThan(save.indexOf('saveDraftVersion('));
+    expect(save).toMatch(/if \(seal && sealKey\) \{[\s\S]*?version = sealed;/);
+    expect(save).toMatch(/await saveDraftVersion\(\s*version,/);
+    expect(save).toMatch(/\.\.\.\(latestSealRef\.current \? \{ encrypt: latestSealRef\.current \} : \{\}\),/);
+  });
+
+  it('saves again when Encrypt is switched on or off', () => {
+    expect(source).toMatch(/const sealUnsaved = \(\) => !!draftIdRef\.current && savedSealRef\.current !== seal;/);
+    expect(source).toMatch(/const fromChanged = fromUnsaved\(\) \|\| sealUnsaved\(\);/);
+    expect(source).toMatch(/\bunsentRuns, seal, noSealKey\]\);/);
+  });
+
+  it('decrypts an encrypted draft before the composer opens', () => {
+    const app = fs.readFileSync(path.resolve(__dirname, '../../../App.tsx'), 'utf8');
+    const route = fs.readFileSync(path.resolve(__dirname, '../../screens/ComposeRoute.tsx'), 'utf8');
+    expect(app).toMatch(/screens\/ComposeRoute'\)\.default/);
+    expect(route).toMatch(/if \(!draft\?\.encrypted \|\| opened\) return <ComposeScreen /);
   });
 });
 
