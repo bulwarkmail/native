@@ -35,7 +35,7 @@ vi.mock('../../api/jmap-client', () => ({ jmapClient: client }));
 
 import type { FileNode } from '../../api/types';
 import {
-  attachmentFromFileNode, folderPath, pickerEntries, saveAttachmentToFiles,
+  attachedFilesSize, attachmentFromFileNode, folderPath, pickerEntries, saveAttachmentToFiles,
 } from '../compose-files';
 
 const node = (id: string, name: string, parentId: string | null, blobId?: string, extra: Partial<FileNode> = {}): FileNode =>
@@ -136,5 +136,13 @@ describe('Save to Files', () => {
     files.getAllFileNodes.mockResolvedValueOnce([{ id: 'x', name: 'invoice.pdf', parentId: 'd1' }]);
     await saveAttachmentToFiles({ blobId: 'att-1', name: 'invoice.pdf', type: 'application/pdf' }, null);
     expect(files.copyFileNode).toHaveBeenLastCalledWith(expect.anything(), null, 'invoice.pdf');
+  });
+});
+
+describe('attachedFilesSize', () => {
+  it('counts files picked at once before the list shows them, each once', () => {
+    const file = (localId: string, size: number, more = {}) => ({ localId, size, inline: false, ...more });
+    const listed = [file('a', 10), file('b', 5, { error: 'failed' }), file('c', 3, { inline: true })];
+    expect(attachedFilesSize(listed, [file('a', 10), file('d', 20), file('e', 30)])).toBe(60);
   });
 });

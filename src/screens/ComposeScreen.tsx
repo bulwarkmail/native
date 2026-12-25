@@ -93,7 +93,7 @@ import { sendTargetFor } from '../lib/compose-send-account';
 import { findAttachmentKeyword } from '../lib/compose-send-checks';
 import { formatScheduledSendAt, schedulePresetLabel, schedulePresets as webmailSchedulePresets } from '../lib/compose-schedule';
 import { inlineImageType } from '../lib/compose-inline-type';
-import { attachmentFromFileNode } from '../lib/compose-files';
+import { attachedFilesSize, attachmentFromFileNode } from '../lib/compose-files';
 import { supportsFiles } from '../api/files';
 import { FilesPickerSheet } from '../components/compose/FilesPickerSheet';
 import { ComposerOptionsSheet, activeComposerOptionCount, type ComposerOptions } from '../components/compose/ComposerOptionsSheet';
@@ -2277,6 +2277,11 @@ export default function ComposeScreen({ route, navigation }: Props) {
     }
   };
 
+  // Files added since the list last rendered: several picked at once are
+  // checked in one go, before the list shows the first of them.
+  const justAddedRef = React.useRef<AttachmentEntry[]>([]);
+  React.useEffect(() => { justAddedRef.current = []; }, [attachments]);
+
   // Server limits: refuse files the upload endpoint would reject and keep
   // the per-message attachment total under the mail capability's ceiling.
   const checkAttachmentSize = (size: number, inline: boolean): boolean => {
@@ -2292,8 +2297,7 @@ export default function ComposeScreen({ route, navigation }: Props) {
     }
     const maxTotal = jmapClient.getMaxSizeAttachmentsPerEmail();
     if (!inline && maxTotal) {
-      const total = attachments.filter((a) => !a.inline && !a.error).reduce((n, a) => n + a.size, 0) + size;
-      if (total > maxTotal) {
+      if (attachedFilesSize(latestRef.current.attachments, justAddedRef.current) + size > maxTotal) {
         Alert.alert(
           t('email_composer.attach', 'Attach'),
           t('email_composer.attachments_too_large_total', 'The attachments would exceed the {max} this server allows per message.', {
@@ -2327,6 +2331,7 @@ export default function ComposeScreen({ route, navigation }: Props) {
       abort: new AbortController(),
     };
     setAttachments((prev) => [...prev, entry]);
+    justAddedRef.current.push(entry);
     if (asset.inline && asset.cid) inlineRegistryRef.current.set(asset.cid, entry);
     return entry;
   };
@@ -2501,6 +2506,7 @@ export default function ComposeScreen({ route, navigation }: Props) {
         uploading: true,
       };
       setAttachments((prev) => [...prev, entry]);
+      justAddedRef.current.push(entry);
       void (async () => {
         try {
           assertComposerLogin(ownerLoginRef.current);
