@@ -159,6 +159,13 @@ describe('policySettingsPatch', () => {
     expect(isLockedSetting(rules, 'density')).toBe(true);
   });
 
+  it('keeps a setting locked without a value as it is', () => {
+    const rules = settingsRulesFromPolicy(policy({ restrictions: { density: { locked: true }, fontSize: { locked: true } } }), opts);
+    expect(isLockedSetting(rules, 'density')).toBe(true);
+    expect(isLockedSetting(rules, 'fontSize')).toBe(false);
+    expect(policySettingsPatch({ ...state, density: 'comfortable' }, rules, ctx(['density']))).toEqual({});
+  });
+
   it('treats a lock on a reading aid as a default the user may change', () => {
     const rules = settingsRulesFromPolicy(policy({ restrictions: { fontSize: { locked: true, value: 'large' } } }), opts);
     expect(policySettingsPatch(state, rules, ctx())).toEqual({ fontSize: 'large' });
