@@ -107,6 +107,7 @@ vi.mock('../settings-store', () => {
 // offline-cache-store is touched by selectMailbox (cache-seed fallback) and
 // setActiveAccount (account switch). Stub it as an empty cache so tests don't need to set up
 // AsyncStorage.
+const deviceCache = vi.hoisted(() => ({ count: 0, inMailbox: async (): Promise<unknown[]> => [] }));
 vi.mock('../offline-cache-store', () => ({
   useOfflineCacheStore: {
     getState: () => ({
@@ -114,8 +115,8 @@ vi.mock('../offline-cache-store', () => ({
       hydrated: true,
       hydrate: vi.fn(),
       setAccount: vi.fn(async () => undefined),
-      totalCount: () => 0,
-      getEmailsInMailbox: vi.fn(async () => []),
+      totalCount: () => deviceCache.count,
+      getEmailsInMailbox: () => deviceCache.inMailbox(),
       has: () => false,
       get: vi.fn(async () => null),
       put: vi.fn(async () => undefined),
@@ -367,6 +368,26 @@ describe('email-store', () => {
       // The page's chained Email/get still reports the folder's Email state.
       expect(useEmailStore.getState().emailStates).toEqual({ 'mb-empty': 'em-state-0' });
       expect(mockGetEmails).not.toHaveBeenCalled();
+    });
+
+    it('stays in the folder tapped last while the device cache is searched for the one before', async () => {
+      mockQueryEmails.mockResolvedValue({ ids: [], total: 0, queryState: 'q-empty' });
+      let found!: (emails: unknown[]) => void;
+      deviceCache.count = 1;
+      deviceCache.inMailbox = () => {
+        deviceCache.inMailbox = async () => [];
+        return new Promise((resolve) => { found = resolve; });
+      };
+      try {
+        const first = useEmailStore.getState().selectMailbox('mb-1');
+        await useEmailStore.getState().selectMailbox('mb-2');
+        found([{ id: 'old' }]);
+        await first;
+        expect(useEmailStore.getState().currentMailboxId).toBe('mb-2');
+        expect(useEmailStore.getState().emails).toEqual([]);
+      } finally {
+        deviceCache.count = 0;
+      }
     });
 
     it('drops the search and browses the folder with "clear search when switching folders"', async () => {
