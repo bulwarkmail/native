@@ -113,6 +113,8 @@ describe('PGP/MIME', () => {
     });
     const res = await openSecureMessage(raw, 'mallory@example.org', pgpAccess([], [alice.publicKey]));
     expect(res?.status).toMatchObject({ signature: 'valid', signerMismatch: true });
+    // Nor when From has a name and no address.
+    expect((await openSecureMessage(raw, '', pgpAccess([], [alice.publicKey])))?.status.signerMismatch).toBe(true);
   }, 30_000);
 
   it('says when the message has more than its signature covers', async () => {

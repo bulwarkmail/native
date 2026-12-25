@@ -272,8 +272,10 @@ async function renderPayload(
 function applyPgpSignature(status: SecureStatus, sig: PgpSignatureSummary, fromEmail?: string): void {
   status.signature = sig.status;
   if (sig.signerEmail) {
-    status.signerEmail = fromEmail && sig.signerEmails?.includes(fromEmail.toLowerCase()) ? fromEmail.toLowerCase() : sig.signerEmail;
-    if (fromEmail && sig.status === 'valid' && sig.signerEmails && !sig.signerEmails.includes(fromEmail.toLowerCase())) status.signerMismatch = true;
+    const from = fromEmail?.trim().toLowerCase();
+    const isSender = !!from && !!sig.signerEmails?.includes(from);
+    status.signerEmail = isSender ? from : sig.signerEmail;
+    if (sig.status === 'valid' && !isSender) status.signerMismatch = true;
   } else if (sig.status === 'valid') {
     status.signerUnnamed = true;
   }
@@ -377,12 +379,13 @@ function applySmimeSignature(status: SecureStatus, sig: SmimeSignatureStatus, fr
   status.selfSigned = sig.selfSigned;
   if (sig.certExpired) status.certExpired = true;
   const { signerFingerprint: fingerprint, signerCertificate: certificate, signerEmails: emails = [] } = sig;
+  const from = fromEmail?.trim().toLowerCase();
   if (sig.signatureValid && fingerprint && certificate) {
     status.signerVerified = keys.trustsCertificate?.(fingerprint) ?? false;
     const from = fromEmail?.trim().toLowerCase();
     if (!status.signerVerified && from && emails.includes(from)) status.offeredCertificate = { certificate, fingerprint, emails, email: from };
   }
-  if (sig.signerEmailMatch === false) status.signerMismatch = true;
+  if (sig.signerEmailMatch === false || (sig.signatureValid && !from && emails.length > 0)) status.signerMismatch = true;
   if (sig.signatureValid && emails.length === 0) status.signerUnnamed = true;
   if (!sig.signatureValid && sig.signatureError) status.error = sig.signatureError;
 }
