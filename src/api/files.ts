@@ -1,6 +1,8 @@
 import { jmapClient } from './jmap-client';
 import { CAPABILITIES } from './types';
-import type { FileNode, FileNodeRights, FileNodeType, JMAPAccountInfo, JMAPMethodCall, Principal } from './types';
+import type {
+  FileNode, FileNodeRights, FileNodeType, JMAPAccountInfo, JMAPMethodCall, JMAPResponseBody, Principal,
+} from './types';
 import { getDownloadUrl, uploadBlob, type UploadBlobOptions } from './blob';
 import { batched, JMAPSetError, requireMethodResult } from './jmap-result';
 import { assertSignedIn, signedInLogin } from './signed-in-login';
@@ -218,6 +220,23 @@ const FILE_NODE_QUERY_PAGE = 5000;
 /** Safety bound on how many FileNode ids one listing pages through. */
 const FILE_NODE_MAX_IDS = 200_000;
 
+/** The login a listing is read from: how it posts, and its server's limits. */
+export interface FileNodeSource {
+  post: (calls: JMAPMethodCall[]) => Promise<JMAPResponseBody['methodResponses']>;
+  maxObjectsInGet: () => number;
+  maxCallsInRequest: () => number;
+}
+
+/** The login the JMAP client serves. */
+function liveSource(): FileNodeSource {
+  const using = fileUsing();
+  return {
+    post: async (calls) => (await jmapClient.request(calls, using)).methodResponses ?? [],
+    maxObjectsInGet: () => jmapClient.getMaxObjectsInGet(),
+    maxCallsInRequest: () => jmapClient.getMaxCallsInRequest(),
+  };
+}
+
 // Every raw FileNode of one account, files AND folders, to build the
 // hierarchy client-side from parentId links. Mirrors the webmail's
 // fetchAllFileNodes.
@@ -230,14 +249,11 @@ const FILE_NODE_MAX_IDS = 200_000;
 // (#1069). A full first page therefore counts as truncated: the remaining ids
 // come from paging FileNode/query and are fetched in /get-sized batches, and
 // parents that are still unknown afterwards (folders, on older Stalwart) are
-// fetched by id.
-async function fetchAllFileNodes(accountId: string): Promise<FileNode[]> {
-  const using = fileUsing();
-  const res = await jmapClient.request(
+// fetched by id. Names come as the server has them (see fileNodeOfAccount).
+export async function fetchAllFileNodes(accountId: string, source = liveSource()): Promise<FileNode[]> {
+  const [result] = await source.post(
     [['FileNode/get', { accountId, ids: null, properties: FILE_NODE_PROPERTIES }, '0']],
-    using,
   );
-  const result = res.methodResponses[0];
   // Stalwart 1.0 refuses the return-all /get instead of cutting it short
   // (#1385); then every node comes from the query below.
   const tooMany = result?.[0] === 'error' && result[1]?.type === 'requestTooLarge';
@@ -245,7 +261,7 @@ async function fetchAllFileNodes(accountId: string): Promise<FileNode[]> {
     throw new Error(result?.[1]?.description || 'FileNode list failed');
   }
   const firstPage = tooMany ? [] : ((result[1].list ?? []) as FileNode[]).map(fromDraftFileNode);
-  const maxObjects = jmapClient.getMaxObjectsInGet();
+  const maxObjects = source.maxObjectsInGet();
   if (!tooMany && firstPage.length < maxObjects) return firstPage;
 
   const known = new Map(firstPage.map((node) => [node.id, node]));
@@ -254,9 +270,8 @@ async function fetchAllFileNodes(accountId: string): Promise<FileNode[]> {
   const fetchByIds = async (ids: string[]) => {
     const calls = batched(ids, maxObjects).map((batch, i): JMAPMethodCall =>
       ['FileNode/get', { accountId, ids: batch, properties: FILE_NODE_PROPERTIES }, String(i)]);
-    for (const group of batched(calls, jmapClient.getMaxCallsInRequest())) {
-      const batchRes = await jmapClient.request(group, using);
-      for (const r of batchRes.methodResponses ?? []) {
+    for (const group of batched(calls, source.maxCallsInRequest())) {
+      for (const r of await source.post(group)) {
         if (r[0] !== 'FileNode/get') {
           throw new Error(r[1]?.description || 'FileNode/get failed');
         }
@@ -268,13 +283,11 @@ async function fetchAllFileNodes(accountId: string): Promise<FileNode[]> {
   try {
     const missing = new Set<string>();
     for (let position = 0; position < FILE_NODE_MAX_IDS;) {
-      const queryRes = await jmapClient.request(
+      const [queryResult] = await source.post(
         [['FileNode/query', {
           accountId, filter: {}, position, limit: FILE_NODE_QUERY_PAGE, calculateTotal: true,
         }, '0']],
-        using,
       );
-      const queryResult = queryRes.methodResponses?.[0];
       if (!queryResult || queryResult[0] !== 'FileNode/query') {
         throw new Error(queryResult?.[1]?.description || 'FileNode/query failed');
       }
@@ -331,6 +344,30 @@ export function filesCapableAccountIds(): string[] {
   return [primaryId, ...rest];
 }
 
+/**
+ * A raw node of one of a login's accounts as a listing over all of them names
+ * it: the name decoded, and a node of another account marked as shared, with
+ * its ids namespaced.
+ */
+export function fileNodeOfAccount(
+  node: FileNode,
+  account: { id: string; name: string; primary: boolean },
+): FileNode {
+  const { id: accountId, name: accountName, primary } = account;
+  return {
+    ...node,
+    name: decodeFileNodeName(node.name),
+    id: primary ? node.id : `${accountId}:${node.id}`,
+    parentId: node.parentId == null
+      ? null
+      : (primary ? node.parentId : `${accountId}:${node.parentId}`),
+    accountId,
+    accountName,
+    isShared: !primary,
+    ...(!primary && isDiscoverableOnly(node) ? { discoverableOnly: true } : {}),
+  };
+}
+
 // Fetch every FileNode the logged-in user can see across all accessible
 // accounts. Nodes owned by another principal (shared with the user) are
 // tagged `isShared: true` with the owning accountId/accountName, and their
@@ -346,20 +383,8 @@ export async function getAllFileNodesAcrossAccounts(): Promise<FileNode[]> {
     const isPrimary = accountId === primaryId;
     try {
       const nodes = await fetchAllFileNodes(accountId);
-      for (const node of nodes) {
-        all.push({
-          ...node,
-          name: decodeFileNodeName(node.name),
-          id: isPrimary ? node.id : `${accountId}:${node.id}`,
-          parentId: node.parentId == null
-            ? null
-            : (isPrimary ? node.parentId : `${accountId}:${node.parentId}`),
-          accountId,
-          accountName: accounts[accountId]?.name || accountId,
-          isShared: !isPrimary,
-          ...(!isPrimary && isDiscoverableOnly(node) ? { discoverableOnly: true } : {}),
-        });
-      }
+      const account = { id: accountId, name: accounts[accountId]?.name || accountId, primary: isPrimary };
+      for (const node of nodes) all.push(fileNodeOfAccount(node, account));
     } catch (err) {
       // A failed listing of the user's own drive is an error to show, not
       // an empty drive (#1385 looked like "No files yet").

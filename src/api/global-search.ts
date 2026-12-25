@@ -10,7 +10,7 @@
 import { jmapClient, rewriteSessionUrl, extractOrigin, type StoredCredentials } from './jmap-client';
 import { CAPABILITIES, type CalendarEvent, type ContactCard, type Email, type FileNode, type JMAPMethodCall, type JMAPSession } from './types';
 import { detachedRequestSlots, fetchDetachedSession, fetchWithDeadline } from './unified-inbox';
-import { getAllFileNodesAcrossAccounts, fileNodeKind } from './files';
+import { fetchAllFileNodes, fileNodeKind, fileNodeOfAccount, getAllFileNodesAcrossAccounts, type FileNodeSource } from './files';
 import { namespaceId } from './contacts';
 import { findTrashFolder, trashSubtreeIds } from '../lib/files-trash';
 import { freshStoredCredentials } from '../lib/stored-token-refresh';
@@ -51,7 +51,6 @@ const EVENT_PROPERTIES = [
   'id', 'uid', 'calendarIds', 'title', 'description', 'start', 'duration', 'timeZone',
   'showWithoutTime', 'locations', 'participants', 'recurrenceRule', 'recurrenceId',
 ];
-const DETACHED_FILE_PROPERTIES = ['id', 'parentId', 'name', 'type', 'blobId', 'size', 'created', 'modified', 'nodeType'];
 
 // ── Logins ───────────────────────────────────────────────────────────────
 
@@ -453,19 +452,20 @@ export function rawFileNodeId(node: FileNode): string {
 }
 
 async function listDetachedFiles(login: LoginSession): Promise<FileNode[]> {
+  const core = login.session.capabilities?.[CAPABILITIES.CORE] as
+    | { maxObjectsInGet?: number; maxCallsInRequest?: number }
+    | undefined;
+  const source: FileNodeSource = {
+    post: (calls) => login.post(calls, [CAPABILITIES.CORE, CAPABILITIES.FILES]),
+    maxObjectsInGet: () => core?.maxObjectsInGet || 500,
+    maxCallsInRequest: () => core?.maxCallsInRequest || 16,
+  };
   const all: FileNode[] = [];
   for (const target of accountsFor(login.session, CAPABILITIES.FILES)) {
     if (!accountSupports(login.session.accounts?.[target.id], login.session.capabilities, CAPABILITIES.FILES)) continue;
     try {
-      const res = await login.post([['FileNode/get', { accountId: target.id, ids: null, properties: DETACHED_FILE_PROPERTIES }, '0']], [CAPABILITIES.CORE, CAPABILITIES.FILES]);
-      for (const node of (responseOf(res, '0', 'FileNode/get').list ?? []) as FileNode[]) {
-        all.push(target.primary ? node : {
-          ...node,
-          id: `${target.id}:${node.id}`,
-          parentId: node.parentId == null ? null : `${target.id}:${node.parentId}`,
-          accountId: target.id, accountName: target.name, isShared: true,
-        });
-      }
+      const nodes = await fetchAllFileNodes(target.id, source);
+      for (const node of nodes) all.push(fileNodeOfAccount(node, target));
     } catch (err) {
       if (target.primary) throw err;
     }
