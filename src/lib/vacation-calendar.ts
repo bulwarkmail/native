@@ -206,8 +206,8 @@ export function effectiveBlockSetting(): boolean {
   return resolveBlockSetting(restriction, policyDefault, useVacationCalendarStore.getState().block).value;
 }
 
-function recordKey(accountId: string): string {
-  return `${servedLoginOf(jmapClient) ?? ''}|${accountId}`;
+function recordKey(login: string | null, accountId: string): string {
+  return `${login ?? ''}|${accountId}`;
 }
 
 const BLOCK_EVENT_PROPERTIES = ['id', 'uid', 'start', 'duration', 'timeZone', 'showWithoutTime', 'keywords'];
@@ -237,6 +237,8 @@ function blockEnd(start: Date, end: Date, zone: string): Date {
 /**
  * Bring the busy event of one account in line with the reply. Returns what
  * it did; never throws (a failure is logged and tried again next time).
+ * It writes for `login` only: account ids repeat across logins, so once the
+ * client serves another one the sync stops ('superseded').
  */
 export async function syncVacationBlock(
   accountId: string | undefined,
@@ -244,16 +246,20 @@ export async function syncVacationBlock(
   trigger: 'save' | 'load',
   now = new Date(),
   previous: Pick<ReplyState, 'fromDate' | 'toDate'> | null = null,
-): Promise<BlockDecision['action'] | 'no-calendar' | 'failed' | 'unsupported'> {
+  login: string | null = servedLoginOf(jmapClient),
+): Promise<BlockDecision['action'] | 'no-calendar' | 'failed' | 'unsupported' | 'superseded'> {
+  const loginChanged = () => servedLoginOf(jmapClient) !== login;
+  if (loginChanged()) return 'superseded';
   if (!jmapClient.hasCapability('urn:ietf:params:jmap:calendars')) return 'unsupported';
   const primary = jmapClient.accountId;
   const account = accountId ?? primary;
   const target = account === primary ? undefined : account;
   const zone = getEffectiveTimeZone();
-  const key = recordKey(account);
+  const key = recordKey(login, account);
   const store = useVacationCalendarStore.getState();
   try {
     const found = await findBlockEvent(account);
+    if (loginChanged()) return 'superseded';
     const span = found ? eventSpan(found, zone) : null;
     const last = store.written[key] ?? null;
     const marked = !!found?.keywords?.[OOO_KEYWORD];
@@ -267,6 +273,7 @@ export async function syncVacationBlock(
         return 'none';
       case 'create': {
         const calendar = blockCalendar(await getCalendars(), account, primary);
+        if (loginChanged()) return 'superseded';
         if (!calendar) return 'no-calendar';
         await createEvent({
           '@type': 'Event',
@@ -313,6 +320,8 @@ function relevant(reply: ReplyState): string {
 }
 
 interface Pending {
+  /** The login the reply belongs to; the job writes for no other one. */
+  login: string;
   accountId: string | undefined;
   reply: ReplyState;
   previous: Pick<ReplyState, 'fromDate' | 'toDate'> | null;
@@ -330,8 +339,9 @@ function run(key: string): void {
   const job = pending.get(key);
   if (running.has(key) || !job) return;
   pending.delete(key);
-  running.set(key, syncVacationBlock(job.accountId, job.reply, job.trigger, new Date(), job.previous)
-    .catch(() => undefined)
+  running.set(key, syncVacationBlock(job.accountId, job.reply, job.trigger, new Date(), job.previous, job.login)
+    // Not done for its login: the next time the reply is read there does it.
+    .then((result) => { if (result === 'superseded') loaded.delete(key); }, () => undefined)
     .finally(() => {
       running.delete(key);
       if (pending.has(key) && !timers.has(key)) run(key);
@@ -339,7 +349,7 @@ function run(key: string): void {
 }
 
 function schedule(job: Pending): void {
-  const key = recordKey(job.accountId ?? jmapClient.accountId);
+  const key = recordKey(job.login, job.accountId ?? jmapClient.accountId);
   const waiting = pending.get(key);
   // A save outranks a load that waits; the latest reply wins, with the
   // dates from before the first change it replaces.
@@ -348,6 +358,11 @@ function schedule(job: Pending): void {
   const timer = timers.get(key);
   if (timer) clearTimeout(timer);
   timers.set(key, setTimeout(() => run(key), SYNC_DEBOUNCE_MS));
+}
+
+/** Whether the client still serves the login a reply was read or saved in. */
+function serves(login: string | null): login is string {
+  return login !== null && servedLoginOf(jmapClient) === login;
 }
 
 /** Scheduling the calendar sync must never break saving or loading the reply. */
@@ -359,24 +374,27 @@ function safely(fn: () => void): void {
   }
 }
 
-/** After a saved reply: sync when the switch, the dates or the subject changed. */
-export function vacationReplySaved(accountId: string | undefined, before: ReplyState, after: ReplyState): void {
-  if (relevant(before) === relevant(after)) return;
-  safely(() => schedule({ accountId, reply: after, previous: { fromDate: before.fromDate, toDate: before.toDate }, trigger: 'save' }));
+/** After a reply saved in `login`: sync when the switch, the dates or the subject changed. */
+export function vacationReplySaved(login: string | null, accountId: string | undefined, before: ReplyState, after: ReplyState): void {
+  if (relevant(before) === relevant(after) || !serves(login)) return;
+  safely(() => schedule({ login, accountId, reply: after, previous: { fromDate: before.fromDate, toDate: before.toDate }, trigger: 'save' }));
 }
 
 /** The user changed the block setting: sync with the reply as it is. */
 export function vacationBlockChanged(accountId: string | undefined, reply: ReplyState): void {
-  safely(() => schedule({ accountId, reply, previous: { fromDate: reply.fromDate, toDate: reply.toDate }, trigger: 'save' }));
+  const login = servedLoginOf(jmapClient);
+  if (!serves(login)) return;
+  safely(() => schedule({ login, accountId, reply, previous: { fromDate: reply.fromDate, toDate: reply.toDate }, trigger: 'save' }));
 }
 
-/** After the reply was loaded: once per app run, login and account. */
-export function vacationReplyLoaded(accountId: string | undefined, reply: ReplyState): void {
+/** After the reply was loaded in `login`: once per app run, login and account. */
+export function vacationReplyLoaded(login: string | null, accountId: string | undefined, reply: ReplyState): void {
+  if (!serves(login)) return;
   safely(() => {
-    const key = recordKey(accountId ?? jmapClient.accountId);
+    const key = recordKey(login, accountId ?? jmapClient.accountId);
     if (loaded.has(key)) return;
     loaded.add(key);
-    schedule({ accountId, reply, previous: null, trigger: 'load' });
+    schedule({ login, accountId, reply, previous: null, trigger: 'load' });
   });
 }
 

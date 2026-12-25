@@ -1,19 +1,17 @@
 // Ported in part from the webmail's lib/__tests__/vacation-calendar.test.ts:
 // out of office keeps a busy event in the calendar ("Block my calendar").
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-const { request, api, policy } = vi.hoisted(() => ({
+const { client, request, api, policy } = vi.hoisted(() => ({
+  client: { accountId: 'alice', username: 'alice@example.org', serverUrl: 'https://mail.example.org', isConnected: true },
   request: vi.fn(),
   api: { createEvent: vi.fn(), updateEvent: vi.fn(), deleteEvents: vi.fn(), getCalendars: vi.fn() },
   policy: { effective: null as null | { restrictions: Record<string, unknown>; defaults: Record<string, unknown> } },
 }));
 vi.mock('../../api/jmap-client', () => ({
-  jmapClient: {
-    accountId: 'alice', username: 'alice@example.org', serverUrl: 'https://mail.example.org', isConnected: true,
-    hasCapability: () => true, request,
-  },
+  jmapClient: Object.assign(client, { hasCapability: () => true, request }),
 }));
 vi.mock('../../api/calendar', () => api);
 vi.mock('../../stores/policy-store', () => ({ usePolicyStore: { getState: () => policy } }));
@@ -22,7 +20,8 @@ vi.mock('@react-native-async-storage/async-storage', () => ({
 }));
 
 import {
-  blockTimes, decideBlock, effectiveBlockSetting, eventSpan, isoDuration, oooUid, syncVacationBlock, type DecisionInput,
+  blockTimes, decideBlock, effectiveBlockSetting, eventSpan, isoDuration, oooUid, resetVacationCalendarSync, SYNC_DEBOUNCE_MS,
+  syncVacationBlock, vacationReplyLoaded, vacationReplySaved, type DecisionInput,
 } from '../vacation-calendar';
 import { useVacationCalendarStore } from '../../stores/vacation-calendar-store';
 
@@ -174,6 +173,60 @@ describe('syncVacationBlock', () => {
     api.getCalendars.mockResolvedValue([{ id: 'b', name: 'Calendar', isDefault: true, myRights: { mayWriteAll: false, mayWriteOwn: false } }]);
     expect(await syncVacationBlock(undefined, reply(), 'save', NOW)).toBe('no-calendar');
   });
+
+  // Account ids repeat across logins, so the login decides, not the id.
+  describe('across an account switch', () => {
+    const ALICE = 'alice@example.org@mail.example.org';
+    const off = reply({ isEnabled: false });
+
+    beforeEach(() => {
+      vi.useFakeTimers({ now: NOW });
+      client.username = 'alice@example.org';
+      resetVacationCalendarSync();
+    });
+    afterEach(() => {
+      vi.useRealTimers();
+      client.username = 'alice@example.org';
+    });
+
+    it('writes nothing for a job that waited while another login took over', async () => {
+      found(null);
+      vacationReplySaved(ALICE, undefined, off, reply());
+      client.username = 'bob@example.org';
+      await vi.advanceTimersByTimeAsync(SYNC_DEBOUNCE_MS);
+      expect(request).not.toHaveBeenCalled();
+      expect(api.createEvent).not.toHaveBeenCalled();
+    });
+
+    it('takes the job up again when the reply is read in its own login', async () => {
+      found(null);
+      vacationReplyLoaded(ALICE, undefined, reply());
+      client.username = 'bob@example.org';
+      await vi.advanceTimersByTimeAsync(SYNC_DEBOUNCE_MS);
+      client.username = 'alice@example.org';
+      vacationReplyLoaded(ALICE, undefined, reply());
+      await vi.advanceTimersByTimeAsync(SYNC_DEBOUNCE_MS);
+      expect(api.createEvent).toHaveBeenCalledTimes(1);
+    });
+
+    it('drops a reply read in a login the client no longer serves', async () => {
+      found(null);
+      client.username = 'bob@example.org';
+      vacationReplyLoaded(ALICE, undefined, reply());
+      await vi.advanceTimersByTimeAsync(SYNC_DEBOUNCE_MS);
+      expect(request).not.toHaveBeenCalled();
+    });
+
+    it('stops before the write when the switch comes during the lookup', async () => {
+      found(null);
+      api.getCalendars.mockImplementation(async () => {
+        client.username = 'bob@example.org';
+        return [{ id: 'b', name: 'Calendar', isDefault: true, myRights: { mayWriteAll: true } }];
+      });
+      expect(await syncVacationBlock(undefined, reply(), 'save', NOW)).toBe('superseded');
+      expect(api.createEvent).not.toHaveBeenCalled();
+    });
+  });
 });
 
 // No render setup in the repo: the settings page and the store are checked
@@ -183,7 +236,7 @@ describe('Block my calendar wiring', () => {
     const page = readFileSync(join(__dirname, '../../components/settings/VacationSettings.tsx'), 'utf-8');
     expect(page).toMatch(/<VacationCalendarBlock hasDates=\{!!fromParsed && !!toParsed\} accountId=\{managedAccountId \?\? undefined\} \/>/);
     const store = readFileSync(join(__dirname, '../../stores/vacation-store.ts'), 'utf-8');
-    expect(store).toMatch(/m\.vacationReplySaved\(accountId, before, after\)/);
-    expect(store).toMatch(/m\.vacationReplyLoaded\(accountId, loadedReply\)/);
+    expect(store).toMatch(/m\.vacationReplySaved\(login, accountId, before, after\)/);
+    expect(store).toMatch(/m\.vacationReplyLoaded\(login, accountId, loadedReply\)/);
   });
 });
