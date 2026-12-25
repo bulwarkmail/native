@@ -347,6 +347,14 @@ describe('S/MIME', () => {
     expect(res?.attachments.map((a) => a.name)).toEqual(['notes.txt']);
   }, 30_000);
 
+  it('takes every address of the certificate as the signer\'s', async () => {
+    const both = await makeSmimeCert('a.mueller@example.org', { extraEmails: ['info@example.org'] });
+    const raw = await buildSecureMessage(input('info@example.org', bob.email), { mode: 'smime', sign: true, encrypt: false }, { smime: { signer: signer(both) } });
+    const res = await openSecureMessage(raw, 'Info@example.org', smimeAccess([]));
+    expect(res?.status).toMatchObject({ signature: 'valid', signerEmail: 'info@example.org' });
+    expect(res?.status.signerMismatch).toBeUndefined();
+  }, 30_000);
+
   it('checks the certificate dates against the day the message arrived', async () => {
     const hoursAgo = (n: number) => new Date(Date.now() - n * 3600_000);
     const old = await makeSmimeCert('old@example.org', { notAfter: hoursAgo(2) });

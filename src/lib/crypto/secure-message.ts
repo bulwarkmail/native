@@ -272,7 +272,7 @@ async function renderPayload(
 function applyPgpSignature(status: SecureStatus, sig: PgpSignatureSummary, fromEmail?: string): void {
   status.signature = sig.status;
   if (sig.signerEmail) {
-    status.signerEmail = sig.signerEmail;
+    status.signerEmail = fromEmail && sig.signerEmails?.includes(fromEmail.toLowerCase()) ? fromEmail.toLowerCase() : sig.signerEmail;
     if (fromEmail && sig.status === 'valid' && sig.signerEmails && !sig.signerEmails.includes(fromEmail.toLowerCase())) status.signerMismatch = true;
   } else if (sig.status === 'valid') {
     status.signerUnnamed = true;

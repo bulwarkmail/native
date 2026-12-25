@@ -420,13 +420,16 @@ async function verifyStatus(sd: pkijs.SignedData, data: ArrayBuffer | undefined,
   if (!cryptoValid && !signatureError) signatureError = 'Signature does not match the message content';
   if (expiredOnArrival && !signatureError) signatureError = 'Signer certificate has expired';
   if (certNotYetValid && !signatureError) signatureError = 'Signer certificate is not yet valid';
-  const signerEmail = info.emailAddresses[0];
+  // Every address the certificate names is the signer's; the one in From is the one to show.
+  const from = fromEmail?.trim().toLowerCase();
+  const named = from && info.emailAddresses.includes(from) ? from : undefined;
+  const signerEmail = named ?? info.emailAddresses[0];
   return {
     signatureValid: cryptoValid && !expiredOnArrival && !certNotYetValid,
     signatureError,
     cryptoValid,
     signerEmail,
-    signerEmailMatch: fromEmail && signerEmail ? fromEmail.toLowerCase() === signerEmail.toLowerCase() : undefined,
+    signerEmailMatch: from && signerEmail ? !!named : undefined,
     signerEmails: [...new Set(info.emailAddresses)],
     selfSigned: bytesEqual(new Uint8Array(signer.issuer.toSchema().toBER(false)), new Uint8Array(signer.subject.toSchema().toBER(false))),
     certExpired: expired && !expiredOnArrival,
