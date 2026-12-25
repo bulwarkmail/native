@@ -352,16 +352,16 @@ export default function LoginScreen({ onLogin, isAddMode = false, onCancel }: Lo
         // The typed address lets the sign-in find an identity provider the
         // server only accepts tokens from (#195).
         const address = isEmailAddress(email.trim()) ? email.trim() : undefined;
-        await loginViaWebmail(target, {
+        const signedIn = await loginViaWebmail(target, {
           addAccount: isAddMode,
           signal: attempt.signal,
           address,
           clientId: clientId.trim() || undefined,
         });
         if (!isLive(attempt)) return;
-        // loginViaWebmail resolves quietly when the user closes the browser —
-        // that's a cancellation, not a failure, so leave them where they were.
-        finishIfSignedIn(wasAuthenticated);
+        // False when the user closed the browser: that's a cancellation, not a
+        // failure, so leave them where they were.
+        if (signedIn) finishIfSignedIn(wasAuthenticated);
       } catch (err) {
         if (!isLive(attempt) || isSignInCancelled(err)) return;
         if (continueWithSecondFactor(err, target)) return;

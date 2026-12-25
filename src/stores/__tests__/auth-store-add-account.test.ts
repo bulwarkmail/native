@@ -64,6 +64,13 @@ describe('adding another OAuth account', () => {
     );
   });
 
+  it('says that nobody signed in when the browser was closed', async () => {
+    expect(await useAuthStore.getState().loginViaOAuth('https://mail.example.com', { addAccount: true })).toBe(false);
+    expect(await useAuthStore.getState().loginViaWebmail('https://mail.example.com', { addAccount: true })).toBe(false);
+    // The account signed in before still is, so the state can't tell.
+    expect(useAuthStore.getState().isAuthenticated).toBe(true);
+  });
+
   it('keeps the shared browser session for a first webmail sign-in', async () => {
     await useAuthStore.getState().loginViaWebmail('https://mail.example.com');
 
