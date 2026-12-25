@@ -17,6 +17,7 @@ import {
 import { ATTACHMENT_ICONS, attachmentIconColor } from './attachment-icons';
 import { getAttachmentDisplayName } from '../../lib/attachment-display';
 import { attachmentSaveName, downloadAttachment } from '../../lib/email-export';
+import { isPhishingMarked } from '../../lib/phishing-links';
 import { AttachmentPreviewModal } from './AttachmentPreviewModal';
 import { useFilePreview } from './use-file-preview';
 
@@ -129,6 +130,8 @@ export const ListAttachmentOpener = React.forwardRef<ListAttachmentOpenerHandle>
     const t = useLocaleStore((s) => s.t);
     const preview = useFilePreview();
     const busy = React.useRef(false);
+    // The opened message was reported as phishing: its links stay off here too.
+    const [linksOff, setLinksOff] = React.useState(false);
 
     const run = React.useCallback(async (fn: () => Promise<void>) => {
       if (busy.current) return;
@@ -152,6 +155,7 @@ export const ListAttachmentOpener = React.forwardRef<ListAttachmentOpenerHandle>
           void run(() => downloadAttachment(attachment.blobId, attachment.name, attachment.type, email, accountId));
           return;
         }
+        setLinksOff(isPhishingMarked(email));
         void run(() => openPreview({
           from: 'blob',
           blobId: attachment.blobId,
@@ -165,7 +169,7 @@ export const ListAttachmentOpener = React.forwardRef<ListAttachmentOpenerHandle>
       },
     }), [run, openPreview]);
 
-    return <AttachmentPreviewModal {...preview.modalProps} />;
+    return <AttachmentPreviewModal {...preview.modalProps} linksOff={linksOff} />;
   },
 );
 
