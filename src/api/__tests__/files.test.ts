@@ -1060,6 +1060,19 @@ describe('uploadFileBatch', () => {
     expect(calls[0]).toMatchObject({ update: { 'n-a': { blobId: 'blob-a', modified: null } } });
   });
 
+  it('replaces a file once when two picked files have its name', async () => {
+    mockUploadBlob.mockImplementation(async (uri: string) => ({ blobId: `blob-${uri.slice(-1)}`, size: 1, type: 'text/plain' }));
+    mockRequest.mockImplementation(async (sent: Array<[string, Record<string, unknown>, string]>) => (sent[0][1].update
+      ? { methodResponses: [['FileNode/set', { updated: { 'n-a': null } }, '0']] }
+      : { methodResponses: [['FileNode/set', { created: { 'new-file': { id: 'n-new' } } }, '0']] }));
+    const replace = new Map([['a.txt', 'n-a']]);
+
+    const result = await uploadFileBatch([assets[0], { ...assets[1], name: 'a.txt' }], 'dir-1', ['a.txt'], { replace });
+
+    expect(result.replaced).toEqual(['n-a']);
+    expect(result.uploaded.map((n) => n.name)).toEqual(['a (1).txt']);
+  });
+
   it('goes on after a file the server refuses and reports it', async () => {
     mockUploadBlob.mockImplementation(async (uri: string) => ({ blobId: `blob-${uri.slice(-1)}`, size: 1, type: 'text/plain' }));
     mockRequest.mockImplementation(async (calls: Array<[string, { create: Record<string, { name: string }> }, string]>) => {
