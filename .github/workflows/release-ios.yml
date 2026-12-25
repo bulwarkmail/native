@@ -26,6 +26,10 @@ concurrency:
 jobs:
   build:
     runs-on: xcode-27
+    # The signing and store keys are in this environment, which only release
+    # tags may use. A run started by hand needs the tag as its ref:
+    # gh workflow run release-ios.yml --ref <tag>
+    environment: release
     timeout-minutes: 90
     permissions:
       contents: read
@@ -70,6 +74,16 @@ jobs:
               exit 1
             fi
             echo "signed=true" >> "$GITHUB_OUTPUT"
+          elif [ -n "$CERT$ASC_KEY$PROFILE" ]; then
+            # Some are set, so this is not a fork: a release must not pass
+            # without an IPA because one is missing.
+            missing=""
+            [ -n "$CERT" ] || missing="$missing IOS_DIST_CERT_BASE64 (release environment)"
+            [ -n "$ASC_KEY" ] || missing="$missing APP_STORE_CONNECT_PRIVATE_KEY (release environment)"
+            [ -n "$TEAM" ] || missing="$missing APPLE_TEAM_ID (repository)"
+            [ -n "$PROFILE" ] || missing="$missing IOS_PROVISIONING_PROFILE_BASE64 (repository)"
+            echo "::error title=Release signing is not configured::Missing secrets:$missing. See docs/ios-release.md."
+            exit 1
           else
             echo "signed=false" >> "$GITHUB_OUTPUT"
             echo "::notice::Signing secrets are not configured - compiling without signing. No IPA will be produced."
@@ -337,6 +351,7 @@ jobs:
     needs: build
     if: needs.build.outputs.uploaded == 'true'
     runs-on: ubuntu-latest
+    environment: release
     timeout-minutes: 75
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0

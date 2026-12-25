@@ -21,6 +21,10 @@ env:
 jobs:
   build:
     runs-on: ubuntu-latest
+    # The signing and store keys are in this environment, which only release
+    # tags may use. A run started by hand needs the tag as its ref:
+    # gh workflow run release-android.yml --ref <tag>
+    environment: release
     timeout-minutes: 75
     permissions:
       contents: write
@@ -43,7 +47,7 @@ jobs:
           [ -n "$KEY_ALIAS" ] || missing="$missing ANDROID_KEY_ALIAS"
           [ -n "$KEY_PASSWORD" ] || missing="$missing ANDROID_KEY_PASSWORD"
           if [ -n "$missing" ]; then
-            echo "::error title=Release signing is not configured::Missing repository secrets:$missing. Release APKs are never signed with the public debug key; see docs/android-release.md."
+            echo "::error title=Release signing is not configured::Missing secrets in the release environment:$missing. Release APKs are never signed with the public debug key; see docs/android-release.md."
             exit 1
           fi
 
@@ -297,6 +301,7 @@ jobs:
   # the GitHub APK isn't held up by the three-ABI native build.
   play-bundle:
     runs-on: ubuntu-latest
+    environment: release
     timeout-minutes: 75
     permissions:
       contents: read
@@ -316,7 +321,7 @@ jobs:
           [ -n "$KEY_ALIAS" ] || missing="$missing ANDROID_KEY_ALIAS"
           [ -n "$KEY_PASSWORD" ] || missing="$missing ANDROID_KEY_PASSWORD"
           if [ -n "$missing" ]; then
-            echo "::error title=Release signing is not configured::Missing repository secrets:$missing. See docs/android-release.md."
+            echo "::error title=Release signing is not configured::Missing secrets in the release environment:$missing. See docs/android-release.md."
             exit 1
           fi
 
