@@ -10,9 +10,9 @@
 //      but the initial about:blank doc - links are opened in the OS browser /
 //      composer only through its checks.
 //   3. This module pre-strips known-dangerous tags and on* attributes so the
-//      rendered DOM is also clean. Regex stripping is imperfect; it is here
-//      as belt-and-suspenders, not the primary defense. The attribute pass
-//      reads tags the way the browser's tokenizer does, and the page CSP is
+//      rendered DOM is also clean. It is here as belt-and-suspenders, not
+//      the primary defense. It reads tags the way the browser's tokenizer
+//      does, in one pass over the message, and the page CSP is
 //      `script-src 'none'` (the bridge scripts are injected by the WebView,
 //      which CSP doesn't govern), so an inline handler that slipped through
 //      would still not run.
@@ -29,26 +29,17 @@ import { decodeCharacterReferences } from './structured-mail/html-parser';
 import { MEASURE_RELEASED_ATTR, READING_MEASURE, type ReadingColumn } from './mail-reading';
 import { splitTextLinks } from './linkify-text';
 
-const FORBIDDEN_TAGS = [
+// Dropped together with everything up to their end tag. `noscript` flips parsing modes when JS is enabled,
+// `xmp`/`plaintext`/`listing` switch the parser into raw-text mode and can
+// stash code that re-emerges after later transforms.
+const FORBIDDEN_ELEMENTS = new Set([
   'script', 'iframe', 'object', 'embed', 'form',
   'input', 'button', 'textarea', 'select', 'option',
   'meta', 'link', 'base', 'svg', 'math',
   'frame', 'frameset', 'applet', 'portal',
-  // Mutation-XSS / parser-quirk vectors. `noscript` flips parsing modes when
-  // JS is enabled, `xmp`/`plaintext`/`listing` switch the parser into raw-text
-  // mode and can stash code that re-emerges after later transforms. Drop them
-  // wholesale rather than try to reason about their interaction with the
-  // strip pipeline below.
   'noscript', 'noembed', 'noframes', 'xmp', 'plaintext', 'listing',
   'template', 'slot', 'shadow',
-];
-
-// HTML comments can hide otherwise-stripped tags and survive certain DOM
-// transforms (especially conditional comments, which old IE parsed as code).
-// Strip comments too so nothing rides along inside them.
-function stripHtmlComments(html: string): string {
-  return html.replace(/<!--[\s\S]*?-->/g, '');
-}
+]);
 
 const HTML_ESCAPES: Record<string, string> = {
   '&': '&amp;',
@@ -184,16 +175,17 @@ const RAW_TEXT_TAGS = new Set([
  */
 function closeProofRawText(tag: string, text: string): string {
   if (tag === 'style') return text.replace(/<\//g, '<\\/');
-  if (tag === 'title') return text.replace(/<\//g, '&lt;/');
+  if (tag === 'title') return text.replace(/</g, '&lt;');
   return text;
 }
 
-// Attribute names written in a form that every later pass reads the same way.
+// Tag and attribute names written in a form that every later pass reads the same way.
+const SAFE_TAG_NAME = /^[a-zA-Z][-a-zA-Z0-9_:.]*$/;
 const SAFE_ATTR_NAME = /^[a-zA-Z_:][-a-zA-Z0-9_:.]*$/;
 
 function serializeAttrs(attrs: ParsedAttr[]): string {
   return attrs
-    .map((a) => (a.value === null ? a.name : `${a.name}="${a.value.replace(/"/g, '&quot;')}"`))
+    .map((a) => (a.value === null ? a.name : `${a.name}="${a.value.replace(/"/g, '&quot;').replace(/</g, '&lt;')}"`))
     .join(' ');
 }
 
@@ -202,12 +194,52 @@ function serializeTag(name: string, attrs: ParsedAttr[], selfClosing: boolean): 
   return `<${name}${body ? ' ' + body : ''}${selfClosing ? ' /' : ''}>`;
 }
 
+const endTagSource = (tag: string) => `</${tag}[\\t\\n\\f\\r />]`;
+
+/** Finds ends ahead in a document without scanning any part of it again and again. */
+function endFinder(html: string) {
+  const lastCommentEnd = Math.max(html.lastIndexOf('-->'), html.lastIndexOf('--!>'));
+  const unclosed = new Set<string>();
+
+  /** Index past the comment that starts at `lt`, or -1 when nothing ends it. */
+  const commentEnd = (lt: number): number => {
+    // A comment ends at `-->` or `--!>`; `<!-->` and `<!--->` end at once.
+    const k = lt + 4;
+    if (html[k] === '>') return k + 1;
+    if (html.startsWith('->', k)) return k + 2;
+    if (k > lastCommentEnd) return -1;
+    const close = /--!?>/g;
+    close.lastIndex = k;
+    return close.exec(html) ? close.lastIndex : -1;
+  };
+
+  /** Index of the end tag of a `tag` element whose content starts at `from`, or -1. */
+  const elementEnd = (tag: string, from: number): number => {
+    if (unclosed.has(tag)) return -1;
+    // An end tag inside a comment doesn't count, except in raw text, which has no comments.
+    const next = new RegExp(RAW_TEXT_TAGS.has(tag) ? endTagSource(tag) : `<!--|${endTagSource(tag)}`, 'gi');
+    next.lastIndex = from;
+    for (let m = next.exec(html); m; m = next.exec(html)) {
+      if (m[0] !== '<!--') return m.index;
+      const end = commentEnd(m.index);
+      if (end >= 0) next.lastIndex = end;
+    }
+    unclosed.add(tag);
+    return -1;
+  };
+
+  return { commentEnd, elementEnd };
+}
+
 /**
  * Tokenize `html` and rebuild every start tag through `fn`, which gets the
  * ASCII-lowercased tag name and the attributes (first of each name only, as
  * the browser keeps them) and returns the list to write, `null` to keep the
- * attributes unchanged, or `false` to drop the tag. End tags are written
- * without attributes; comments, doctypes and bogus comments are dropped.
+ * attributes unchanged, `false` to drop the tag (and the text of a raw-text
+ * element), or `'element'` to drop it
+ * with everything up to its end tag (the tag alone when it has none: the rest
+ * of the message still counts). End tags are written without attributes;
+ * comments, doctypes and bogus comments are dropped.
  * `rawText`, when given, rewrites the text of each kept raw-text element
  * (a `<style>` sheet): the tokenizer knows where an element really starts,
  * which a regex over the markup doesn't (it found `<style>` inside an
@@ -215,10 +247,11 @@ function serializeTag(name: string, attrs: ParsedAttr[], selfClosing: boolean): 
  */
 function rewriteTags(
   html: string,
-  fn: (tag: string, attrs: ParsedAttr[]) => ParsedAttr[] | null | false,
+  fn: (tag: string, attrs: ParsedAttr[]) => ParsedAttr[] | null | false | 'element',
   rawText?: (tag: string, text: string) => string,
 ): string {
   const n = html.length;
+  const { commentEnd, elementEnd } = endFinder(html);
   let out = '';
   let i = 0;
   while (i < n) {
@@ -243,19 +276,31 @@ function rewriteTags(
       });
       const result = fn(lower, attrs);
       i = tag.end;
-      if (result !== false) out += serializeTag(tag.name, result ?? attrs, tag.selfClosing);
+      if (result === 'element') {
+        // Only <svg/> and <math/> close themselves; HTML ignores that slash.
+        const selfClosed = tag.selfClosing && (lower === 'svg' || lower === 'math');
+        const end = selfClosed ? -1 : elementEnd(lower, i);
+        if (end >= 0) i = end;
+        continue;
+      }
+      if (result === false) {
+        // The text of a raw-text element goes with its tag.
+        const end = RAW_TEXT_TAGS.has(lower) ? elementEnd(lower, i) : i;
+        i = end < 0 ? n : end;
+        continue;
+      }
+      out += serializeTag(tag.name, result ?? attrs, tag.selfClosing);
       if (RAW_TEXT_TAGS.has(lower)) {
         // Copy the element's text verbatim up to its end tag, which the loop
-        // then reads as a tag. A dropped element loses its text too.
-        const close = new RegExp(`</${lower}[\\t\\n\\f\\r />]`, 'gi');
-        close.lastIndex = i;
-        const m = close.exec(html);
-        const textEnd = m ? m.index : n;
-        if (result !== false) {
-          const text = html.slice(i, textEnd);
-          out += closeProofRawText(lower, rawText ? rawText(lower, text) : text);
+        // then reads as a tag. One left open ends with the document.
+        const end = elementEnd(lower, i);
+        const text = html.slice(i, end < 0 ? n : end);
+        out += closeProofRawText(lower, rawText ? rawText(lower, text) : text);
+        if (end < 0) {
+          out += `</${tag.name}>`;
+          break;
         }
-        i = textEnd;
+        i = end;
       }
       continue;
     }
@@ -265,7 +310,8 @@ function rewriteTags(
       if (isAsciiAlpha(after)) {
         const tag = readTag(html, lt + 2);
         if (!tag) break;
-        if (fn(asciiLower(tag.name), []) !== false) out += `</${tag.name}>`;
+        const result = fn(asciiLower(tag.name), []);
+        if (result !== false && result !== 'element') out += `</${tag.name}>`;
         i = tag.end;
         continue;
       }
@@ -285,14 +331,8 @@ function rewriteTags(
 
     if (next === '!') {
       if (html.startsWith('<!--', lt)) {
-        // A comment ends at `-->` or `--!>`; `<!-->` and `<!--->` end at once.
-        const k = lt + 4;
-        if (html[k] === '>') { i = k + 1; continue; }
-        if (html.startsWith('->', k)) { i = k + 2; continue; }
-        const a = html.indexOf('-->', k);
-        const b = html.indexOf('--!>', k);
-        if (a < 0 && b < 0) { i = n; continue; }
-        i = a >= 0 && (b < 0 || a < b) ? a + 3 : b + 4;
+        const end = commentEnd(lt);
+        i = end < 0 ? n : end;
         continue;
       }
       // Doctype, CDATA outside foreign content and other bogus comments all
@@ -324,7 +364,6 @@ function mapTags(
   return rewriteTags(html, fn, rawText);
 }
 
-const FORBIDDEN_TAG_SET = new Set(FORBIDDEN_TAGS);
 // `on*` handlers, and the rarer `formmethod`, `srcdoc`, `ping` families that
 // have a side-channel. `contenteditable` (left in by newsletter editors such
 // as Sendy's) makes the body editable: a tap then places a caret instead of
@@ -332,10 +371,15 @@ const FORBIDDEN_TAG_SET = new Set(FORBIDDEN_TAGS);
 const DANGEROUS_ATTR = /^(?:on|srcdoc$|ping$|formmethod$|formenctype$|formtarget$|form$|contenteditable$)/;
 const URI_ATTRS = new Set(['href', 'src', 'action', 'xlink:href', 'formaction', 'poster', 'background']);
 
-/** Drop forbidden tags and dangerous attributes, neutralise unsafe URIs. */
-function sanitizeTags(html: string): string {
+/**
+ * Drop forbidden tags and dangerous attributes, neutralise unsafe URIs. One
+ * pass over the message, read the way the browser will: every tag it writes
+ * was checked, whatever stood before or between the dropped ones.
+ */
+export function stripDangerousTags(html: string): string {
   return rewriteTags(html, (tag, attrs) => {
-    if (FORBIDDEN_TAG_SET.has(tag)) return false;
+    if (FORBIDDEN_ELEMENTS.has(tag)) return 'element';
+    if (!SAFE_TAG_NAME.test(tag)) return false;
     const kept: ParsedAttr[] = [];
     for (const attr of attrs) {
       if (!SAFE_ATTR_NAME.test(attr.name)) continue;
@@ -353,31 +397,6 @@ function sanitizeTags(html: string): string {
     }
     return kept;
   });
-}
-
-export function stripDangerousTags(html: string): string {
-  // Strip comments first so they can't hide forbidden tags from the loops below.
-  let out = stripHtmlComments(html);
-
-  // Remove entire forbidden tag blocks (paired). Non-greedy across lines.
-  // Loop-until-stable so nested forbidden tags collapse fully.
-  let prev: string;
-  do {
-    prev = out;
-    for (const tag of FORBIDDEN_TAGS) {
-      const paired = new RegExp(`<${tag}\\b[^>]*>[\\s\\S]*?<\\/${tag}\\s*>`, 'gi');
-      out = out.replace(paired, '');
-      const selfClosing = new RegExp(`<${tag}\\b[^>]*\\/?>`, 'gi');
-      out = out.replace(selfClosing, '');
-      const closing = new RegExp(`<\\/${tag}\\s*>`, 'gi');
-      out = out.replace(closing, '');
-    }
-  } while (out !== prev);
-
-  // Then read what is left the way the browser will and rebuild every tag:
-  // dangerous attributes and unsafe URIs go whatever precedes them, and
-  // whatever the passes above left half-cut is settled one way.
-  return sanitizeTags(out);
 }
 
 function decodeUriEntities(raw: string): string {
@@ -524,30 +543,50 @@ function decodeCssEscapesMapped(css: string): { text: string; from: number[] } {
 
 // A `url(` the text ends in without closing it still loads: the end of the
 // sheet or the attribute closes it.
-const CSS_URL_PATTERN = /url\(\s*(['"]?)([^)]*?)(?:\1\s*\)|$)/gi;
+const CSS_URL_PATTERN = /url\(\s*['"]?([^)]*)\)?/gi;
 const CSS_EXTERNAL_IMPORT = /@import\s+(['"])\s*(?:https?:)?\/\/[^'"]*\1[^;]*;?/gi;
 // image-set() also takes its images as plain strings: image-set("a.png" 1x).
 const CSS_IMAGE_SET = /(?:-webkit-)?image-set\(/gi;
 
-/** The strings inside each image-set(...) of `text` that name an external resource. */
+/**
+ * The strings inside each image-set(...) of `text` that name an external
+ * resource. All of them are read in one pass: an image-set( may start where
+ * an earlier one still reads a string, so at every character there is one
+ * reading outside a string and one inside each kind of quote, each with the
+ * parentheses it has open (0: no image-set there).
+ */
 function externalImageSetStrings(text: string): Array<{ start: number; end: number }> {
   const found: Array<{ start: number; end: number }> = [];
-  for (const m of text.matchAll(CSS_IMAGE_SET)) {
-    let depth = 1;
-    let i = m.index + m[0].length;
-    while (i < text.length && depth > 0) {
-      const ch = text[i];
-      if (ch === '"' || ch === "'") {
-        const close = text.indexOf(ch, i + 1);
-        const end = close < 0 ? text.length : close + 1;
-        if (isExternalResourceUrl(text.slice(i + 1, close < 0 ? text.length : close))) found.push({ start: i, end });
-        i = end;
-        continue;
-      }
-      if (ch === '(') depth++;
-      else if (ch === ')') depth--;
-      i++;
+  const inString: Record<string, { open: number; start: number }> = {
+    '"': { open: 0, start: 0 },
+    "'": { open: 0, start: 0 },
+  };
+  const endString = (start: number, valueEnd: number, end: number) => {
+    if (isExternalResourceUrl(text.slice(start + 1, valueEnd))) found.push({ start, end });
+  };
+  let outside = 0;
+  CSS_IMAGE_SET.lastIndex = 0;
+  let next = CSS_IMAGE_SET.exec(text);
+  for (let i = next ? next.index + next[0].length : text.length; i < text.length; i++) {
+    if (next && i === next.index + next[0].length) {
+      outside = Math.max(outside, 1);
+      next = CSS_IMAGE_SET.exec(text);
     }
+    const ch = text[i];
+    if (ch === '"' || ch === "'") {
+      const string = inString[ch];
+      if (string.open > 0) endString(string.start, i, i + 1);
+      const open = outside;
+      outside = string.open;
+      string.open = open;
+      string.start = i;
+    } else if (outside > 0) {
+      if (ch === '(') outside++;
+      else if (ch === ')') outside--;
+    }
+  }
+  for (const string of Object.values(inString)) {
+    if (string.open > 0) endString(string.start, text.length, text.length);
   }
   return found;
 }
@@ -569,7 +608,7 @@ export function stripExternalStyleSheetCss(css: string): string {
   const { text, from } = decodeCssEscapesMapped(css);
   const cuts: Array<{ start: number; end: number; with: string }> = [];
   for (const m of text.matchAll(CSS_URL_PATTERN)) {
-    if (isExternalResourceUrl(m[2])) cuts.push({ start: m.index, end: m.index + m[0].length, with: 'url()' });
+    if (isExternalResourceUrl(m[1])) cuts.push({ start: m.index, end: m.index + m[0].length, with: 'url()' });
   }
   for (const m of text.matchAll(CSS_EXTERNAL_IMPORT)) {
     cuts.push({ start: m.index, end: m.index + m[0].length, with: '' });
@@ -807,7 +846,13 @@ function isWordHtml(html: string): boolean {
 // our document's where ours lack them, so a direction the sender declared
 // there applies as long as we don't set one first.
 function declaresOwnDirection(html: string): boolean {
-  return /<(?:html|body)\b[^>]*\sdir\s*=/i.test(html);
+  return hasTag(html, /<(?:html|body)\b[^>]*/gi, (tag) => /\sdir\s*=/i.test(tag));
+}
+
+/** Whether a tag that `tags` finds (each up to its `>`) passes the test. */
+function hasTag(html: string, tags: RegExp, test: (tag: string) => boolean): boolean {
+  for (const m of html.matchAll(tags)) if (test(m[0])) return true;
+  return false;
 }
 
 // "auto" spacing: only drop our gutter when the mail paints a full-bleed
@@ -815,10 +860,9 @@ function declaresOwnDirection(html: string): boolean {
 // one case where the gutter shows as a frame around the email's own
 // background.
 function hasFullBleedCanvas(html: string): boolean {
-  return (
-    /<(?:table|div|body)\b[^>]*(?:\bwidth\s*=\s*["']?\s*100%|width\s*:\s*100%)[^>]*(?:\bbgcolor\s*=|background(?:-color)?\s*:)/i.test(html) ||
-    /<(?:table|div|body)\b[^>]*(?:\bbgcolor\s*=|background(?:-color)?\s*:)[^>]*(?:\bwidth\s*=\s*["']?\s*100%|width\s*:\s*100%)/i.test(html)
-  );
+  return hasTag(html, /<(?:table|div|body)\b[^>]*/gi, (tag) =>
+    /\bwidth\s*=\s*(?:["']\s*)?100%|width\s*:\s*100%/i.test(tag)
+    && /\bbgcolor\s*=|background(?:-color)?\s*:/i.test(tag));
 }
 
 // ─── cid: inline images ──────────────────────────────────────────────────
@@ -1064,12 +1108,30 @@ ${readingColumn ? '' : `/* A wide reading pane (tablet): about 80 characters a l
 // Returns false when the HTML is an auto-generated minimal wrapper around plain
 // text (no <br>, no links, no rich tags) - the caller should fall back to the
 // textBody in that case, since the server-side HTML often collapses newlines.
-const MEANINGFUL_HTML_RE =
-  /<(?:table|img|style|b|strong|i|em|u|font|h[1-6]|ul|ol|blockquote|br)\b|<a\b[^>]*\bhref=|<(?:div|span|p)\b[^>]*\bstyle=/i;
+const MEANINGFUL_HTML_RE = /<(?:table|img|style|b|strong|i|em|u|font|h[1-6]|ul|ol|blockquote|br)\b/i;
+
+/** Whether `attr` follows one of the `tags` before the next `>`. */
+function hasTagWithAttr(html: string, tags: RegExp, attr: RegExp): boolean {
+  let at = -1;
+  for (const m of html.matchAll(tags)) {
+    const from = m.index + m[0].length;
+    if (at < from) {
+      attr.lastIndex = from;
+      const found = attr.exec(html);
+      if (!found) return false;
+      at = found.index;
+    }
+    const gt = html.indexOf('>', from);
+    if (gt < 0 || gt > at) return true;
+  }
+  return false;
+}
 
 export function hasMeaningfulHtmlBody(html: string): boolean {
   if (!html.trim()) return false;
   if (MEANINGFUL_HTML_RE.test(html)) return true;
+  if (hasTagWithAttr(html, /<a\b/gi, /\bhref=/gi)) return true;
+  if (hasTagWithAttr(html, /<(?:div|span|p)\b/gi, /\bstyle=/gi)) return true;
   // Fallback: more than one block element suggests structure.
   const blockMatches = html.match(/<(?:p|div|blockquote|li)\b/gi);
   return (blockMatches?.length ?? 0) > 1;

@@ -29,25 +29,29 @@ const URL_RE = /(https?:\/\/[^\s<>"']+)/g;
 const TRAILING_PUNCTUATION = '.,;:!?';
 const OPENER: Record<string, string> = { ')': '(', ']': '[', '}': '{' };
 
-function count(s: string, ch: string): number {
-  let n = 0;
-  for (const c of s) if (c === ch) n++;
-  return n;
+function countBrackets(s: string): Record<string, number> {
+  const counts: Record<string, number> = { '(': 0, ')': 0, '[': 0, ']': 0, '{': 0, '}': 0 };
+  for (const c of s) if (c in counts) counts[c]!++;
+  return counts;
 }
 
 /** The URL without the sentence punctuation and unopened brackets after it. */
 export function trimUrlEnd(url: string): string {
   const min = url.indexOf('//') + 2;
   let end = url.length;
+  // Of the address up to `end`, counted once and kept in step with the cuts.
+  let brackets: Record<string, number> | undefined;
   while (end > min) {
     const ch = url[end - 1]!;
     const opener = OPENER[ch];
-    const head = url.slice(0, end);
-    if (TRAILING_PUNCTUATION.includes(ch) || (opener && count(head, ch) > count(head, opener))) {
-      end--;
-      continue;
+    if (opener) {
+      brackets ??= countBrackets(url.slice(0, end));
+      if (brackets[ch]! <= brackets[opener]!) break;
+      brackets[ch]!--;
+    } else if (!TRAILING_PUNCTUATION.includes(ch)) {
+      break;
     }
-    break;
+    end--;
   }
   return url.slice(0, end);
 }
