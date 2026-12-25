@@ -54,7 +54,8 @@ export function ICalSubscriptionSheet({ visible, onClose }: Props) {
     () => selectAccountSubscriptions(
       allSubscriptions,
       jmapClient.isConnected ? jmapClient.accountId : null,
-      currentLocalAccountId(),
+      // Offline the client serves no account: still only this one's feeds.
+      currentLocalAccountId() ?? activeAccountId,
     ),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [allSubscriptions, activeAccountId, session],

@@ -9,6 +9,7 @@ describe('the subscriptions sheet after an account switch', () => {
   it('reads the list again for the account switched to', () => {
     const list = sheet.slice(sheet.indexOf('const subscriptions = React.useMemo('), sheet.indexOf('const syncing'));
     expect(list).toMatch(/\[allSubscriptions, activeAccountId, session\]/);
+    expect(list).toMatch(/currentLocalAccountId\(\) \?\? activeAccountId,/);
     expect(sheet).toMatch(/const activeAccountId = useAuthStore\(\(s\) => s\.activeAccountId\);/);
   });
 });
