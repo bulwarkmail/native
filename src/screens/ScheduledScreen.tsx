@@ -33,7 +33,7 @@ import { rescheduleErrorNotice, rescheduleLostMessage, restoredSubmission } from
 import { cancelScheduledToDrafts, scheduledAccountOverride } from '../lib/compose-scheduled';
 import { useBackWhileFocused } from '../lib/use-back-while-focused';
 import { loginMovedFrom, uploadBytesForLogin } from '../lib/compose-login';
-import { bccStillSentMessage, missedBccNotice, rescheduleWithCopies, withoutRecipients } from '../lib/bcc-copy-actions';
+import { bccStillSentMessage, missedBccNotice, rescheduleWithCopies, restoredBcc } from '../lib/bcc-copy-actions';
 import { rebuildBccCopies, SecureSendError } from '../lib/crypto/compose-secure';
 import { ownKeyFor, unlockIfUnprotected } from '../lib/crypto/keyring';
 import { secureKindHint } from '../lib/crypto/secure-message';
@@ -401,7 +401,7 @@ export default function ScheduledScreen({ navigation }: Props) {
         return;
       }
       const draft = draftContextFromEmail(email, scheduledAccountOverride(item, jmapClient.accountId));
-      navigation.replace('Compose', { draft: { ...draft, bcc: withoutRecipients(draft.bcc, stillSentTo ?? []) } });
+      navigation.replace('Compose', { draft: { ...draft, bcc: restoredBcc(draft, (item.bccCopies ?? []).map((c) => ({ email: c.recipient })), stillSentTo ?? []) } });
     }, t('scheduled.edit_failed', 'Could not open the message for editing'));
   };
 

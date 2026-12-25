@@ -143,7 +143,10 @@ describe('an encrypted message with Bcc recipients', () => {
     await importPgpKey(me.privateKey, me.passphrase);
     for (const k of [friend, ...hidden]) await importPgpKey(k.publicKey);
     const { blobs, deps } = uploads();
-    const send = await prepareSecureSend(outgoing(['hidden@example.org', 'other@example.org']), { mode: 'pgp', sign: true, encrypt: true }, deps);
+    const send = await prepareSecureSend(
+      { ...outgoing(['hidden@example.org', 'other@example.org']), messageId: 'lead@example.org' },
+      { mode: 'pgp', sign: true, encrypt: true }, { ...deps, removesBcc: true },
+    );
     expect(send.bccCopies?.map((c) => c.recipient)).toEqual(['hidden@example.org', 'other@example.org']);
 
     const keyIds = async (blobId: string) => {
@@ -170,6 +173,24 @@ describe('an encrypted message with Bcc recipients', () => {
 
     expect(text(blobs.get(send.rawBlobId)!)).toMatch(/^Bcc: hidden@example\.org, other@example\.org\r$/m);
     for (const c of send.bccCopies!) expect(text(blobs.get(c.blobId)!)).not.toMatch(/^Bcc:|hidden@|other@/m);
+
+    // Gmail keeps one message per Message-ID: none may pass for another.
+    const ids = [send.rawBlobId, ...send.bccCopies!.map((c) => c.blobId)].map((id) => /^Message-ID: (.*)\r$/im.exec(text(blobs.get(id)!))?.[1]);
+    expect(ids[0]).toBe('<lead@example.org>');
+    expect(new Set(ids).size).toBe(3);
+    for (const c of send.bccCopies!) expect(text(blobs.get(c.blobId)!)).toMatch(/^References: <lead@example\.org>\r$/m);
+  }, 60_000);
+
+  it('leaves the Bcc list out where the server is not known to remove it, also with Bcc recipients only', async () => {
+    const hidden = [await makePgpKey('hidden@example.org'), await makePgpKey('other@example.org')];
+    await importPgpKey(me.privateKey, me.passphrase);
+    for (const k of [friend, ...hidden]) await importPgpKey(k.publicKey);
+    for (const to of [outgoing().to, []]) {
+      const { blobs, deps } = uploads();
+      await prepareSecureSend({ ...outgoing(['hidden@example.org', 'other@example.org']), to }, { mode: 'pgp', sign: false, encrypt: true }, deps);
+      expect(blobs.size).toBe(to.length ? 3 : 2);
+      for (const raw of blobs.values()) expect(text(raw)).not.toMatch(/^Bcc:|hidden@|other@/im);
+    }
   }, 60_000);
 
   it('PGP: makes the copies again from the message in Sent, still signed', async () => {
@@ -177,11 +198,17 @@ describe('an encrypted message with Bcc recipients', () => {
     await importPgpKey(me.privateKey, me.passphrase);
     for (const k of [friend, hidden]) await importPgpKey(k.publicKey);
     const { blobs, deps } = uploads();
-    const send = await prepareSecureSend(outgoing(['hidden@example.org']), { mode: 'pgp', sign: true, encrypt: true }, deps);
+    const send = await prepareSecureSend(
+      { ...outgoing(['hidden@example.org']), messageId: 'lead@example.org', references: ['before@example.org'] },
+      { mode: 'pgp', sign: true, encrypt: true }, { ...deps, removesBcc: true },
+    );
     const [copy] = await rebuildBccCopies(blobs.get(send.rawBlobId)!, 'me@example.org', ['hidden@example.org'], deps);
     const raw = blobs.get(copy.blobId)!;
     expect(text(raw)).not.toMatch(/^Bcc:/m);
     expect(text(raw)).toMatch(/^Subject: Encrypted with attachment\r$/m);
+    expect(text(raw)).toMatch(/^References: <before@example\.org> <lead@example\.org>\r$/m);
+    expect(text(raw).match(/^Message-ID: .*$/gim)).toHaveLength(1);
+    expect(text(raw)).not.toMatch(/^Message-ID: <lead@/im);
     const res = await openSecureMessage(raw, 'me@example.org', {
       pgpDecryptionKeys: () => [hidden.unlocked],
       pgpOwnKeys: () => [{ id: 'k', publicKeyArmored: hidden.publicKey, unlocked: true }],
@@ -201,7 +228,7 @@ describe('an encrypted message with Bcc recipients', () => {
     await importCertificate(to.certificate);
     await importCertificate(bcc.certificate);
     const { blobs, deps } = uploads();
-    const send = await prepareSecureSend(outgoing(['hidden@example.org']), { mode: 'smime', sign: true, encrypt: true }, deps);
+    const send = await prepareSecureSend(outgoing(['hidden@example.org']), { mode: 'smime', sign: true, encrypt: true }, { ...deps, removesBcc: true });
     const [again] = await rebuildBccCopies(blobs.get(send.rawBlobId)!, 'me@example.org', ['hidden@example.org'], deps);
 
     const all: Array<TestCert & { id: string }> = [{ ...mine, id: 'me' }, { ...to, id: 'to' }, { ...bcc, id: 'bcc' }];

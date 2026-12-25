@@ -65,7 +65,7 @@ import { replyKeywordPatch } from '../lib/reply-mark-read';
 import { markAnsweredByInReplyTo, markEarlierUnreadInThread } from '../lib/mark-answered-in-reply-to';
 import { showDraftSavedNotice } from '../lib/compose-draft-close-notice';
 import { jmapClient, RequestTimeoutError, ScheduleTooLateError } from '../api/jmap-client';
-import { pruneEmailSubmissions } from '../api/submissions';
+import { isStalwartAccount, pruneEmailSubmissions } from '../api/submissions';
 import { composerSendFailureMessage, mayHaveGoneOut, partlyRefusedWarning } from '../lib/send-failure-message';
 import { buildReplyRecipients, type ReplySource } from '../lib/reply-recipients';
 import { buildReplySubject, buildForwardSubject } from '../lib/subject-prefix';
@@ -1875,6 +1875,7 @@ export default function ComposeScreen({ route, navigation }: Props) {
         contacts: useContactsStore.getState().contacts,
         fetchBlob: (blobId, name, type) => fetchBlobBytes(blobId, name, type),
         upload: async (bytes) => (await uploadBytesForLogin(ownerLoginRef.current, bytes, 'message/rfc822', accountId)).blobId,
+        removesBcc: isStalwartAccount(accountId ?? jmapClient.accountId),
       });
     } catch (e) {
       if (e instanceof SecureSendError) {

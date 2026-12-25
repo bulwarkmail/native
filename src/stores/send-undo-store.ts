@@ -14,7 +14,7 @@ import { jmapClient } from '../api/jmap-client';
 import { NoLongerScheduledError } from '../api/jmap-result';
 import { pruneEmailSubmissions } from '../api/submissions';
 import type { EmailAddress, Mailbox } from '../api/types';
-import { bccStillSentMessage, missedBccNotice, rescheduleWithCopies, withoutRecipients } from '../lib/bcc-copy-actions';
+import { bccStillSentMessage, missedBccNotice, rescheduleWithCopies, restoredBcc } from '../lib/bcc-copy-actions';
 import { draftContextFromEmail } from '../lib/draft-context';
 import { composerLoginMoved, servedLoginOf } from '../lib/draft-login';
 import { mailboxesOfAccount } from '../lib/mailbox-tree';
@@ -269,7 +269,7 @@ export async function restoreUndoneSend(
   try {
     const draft = draftContextFromEmail(await getFullEmail(entry.emailId, accountId), accountId);
     const { restoredEmailId, stillSentTo } = useSendUndoStore.getState();
-    return restoredEmailId === entry.emailId ? { ...draft, bcc: withoutRecipients(draft.bcc, stillSentTo) } : draft;
+    return { ...draft, bcc: restoredBcc(draft, entry.to ?? [], restoredEmailId === entry.emailId ? stillSentTo : []) };
   } catch (err) {
     if (drafts) throw new RestoredNotLoadedError(err);
     throw err;

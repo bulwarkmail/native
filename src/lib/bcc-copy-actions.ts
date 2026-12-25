@@ -7,6 +7,7 @@ import {
 } from '../api/bcc-copies';
 import { jmapClient } from '../api/jmap-client';
 import type { EmailAddress } from '../api/types';
+import type { ComposeDraftContext } from '../navigation/types';
 import type { TranslateFn } from '../stores/locale-store';
 
 type LeadResult = Awaited<ReturnType<typeof rescheduleScheduledSend>>;
@@ -66,11 +67,23 @@ export async function rescheduleWithCopies(
   }
 }
 
-/** A draft's Bcc without the recipients who got the message although its send was cancelled. */
-export function withoutRecipients(bcc: EmailAddress[] | undefined, recipients: readonly string[]): EmailAddress[] | undefined {
-  if (!bcc || recipients.length === 0) return bcc;
-  const out = new Set(recipients.map((r) => r.toLowerCase()));
-  return bcc.filter((r) => !out.has(r.email.trim().toLowerCase()));
+/**
+ * The Bcc of a message taken back for editing. `sentTo` are the recipients
+ * known from sending it, for an encrypted one: its header has the Bcc list
+ * only where the server removes that (crypto/compose-secure). `stillSentTo`
+ * got the message although its send was cancelled.
+ */
+export function restoredBcc(
+  draft: Pick<ComposeDraftContext, 'to' | 'cc' | 'bcc' | 'encrypted'>,
+  sentTo: readonly EmailAddress[],
+  stillSentTo: readonly string[],
+): EmailAddress[] | undefined {
+  const keyOf = (r: EmailAddress) => r.email.trim().toLowerCase();
+  const named = new Set([...(draft.to ?? []), ...(draft.cc ?? []), ...(draft.bcc ?? [])].map(keyOf));
+  const unnamed = draft.encrypted ? sentTo.filter((r) => !!keyOf(r) && !named.has(keyOf(r))) : [];
+  const out = new Set(stillSentTo.map((r) => r.toLowerCase()));
+  if (unnamed.length === 0 && out.size === 0) return draft.bcc;
+  return [...(draft.bcc ?? []), ...unnamed].filter((r) => !out.has(keyOf(r)));
 }
 
 /** Who of the Bcc recipients did not get their copy, by address. */
