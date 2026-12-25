@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest';
+import { afterEach, beforeEach, describe, it, expect } from 'vitest';
 import { parseISO } from 'date-fns';
 import { expandRecurringEvents, occurrencesBefore, seriesOccursAt } from '../recurrence-expansion';
 import { computeFireTime } from '../calendar-alert-scheduler';
@@ -507,6 +507,30 @@ describe('a start its own rule does not give', () => {
     expect(starts('2026-04-01T00:00:00', '2026-05-01T00:00:00')).toEqual([
       '2026-04-06T09:00:00', '2026-04-07T09:00:00', '2026-04-14T09:00:00',
     ]);
+  });
+});
+
+describe('yearly on a weekday without a month', () => {
+  const originalTZ = process.env.TZ;
+  beforeEach(() => { process.env.TZ = 'Europe/Berlin'; });
+  afterEach(() => {
+    if (originalTZ === undefined) delete process.env.TZ;
+    else process.env.TZ = originalTZ;
+  });
+
+  // All-day: midnight in summer time is the 23rd hour of the day before in winter time.
+  const in2026 = (byDay: RecurrenceRule['byDay']) => expandRecurringEvents(
+    [ev({ start: '2025-01-06T00:00:00', showWithoutTime: true, recurrenceRules: [{ frequency: 'yearly', byDay }] })],
+    '2026-01-01T00:00:00', '2027-01-01T00:00:00',
+  ).map((e) => e.start);
+
+  it('gives that weekday in every month', () => {
+    expect(in2026([{ day: 'mo' }])).toHaveLength(52);
+  });
+
+  it('counts a numbered weekday within the year', () => {
+    expect(in2026([{ day: 'mo', nthOfPeriod: 20 }, { day: 'fr', nthOfPeriod: -1 }]))
+      .toEqual(['2026-05-18T00:00:00', '2026-12-25T00:00:00']);
   });
 });
 
