@@ -70,8 +70,8 @@ export interface IosPushAccount {
   /**
    * What the account registered with the relay as its label, which the relay
    * sends back as the push's accountLabel. The extension leaves a push whose
-   * label is another's as the placeholder: it may be for another login's
-   * group account that has this account's id.
+   * label is neither this nor `username` as the placeholder: it may be for
+   * another login's group account that has this account's id.
    */
   label?: string;
   /** The username, when the label is a random one (push-relay-registration.ts). */

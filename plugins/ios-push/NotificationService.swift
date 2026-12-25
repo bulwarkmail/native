@@ -8,7 +8,7 @@ import UserNotifications
 /// passes through the relay or Apple.
 ///
 /// What the app shares through the keychain group (src/lib/ios-push-shared.ts):
-///   bulwark_push_account__<JMAP account id>  {credentialsKey, apiUrl, label,
+///   bulwark_push_account__<JMAP account id>  {credentialsKey, apiUrl, label, username,
 ///                                            subscriptionId, deviceClientId,
 ///                                            subscriptionExpires, withoutContent}
 ///   bulwark_push_settings                    {badge, activeAccountId, strings{...}}
@@ -79,9 +79,11 @@ final class NotificationService: UNNotificationServiceExtension {
       return content
     }
     // Found by the account id alone, which a group account of another login
-    // can share: the relay's label (the username) has to be this entry's.
+    // can share: the relay's label has to be this entry's, which is the
+    // account's own label or, for one registered without, the username.
+    let owners = ["label", "username"].compactMap { (account[$0] as? String)?.lowercased() }
     if let label = push["accountLabel"] as? String, !label.isEmpty,
-       let owner = account["label"] as? String, owner.lowercased() != label.lowercased() {
+       !owners.isEmpty, !owners.contains(label.lowercased()) {
       pushLog.error("push label does not fit the shared account for \(accountId, privacy: .public)")
       return content
     }
