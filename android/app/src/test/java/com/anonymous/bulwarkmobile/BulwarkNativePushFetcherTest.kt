@@ -301,6 +301,16 @@ class BulwarkNativePushFetcherTest {
     }
 
     @Test
+    fun `a push naming many messages is looked up for all of them, up to the limit`() {
+        fun askedFor(count: Int): Int {
+            val body = BulwarkNativePushFetcher.buildJmapEmailAndMailboxGetBody("c", (1..count).map { "m$it" })
+            return body.getJSONArray("methodCalls").getJSONArray(0).getJSONObject(1).getJSONArray("ids").length()
+        }
+        assertEquals(12, askedFor(12))
+        assertEquals(BulwarkNativePushFetcher.MAX_MESSAGES_PER_PUSH, askedFor(200))
+    }
+
+    @Test
     fun `stale check asks only for keywords and mailboxes of the shown ids`() {
         val body = BulwarkNativePushFetcher.buildJmapStaleCheckBody("c", listOf("m1", "m2"))
         val call = body.getJSONArray("methodCalls").getJSONArray(0)

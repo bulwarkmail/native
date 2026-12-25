@@ -56,6 +56,8 @@ object BulwarkNativePushFetcher {
     private const val TAG = "BulwarkNativePush"
     const val PREFS_NAME = "bulwark_native_push_accounts"
     const val NOTIFIED_IDS_LIMIT = 200
+    /** The most messages one push is looked up for. */
+    const val MAX_MESSAGES_PER_PUSH = 50
     private const val TOKEN_REFRESH_LEEWAY_MS = 60_000L
 
     // Expo SecureStore constants (must match expo.modules.securestore.SecureStoreModule & AESEncryptor)
@@ -719,7 +721,7 @@ object BulwarkNativePushFetcher {
 
     fun buildJmapEmailAndMailboxGetBody(jmapAccountId: String, emailIds: List<String>): JSONObject {
         val idsJson = JSONArray()
-        emailIds.take(5).forEach { idsJson.put(it) }
+        emailIds.take(MAX_MESSAGES_PER_PUSH).forEach { idsJson.put(it) }
 
         val emailProps = JSONArray().apply {
             put("id")
