@@ -273,6 +273,22 @@ describe('archive and undo in quick succession', () => {
     expect(mockArchive).toHaveBeenCalledTimes(2);
   });
 
+  it('offers no Undo and leaves the list alone once another account is open', async () => {
+    const server = deferred();
+    mockArchive.mockReturnValueOnce(server.promise);
+    const archiving = useEmailStore.getState().archiveEmail('b');
+    await flush();
+
+    useEmailStore.getState().setActiveAccount('other@mail.example.com');
+    // Another account's message with the same id.
+    useEmailStore.setState({ emails: [mail('b', 5)] });
+    server.resolve();
+    await archiving;
+
+    expect(listed()).toEqual(['b']);
+    expect(useEmailStore.getState().pendingUndo).toBeNull();
+  });
+
   it('restores once when undo is tapped twice', async () => {
     await useEmailStore.getState().archiveEmail('b');
 

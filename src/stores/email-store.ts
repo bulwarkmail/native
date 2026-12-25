@@ -1696,6 +1696,7 @@ export const useEmailStore = create<EmailState>()(
     }
     const owner = accountId ?? rowAccountId(state, email);
     await applyOrQueue({ kind: 'keywords', emailId: id, accountId: owner, patch });
+    if (!sameLogin(state)) return;
     set({
       emails: get().emails.map((e) =>
         rowKeyOf(e) === key ? { ...e, keywords: applyKeywordPatch(e.keywords, patch) } : e,
@@ -1716,6 +1717,7 @@ export const useEmailStore = create<EmailState>()(
       accountId: rowAccountId(state, email),
       patch,
     });
+    if (!sameLogin(state)) return;
     set({
       emails: get().emails.map((e) =>
         rowKeyOf(e) === emailId ? { ...e, keywords: applyKeywordPatch(e.keywords, patch) } : e,
@@ -1736,6 +1738,7 @@ export const useEmailStore = create<EmailState>()(
       accountId: rowAccountId(state, email),
       patch,
     });
+    if (!sameLogin(state)) return;
     set({
       emails: get().emails.map((e) =>
         rowKeyOf(e) === emailId ? { ...e, keywords: applyKeywordPatch(e.keywords, patch) } : e,
@@ -1760,6 +1763,7 @@ export const useEmailStore = create<EmailState>()(
       accountId: rowAccountId(state, email),
       patch,
     });
+    if (!sameLogin(state)) return;
     set({
       emails: get().emails.map((e) =>
         rowKeyOf(e) === emailId ? { ...e, keywords: applyKeywordPatch(e.keywords, patch) } : e,
@@ -1803,6 +1807,7 @@ export const useEmailStore = create<EmailState>()(
       ]),
       () => apiMarkAsSpam(targets.map((e) => e.id), junk.id, junk.accountId, { markRead, ...(extraKeywords.length ? { keywords: extraKeywords } : {}) }),
     );
+    if (!sameLogin(state)) return;
 
     const removed = new Set(listed ? targets.map(rowKeyOf) : []);
     set({
@@ -1848,6 +1853,7 @@ export const useEmailStore = create<EmailState>()(
       ]),
       () => apiUndoSpam(targets.map((e) => e.id), inbox.id, inbox.accountId),
     );
+    if (!sameLogin(state)) return;
 
     const removed = new Set(listed ? targets.map(rowKeyOf) : []);
     set({
@@ -1887,9 +1893,11 @@ export const useEmailStore = create<EmailState>()(
       try {
         await crossAccountMove([email], from, to);
       } catch (err) {
+        if (!sameLogin(state)) throw err;
         set({ error: err instanceof Error ? err.message : t('notifications.move_failed', 'Move failed') });
         return;
       }
+      if (!sameLogin(state)) return;
       if (listed) set({ emails: get().emails.filter((e) => rowKeyOf(e) !== rowKey) });
       dropFromCache([emailId], from.accountId);
       return;
@@ -1901,6 +1909,7 @@ export const useEmailStore = create<EmailState>()(
       { kind: 'mailboxes', emailId, accountId: from.accountId, mailboxIds: target },
       () => moveEmail(emailId, from.id, to.id, from.accountId),
     );
+    if (!sameLogin(state)) return;
     if (listed) set({ emails: get().emails.filter((e) => rowKeyOf(e) !== rowKey) });
     patchCache(emailId, { mailboxIds: target }, from.accountId);
 
@@ -1964,6 +1973,7 @@ export const useEmailStore = create<EmailState>()(
         archive.accountId,
       ),
     );
+    if (!sameLogin(state)) return;
 
     set({
       ...(listed ? { emails: get().emails.filter((e) => rowKeyOf(e) !== rowKey) } : {}),
@@ -2020,6 +2030,7 @@ export const useEmailStore = create<EmailState>()(
         { kind: 'destroy', emailId, accountId: trash.accountId },
         () => apiDeleteEmail(emailId, trash.id, trash.id, trash.accountId),
       );
+      if (!sameLogin(state)) return;
       dropFromCache([emailId], trash.accountId);
     } else if (leaveMailboxId && email) {
       const target = mailboxesWithout(email.mailboxIds, leaveMailboxId);
@@ -2027,6 +2038,7 @@ export const useEmailStore = create<EmailState>()(
         { kind: 'mailboxes', emailId, accountId: source.accountId, mailboxIds: target },
         () => restoreEmailMailboxes([{ id: emailId, mailboxIds: target }], source.accountId),
       );
+      if (!sameLogin(state)) return;
       patchCache(emailId, { mailboxIds: target }, source.accountId);
     } else {
       const moveFromSource = source.id !== trash.id && (!hasFolders || !!email?.mailboxIds?.[source.id]);
@@ -2059,8 +2071,10 @@ export const useEmailStore = create<EmailState>()(
           console.warn('[email-store] delete: marking read failed', err);
           markedRead = false;
         }
+        if (!sameLogin(state)) return;
         patchCache(emailId, { mailboxIds: target, ...(markedRead ? { keywords: patch } : {}) }, source.accountId);
       } else {
+        if (!sameLogin(state)) return;
         patchCache(emailId, { mailboxIds: target }, source.accountId);
       }
     }
@@ -2121,6 +2135,7 @@ export const useEmailStore = create<EmailState>()(
         archive.accountId,
       ),
     );
+    if (!sameLogin(state)) return;
 
     const removed = new Set(targets.map(rowKeyOf));
     set({
@@ -2156,9 +2171,11 @@ export const useEmailStore = create<EmailState>()(
       try {
         await crossAccountMove(targets, source, to);
       } catch (err) {
+        if (!sameLogin(state)) throw err;
         set({ error: err instanceof Error ? err.message : t('notifications.move_failed', 'Move failed') });
         return;
       }
+      if (!sameLogin(state)) return;
       const moved = new Set(targets.map(rowKeyOf));
       set({ emails: get().emails.filter((e) => !moved.has(rowKeyOf(e))) });
       dropFromCache(targets.map((e) => e.id), source.accountId);
@@ -2176,6 +2193,7 @@ export const useEmailStore = create<EmailState>()(
       })),
       () => apiMoveEmails(targets.map((e) => e.id), source.id, to.id, source.accountId),
     );
+    if (!sameLogin(state)) return;
 
     const removed = new Set(targets.map(rowKeyOf));
     for (const e of targets) {
@@ -2345,6 +2363,11 @@ export const useEmailStore = create<EmailState>()(
     // So Restore can put them back where they were (lib/trash-origin.ts).
     rememberTrashOrigins(trashed.map((e) => e.id), currentMailboxId, trashMailboxId);
 
+    if (!sameLogin(state)) {
+      if (refusal) throw refusal;
+      return;
+    }
+
     if (destroyed.length > 0) dropFromCache(destroyed.map((e) => e.id), trash.accountId);
     for (const { email: e, target } of left) {
       patchCache(e.id, { mailboxIds: target }, source.accountId);
@@ -2428,6 +2451,10 @@ export const useEmailStore = create<EmailState>()(
         }
       },
     );
+    if (!sameLogin(state)) {
+      if (refusal) throw refusal;
+      return;
+    }
     const written = groups.map(({ accountId, emails }) => ({
       accountId,
       emails: emails.filter((e) => !refused.has(refusedKey(accountId, e.id))),
@@ -2520,6 +2547,7 @@ export const useEmailStore = create<EmailState>()(
         set({ error: err instanceof Error ? err.message : t('email_list.undo_failed', 'Undo failed') });
         return;
       }
+      if (!sameLogin(state)) return;
       const byKey = new Map(undo.filter((u) => u.listed).map((u) => [u.key, u.patch]));
       set({
         emails: get().emails.map((e) => {
@@ -2625,6 +2653,7 @@ export const useEmailStore = create<EmailState>()(
           state.activeAccountId,
         );
       }
+      if (!sameLogin(state)) return;
       const undoById = new Map(keywordUndo.map((u) => [`${u.accountId ?? ''}:${u.id}`, u.patch]));
       for (const it of entry.items) {
         const patch = undoById.get(`${accountOf(it) ?? ''}:${it.email.id}`);
@@ -2635,7 +2664,7 @@ export const useEmailStore = create<EmailState>()(
       }
     } catch (err) {
       set({
-        emails: get().emails.filter((e) => !restoredKeys.has(rowKeyOf(e))),
+        ...(sameLogin(state) ? { emails: get().emails.filter((e) => !restoredKeys.has(rowKeyOf(e))) } : {}),
         error: err instanceof Error ? err.message : t('email_list.undo_failed', 'Undo failed'),
       });
     } finally {
@@ -3002,10 +3031,15 @@ async function fileAcrossAccounts(action: SpanningAction, targets: Email[], toMa
     try {
       await crossAccountMove(copy.emails, { accountId: copy.accountId, id: '' }, to!);
       gone.push(...copy.emails.map((email) => ({ email, key: keyOf(copy.accountId, email.id) })));
-      dropFromCache(copy.emails.map((e) => e.id), copy.accountId);
+      if (sameLogin(state)) dropFromCache(copy.emails.map((e) => e.id), copy.accountId);
     } catch (err) {
       missing = err instanceof Error ? err.message : t('notifications.move_failed', 'Move failed');
     }
+  }
+  if (!sameLogin(state)) {
+    if (refusal) throw refusal;
+    if (missing) throw new Error(missing);
+    return;
   }
   for (const { key, apply } of cacheUpdates) if (!refused.has(key)) apply(!unpatched.has(key));
   if (refused.size > 0) {
@@ -3310,10 +3344,11 @@ async function fillThreadCounts(emails: Email[], accountId: string | undefined, 
  */
 export async function ensureArchiveMailbox(scope: () => Mailbox[]): Promise<Mailbox | undefined> {
   const store = useEmailStore;
+  const madeIn = store.getState();
   const existing = findArchiveMailbox(scope());
   if (existing) return existing;
   const missing = () => {
-    store.setState({ error: t('email_list.no_archive_folder', 'Could not find an Archive folder on the server.') });
+    if (sameLogin(madeIn)) store.setState({ error: t('email_list.no_archive_folder', 'Could not find an Archive folder on the server.') });
     return undefined;
   };
   const sample = scope()[0];
@@ -3327,6 +3362,7 @@ export async function ensureArchiveMailbox(scope: () => Mailbox[]): Promise<Mail
     console.warn('[email-store] creating the Archive folder failed', err);
     return missing();
   }
+  if (!sameLogin(madeIn)) return undefined;
   return findArchiveMailbox(scope()) ?? missing();
 }
 
