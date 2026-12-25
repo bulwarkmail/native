@@ -244,6 +244,13 @@ export function swapPlainTextSignature(
   return signed ? `${signed}${quote}` : tail;
 }
 
+/** `text` added to a plain-text body, in front of the signature it ends with. */
+export function insertBeforePlainTextSignature(body: string, text: string, signature?: SignatureSource): string {
+  const range = plainTextSignatureRange(body, signature);
+  if (!range || body.slice(range.end).trim()) return `${body}${text}`;
+  return `${body.slice(0, range.start)}${text}${body.slice(range.start)}`;
+}
+
 function escapeText(text: string): string {
   return text
     .replace(/&/g, '&amp;')

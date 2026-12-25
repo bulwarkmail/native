@@ -12,6 +12,7 @@ import {
   insertSignatureAboveQuote,
   signatureIdentityFor,
   signPlainTextReply,
+  insertBeforePlainTextSignature,
   signatureHasOwnDelimiter,
   swapPlainTextSignature,
 } from '../signature-utils';
@@ -183,5 +184,14 @@ describe('swapPlainTextSignature', () => {
   it('replaces it at the end of a message without a quote, blank lines in the text kept', () => {
     expect(swapPlainTextSignature('One\n\n\n\nTwo\n\n-- \nJane Doe\nExample Ltd', work, team, { separator: true }))
       .toBe('One\n\n\n\nTwo\n\n-- \nThe support team');
+  });
+});
+
+describe('insertBeforePlainTextSignature', () => {
+  const signature = { textSignature: 'Jane Doe' };
+
+  it('adds text above the signature the message ends with', () => {
+    expect(insertBeforePlainTextSignature('\n\n-- \nJane Doe', 'Template', signature)).toBe('Template\n\n-- \nJane Doe');
+    expect(insertBeforePlainTextSignature('Hello', ' there', signature)).toBe('Hello there');
   });
 });

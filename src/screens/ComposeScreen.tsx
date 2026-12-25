@@ -140,7 +140,7 @@ import {
 } from '../lib/draft-part-blobs';
 import {
   signatureIdentityFor, buildEmbeddedSignatureHtml, containsEmbeddedSignature, spliceSignature,
-  insertSignatureAboveQuote, getPlainTextSignature,
+  insertBeforePlainTextSignature, insertSignatureAboveQuote, getPlainTextSignature,
   plainTextBodyHasSignature, SIGNATURE_RANGE_MARKER, swapPlainTextSignature,
 } from '../lib/signature-utils';
 import {
@@ -2689,10 +2689,13 @@ export default function ComposeScreen({ route, navigation }: Props) {
   } | null>(null);
 
   const insertPlainText = (text: string) => {
-    const sel = plainSelectionRef.current;
+    // The field reports a caret only once it had the focus. Before that the
+    // text goes where writing starts: above the quote or the signature.
+    const sel = plainSelectionRef.current ?? (isReplyLike ? { start: 0, end: 0 } : null);
     setPlainBody((prev) => {
-      const start = sel ? Math.min(sel.start, prev.length) : prev.length;
-      const end = sel ? Math.min(sel.end, prev.length) : prev.length;
+      if (!sel) return insertBeforePlainTextSignature(prev, text, signatureIdentity);
+      const start = Math.min(sel.start, prev.length);
+      const end = Math.min(sel.end, prev.length);
       return prev.slice(0, start) + text + prev.slice(end);
     });
   };
