@@ -338,6 +338,9 @@ describe('offline send queue', () => {
     expect(useOutboxStore.getState().sends).toEqual([]);
     await flushed();
     expect(toast.info).toHaveBeenCalledWith('This message was already sent', { message: 'went-out' });
+    // The original's reply arrow waits for the connection like any other change.
+    useNetworkStore.setState({ online: true, connected: true });
+    await useOutboxStore.getState().flush();
     expect(patchKeywordsForEmails).toHaveBeenCalledWith(['orig-1'], { $answered: true, $seen: true }, undefined);
   });
 
