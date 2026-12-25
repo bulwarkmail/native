@@ -576,9 +576,9 @@ export default function ContactDetailScreen() {
             <Section icon={<Building size={16} color={c.textMuted} />} label={t('contacts.detail.section_work', 'Work')}>
               {orgs.map((o, i) => (
                 <DetailRow key={`org-${i}`} label={t('contacts.detail.organization_label', 'Organization')}>
-                  <Text style={styles.value}>{o.name}</Text>
+                  {!!o.name && <Text style={styles.value}>{o.name}</Text>}
                   {!!(o.units && o.units.length) && (
-                    <Text style={styles.subValue}>{o.units.map((u) => u.name).join(', ')}</Text>
+                    <Text style={o.name ? styles.subValue : styles.value}>{o.units.map((u) => u.name).join(', ')}</Text>
                   )}
                 </DetailRow>
               ))}
