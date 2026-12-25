@@ -49,6 +49,12 @@ describe('buildTaskEditorChanges', () => {
     expect(dateOnly).toMatchObject({ due: '2026-09-24T00:00:00', showWithoutTime: true, timeZone: null });
   });
 
+  it('keeps the exact priority of a task until another level is picked', () => {
+    const task = { ...existing, priority: 3 };
+    expect(buildTaskEditorChanges(editor({ id: 't1', priority: 'high' }), task)).not.toHaveProperty('priority');
+    expect(buildTaskEditorChanges(editor({ id: 't1', priority: 'low' }), task).priority).toBe(9);
+  });
+
   it('clears the due of an edited task and sends a changed calendar only', () => {
     expect(buildTaskEditorChanges(editor({ id: 't1' }), existing)).toMatchObject({ due: null });
     expect(buildTaskEditorChanges(editor({ id: 't1' }), existing).calendarIds).toBeUndefined();
