@@ -226,7 +226,7 @@ object BulwarkNativePushFetcher {
 
     /**
      * Non-sensitive routing metadata per JMAP account ID:
-     * `{ credentialsKey, accountId, apiUrl, label, strings }`.
+     * `{ credentialsKey, accountId, apiUrl, label, username, strings }`.
      * Passwords and OAuth tokens are never stored here; they remain solely in Expo SecureStore.
      */
     fun getPrefs(context: Context): SharedPreferences =
@@ -530,6 +530,24 @@ object BulwarkNativePushFetcher {
         }
         return localAccountId.trim().lowercase().startsWith("$wanted@")
     }
+
+    /**
+     * What a push for the shared [account] may carry as its label: the account's
+     * own relay label, or the username for one registered without. An entry
+     * without a username has the username as its label.
+     */
+    fun pushLabelMatchesEntry(pushLabel: String?, account: JSONObject, localAccountId: String): Boolean =
+        pushLabelMatchesAccount(pushLabel, textOf(account, "label"), localAccountId) ||
+            textOf(account, "username")?.let { pushLabelMatchesAccount(pushLabel, it, localAccountId) } == true
+
+    /** The account's name for a notification, never its relay label. */
+    fun accountNameOf(account: JSONObject, localAccountId: String): String =
+        textOf(account, "username")
+            ?: textOf(account, "label")
+            ?: localAccountId.substringBefore('@').ifBlank { localAccountId }
+
+    private fun textOf(account: JSONObject, key: String): String? =
+        if (account.isNull(key)) null else account.optString(key).takeIf { it.isNotBlank() }
 
     // ─── Text Sanitization (mirrors src/lib/single-line.ts & src/lib/preview-text.ts) ──
 
@@ -1409,15 +1427,14 @@ object BulwarkNativePushFetcher {
             val account = JSONObject(accountRaw)
             val apiUrl = account.optString("apiUrl").takeIf { it.isNotBlank() } ?: return false
             val localAccountId = account.optString("accountId").takeIf { it.isNotBlank() } ?: return false
-            val label = if (account.isNull("label")) null else account.optString("label").takeIf { it.isNotBlank() }
             val credentialsKey = account.optString("credentialsKey")
                 .takeIf { it.isNotBlank() }
                 ?: credentialsKeyFor(localAccountId)
 
             // Validate push label if present (mirroring NotificationService.swift)
             val pushLabel = data["accountLabel"]
-            if (!pushLabelMatchesAccount(pushLabel, label, localAccountId)) {
-                Log.w(TAG, "Push label does not fit shared account for $jmapAccountId ($pushLabel vs $label)")
+            if (!pushLabelMatchesEntry(pushLabel, account, localAccountId)) {
+                Log.w(TAG, "Push label does not fit shared account for $jmapAccountId")
                 return false
             }
 
@@ -1486,7 +1503,7 @@ object BulwarkNativePushFetcher {
                     val archiveLabel = if (isArchiveEnabledForAccount(account)) strings.archive else null
                     val codesShown = isShowVerificationCodesInSettings(settingsJson)
                     val groupKey = "bulwark-mail:$localAccountId"
-                    val groupTitle = label ?: localAccountId.substringBefore('@').ifBlank { localAccountId }
+                    val groupTitle = accountNameOf(account, localAccountId)
 
                     val unmutedEmails = emails.filter { !isEmailMutedInSettings(settingsJson, jmapAccountId, it.mailboxIds) }
                     if (unmutedEmails.isEmpty()) {
@@ -1818,9 +1835,8 @@ object BulwarkNativePushFetcher {
             val (accountId, jmapAccountId) = key
             try {
                 val account = findLoginAccount(context, jmapAccountId, accountId) ?: continue
-                val label = if (account.isNull("label")) null else account.optString("label").takeIf { it.isNotBlank() }
-                if (!pushLabelMatchesAccount(pushLabel, label, accountId)) {
-                    Log.i(TAG, "Change push: not for the login of $jmapAccountId ($pushLabel vs $label)")
+                if (!pushLabelMatchesEntry(pushLabel, account, accountId)) {
+                    Log.i(TAG, "Change push: not for the login of $jmapAccountId")
                     continue
                 }
                 val apiUrl = account.optString("apiUrl").takeIf { it.isNotBlank() } ?: continue

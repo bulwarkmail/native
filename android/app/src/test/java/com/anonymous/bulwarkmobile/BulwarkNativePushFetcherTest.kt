@@ -8,6 +8,7 @@ import org.junit.Test
 import com.facebook.react.modules.network.ReactCookieJarContainer
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import org.json.JSONObject
 import java.io.IOException
 import java.net.ServerSocket
 import java.util.concurrent.TimeUnit
@@ -349,6 +350,18 @@ class BulwarkNativePushFetcherTest {
         )) {
             assertNull(response, BulwarkNativePushFetcher.parseStaleEmailIds(response, shown))
         }
+    }
+
+    @Test
+    fun `a push fits the account by its own label or the username, and shows the username`() {
+        val own = "Zm9vYmFyYmF6cXV4cXV1eA"
+        val account = JSONObject().put("label", own).put("username", "ada")
+        val id = "ada@mail.example.org"
+        assertTrue(BulwarkNativePushFetcher.pushLabelMatchesEntry(own, account, id))
+        assertTrue(BulwarkNativePushFetcher.pushLabelMatchesEntry("ada", account, id))
+        assertFalse(BulwarkNativePushFetcher.pushLabelMatchesEntry("bea", account, id))
+        assertEquals("ada", BulwarkNativePushFetcher.accountNameOf(account, id))
+        assertEquals("ada", BulwarkNativePushFetcher.accountNameOf(JSONObject().put("label", "ada"), id))
     }
 
     @Test
