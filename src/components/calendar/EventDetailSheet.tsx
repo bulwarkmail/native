@@ -62,7 +62,8 @@ import {
 import { getEventEditability } from '../../lib/calendar-editability';
 import { useContactNameResolver } from '../../lib/contact-name-resolver';
 import { useCalendarLocale } from '../../lib/calendar-locale';
-import { formatCalendarDay } from '../../lib/calendar-system';
+import { calendarSystemOfLocale, formatCalendarDay } from '../../lib/calendar-system';
+import { displayNow } from '../../lib/calendar-timezone';
 import { useSheetDrag } from '../../lib/use-sheet-drag';
 import { recurrenceEndLabel, recurrenceIntervalLabel } from '../../lib/recurrence';
 import type { TranslateFn } from '../../stores/locale-store';
@@ -118,10 +119,15 @@ function formatRange(event: CalendarEvent, timeFormat: TimeFormat | undefined, l
     start.getFullYear() === end.getFullYear() &&
     start.getMonth() === end.getMonth() &&
     start.getDate() === end.getDate();
+  // With the year unless it is this one.
+  const system = calendarSystemOfLocale(locale);
+  const thisYear = system.year(displayNow());
+  const withYear = system.year(start) !== thisYear || system.year(end) !== thisYear;
   if (sameDay) {
-    return `${formatCalendarDay(start, locale, 'weekdayMonthDay')} · ${format(start, tp, opts)} – ${format(end, tp, opts)}`;
+    return `${formatCalendarDay(start, locale, withYear ? 'longWeekdayMonthDayYear' : 'weekdayMonthDay')} · ${format(start, tp, opts)} – ${format(end, tp, opts)}`;
   }
-  return `${formatCalendarDay(start, locale, 'monthDay')}, ${format(start, tp, opts)} – ${formatCalendarDay(end, locale, 'monthDay')}, ${format(end, tp, opts)}`;
+  const day = withYear ? 'monthDayYear' : 'monthDay';
+  return `${formatCalendarDay(start, locale, day)}, ${format(start, tp, opts)} – ${formatCalendarDay(end, locale, day)}, ${format(end, tp, opts)}`;
 }
 
 function recurrenceLabel(event: CalendarEvent, t: TranslateFn, locale: Locale): string | null {
