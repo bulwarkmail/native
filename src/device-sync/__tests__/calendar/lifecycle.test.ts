@@ -100,6 +100,27 @@ describe('calendar planner: new events', () => {
     expect(calendarPlanner.planDownload(server, after, h.ctx).effect).toBe('none');
   });
 
+  it('creates a new series with the reminder one of its occurrences was given', async () => {
+    const h = await new Harness().setup();
+    const id = h.fake.user.insertEvent(
+      h.rowIds.get('b')!,
+      { [Events.TITLE]: 'Standup', [Events.DTSTART]: utc('2026-10-05T07:00:00Z'), [Events.DURATION]: 'P900S', [Events.RRULE]: 'FREQ=DAILY;COUNT=5', [Events.EVENT_TIMEZONE]: 'Europe/Berlin', [Events.STATUS]: 1 },
+      { reminders: [{ [Reminders.MINUTES]: 10, [Reminders.METHOD]: 1 }] },
+    );
+    const claim = calendarPlanner.planUpload(await h.byRow(id), h.ctx);
+    if (claim.kind === 'claim') await h.apply(claim.ops);
+    const at = utc('2026-10-06T07:00:00Z');
+    const changed = h.fake.user.insertException(id, at, { [Events.DTSTART]: at, [Events.DTEND]: at + 900_000 });
+    h.fake.user.setReminders(changed, [{ minutes: 60 }]);
+    const [create] = actionsOf(calendarPlanner.planUpload(await h.byRow(id), h.ctx));
+    if (create.kind !== 'create') throw new Error('not a create');
+    const server = { ...(create.object as CalendarEventWire), id: 's2' } as CalendarEventWire;
+    await h.apply(calendarPlanner.planAccepted(await h.byRow(id), server, h.ctx).ops);
+    const minutes = (row: number) => h.fake.rows('reminders', `${Reminders.EVENT_ID} = ?`, [row]).map((r) => r[Reminders.MINUTES]);
+    expect(minutes(id)).toEqual([10]);
+    expect(minutes(changed)).toEqual([60]);
+  });
+
   it('creates an event an app left without a status (Google Calendar) without making it tentative', async () => {
     const h = await new Harness().setup();
     // CalendarProvider has no default for STATUS: an app that does not write it leaves it NULL.
