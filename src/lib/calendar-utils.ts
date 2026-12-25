@@ -788,13 +788,19 @@ export function getPrimaryCalendarId(
 /**
  * The event as the editor last had it: the stored event with the unsaved
  * edits on top, a field cleared in the editor (sent as `null`) removed. Used
- * to reopen the editor when the recurrence-scope question is cancelled.
+ * to fill the form when the recurrence-scope question is cancelled; what the
+ * user changed is still measured against the stored event.
  */
 export function reopenedEdit(event: CalendarEvent, updates: Partial<CalendarEvent>): CalendarEvent {
   const merged: Record<string, unknown> = { ...event };
   for (const [key, value] of Object.entries(updates)) {
     if (value === null) delete merged[key];
     else if (value !== undefined) merged[key] = value;
+  }
+  // The server's instants are those of the stored time.
+  if ((['start', 'duration', 'timeZone', 'showWithoutTime'] as const).some((key) => key in updates && updates[key] !== event[key])) {
+    delete merged.utcStart;
+    delete merged.utcEnd;
   }
   return merged as unknown as CalendarEvent;
 }

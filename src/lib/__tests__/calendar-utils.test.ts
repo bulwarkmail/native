@@ -504,6 +504,18 @@ describe('reopenedEdit', () => {
     expect(reopened.duration).toBe('PT30M');
     expect('locations' in reopened).toBe(false);
   });
+
+  it('shows the time the user set, not the stored one', () => {
+    const event = ev({
+      start: '2026-10-19T10:00:00', duration: 'PT1H', timeZone: 'UTC',
+      utcStart: '2026-10-19T10:00:00Z', utcEnd: '2026-10-19T11:00:00Z',
+    });
+    const at = (e: CalendarEvent) => [getEventStartDate(e).getTime(), getEventEndDate(e).getTime()];
+    const [start, end] = at(event);
+    expect(at(reopenedEdit(event, { start: '2026-10-19T12:00:00', duration: 'PT2H', timeZone: 'UTC' })))
+      .toEqual([start + 2 * 3_600_000, end + 3 * 3_600_000]);
+    expect(at(reopenedEdit(event, { start: event.start, duration: event.duration, title: 'New' }))).toEqual([start, end]);
+  });
 });
 
 describe('duplicateEventData', () => {

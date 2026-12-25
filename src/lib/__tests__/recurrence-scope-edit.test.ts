@@ -15,7 +15,7 @@ import {
   type SeriesEdit,
 } from '../recurrence-scope-edit';
 import { expandRecurringEvents } from '../recurrence-expansion';
-import { getEventStartDate } from '../calendar-utils';
+import { getEventStartDate, reopenedEdit } from '../calendar-utils';
 import { editorTimesFromEvent } from '../event-editor-times';
 import { useSettingsStore } from '../../stores/settings-store';
 import type { CalendarEvent, Participant } from '../../api/types';
@@ -177,6 +177,18 @@ describe.each(occurrences)('changing every occurrence from one of them on Stalwa
     // occurrence's "declined", goes back to needs-action.
     expect(statusOf(updates.participants, ORGANIZER)).toBe('accepted');
     expect(statusOf(updates.participants, ATTENDEE)).toBe('needs-action');
+  });
+
+  it('takes the edits the editor was opened on again with', () => {
+    const occurrence = make();
+    const edits = editorUpdates(occurrence, { title: 'Planning, room 2', start: '2026-10-19T11:30:00' });
+    const updates = seriesUpdatesFromOccurrence(
+      occurrence, series(version), edits,
+      editorOn(occurrence, { when: editorTimesFromEvent(reopenedEdit(occurrence, edits)) }),
+      context,
+    );
+
+    expect(updates).toMatchObject({ title: 'Planning, room 2', start: '2026-10-05T11:30:00' });
   });
 
   it('moves the series to another weekday by the days the occurrence moved', () => {

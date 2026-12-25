@@ -54,7 +54,7 @@ import { PhoneWeekStrip } from '../components/calendar/PhoneWeekStrip';
 import { isInactiveEvent } from '../lib/calendar-participants';
 import { gridReplyState } from '../lib/calendar-reply-state';
 import { EventDetailSheet } from '../components/calendar/EventDetailSheet';
-import { EventModal } from '../components/calendar/EventModal';
+import { EventModal, type UnsavedEdits } from '../components/calendar/EventModal';
 import {
   RecurrenceScopeDialog,
   type RecurrenceEditScope,
@@ -96,7 +96,6 @@ import {
   getPrimaryCalendarId,
   autoAssignSharedCalendarColors,
   sharedCalendarColorKey,
-  reopenedEdit,
 } from '../lib/calendar-utils';
 import { buildReplyTo } from '../lib/calendar-invitation';
 import { isRecurringSeriesMember } from '../lib/recurrence-overrides';
@@ -251,6 +250,7 @@ export default function CalendarScreen() {
   const [detailEvent, setDetailEvent] = React.useState<CalendarEvent | null>(null);
   const [searchVisible, setSearchVisible] = React.useState(false);
   const [modalEvent, setModalEvent] = React.useState<CalendarEvent | null>(null);
+  const [modalEdits, setModalEdits] = React.useState<UnsavedEdits | null>(null);
   const [modalDate, setModalDate] = React.useState<Date | undefined>(undefined);
   const [modalVisible, setModalVisible] = React.useState(false);
   // The "New event" block a tap on an empty slot leaves: gone once the
@@ -647,6 +647,7 @@ export default function CalendarScreen() {
 
   const openCreate = React.useCallback((date?: Date) => {
     setModalEvent(null);
+    setModalEdits(null);
     setModalDate(date);
     setModalVisible(true);
   }, []);
@@ -718,6 +719,7 @@ export default function CalendarScreen() {
 
   const openEditDirect = React.useCallback((event: CalendarEvent) => {
     setModalEvent(event);
+    setModalEdits(null);
     setModalDate(undefined);
     setModalVisible(true);
   }, []);
@@ -894,12 +896,13 @@ export default function CalendarScreen() {
   );
 
   // Cancelling "which occurrences?" after editing a recurring event goes back
-  // to the editor with the edits still in it; they used to be thrown away.
+  // to the editor with the edits still in it.
   const cancelScope = React.useCallback(() => {
     const pending = pendingAction;
     setPendingAction(null);
     if (pending?.kind !== 'edit') return;
-    setModalEvent(reopenedEdit(pending.event, pending.updates));
+    setModalEvent(pending.event);
+    setModalEdits(pending);
     setModalVisible(true);
   }, [pendingAction]);
 
@@ -1372,6 +1375,7 @@ export default function CalendarScreen() {
       <EventModal
         visible={modalVisible}
         event={modalEvent}
+        edits={modalEdits}
         calendars={eventCalendars}
         defaultDate={modalDate}
         defaultCalendarId={chosenDefaultId}
