@@ -621,6 +621,7 @@
       "locked": "Verschlüsselt ({kind}). Entsperren Sie Ihren Schlüssel, um die Nachricht zu lesen.",
       "no_key": "Verschlüsselt ({kind}) für einen Schlüssel, der nicht auf diesem Gerät ist.",
       "not_downloaded": "Die Nachricht konnte nicht heruntergeladen werden. Verschlüsselung und Signatur wurden daher nicht geprüft.",
+      "partly_signed": "Nur ein Teil dieser Nachricht ist signiert; die Signatur gilt nicht für die ganze Nachricht",
       "save_key": "Schlüssel für {email} speichern",
       "save_key_failed": "Der Schlüssel konnte nicht gespeichert werden",
       "self_signed": "Das Zertifikat ist selbstsigniert und nicht von einer bekannten Stelle ausgestellt.",

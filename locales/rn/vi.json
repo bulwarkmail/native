@@ -563,6 +563,7 @@
       "locked": "Đã mã hóa ({kind}). Hãy mở khóa của bạn để đọc.",
       "no_key": "Đã mã hóa ({kind}) bằng một khóa không có trên thiết bị này.",
       "not_downloaded": "Không thể tải thư xuống nên chưa kiểm tra mã hóa và chữ ký của thư.",
+      "partly_signed": "Chỉ một phần của thư này được ký; chữ ký không bao gồm toàn bộ thư",
       "save_key": "Lưu khóa cho {email}",
       "save_key_failed": "Không thể lưu khóa",
       "self_signed": "Chứng chỉ tự ký, không do tổ chức cấp chứng chỉ đã biết phát hành.",

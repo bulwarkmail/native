@@ -1727,7 +1727,8 @@
       "trust_title": "Ai încredere în acest certificat?",
       "trust_message": "Mesajele semnate cu acest certificat vor apărea ca verificate când vin de la {emails}. Aplicația îl folosește și pentru a cripta mesajele către aceste adrese. Compară mai întâi amprenta cu expeditorul.\n\nSHA-256: {fingerprint}",
       "trust": "Am încredere",
-      "signer_unnamed": "Cheia sau certificatul semnatarului nu are o adresă de e-mail, așa că nu poate fi asociat cu expeditorul afișat la „De la”."
+      "signer_unnamed": "Cheia sau certificatul semnatarului nu are o adresă de e-mail, așa că nu poate fi asociat cu expeditorul afișat la „De la”.",
+      "partly_signed": "Doar o parte din acest mesaj este semnată; semnătura nu acoperă întregul mesaj"
     },
     "check_description": "Rulează pe acest dispozitiv toți algoritmii folosiți de PGP și S/MIME.",
     "check_run": "Rulați verificarea",

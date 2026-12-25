@@ -38,6 +38,11 @@ it('warns when a valid signature names no address', () => {
   }
 });
 
+it('warns when the signature covers only a part of the message', () => {
+  const rows = secureBannerRows({ kind: 'pgp', encrypted: false, decrypted: false, signature: 'valid', signerEmail: 'a@example.org', partlySigned: true }, t);
+  expect(rows.map((r) => [r.key, r.tone])).toEqual([['sig', 'warn'], ['partly', 'warn']]);
+});
+
 describe('an S/MIME signature', () => {
   const status = { kind: 'smime' as const, encrypted: false, decrypted: false, signature: 'valid' as const, signerEmail: 'a@example.org' };
 

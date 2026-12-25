@@ -1394,7 +1394,8 @@
       "trust_title": "Kas usaldada seda sertifikaati?",
       "trust_message": "Selle sertifikaadiga allkirjastatud kirjad kuvatakse kinnitatuna, kui need tulevad aadressilt {emails}. Rakendus krüpteerib sellega ka nendele aadressidele saadetavad kirjad. Võrrelge enne sõrmejälge saatjaga.\n\nSHA-256: {fingerprint}",
       "trust": "Usalda",
-      "signer_unnamed": "Allkirjastaja võtmel või sertifikaadil pole e-posti aadressi, seega ei saa seda seostada väljal „Saatja“ kuvatud saatjaga."
+      "signer_unnamed": "Allkirjastaja võtmel või sertifikaadil pole e-posti aadressi, seega ei saa seda seostada väljal „Saatja“ kuvatud saatjaga.",
+      "partly_signed": "Ainult osa sellest kirjast on allkirjastatud; allkiri ei kehti kogu kirja kohta"
     },
     "check_description": "Käivitab selles seadmes kõik algoritmid, mida PGP ja S/MIME kasutavad.",
     "check_run": "Käivita kontroll",

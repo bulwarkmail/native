@@ -1726,7 +1726,8 @@
       "trust_title": "信任此证书？",
       "trust_message": "使用此证书签名的邮件来自 {emails} 时将显示为已验证。应用还会用它加密发往这些地址的邮件。请先与发件人核对指纹。\n\nSHA-256：{fingerprint}",
       "trust": "信任",
-      "signer_unnamed": "签名者的密钥或证书没有邮箱地址，因此无法与“发件人”中显示的发件人对应。"
+      "signer_unnamed": "签名者的密钥或证书没有邮箱地址，因此无法与“发件人”中显示的发件人对应。",
+      "partly_signed": "此邮件仅部分内容已签名；签名并未涵盖整封邮件"
     },
     "check_description": "在此设备上运行 PGP 和 S/MIME 用到的所有算法。",
     "check_run": "运行检查",

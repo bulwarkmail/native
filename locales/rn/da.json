@@ -1724,7 +1724,8 @@
       "trust_title": "Stol på dette certifikat?",
       "trust_message": "Beskeder, der er signeret med dette certifikat, vises som bekræftede, når de kommer fra {emails}. Appen bruger det også til at kryptere beskeder til disse adresser. Sammenlign først fingeraftrykket med afsenderen.\n\nSHA-256: {fingerprint}",
       "trust": "Stol på",
-      "signer_unnamed": "Underskriverens nøgle eller certifikat har ingen e-mailadresse og kan derfor ikke knyttes til afsenderen vist under Fra."
+      "signer_unnamed": "Underskriverens nøgle eller certifikat har ingen e-mailadresse og kan derfor ikke knyttes til afsenderen vist under Fra.",
+      "partly_signed": "Kun en del af denne besked er signeret; signaturen dækker ikke hele beskeden"
     },
     "check_description": "Kører alle de algoritmer, PGP og S/MIME bruger, på denne enhed.",
     "check_run": "Kør kontrol",

@@ -1729,7 +1729,8 @@
       "trust_title": "Considerare attendibile questo certificato?",
       "trust_message": "I messaggi firmati con questo certificato risulteranno verificati quando provengono da {emails}. L’app lo usa anche per cifrare i messaggi a questi indirizzi. Confronta prima l’impronta digitale con il mittente.\n\nSHA-256: {fingerprint}",
       "trust": "Considera attendibile",
-      "signer_unnamed": "La chiave o il certificato del firmatario non contiene un indirizzo email, quindi non può essere associato al mittente mostrato in «Da»."
+      "signer_unnamed": "La chiave o il certificato del firmatario non contiene un indirizzo email, quindi non può essere associato al mittente mostrato in «Da».",
+      "partly_signed": "Solo una parte di questo messaggio è firmata; la firma non copre l’intero messaggio"
     },
     "check_description": "Esegue su questo dispositivo tutti gli algoritmi usati da PGP e S/MIME.",
     "check_run": "Avvia verifica",

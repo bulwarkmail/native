@@ -24,6 +24,16 @@ const input = (from: string, to: string): MimeMessageInput => ({
 const decode = (b: Uint8Array) => new TextDecoder().decode(b);
 const encode = (s: string) => new TextEncoder().encode(s);
 
+/** `raw` as one part of a multipart/mixed, with a file beside it. */
+function withFileBeside(raw: Uint8Array): Uint8Array {
+  const text = decode(raw);
+  const entity = text.slice(text.search(/^Content-Type:/m));
+  return encode([
+    'From: alice@example.org', 'MIME-Version: 1.0', 'Content-Type: multipart/mixed; boundary="outer"', '',
+    '--outer', entity, '--outer', 'Content-Type: application/pdf; name="other.pdf"', 'Content-Disposition: attachment; filename="other.pdf"', '', 'x', '--outer--', '',
+  ].join('\r\n'));
+}
+
 function pgpAccess(own: Array<{ id: string; publicKey: string; unlocked?: openpgp.PrivateKey }>, publics: string[]): SecureKeyAccess {
   return {
     pgpDecryptionKeys: () => own.flatMap((k) => (k.unlocked ? [k.unlocked] : [])),
@@ -103,6 +113,26 @@ describe('PGP/MIME', () => {
     });
     const res = await openSecureMessage(raw, 'mallory@example.org', pgpAccess([], [alice.publicKey]));
     expect(res?.status).toMatchObject({ signature: 'valid', signerMismatch: true });
+  }, 30_000);
+
+  it('says when the message has more than its signature covers', async () => {
+    const raw = await buildSecureMessage(input(alice.email, bob.email), { mode: 'pgp', sign: true, encrypt: false }, {
+      pgp: { signingKey: alice.unlocked },
+    });
+    const access = pgpAccess([], [alice.publicKey]);
+    expect((await openSecureMessage(raw, alice.email, access))?.status.partlySigned).toBeUndefined();
+    const beside = await openSecureMessage(withFileBeside(raw), alice.email, access);
+    expect(beside?.status).toMatchObject({ signature: 'valid', partlySigned: true });
+    expect(beside?.body).toBeNull();
+    // A third part inside the multipart/signed is not covered either.
+    const boundary = /boundary="([^"]+)"/.exec(decode(raw))![1];
+    const third = encode(decode(raw).replace(`--${boundary}--`, `--${boundary}\r\nContent-Type: application/pdf\r\n\r\nx\r\n--${boundary}--`));
+    expect((await openSecureMessage(third, alice.email, access))?.status).toMatchObject({ signature: 'valid', partlySigned: true });
+
+    const signed = await openpgp.sign({ message: await openpgp.createCleartextMessage({ text: 'signed in the clear' }), signingKeys: alice.unlocked }) as string;
+    const inline = (after: string) => encode(`From: ${alice.email}\r\nContent-Type: text/plain\r\n\r\n${signed.replace(/\r?\n/g, '\r\n')}${after}`);
+    expect((await openSecureMessage(inline(''), alice.email, access))?.status.partlySigned).toBeUndefined();
+    expect((await openSecureMessage(inline('\r\nmore text\r\n'), alice.email, access))?.status).toMatchObject({ signature: 'valid', partlySigned: true });
   }, 30_000);
 
   it('says when the key that signed names no address', async () => {
@@ -284,6 +314,14 @@ describe('S/MIME', () => {
     const bad = await openSecureMessage(encode(text.replace('Hallo Welt', 'Hallo Wels')), alice.email, smimeAccess([]));
     expect(bad?.status.signature).toBe('invalid');
     expect(bad?.status.error).toMatch(/digest|does not match/i);
+  }, 30_000);
+
+  it('says when the message has more than its signature covers', async () => {
+    const raw = await buildSecureMessage(input(alice.email, bob.email), { mode: 'smime', sign: true, encrypt: false }, { smime: { signer: signer(alice) } });
+    expect((await openSecureMessage(raw, alice.email, smimeAccess([])))?.status.partlySigned).toBeUndefined();
+    const res = await openSecureMessage(withFileBeside(raw), alice.email, smimeAccess([]));
+    expect(res?.status).toMatchObject({ signature: 'valid', partlySigned: true });
+    expect(res?.body).toBeNull();
   }, 30_000);
 
   it('checks the signature against the certificate the signer info names, whichever comes first', async () => {

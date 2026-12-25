@@ -247,11 +247,12 @@ const ARMOR_SIGNED = /-----BEGIN PGP SIGNED MESSAGE-----[\s\S]+?-----END PGP SIG
 const ARMOR_SIGNATURE = /-----BEGIN PGP SIGNATURE-----[\s\S]+?-----END PGP SIGNATURE-----/;
 const ARMOR_PUBKEY = /-----BEGIN PGP PUBLIC KEY BLOCK-----[\s\S]+?-----END PGP PUBLIC KEY BLOCK-----/;
 
+/** `whole`: the message has no parts or text beside the encrypted or signed ones. */
 export type PgpDetection =
-  | { kind: 'pgp-mime-encrypted'; ciphertext: string }
-  | { kind: 'pgp-mime-signed'; signedBytes: Uint8Array; signature: string }
-  | { kind: 'inline-encrypted'; ciphertext: string }
-  | { kind: 'inline-signed'; cleartext: string }
+  | { kind: 'pgp-mime-encrypted'; ciphertext: string; whole: boolean }
+  | { kind: 'pgp-mime-signed'; signedBytes: Uint8Array; signature: string; whole: boolean }
+  | { kind: 'inline-encrypted'; ciphertext: string; whole: boolean }
+  | { kind: 'inline-signed'; cleartext: string; whole: boolean }
   | { kind: 'none' };
 
 function extract(re: RegExp, text: string): string {
@@ -276,7 +277,7 @@ export function detectPgp(raw: Uint8Array): PgpDetection {
   if (encrypted) {
     const part = encrypted.children.find((p) => ARMOR_MESSAGE.test(p.body)) ?? encrypted.children[1];
     const ciphertext = part ? extract(ARMOR_MESSAGE, part.cte === 'base64' || part.cte === 'quoted-printable' ? bytesToBinary(decodeBody(part)) : part.body) : '';
-    if (ciphertext) return { kind: 'pgp-mime-encrypted', ciphertext };
+    if (ciphertext) return { kind: 'pgp-mime-encrypted', ciphertext, whole: encrypted === root && encrypted.children.length === 2 };
   }
 
   const signed = findNode(root, (n) => n.type === 'multipart/signed' && /pgp-signature/i.test(n.params.protocol || ''));
@@ -284,21 +285,28 @@ export function detectPgp(raw: Uint8Array): PgpDetection {
     const sigPart = signed.children.find((p) => p.type === 'application/pgp-signature');
     const signature = sigPart ? extract(ARMOR_SIGNATURE, bytesToBinary(decodeBody(sigPart))) : '';
     if (signature) {
-      return { kind: 'pgp-mime-signed', signedBytes: binaryToBytes(signed.children[0].raw), signature };
+      return { kind: 'pgp-mime-signed', signedBytes: binaryToBytes(signed.children[0].raw), signature, whole: signed === root && signed.children.length === 2 };
     }
   }
 
   // Inline PGP: armor inside a text part (decoded: quoted-printable turns the
   // armor's '=' checksum line into '=3D').
   const texts: string[] = [];
+  let leaves = 0;
   const collect = (n: MimeNode) => {
     if (n.children.length) n.children.forEach(collect);
-    else if (n.type === 'text/plain') texts.push(decodedText(n));
+    else {
+      leaves++;
+      if (n.type === 'text/plain') texts.push(decodedText(n));
+    }
   };
   collect(root);
   for (const text of texts) {
-    if (ARMOR_MESSAGE.test(text)) return { kind: 'inline-encrypted', ciphertext: extract(ARMOR_MESSAGE, text) };
-    if (ARMOR_SIGNED.test(text)) return { kind: 'inline-signed', cleartext: extract(ARMOR_SIGNED, text) };
+    const whole = (armor: string) => leaves === 1 && text.trim() === armor;
+    const ciphertext = extract(ARMOR_MESSAGE, text);
+    if (ciphertext) return { kind: 'inline-encrypted', ciphertext, whole: whole(ciphertext) };
+    const cleartext = extract(ARMOR_SIGNED, text);
+    if (cleartext) return { kind: 'inline-signed', cleartext, whole: whole(cleartext) };
   }
   return { kind: 'none' };
 }

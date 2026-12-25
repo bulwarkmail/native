@@ -768,6 +768,7 @@
       "locked": "Encrypted ({kind}). Unlock your key to read it.",
       "no_key": "Encrypted ({kind}) to a key that is not on this device.",
       "not_downloaded": "The message could not be downloaded, so its encryption and signature were not checked.",
+      "partly_signed": "Part of this message is signed; the signature does not cover the whole message",
       "save_key": "Save key for {email}",
       "save_key_failed": "Could not save the key",
       "self_signed": "The certificate is self-signed, not issued by a known authority.",
