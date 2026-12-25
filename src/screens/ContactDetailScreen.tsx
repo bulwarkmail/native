@@ -99,6 +99,10 @@ function genderLabel(value: string, t: TranslateFn): string {
   switch (value) {
     case 'masculine': return t('contacts.detail.gender_masculine', 'Male');
     case 'feminine': return t('contacts.detail.gender_feminine', 'Female');
+    case 'neuter': return t('contacts.detail.gender_neuter', 'Neuter');
+    case 'common': return t('contacts.detail.gender_common', 'Common');
+    case 'animate': return t('contacts.detail.gender_animate', 'Animate');
+    case 'inanimate': return t('contacts.detail.gender_inanimate', 'Inanimate');
     case 'other': return t('contacts.detail.gender_other', 'Other');
     case 'none': return t('contacts.detail.gender_none', 'Not applicable');
     case 'unknown': return t('contacts.detail.gender_unknown', 'Unknown');
