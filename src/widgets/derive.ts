@@ -5,8 +5,14 @@
 import { addDays, startOfDay } from './format';
 import type { EventItem, TaskItem, WidgetSnapshot } from './snapshot';
 import type { FirstDayOfWeek } from '../stores/settings-store';
+import { toZonedDisplayDate } from '../lib/calendar-timezone';
 
 const DAY = 86400000;
+
+/** `now` as the calendar shows it: what event and task times are compared with. */
+export function calendarNow(s: Pick<WidgetSnapshot, 'calendarTimeZone'>, now: number): number {
+  return s.calendarTimeZone ? toZonedDisplayDate(new Date(now), s.calendarTimeZone).getTime() : now;
+}
 
 /** Events overlapping [dayStart, dayStart + 1 day), all-day first, then by start. */
 export function eventsOnDay(events: EventItem[], dayStart: number): EventItem[] {

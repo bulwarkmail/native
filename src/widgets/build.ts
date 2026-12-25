@@ -13,6 +13,7 @@ import { CAPABILITIES, type CalendarEvent, type ContactCard, type FileNode } fro
 import { generateAccountId } from '../lib/account-utils';
 import { generateEmailAvatarColor, getEmailInitials } from '../lib/avatar-utils';
 import { getEventEndDate, getEventStartDate, ownEventColor } from '../lib/calendar-utils';
+import { fromDisplayDate, getDeviceTimeZone, getEffectiveTimeZone, toDisplayDate } from '../lib/calendar-timezone';
 import { getUserParticipantId, getUserStatus } from '../lib/calendar-participants';
 import { getBirthday, getContactDisplayName, getDateParts } from '../lib/contact-utils';
 import { notificationLocale } from '../lib/push-background-task';
@@ -204,15 +205,22 @@ async function buildCalendar(
   const visible = calendars.filter((c) => !hiddenCalendarIds.includes(c.id));
   const byId = new Map(calendars.map((c) => [c.id, { name: c.name, color: c.color }]));
 
-  const first = new Date(now);
+  // Events come as display dates, so the range and "over" go by them too.
+  const shownNow = toDisplayDate(new Date(now)).getTime();
+  const first = new Date(shownNow);
   first.setDate(1);
   const rangeStart = startOfWeek(first.getTime(), useSettingsStore.getState().calendarFirstDayOfWeek);
-  const rangeEnd = Math.max(addDays(startOfDay(now), 36), addDays(rangeStart, 42));
+  const rangeEnd = Math.max(addDays(startOfDay(shownNow), 36), addDays(rangeStart, 42));
   let raw: CalendarEvent[];
   try {
     raw = visible.length === 0
       ? []
-      : await loadEventsInRange(calendars, visible.map((c) => c.id), new Date(rangeStart).toISOString(), new Date(rangeEnd).toISOString());
+      : await loadEventsInRange(
+        calendars,
+        visible.map((c) => c.id),
+        fromDisplayDate(new Date(rangeStart)).toISOString(),
+        fromDisplayDate(new Date(rangeEnd)).toISOString(),
+      );
   } catch (err) {
     console.warn('[widgets] calendar refresh failed', err);
     return { ...previous.calendar, birthdays: await buildBirthdays(now) };
@@ -232,7 +240,7 @@ async function buildCalendar(
     const key = e.originalId || e.id;
     if (!participantId || seen.has(key)) continue;
     const item = toEventItem(e, byId, selfEmails, accountId);
-    if (item.end < now) continue;
+    if (item.end < shownNow) continue;
     seen.add(key);
     invitations.push({ ...item, participantId });
   }
@@ -472,6 +480,9 @@ async function buildSnapshot(previous: WidgetSnapshot): Promise<WidgetSnapshot> 
     next.files = files;
     next.mail.scheduled = scheduled;
     next.appDataAt = now;
+    // The zone those times were made in.
+    const zone = getEffectiveTimeZone();
+    next.calendarTimeZone = zone === getDeviceTimeZone() ? undefined : zone;
   }
   next.images = await avatarImages(next, useSettingsStore.getState().senderFavicons);
   return next;

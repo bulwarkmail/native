@@ -82,6 +82,7 @@ export function startWidgetSync(): () => void {
         state.theme !== prev.theme
         || state.timeFormat !== prev.timeFormat
         || state.calendarFirstDayOfWeek !== prev.calendarFirstDayOfWeek
+        || state.calendarTimeZone !== prev.calendarTimeZone
         || state.enableCalendarTasks !== prev.enableCalendarTasks
         || state.widgetOpacity !== prev.widgetOpacity
         || state.widgetOpacities !== prev.widgetOpacities

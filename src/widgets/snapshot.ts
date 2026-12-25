@@ -91,6 +91,7 @@ export interface EventParticipant {
   color: string;
 }
 
+/** Times are display dates, see WidgetSnapshot.calendarTimeZone. */
 export interface EventItem {
   /** Store id (occurrence-specific for a recurring series). */
   id: string;
@@ -136,6 +137,7 @@ export interface TaskItem {
   accountId?: string;
   jmapAccountId?: string;
   title: string;
+  /** A display date, see WidgetSnapshot.calendarTimeZone. */
   due?: number;
   /** false for date-only due dates. */
   dueHasTime: boolean;
@@ -202,6 +204,12 @@ export interface WidgetSnapshot {
   hour12: boolean;
   /** First day of the week, 0 = Sunday, 1 = Monday, 6 = Saturday. */
   weekStart: FirstDayOfWeek;
+  /**
+   * The calendar's time zone while it is not the phone's: event and task
+   * times are display dates in it (lib/calendar-timezone), and are compared
+   * with calendarNow (./derive.ts), not with the clock.
+   */
+  calendarTimeZone?: string;
   accounts: AccountSummary[];
   /** The signed-in account the single-account widgets show. */
   activeAccountId: string | null;

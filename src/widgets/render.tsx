@@ -9,6 +9,7 @@ import {
   type WidgetRepresentation,
 } from 'react-native-android-widget';
 import catalog from './catalog.json';
+import { calendarNow } from './derive';
 import { makeFmt } from './format';
 import { loadLocal } from './local-state';
 import { Placeholder, Surface } from './primitives';
@@ -76,6 +77,13 @@ const NEEDS_APP = new Set([
   'RecentFilesWidget',
 ]);
 
+// Widgets that show nothing but events and tasks, whose times are on the
+// calendar's clock. The date and birthday widgets go by the phone's.
+const ON_CALENDAR_CLOCK = new Set([
+  'AgendaWidget', 'WeekWidget', 'MonthWidget', 'TodayEventsWidget', 'NextEventWidget', 'DateNextWidget', 'UpNextWidget',
+  'InvitationsWidget', 'FreeTimeWidget', 'TasksWidget', 'TaskProgressWidget', 'CountdownWidget',
+]);
+
 function draw(
   name: string,
   s: WidgetSnapshot,
@@ -120,7 +128,9 @@ function draw(
     }
   }
   try {
-    return layout({ s, p, f, now, width: info.width, height: info.height, widgetId: info.widgetId, local });
+    const calNow = calendarNow(s, now);
+    const clock = ON_CALENDAR_CLOCK.has(name) ? calNow : now;
+    return layout({ s, p, f, now: clock, calendarNow: calNow, width: info.width, height: info.height, widgetId: info.widgetId, local });
   } catch (err) {
     console.warn(`[widgets] ${name} failed to draw`, err);
     return (

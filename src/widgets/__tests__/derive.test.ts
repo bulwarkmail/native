@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   agendaDays,
   busyBlocks,
+  calendarNow,
   countdownTarget,
   dueKind,
   eventsOnDay,
@@ -46,6 +47,14 @@ describe('calendar views', () => {
     expect(nextEvent(EVENTS, NOW)?.event.id).toBe('standup');
     expect(nextEvent(EVENTS, NOW)?.running).toBe(false);
     expect(nextEvent(EVENTS, at(28, 9, 45))?.running).toBe(true);
+  });
+
+  it('compares events with the clock of the calendar when that is not the phone\'s', () => {
+    // 09:05 in New York, whatever the phone's zone is.
+    const now = calendarNow({ calendarTimeZone: 'America/New_York' }, Date.parse('2026-09-28T13:05:00Z'));
+    expect(now).toBe(NOW);
+    expect(nextEvent(EVENTS, now)?.running).toBe(false);
+    expect(calendarNow({}, 1234)).toBe(1234);
   });
 
   it('lists a day with all-day events first', () => {
