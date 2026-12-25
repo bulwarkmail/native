@@ -151,7 +151,7 @@ export function FolderSettings() {
           ? allMailboxes.find((m) => m.id === parentId)?.originalId ?? parentId
           : null;
         await createMailbox(
-          { name, parentId: raw, ...(draftRole !== NO_ROLE ? { role: draftRole } : {}) },
+          { name, parentId: raw, ...(!accountId && draftRole !== NO_ROLE ? { role: draftRole } : {}) },
           accountId,
         );
       } else if (editor?.kind === 'edit') {
@@ -331,7 +331,7 @@ export function FolderSettings() {
                   <Text style={styles.fieldLabel}>{t('settings.folders.account', 'Account')}</Text>
                   <Select
                     value={draftAccount}
-                    onChange={(v) => { setDraftAccount(v); setDraftParent(NO_PARENT); }}
+                    onChange={(v) => { setDraftAccount(v); setDraftParent(NO_PARENT); setDraftRole(NO_ROLE); }}
                     options={[
                       { value: OWN_ACCOUNT, label: t('settings.folders.own_account', 'My folders') },
                       ...sharedAccounts.map((a) => ({ value: a.id, label: a.name })),
