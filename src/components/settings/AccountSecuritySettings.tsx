@@ -453,7 +453,8 @@ function TotpSection({ enabled, onChanged }: { enabled: boolean; onChanged: () =
     if (!password) { setError(t('settings.security.two_factor.password_required', "Enter your current password.")); return; }
     if (!otpCode.trim()) { setError(t('settings.security.two_factor.code_required', "Enter the 6-digit code from your app.")); return; }
     setSaving(true);
-    const passwordSession = !jmapClient.usesBearerAuth;
+    // An app password keeps working without a code, and so do tokens.
+    const passwordSession = jmapClient.signsInWith(password);
     const accountId = useAuthStore.getState().activeAccountId;
     try {
       stay();

@@ -316,6 +316,14 @@ export class JMAPClient {
     return !!this.credentials?.accessToken;
   }
 
+  /**
+   * Whether requests are signed in with `password` itself: not with a token,
+   * nor with an app password, which QR pairing hands out.
+   */
+  signsInWith(password: string): boolean {
+    return !!this.credentials && !this.credentials.accessToken && this.credentials.password === password;
+  }
+
   // A pasted access token, as opposed to an OAuth bundle (which always names
   // the token endpoint it renews at).
   get usesPastedToken(): boolean {

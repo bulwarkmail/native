@@ -350,6 +350,11 @@ describe('JMAPClient', () => {
         .rejects.toThrow(AuthenticationError);
     });
 
+    it('knows the account password from an app password', () => {
+      expect(client.signsInWith('pass')).toBe(true);
+      expect(client.signsInWith('another')).toBe(false);
+    });
+
     it('ends the session when the server asks for a two-factor code', async () => {
       const onAuthFailure = vi.fn();
       client.onAuthFailure(onAuthFailure);
