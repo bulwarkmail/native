@@ -4,7 +4,9 @@ import java.util.concurrent.ConcurrentHashMap
 
 /**
  * Where an account's ring of notified message ids is kept
- * (`push:notifiedIds:v1:<accountId>`, newest first).
+ * (`push:notifiedIds:v1:<accountId>`, newest first). A message of a group or
+ * shared mailbox, which only the push task notifies, is in it as
+ * `<JMAP account id>/<message id>`.
  */
 internal interface NotifiedIdsStore {
     fun read(accountId: String): List<String>

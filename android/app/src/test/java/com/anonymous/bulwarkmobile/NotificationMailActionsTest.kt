@@ -211,6 +211,20 @@ class NotificationMailActionsTest {
         assertNull(BulwarkNativePushFetcher.loginEntry(entries, "c", "carl@one.example.org"))
     }
 
+    @Test
+    fun `messages with the same id in different accounts get a notification each`() {
+        val own = BulwarkNativePushFetcher.mailNotificationId("m1", "c", "ada@one.example.org")
+        assertEquals("mail:m1:c:ada@one.example.org", own)
+        assertEquals(
+            3,
+            setOf(
+                own,
+                BulwarkNativePushFetcher.mailNotificationId("m1", "c", "bea@two.example.net"),
+                BulwarkNativePushFetcher.mailNotificationId("m1", "team", "ada@one.example.org"),
+            ).size,
+        )
+    }
+
     // ─── Client certificate on the native lookup (#3) ────────────────────
 
     private fun systemSsl(): Pair<javax.net.ssl.SSLSocketFactory, X509TrustManager> {

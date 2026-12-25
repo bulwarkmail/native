@@ -269,6 +269,14 @@ object BulwarkNativePushFetcher {
     fun optedOutKeyFor(accountId: String): String =
         OPTED_OUT_PREFIX + accountId
 
+    /**
+     * The tag of a message's notification: message ids are unique only within
+     * a JMAP account, and account ids only within a server. The same as
+     * mailNotificationId in src/lib/push-background-task.ts.
+     */
+    fun mailNotificationId(emailId: String, jmapAccountId: String, accountId: String): String =
+        "mail:$emailId:$jmapAccountId:$accountId"
+
     fun parseNotifiedIds(notifiedIdsJson: String?, legacyLastNotifiedId: String?): List<String> {
         if (!notifiedIdsJson.isNullOrBlank()) {
             try {
@@ -1549,7 +1557,7 @@ object BulwarkNativePushFetcher {
 
                         val shown = BulwarkFcmModule.postNotificationNatively(
                             context = context,
-                            notificationId = "mail:${email.id}",
+                            notificationId = mailNotificationId(email.id, jmapAccountId, localAccountId),
                             title = title,
                             body = displaySubject,
                             preview = email.preview.ifBlank { null },

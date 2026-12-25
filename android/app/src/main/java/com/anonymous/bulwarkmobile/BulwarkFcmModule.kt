@@ -129,7 +129,8 @@ class BulwarkFcmModule(reactContext: ReactApplicationContext)
         }
         // The account and messages a notification for no one message stands
         // for (the account's, without content): it carries no accountId, so
-        // that a tap opens the app as it is.
+        // that a tap opens the app as it is. Also what a message of a group
+        // or shared mailbox is recorded as (NotifiedIdsStore).
         val notified = options.takeIf { it.hasKey("notified") }?.getMap("notified")
         val notifiedAccountId = notified?.getString("accountId") ?: accountId
         val notifiedIds = notified?.getArray("ids")?.toArrayList()?.filterIsInstance<String>()
