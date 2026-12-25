@@ -6,6 +6,7 @@ import {
   FlatList,
   Image,
   Modal,
+  Platform,
   Pressable,
   RefreshControl,
   ScrollView,
@@ -101,6 +102,7 @@ import {
 import { NO_FILES_PLACES, useFilesPlacesStore } from '../stores/files-places-store';
 import { usePendingFilesLink, type FilesLink } from '../navigation/pending-files-link';
 import { MODAL_ORIENTATIONS } from '../lib/modal-orientations';
+import { createAfterDismissQueue } from '../lib/after-modal-dismiss';
 import { OrgAnnouncementBanner } from '../components/OrgAnnouncementBanner';
 import { OfflineBanner } from '../components/OfflineBanner';
 import { friendlyLoadError } from '../lib/friendly-error';
@@ -1732,50 +1734,22 @@ export default function FilesScreen() {
         sharingEnabled={sharingEnabled}
         t={t}
         onClose={() => setActionsTarget(null)}
-        onPreview={(r) => {
-          setActionsTarget(null);
-          openPreview(r);
-        }}
-        onOpenWith={(r) => {
-          setActionsTarget(null);
-          void openFileWith(r);
-        }}
-        onDownload={(r) => {
-          setActionsTarget(null);
-          void downloadFile(r);
-        }}
-        onShare={(r) => {
-          setActionsTarget(null);
-          setShareTarget(r);
-        }}
-        onMove={(r) => {
-          setActionsTarget(null);
-          setMoveTarget(r);
-        }}
-        onDuplicate={(r) => {
-          setActionsTarget(null);
-          void duplicateFile(r);
-        }}
+        onPreview={openPreview}
+        onOpenWith={(r) => void openFileWith(r)}
+        onDownload={(r) => void downloadFile(r)}
+        onShare={setShareTarget}
+        onMove={setMoveTarget}
+        onDuplicate={(r) => void duplicateFile(r)}
         onRename={(r) => {
-          setActionsTarget(null);
           setRenameTarget(r);
           setRenameValue(r.displayName);
         }}
-        onDelete={(r) => {
-          setActionsTarget(null);
-          requestDelete([r]);
-        }}
-        onRestore={(r) => {
-          setActionsTarget(null);
-          void restoreRows([r]);
-        }}
+        onDelete={(r) => requestDelete([r])}
+        onRestore={(r) => void restoreRows([r])}
         starred={actionsTarget && isFolder(actionsTarget) && !actionsTarget.trash
           ? places.favorites.includes(folderPathFor(actionsTarget.id) ?? '')
           : null}
-        onToggleStar={(r) => {
-          setActionsTarget(null);
-          toggleStar(r);
-        }}
+        onToggleStar={toggleStar}
       />
 
       <FolderPickerSheet
@@ -2013,17 +1987,39 @@ interface ActionsSheetProps {
   onToggleStar: (r: FileRow) => void;
 }
 
+/**
+ * What a menu shows: the last value it was opened with, kept while the menu
+ * slides out.
+ */
+function useLastShown<T>(value: T | null): T | null {
+  const last = useRef(value);
+  if (value) last.current = value;
+  return last.current;
+}
+
+/**
+ * The menu of a row. It closes first and then runs what was picked: a dialog
+ * or sheet the action opens only shows on iOS once this one is gone.
+ */
 function ActionsSheet({
-  target, access, sharingEnabled, t, onClose, onPreview, onOpenWith, onDownload, onShare, onMove, onDuplicate, onRename, onDelete,
-  onRestore, starred, onToggleStar,
+  target: openTarget, access: openAccess, sharingEnabled, t, onClose, onPreview, onOpenWith, onDownload, onShare, onMove, onDuplicate,
+  onRename, onDelete, onRestore, starred: openStarred, onToggleStar,
 }: ActionsSheetProps) {
+  const visible = openTarget != null;
+  const shown = useLastShown(openTarget && openAccess ? { target: openTarget, access: openAccess, starred: openStarred } : null);
+  const afterDismiss = useRef(createAfterDismissQueue(Platform.OS)).current;
   // Centred on a wide window, clear of side insets in landscape.
   const sheetInsets = useSheetInsets();
-  const bottomInset = useSheetBottomInset(!!target);
+  const bottomInset = useSheetBottomInset(visible);
   const formatModified = useFormatModified();
   const c = useColors();
   const styles = React.useMemo(() => makeSheetStyles(c), [c]);
-  if (!target || !access) return null;
+  if (!shown) return null;
+  const { target, access, starred } = shown;
+  const pick = (action: (r: FileRow) => void) => () => {
+    onClose();
+    afterDismiss.run(() => action(target));
+  };
   const isDir = isFolder(target);
   // A symlink (Stalwart 1.0) has no content: it can be renamed, moved and
   // deleted, but not previewed, opened, downloaded, duplicated or shared.
@@ -2037,7 +2033,7 @@ function ActionsSheet({
   // A deleted item can be restored, looked at or deleted for good, nothing else.
   if (target.trash) {
     return (
-      <Modal supportedOrientations={MODAL_ORIENTATIONS} visible transparent animationType="slide" onRequestClose={onClose}>
+      <Modal supportedOrientations={MODAL_ORIENTATIONS} visible={visible} transparent animationType="slide" onRequestClose={onClose} onDismiss={afterDismiss.flush}>
         <TouchableWithoutFeedback accessible={false} onPress={onClose}>
           <View style={[styles.backdrop, { paddingLeft: sheetInsets.left, paddingRight: sheetInsets.right }]}>
             <TouchableWithoutFeedback accessible={false}>
@@ -2052,23 +2048,23 @@ function ActionsSheet({
                     modified ? `${t('files.deleted', 'Deleted')} ${formatModified(modified)}` : null,
                   ].filter(Boolean).join(' · ')}
                 </Text>
-                <Pressable style={styles.action} onPress={() => onRestore(target)}>
+                <Pressable style={styles.action} onPress={pick(onRestore)}>
                   <Restore size={18} color={c.text} />
                   <Text style={styles.actionLabel}>{t('files.restore', 'Restore')}</Text>
                 </Pressable>
                 {isFile && canPreviewInApp(target) ? (
-                  <Pressable style={styles.action} onPress={() => onPreview(target)}>
+                  <Pressable style={styles.action} onPress={pick(onPreview)}>
                     <Eye size={18} color={c.text} />
                     <Text style={styles.actionLabel}>{t('files.preview', 'Preview')}</Text>
                   </Pressable>
                 ) : null}
                 {isFile ? (
-                  <Pressable style={styles.action} onPress={() => onDownload(target)}>
+                  <Pressable style={styles.action} onPress={pick(onDownload)}>
                     <Download size={18} color={c.text} />
                     <Text style={styles.actionLabel}>{t('files.download', 'Download')}</Text>
                   </Pressable>
                 ) : null}
-                <Pressable style={styles.action} onPress={() => onDelete(target)}>
+                <Pressable style={styles.action} onPress={pick(onDelete)}>
                   <Trash2 size={18} color={c.error} />
                   <Text style={[styles.actionLabel, { color: c.error }]}>{t('files.delete_forever', 'Delete permanently')}</Text>
                 </Pressable>
@@ -2080,7 +2076,7 @@ function ActionsSheet({
     );
   }
   return (
-    <Modal supportedOrientations={MODAL_ORIENTATIONS} visible transparent animationType="slide" onRequestClose={onClose}>
+    <Modal supportedOrientations={MODAL_ORIENTATIONS} visible={visible} transparent animationType="slide" onRequestClose={onClose} onDismiss={afterDismiss.flush}>
       <TouchableWithoutFeedback accessible={false} onPress={onClose}>
         <View style={[styles.backdrop, { paddingLeft: sheetInsets.left, paddingRight: sheetInsets.right }]}>
           <TouchableWithoutFeedback accessible={false}>
@@ -2098,55 +2094,55 @@ function ActionsSheet({
                 ].filter(Boolean).join(' · ')}
               </Text>
               {isFile && canPreviewInApp(target) ? (
-                <Pressable style={styles.action} onPress={() => onPreview(target)}>
+                <Pressable style={styles.action} onPress={pick(onPreview)}>
                   <Eye size={18} color={c.text} />
                   <Text style={styles.actionLabel}>{t('files.preview', 'Preview')}</Text>
                 </Pressable>
               ) : null}
               {isFile ? (
-                <Pressable style={styles.action} onPress={() => onOpenWith(target)}>
+                <Pressable style={styles.action} onPress={pick(onOpenWith)}>
                   <ExternalLink size={18} color={c.text} />
                   <Text style={styles.actionLabel}>{t('files.open_with', 'Open with…')}</Text>
                 </Pressable>
               ) : null}
               {isFile ? (
-                <Pressable style={styles.action} onPress={() => onDownload(target)}>
+                <Pressable style={styles.action} onPress={pick(onDownload)}>
                   <Download size={18} color={c.text} />
                   <Text style={styles.actionLabel}>{t('files.download', 'Download')}</Text>
                 </Pressable>
               ) : null}
               {starred !== null ? (
-                <Pressable style={styles.action} onPress={() => onToggleStar(target)}>
+                <Pressable style={styles.action} onPress={pick(onToggleStar)}>
                   <Star size={18} color={starred ? c.starred : c.text} fill={starred ? c.starred : 'transparent'} />
                   <Text style={styles.actionLabel}>{starred ? t('files.unstar', 'Remove star') : t('files.star', 'Star')}</Text>
                 </Pressable>
               ) : null}
               {canShare ? (
-                <Pressable style={styles.action} onPress={() => onShare(target)}>
+                <Pressable style={styles.action} onPress={pick(onShare)}>
                   <Share size={18} color={c.text} />
                   <Text style={styles.actionLabel}>{t('files.sharing_access', 'Sharing & access')}</Text>
                 </Pressable>
               ) : null}
               {access.move ? (
-                <Pressable style={styles.action} onPress={() => onMove(target)}>
+                <Pressable style={styles.action} onPress={pick(onMove)}>
                   <FolderInput size={18} color={c.text} />
                   <Text style={styles.actionLabel}>{t('files.move_to', 'Move to…')}</Text>
                 </Pressable>
               ) : null}
               {access.duplicate && !isSymlink(target) ? (
-                <Pressable style={styles.action} onPress={() => onDuplicate(target)}>
+                <Pressable style={styles.action} onPress={pick(onDuplicate)}>
                   <Copy size={18} color={c.text} />
                   <Text style={styles.actionLabel}>{t('files.duplicate', 'Duplicate')}</Text>
                 </Pressable>
               ) : null}
               {access.rename ? (
-                <Pressable style={styles.action} onPress={() => onRename(target)}>
+                <Pressable style={styles.action} onPress={pick(onRename)}>
                   <CursorText size={18} color={c.text} />
                   <Text style={styles.actionLabel}>{t('files.rename', 'Rename')}</Text>
                 </Pressable>
               ) : null}
               {access.delete ? (
-                <Pressable style={styles.action} onPress={() => onDelete(target)}>
+                <Pressable style={styles.action} onPress={pick(onDelete)}>
                   <Trash2 size={18} color={c.error} />
                   <Text style={[styles.actionLabel, { color: c.error }]}>{t('files.delete', 'Delete')}</Text>
                 </Pressable>
@@ -2173,30 +2169,33 @@ interface PlaceMenu {
 
 /**
  * The actions of a starred folder or a recent file, with a Cancel row. Back
- * and a tap outside close it too.
+ * and a tap outside close it too. As in ActionsSheet, it closes before the
+ * action runs.
  */
 function PlaceActionsSheet({ menu, t, onClose }: { menu: PlaceMenu | null; t: Translate; onClose: () => void }) {
   // Centred on a wide window, clear of side insets in landscape.
   const sheetInsets = useSheetInsets();
   const bottomInset = useSheetBottomInset(!!menu);
+  const shown = useLastShown(menu);
+  const afterDismiss = useRef(createAfterDismissQueue(Platform.OS)).current;
   const c = useColors();
   const styles = React.useMemo(() => makeSheetStyles(c), [c]);
-  if (!menu) return null;
+  if (!shown) return null;
   return (
-    <Modal supportedOrientations={MODAL_ORIENTATIONS} visible transparent animationType="slide" onRequestClose={onClose}>
+    <Modal supportedOrientations={MODAL_ORIENTATIONS} visible={!!menu} transparent animationType="slide" onRequestClose={onClose} onDismiss={afterDismiss.flush}>
       <TouchableWithoutFeedback accessible={false} onPress={onClose}>
         <View style={[styles.backdrop, { paddingLeft: sheetInsets.left, paddingRight: sheetInsets.right }]}>
           <TouchableWithoutFeedback accessible={false}>
             <View style={[styles.sheet, { paddingBottom: spacing.xxl + bottomInset }]}>
-              <Text style={styles.sheetTitle} numberOfLines={1}>{menu.title}</Text>
-              {menu.actions.map((a) => {
+              <Text style={styles.sheetTitle} numberOfLines={1}>{shown.title}</Text>
+              {shown.actions.map((a) => {
                 const Icon = a.icon;
                 return (
                   <Pressable
                     key={a.key}
                     style={styles.action}
                     accessibilityRole="button"
-                    onPress={() => { onClose(); a.onPress(); }}
+                    onPress={() => { onClose(); afterDismiss.run(a.onPress); }}
                   >
                     <Icon size={18} color={c.text} />
                     <Text style={styles.actionLabel}>{a.label}</Text>
