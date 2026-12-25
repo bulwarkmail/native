@@ -188,6 +188,44 @@ describe('contacts-store', () => {
     });
   });
 
+  describe('a change while the list loads', () => {
+    // A load whose answer was read before the change, then one read after it.
+    function loading(before: ContactCard[], after: ContactCard[]) {
+      let answer: () => void = () => {};
+      mockGetAllContacts
+        .mockReturnValueOnce(new Promise((r) => { answer = () => r(before); }))
+        .mockResolvedValueOnce(after);
+      const done = useContactsStore.getState().fetchContacts();
+      return { finish: async () => { answer(); await done; } };
+    }
+    beforeEach(() => {
+      useContactsStore.setState({ addressBooks: [{ id: 'ab-1', name: 'Personal' } as AddressBook], contacts: [card('c1')] });
+    });
+
+    it('is loaded after it when it comes from the server', async () => {
+      const load = loading([card('c1')], [card('c1'), card('c2')]);
+      const change = useContactsStore.getState().handleStateChange({
+        '@type': 'StateChange', changed: { 'acc-1': { ContactCard: 's2' } },
+      });
+      await load.finish();
+      await change;
+      expect(useContactsStore.getState().contacts.map((c) => c.id)).toEqual(['c1', 'c2']);
+      expect(mockGetAllContacts).toHaveBeenCalledTimes(2);
+    });
+
+    it('keeps a contact created here in the list', async () => {
+      const load = loading([card('c1')], [card('c1'), card('c2')]);
+      mockCreateContact.mockResolvedValueOnce(card('c2'));
+      await useContactsStore.getState().createContact({}, 'ab-1');
+      const seen: string[][] = [];
+      const off = useContactsStore.subscribe((s) => { seen.push(s.contacts.map((c) => c.id)); });
+      await load.finish();
+      off();
+      expect(seen.every((ids) => ids.includes('c2'))).toBe(true);
+      expect(mockGetAllContacts).toHaveBeenCalledTimes(2);
+    });
+  });
+
   describe('fetchContactsIfStale (PF6)', () => {
     afterEach(() => {
       vi.useRealTimers();

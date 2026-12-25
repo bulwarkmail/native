@@ -373,6 +373,8 @@ export function normalizeSuggestions(results: RecipientSuggestion[]): RecipientS
 let addressBooksPromise: Promise<void> | null = null;
 let contactsPromise: Promise<void> | null = null;
 let trustedSendersPromise: Promise<void> | null = null;
+/** The contacts changed, here or on the server, since the load in flight asked for them. */
+let contactsOutdated = false;
 let directoryPromise: Promise<void> | null = null;
 
 // One up with every reset (an account switch, a sign-out), as in the calendar
@@ -553,17 +555,28 @@ export const useContactsStore = create<ContactsState>()(
             if (stale()) return;
             set({ loading: true, error: null });
             try {
-              let contacts: ContactCard[];
               const filtered = !!filter && Object.keys(filter).length > 0;
-              if (filtered) {
-                const ids = (await queryContacts(filter)) ?? [];
-                contacts = ids.length > 0 ? ((await fetchContactsByIds(ids)) ?? []) : [];
-              } else {
-                contacts = (await fetchAllContacts()) ?? [];
+              for (;;) {
+                contactsOutdated = false;
+                let contacts: ContactCard[];
+                if (filtered) {
+                  const ids = (await queryContacts(filter)) ?? [];
+                  contacts = ids.length > 0 ? ((await fetchContactsByIds(ids)) ?? []) : [];
+                } else {
+                  contacts = (await fetchAllContacts()) ?? [];
+                }
+                if (stale()) return;
+                if (!contactsOutdated) {
+                  // From here on a change starts a load of its own.
+                  contactsPromise = null;
+                  // A filtered load leaves only some of the cards in state.
+                  set({ contacts, loading: false, contactsFetchedAt: filtered ? 0 : Date.now() });
+                  return;
+                }
+                // The answer may predate a change that came meanwhile, so it
+                // is read again. An empty list shows it until then.
+                set({ contactsFetchedAt: 0, ...(get().contacts.length === 0 ? { contacts } : {}) });
               }
-              if (stale()) return;
-              // A filtered load leaves only some of the cards in state.
-              set({ contacts, loading: false, contactsFetchedAt: filtered ? 0 : Date.now() });
             } catch (err) {
               if (stale()) return;
               set({
@@ -608,6 +621,7 @@ export const useContactsStore = create<ContactsState>()(
             await get().fetchAddressBooks();
           }
           if (contactChanged) {
+            contactsOutdated = true;
             await get().refresh();
           }
         },
@@ -622,6 +636,7 @@ export const useContactsStore = create<ContactsState>()(
             : await write(contact);
           const created = tagCreated(saved, book);
           check();
+          contactsOutdated = true;
           set({ contacts: withCard(get().contacts, created) });
           requestDeviceSync(CONTACTS_AUTHORITY);
           return created;
@@ -639,6 +654,7 @@ export const useContactsStore = create<ContactsState>()(
             await write(patch);
           }
           check();
+          contactsOutdated = true;
           set({
             contacts: get().contacts.map((c) => {
               if (c.id !== id) return c;
@@ -676,6 +692,7 @@ export const useContactsStore = create<ContactsState>()(
           const listed = get().contacts;
           const before = card && !listed.some((c) => c.id === id) ? [...listed, card] : listed;
           const cleaned = cleanGroupMembers(before, new Set([id]));
+          contactsOutdated = true;
           set({ contacts: cleaned.filter((c) => c.id !== id) });
           // Best-effort persist scrubbed relatedTo references on writable cards (#1707).
           for (let i = 0; i < before.length; i++) {
@@ -717,6 +734,7 @@ export const useContactsStore = create<ContactsState>()(
             }
           }
           check();
+          contactsOutdated = true;
           set({
             contacts: cleanGroupMembers(get().contacts, removed).filter((c) => !removed.has(c.id)),
             ...(failed > 0 ? { error: `Failed to delete ${failed} contact${failed === 1 ? '' : 's'}` } : {}),
@@ -742,6 +760,7 @@ export const useContactsStore = create<ContactsState>()(
             const { uid: _uid, ...patch } = data;
             await apiUpdateContact(serverId, patch, accountId);
             check();
+            contactsOutdated = true;
             const storeId = accountId ? namespaceId(accountId, serverId) : serverId;
             if (!get().contacts.some((c) => c.id === storeId)) {
               refetch = true;
@@ -774,6 +793,7 @@ export const useContactsStore = create<ContactsState>()(
                 continue;
               }
               check();
+              contactsOutdated = true;
               set({ contacts: withCard(get().contacts, created) });
               imported++;
             } catch (err) {
@@ -895,6 +915,7 @@ export const useContactsStore = create<ContactsState>()(
             if (sourceAccount === targetAccount) {
               await apiUpdateContact(source.originalId, { addressBookIds: { [target.originalId]: true } }, source.accountId);
               check();
+              contactsOutdated = true;
               set({
                 contacts: get().contacts.map((c) =>
                   c.id === id ? { ...c, addressBookIds: { [addressBookId]: true } } : c,
@@ -920,6 +941,7 @@ export const useContactsStore = create<ContactsState>()(
               const created = tagCreated(await apiCreateContact(data, target.originalId, target.accountId), target.book);
               check();
               await apiDeleteContacts([source.originalId], source.accountId);
+              contactsOutdated = true;
               set({ contacts: get().contacts.map((c) => (c.id === id ? created : c)) });
             }
           }
@@ -1014,6 +1036,7 @@ export const useContactsStore = create<ContactsState>()(
           // The confirmation names the cards that go with it.
           await apiDeleteAddressBook(originalId, accountId, { removeContents: true });
           check();
+          contactsOutdated = true;
           // The server destroys the cards filed in the book along with it, so
           // drop them from the cache instead of leaving orphans under "All".
           set({
