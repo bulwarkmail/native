@@ -997,9 +997,11 @@ async function saveRescuedDrafts(accountId: string): Promise<void> {
       save: async (draft) => {
         // The client moved on to another account meanwhile.
         if (!clientServes(accountId)) throw new Error('Account switched');
+        const draftsMailboxId = draft.draftsMailboxId ?? await ownDraftsFolder();
+        if (!clientServes(accountId)) throw new Error('Account switched');
         return saveDraftVersion(
           draft.outgoing,
-          draft.draftsMailboxId,
+          draftsMailboxId,
           draft.previousDraftId,
           draft.jmapAccountId,
           draft.previousDraftAccountId,

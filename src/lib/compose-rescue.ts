@@ -17,7 +17,8 @@ export interface RescuedDraft {
   savedAt: number;
   /** The message as the composer built it for a draft. */
   outgoing: OutgoingEmail;
-  draftsMailboxId: string;
+  /** The Drafts folder it belongs in; looked up when the draft is saved if absent. */
+  draftsMailboxId?: string;
   /** JMAP account of a group's Drafts; absent for the login's own. */
   jmapAccountId?: string;
   /** The draft version saved before, replaced when this one is saved. */
@@ -75,6 +76,19 @@ export function forgetRescuedDraft(accountId: string, id: string): Promise<void>
 /** Drop every kept draft of an account that was signed out. */
 export function clearRescuedDrafts(accountId: string): Promise<void> {
   return serial(accountId, () => AsyncStorage.removeItem(key(accountId))).catch(() => undefined);
+}
+
+/**
+ * The server behind an account may have changed (lib/server-change), and the
+ * folder, the account and the version saved before can name others there: its
+ * kept drafts stay without them.
+ */
+export function forgetServerIdsOfDrafts(accountId: string): Promise<void> {
+  return serial(accountId, async () => {
+    const drafts = await read(accountId);
+    if (drafts.length === 0) return;
+    await write(accountId, drafts.map(({ id, savedAt, outgoing }) => ({ id, savedAt, outgoing })));
+  });
 }
 
 export function rescuedDrafts(accountId: string): Promise<RescuedDraft[]> {

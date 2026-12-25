@@ -10,6 +10,7 @@ import { flushPersistedWrites } from '../stores/persist-storage';
 import { useSettingsStore } from '../stores/settings-store';
 import { toast } from '../stores/toast-store';
 import { clearBodyHeights } from './body-heights';
+import { forgetServerIdsOfDrafts } from './compose-rescue';
 import { clearBodyDocuments } from './email-body-document';
 import { clearEmailDetailCache } from './email-detail-cache';
 import { forgetPushServerState, forgetPushSubscriptionExpiry } from './push-notifications';
@@ -85,6 +86,7 @@ export async function forgetServerDerivedState(
   await step(async () => {
     droppedOps = await useOutboxStore.getState().forgetServer(accountId);
   });
+  await step(() => forgetServerIdsOfDrafts(accountId));
   await step(() => forgetPushServerState(accountId));
   // Calendar ids start over as well: a subscription's mirror id may name
   // another calendar now, which its next sync would fill and "Remove" would
@@ -127,6 +129,8 @@ function announceDiscardedChanges(count: number): void {
  *   to compare the server's message under that id with. Offline edits of
  *   whoever updates with some still unsent are lost, and announced. Messages
  *   waiting to be sent stay, without the ids in them.
+ * - the ids in drafts kept on the device: saving one deletes the version
+ *   before it, by its id.
  * - the push subscription's recorded expiry. A replaced server holds no
  *   subscription, which the resync would take for a revocation and turn
  *   push off for good; without the expiry it re-creates it.
@@ -137,6 +141,11 @@ async function forgetUnconfirmedServerState(accountId: string): Promise<void> {
   let droppedOps = 0;
   try {
     droppedOps = await useOutboxStore.getState().forgetServer(accountId);
+  } catch (err) {
+    failures.push(err);
+  }
+  try {
+    await forgetServerIdsOfDrafts(accountId);
   } catch (err) {
     failures.push(err);
   }
