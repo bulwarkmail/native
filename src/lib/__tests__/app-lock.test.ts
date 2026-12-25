@@ -5,6 +5,7 @@ import {
   getInitialAppLockEnabled,
   isAppLockAvailable,
   isDeviceAuthInProgress,
+  isLeavingApp,
   resetDeviceAuthStateForTest,
   shouldLockAfterBackground,
   syncNativeAppLockEnabled,
@@ -84,5 +85,21 @@ describe('app lock (#203)', () => {
     const endedAt = Date.now();
     expect(isDeviceAuthInProgress(endedAt + 500)).toBe(true);
     expect(isDeviceAuthInProgress(endedAt + 1500)).toBe(false);
+  });
+
+  it('counts going to the background right after unlocking as leaving the app', async () => {
+    let finishAuth!: (value: boolean) => void;
+    (NativeModules as Record<string, unknown>).BulwarkAppLock = {
+      isAvailable: vi.fn(),
+      authenticate: () => new Promise<boolean>((resolve) => { finishAuth = resolve; }),
+    };
+    const pending = authenticateDevice('Unlock', 'Confirm');
+    expect(isLeavingApp('background')).toBe(false);
+    finishAuth(true);
+    await pending;
+    const now = Date.now();
+    expect(isLeavingApp('background', now + 300)).toBe(true);
+    expect(isLeavingApp('inactive', now + 300)).toBe(false);
+    expect(isLeavingApp('inactive', now + 1500)).toBe(true);
   });
 });

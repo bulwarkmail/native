@@ -40,7 +40,7 @@ import { usePolicyFeature } from '../stores/policy-store';
 import { swipeActionShown } from '../lib/swipe-actions';
 import { useLocaleStore } from '../stores/locale-store';
 import { formatListDate } from '../lib/date-format';
-import { singleLine } from '../lib/single-line';
+import { singleLine, subjectLine } from '../lib/single-line';
 import { listAddressLabel } from '../lib/list-sender';
 import { useOwnDomainAddress } from '../lib/use-own-domain-address';
 import { cleanPreview } from '../lib/preview-text';
@@ -571,7 +571,7 @@ export default function UnifiedInboxScreen({ navigation, role = 'inbox', view, w
     const rowName = senderName(item, showRecipient, t('email_viewer.unknown_sender', 'Unknown'), formatAddress);
     const selectLabel = t('email_list.batch_actions.select_row', 'Select {sender}: {subject}', {
       sender: rowName,
-      subject: singleLine(item.subject) || t('email_viewer.no_subject', '(No Subject)'),
+      subject: subjectLine(item.subject) || t('email_viewer.no_subject', '(No Subject)'),
     });
     return (
       <SwipeableRow
@@ -667,7 +667,7 @@ export default function UnifiedInboxScreen({ navigation, role = 'inbox', view, w
                 <Text style={[styles.subject, dyn.body, unread && styles.bold]} numberOfLines={1}>
                   {item.searchSnippet?.subject
                     ? <SearchSnippetText snippet={item.searchSnippet.subject} />
-                    : singleLine(item.subject) || t('email_viewer.no_subject', '(No Subject)')}
+                    : subjectLine(item.subject) || t('email_viewer.no_subject', '(No Subject)')}
                 </Text>
                 <View style={styles.line}>
                   {acc && accountIds.length > 1 && (

@@ -33,6 +33,11 @@ function escapeString(value: string): string {
   return value.replace(/\\/g, '\\\\').replace(/"/g, '\\"');
 }
 
+/** Text as itself in a `:matches` pattern, where `*`, `?` and `\` say something else (RFC 5228 2.7.1). */
+function escapeMatchPattern(value: string): string {
+  return value.replace(/[*?\\]/g, '\\$&');
+}
+
 /**
  * Collapses line breaks (and strips NUL bytes) in values that must stay on a
  * single line in a Sieve script (header values, folder names, addresses,
@@ -111,9 +116,9 @@ function generateCondition(condition: FilterCondition): string {
       case 'not_is':
         return `not body :is ${formatStringArg(values)}`;
       case 'starts_with':
-        return `body :matches ${formatStringArg(values, (v) => `${v}*`)}`;
+        return `body :matches ${formatStringArg(values, (v) => `${escapeMatchPattern(v)}*`)}`;
       case 'ends_with':
-        return `body :matches ${formatStringArg(values, (v) => `*${v}`)}`;
+        return `body :matches ${formatStringArg(values, (v) => `*${escapeMatchPattern(v)}`)}`;
       case 'matches':
         return `body :matches ${formatStringArg(values)}`;
       case 'regex':
@@ -191,9 +196,9 @@ function generateCondition(condition: FilterCondition): string {
     case 'not_is':
       return `not header :is "${headerName}" ${formatStringArg(values)}`;
     case 'starts_with':
-      return `header :matches "${headerName}" ${formatStringArg(values, (v) => `${v}*`)}`;
+      return `header :matches "${headerName}" ${formatStringArg(values, (v) => `${escapeMatchPattern(v)}*`)}`;
     case 'ends_with':
-      return `header :matches "${headerName}" ${formatStringArg(values, (v) => `*${v}`)}`;
+      return `header :matches "${headerName}" ${formatStringArg(values, (v) => `*${escapeMatchPattern(v)}`)}`;
     case 'matches':
       return `header :matches "${headerName}" ${formatStringArg(values)}`;
     case 'regex':

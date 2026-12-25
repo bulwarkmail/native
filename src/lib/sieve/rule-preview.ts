@@ -1,5 +1,7 @@
 import type { FilterCondition, FilterRule } from './types';
 import type { EmailAddress, Mailbox } from '../../api/types';
+import { shownName } from '../bidi';
+import { subjectLine } from '../single-line';
 import { isPeriodBoundary } from './period';
 import { retroProperties, ruleMatches, toRetroMessage } from './retroactive';
 import { sizeInBytes } from './rule-editor-model';
@@ -243,7 +245,7 @@ export async function findRuleMatches(
 
 function senderLabel(from: unknown): string {
   const first = (Array.isArray(from) ? from[0] : null) as EmailAddress | null;
-  return first?.name?.trim() || first?.email || '';
+  return shownName(first) || first?.email || '';
 }
 
 export async function previewRule(target: RulePreviewTarget, rule: FilterRule, options: MatchOptions = {}): Promise<RulePreview | null> {
@@ -255,7 +257,7 @@ export async function previewRule(target: RulePreviewTarget, rule: FilterRule, o
     items: matches.records.slice(0, PREVIEW_SHOWN).map((r) => ({
       id: String(r.id),
       from: senderLabel(r.from),
-      subject: typeof r.subject === 'string' ? r.subject : '',
+      subject: subjectLine(typeof r.subject === 'string' ? r.subject : ''),
       receivedAt: typeof r.receivedAt === 'string' ? r.receivedAt : '',
     })),
     total: matches.records.length,

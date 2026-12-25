@@ -7,6 +7,8 @@ import {
   authenticateDevice,
   getInitialAppLockEnabled,
   isDeviceAuthInProgress,
+  isDevicePromptOpen,
+  isLeavingApp,
   shouldLockAfterBackground,
   syncNativeAppLockEnabled,
 } from '../lib/app-lock';
@@ -33,6 +35,8 @@ export function AppLockGate() {
   const [error, setError] = React.useState<string | null>(null);
   const [unlocking, setUnlocking] = React.useState(false);
 
+  const lockedRef = React.useRef(locked);
+  lockedRef.current = locked;
   const initializedRef = React.useRef(false);
   const backgroundedAtRef = React.useRef<number | null>(null);
   const authenticatingRef = React.useRef(false);
@@ -84,7 +88,7 @@ export function AppLockGate() {
       const prev = appStateRef.current;
       appStateRef.current = next;
       if (next !== 'active') {
-        if (!authenticatingRef.current && !isDeviceAuthInProgress()) {
+        if (!authenticatingRef.current && isLeavingApp(next)) {
           if (backgroundedAtRef.current === null) backgroundedAtRef.current = Date.now();
           setPrivacyCover(true);
         }
@@ -92,7 +96,9 @@ export function AppLockGate() {
       }
       if (prev !== 'active') {
         setPrivacyCover(false);
-        if (authenticatingRef.current || isDeviceAuthInProgress()) return;
+        if (authenticatingRef.current || isDevicePromptOpen()) return;
+        // Still locked: the prompt was just dismissed, so it isn't opened again at once.
+        if (lockedRef.current && isDeviceAuthInProgress()) return;
         const mustLock = shouldLockAfterBackground(appLockEnabled, appLockGraceSeconds, backgroundedAtRef.current, Date.now());
         if (mustLock) {
           setLocked(true);

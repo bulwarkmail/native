@@ -78,9 +78,12 @@ interface FilterStore {
   /**
    * Delete a rule and save at once, as the webmail does with an Undo (R3).
    * Resolves to the undo, or null when there is no such rule; throws, with
-   * the rules put back, when the save fails. The undo puts the rules back as
-   * they were and saves again; it resolves false when there is nothing to
-   * undo any more (the rule is back, or another account's filters show).
+   * the rule put back, when the save fails. The undo puts that rule alone
+   * back, below the closest rule that stood above it, and saves again; it
+   * waits for filters that are being loaded and throws when they don't load,
+   * as a save would then leave this rule as the only one. It resolves false
+   * when there is nothing to undo any more (the rule is back, the script is
+   * edited by hand now, or another account's filters show).
    */
   deleteRuleNow: (ruleId: string) => Promise<(() => Promise<boolean>) | null>;
   reorderRules: (ruleIds: string[]) => void;
@@ -90,6 +93,13 @@ interface FilterStore {
   resetToVisualBuilder: () => void;
   clearState: () => void;
 }
+
+// The server takes a script in two requests, so two saves at once could finish
+// in the wrong order: each starts when the one before it is done.
+let lastSave: Promise<void> = Promise.resolve();
+let pendingSaves = 0;
+/** Changes when the store drops what it shows for another account's filters. */
+let shownView = 0;
 
 export const useFilterStore = create<FilterStore>()((set, get) => ({
   rules: [],
@@ -194,6 +204,7 @@ export const useFilterStore = create<FilterStore>()((set, get) => ({
   selectAccount: async (accountId) => {
     // Drop the previous account's script first so its rules never show (or
     // get saved) under the newly selected account while the fetch runs.
+    shownView += 1;
     set({
       selectedAccountId: accountId,
       rules: [],
@@ -213,45 +224,58 @@ export const useFilterStore = create<FilterStore>()((set, get) => ({
     await get().fetchFilters(accountId ?? undefined);
   },
 
-  saveFilters: async () => {
-    set({ isSaving: true, error: null });
-    try {
-      const {
-        isOpaque, rawScript, rules, activeScriptId, vacationSettings, externalRequires, includeVacation,
-        vacationScriptName, vacationAudienceIdle, serverRules, pluginSections,
-        vacationForward, vacationAudience, selectedAccountId, sieveCapabilities,
-      } = get();
-      const accountId = selectedAccountId ?? undefined;
+  saveFilters: () => {
+    const asked = get();
+    const view = shownView;
+    const login = servedLoginOf(jmapClient);
+    set({ isSaving: true });
+    pendingSaves += 1;
+    const save = lastSave.then(async () => {
+      try {
+        if (servedLoginOf(jmapClient) !== login) throw new FiltersLoginChangedError();
+        // What the filters are by now, with what a failed save before this
+        // one put back; as they were when asked once others are shown.
+        const shown = () => shownView === view;
+        const {
+          isOpaque, rawScript, rules, activeScriptId, vacationSettings, externalRequires, includeVacation,
+          vacationScriptName, vacationAudienceIdle, serverRules, pluginSections,
+          vacationForward, vacationAudience, selectedAccountId, sieveCapabilities,
+        } = shown() ? get() : asked;
+        const accountId = selectedAccountId ?? undefined;
 
-      const content = isOpaque
-        ? rawScript
-        : generateScript(rules, vacationSettings || undefined, {
-          externalRequires,
-          includeVacation,
-          vacationScriptName,
-          vacationAudienceIdle,
-          serverRules,
-          pluginSections,
-          vacationForward,
-          vacationAudience,
-          extensions: sieveCapabilities?.sieveExtensions,
-        });
+        const content = isOpaque
+          ? rawScript
+          : generateScript(rules, vacationSettings || undefined, {
+            externalRequires,
+            includeVacation,
+            vacationScriptName,
+            vacationAudienceIdle,
+            serverRules,
+            pluginSections,
+            vacationForward,
+            vacationAudience,
+            extensions: sieveCapabilities?.sieveExtensions,
+          });
 
-      if (activeScriptId) {
-        await updateSieveScript(activeScriptId, content, true, accountId);
-      } else {
-        const script = await createSieveScript('filters', content, true, accountId);
-        set({ activeScriptId: script.id });
+        if (activeScriptId) {
+          await updateSieveScript(activeScriptId, content, true, accountId);
+        } else {
+          const script = await createSieveScript('filters', content, true, accountId);
+          if (shown()) set({ activeScriptId: script.id });
+        }
+
+        if (shown()) set({ rawScript: content });
+      } finally {
+        // A failed save leaves `error` alone, which says the filters could not
+        // be loaded: the caller reports it and puts its change back.
+        pendingSaves -= 1;
+        set({ isSaving: pendingSaves > 0 });
       }
-
-      set({ isSaving: false, rawScript: content });
-    } catch (error) {
-      set({
-        isSaving: false,
-        error: error instanceof Error ? error.message : 'Failed to save filters',
-      });
-      throw error;
-    }
+    });
+    // The caller gets the save itself, so on a failure its rollback has run
+    // before the next save reads the filters.
+    lastSave = save.then(() => undefined, () => undefined);
+    return save;
   },
 
   validateScript: async (content) =>
@@ -295,22 +319,37 @@ export const useFilterStore = create<FilterStore>()((set, get) => ({
   deleteRuleNow: async (ruleId) => {
     const before = get().rules;
     const account = get().selectedAccountId;
-    if (!before.some((r) => r.id === ruleId && r.origin !== 'external' && r.origin !== 'opaque')) return null;
+    const login = servedLoginOf(jmapClient);
+    const index = before.findIndex((r) => r.id === ruleId && r.origin !== 'external' && r.origin !== 'opaque');
+    if (index < 0) return null;
+    const deleted = before[index];
+    const above = new Set(before.slice(0, index).map((r) => r.id));
+    // The other rules may have changed since, so only this one goes back.
+    const putBack = (): boolean => {
+      const { rules, isOpaque, selectedAccountId } = get();
+      if (selectedAccountId !== account || isOpaque || rules.some((r) => r.id === ruleId)) return false;
+      const at = rules.reduce((last, r, i) => (above.has(r.id) ? i + 1 : last), 0);
+      set({ rules: [...rules.slice(0, at), deleted, ...rules.slice(at)] });
+      return true;
+    };
     get().deleteRule(ruleId);
     try {
       await get().saveFilters();
     } catch (error) {
-      set({ rules: before });
+      putBack();
       throw error;
     }
     return async () => {
-      if (get().selectedAccountId !== account || get().rules.some((r) => r.id === ruleId)) return false;
-      const current = get().rules;
-      set({ rules: before });
+      await loadingDone();
+      // Account ids repeat across logins.
+      const served = servedLoginOf(jmapClient);
+      if (login && served && served !== login) return false;
+      if (get().selectedAccountId === account && get().error) throw new Error(get().error!);
+      if (!putBack()) return false;
       try {
         await get().saveFilters();
       } catch (error) {
-        set({ rules: current });
+        if (get().selectedAccountId === account) get().deleteRule(ruleId);
         throw error;
       }
       return true;
@@ -326,7 +365,10 @@ export const useFilterStore = create<FilterStore>()((set, get) => ({
       );
       const external = state.rules.filter((r) => r.origin === 'external' || r.origin === 'opaque');
       const reordered = ruleIds.map((id) => bulwarkMap.get(id)).filter(Boolean) as FilterRule[];
-      return { rules: [...reordered, ...external] };
+      // A rule added since the order was read stays, at the end where it was added.
+      const named = new Set(ruleIds);
+      const others = [...bulwarkMap.values()].filter((r) => !named.has(r.id));
+      return { rules: [...reordered, ...others, ...external] };
     });
   },
 
@@ -348,27 +390,45 @@ export const useFilterStore = create<FilterStore>()((set, get) => ({
 
   resetToVisualBuilder: () => set({ isOpaque: false, rawScript: '', rules: [], externalRequires: [], serverRules: '', vacationAudienceIdle: false }),
 
-  clearState: () => set({
-    rules: [],
-    isLoading: false,
-    isSaving: false,
-    error: null,
-    isSupported: false,
-    sieveCapabilities: null,
-    activeScriptId: null,
-    isOpaque: false,
-    rawScript: '',
-    vacationSettings: null,
-    externalRequires: [],
-    includeVacation: false,
-    vacationScriptName: VACATION_SCRIPT_NAME,
-    vacationAudienceIdle: false,
-    serverRules: '',
-    vacationForward: null,
-    vacationAudience: null,
-    selectedAccountId: null,
-  }),
+  clearState: () => {
+    shownView += 1;
+    set({
+      rules: [],
+      isLoading: false,
+      isSaving: false,
+      error: null,
+      isSupported: false,
+      sieveCapabilities: null,
+      activeScriptId: null,
+      isOpaque: false,
+      rawScript: '',
+      vacationSettings: null,
+      externalRequires: [],
+      includeVacation: false,
+      vacationScriptName: VACATION_SCRIPT_NAME,
+      vacationAudienceIdle: false,
+      serverRules: '',
+      vacationForward: null,
+      vacationAudience: null,
+      selectedAccountId: null,
+    });
+  },
 }));
+
+/** Resolves once no filters are being loaded. */
+function loadingDone(): Promise<void> {
+  return new Promise((resolve) => {
+    if (!useFilterStore.getState().isLoading) {
+      resolve();
+      return;
+    }
+    const stop = useFilterStore.subscribe((state) => {
+      if (state.isLoading) return;
+      stop();
+      resolve();
+    });
+  });
+}
 
 function supportsInclude(capabilities: SieveCapabilities | null): boolean {
   return capabilities?.sieveExtensions?.includes('include') ?? false;
@@ -572,6 +632,7 @@ export async function syncVacationWithFilters(
     vacationScriptName: scriptName,
     vacationAudienceIdle,
     serverRules: parsed?.serverRules,
+    pluginSections: parsed?.pluginSections,
     vacationForward: nextForward,
     vacationAudience: nextAudience,
     extensions: capabilities?.sieveExtensions,

@@ -200,11 +200,13 @@ export function FilterSettings({ onOpenVacation }: FilterSettingsProps = {}) {
   );
 
   const persist = useCallback(async (rollback: () => void): Promise<boolean> => {
+    const account = useFilterStore.getState().selectedAccountId;
     try {
       await saveFilters();
       return true;
     } catch {
-      rollback();
+      // Another account's filters may show by now.
+      if (useFilterStore.getState().selectedAccountId === account) rollback();
       Alert.alert(t('settings.filters.save_failed', 'Failed to save filters'));
       return false;
     }
@@ -240,12 +242,17 @@ export function FilterSettings({ onOpenVacation }: FilterSettingsProps = {}) {
   );
 
   const handleSaveRule = useCallback((rule: FilterRule, options?: { applyTo: ApplyScope }) => {
-    const previous = useFilterStore.getState().rules;
+    const previous = editingRule && useFilterStore.getState().rules.find((r) => r.id === rule.id);
     if (editingRule) updateRule(rule.id, rule);
     else addRule(rule);
     setShowRuleModal(false);
     setEditingRule(undefined);
-    void persist(() => useFilterStore.setState({ rules: previous })).then(async (saved) => {
+    // Only this rule goes back: the others may have changed since.
+    void persist(() => useFilterStore.setState((s) => ({
+      rules: previous
+        ? s.rules.map((r) => (r.id === rule.id ? previous : r))
+        : s.rules.filter((r) => r.id !== rule.id),
+    }))).then(async (saved) => {
       const scope = options?.applyTo ?? 'new';
       if (!saved || scope === 'new' || !inboxOffer) return;
       const progress = toast.info(t('settings.filters.editor.applying', undefined, { name: rule.name }));
@@ -261,15 +268,16 @@ export function FilterSettings({ onOpenVacation }: FilterSettingsProps = {}) {
     });
   }, [editingRule, updateRule, addRule, persist, inboxOffer, t]);
 
-  const handleSaveSieve = useCallback((content: string) => {
+  const handleSaveSieve = useCallback(async (content: string) => {
     const previous = useFilterStore.getState();
     setOpaqueScript(content);
-    setShowSieveEditor(false);
-    void persist(() => useFilterStore.setState({
+    const saved = await persist(() => useFilterStore.setState({
       isOpaque: previous.isOpaque,
       rules: previous.rules,
       rawScript: previous.rawScript,
     }));
+    // The editor stays open with what was typed when the save fails.
+    if (saved) setShowSieveEditor(false);
   }, [setOpaqueScript, persist]);
 
   const handleResetToVisual = useCallback(() => {

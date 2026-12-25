@@ -78,7 +78,7 @@ import { getContactDisplayName } from '../lib/contact-utils';
 import { listAddressLabel, rowShowsRecipient } from '../lib/list-sender';
 import { useOwnDomainAddress } from '../lib/use-own-domain-address';
 import { formatListDate } from '../lib/date-format';
-import { singleLine } from '../lib/single-line';
+import { singleLine, subjectLine } from '../lib/single-line';
 import { cleanPreview } from '../lib/preview-text';
 import { SearchSnippetText } from '../components/email/SearchSnippetText';
 import {
@@ -314,7 +314,7 @@ const EmailRow = React.memo(function EmailRow({
           accessibilityState={{ checked: selected }}
           accessibilityLabel={tr('email_list.batch_actions.select_row', 'Select {sender}: {subject}', {
             sender: senderName,
-            subject: singleLine(item.subject) || tr('email_viewer.no_subject', '(No Subject)'),
+            subject: subjectLine(item.subject) || tr('email_viewer.no_subject', '(No Subject)'),
           })}
           testID="email-row-avatar"
         >
@@ -343,7 +343,7 @@ const EmailRow = React.memo(function EmailRow({
           accessibilityState={{ checked: selected }}
           accessibilityLabel={tr('email_list.batch_actions.select_row', 'Select {sender}: {subject}', {
             sender: senderName,
-            subject: singleLine(item.subject) || tr('email_viewer.no_subject', '(No Subject)'),
+            subject: subjectLine(item.subject) || tr('email_viewer.no_subject', '(No Subject)'),
           })}
           testID="email-row-select-gutter"
         />
@@ -389,7 +389,7 @@ const EmailRow = React.memo(function EmailRow({
           <Text style={[styles.emailSubject, dyn.body, unread && styles.textBold]} numberOfLines={1}>
             {item.searchSnippet?.subject
               ? <SearchSnippetText snippet={item.searchSnippet.subject} />
-              : singleLine(item.subject) || tr('email_viewer.no_subject', '(No Subject)')}
+              : subjectLine(item.subject) || tr('email_viewer.no_subject', '(No Subject)')}
           </Text>
           {tags.slice(0, 3).map((tag) => (
             <View key={tag.id} style={[styles.tagPill, { backgroundColor: tag.bg }]}>
@@ -669,6 +669,7 @@ export default function EmailListScreen({
   const swipeRightAction = swipeActionShown(useSettingsStore((s) => s.swipeRightAction), archiveEnabled);
   const swipeMode = useSettingsStore((s) => s.swipeMode);
   const showPreview = useSettingsStore((s) => s.showPreview);
+  const identities = useSettingsStore((s) => s.identities);
   // Off: no chips and no loading of the rows' parts (webmail #1604).
   const showAttachmentChips = useSettingsStore((s) => s.showAttachmentChips);
   const disableThreading = useSettingsStore((s) => s.disableThreading);
@@ -1719,7 +1720,7 @@ export default function EmailListScreen({
   // list column goes into a "More" menu, the least used first.
   type SelectionAction = 'restore' | 'star' | 'read' | 'unread' | 'tag' | 'move' | 'spam' | 'archive' | 'delete';
   const restoreTo = currentRole === 'trash' && currentMailboxId && selectedEmails.length > 0
-    ? restoreTargetForAll(selectedEmails.map((e) => e.id), currentMailboxId, mailboxes)
+    ? restoreTargetForAll(selectedEmails, currentMailboxId, mailboxes, identities.map((i) => i.email))
     : undefined;
   const selectionActions: Array<{ key: SelectionAction; label: string; icon: React.ReactNode; onPress: () => void }> = [
     ...(restoreTo ? [{
@@ -2754,7 +2755,7 @@ export default function EmailListScreen({
               const changes = sortChoiceChanges(choice.key, messageListOrderScope, currentRole);
               if (!changes) return;
               const { updateSetting } = useSettingsStore.getState();
-              updateSetting('messageListOrder', changes.messageListOrder);
+              if (changes.messageListOrder) updateSetting('messageListOrder', changes.messageListOrder);
               updateSetting('mailSortAscending', changes.mailSortAscending);
               if (changes.messageListOrderScope) updateSetting('messageListOrderScope', changes.messageListOrderScope);
               invalidateListOrder();

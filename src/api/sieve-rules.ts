@@ -46,7 +46,8 @@ export async function readAccountFilters(accountId: string = getSieveAccountId()
 /**
  * Read the account's script from the server, let `modify` change its rules,
  * and write the result back as the active script, keeping the vacation
- * include, its forwarding and audience and the external rules. `modify`
+ * include, its forwarding and audience, the external rules and the sections
+ * plugins manage. `modify`
  * returns null when there is nothing to write. A hand-edited script is
  * refused: it is never rewritten from a rule. Resolves to whether it wrote.
  *
@@ -82,6 +83,7 @@ export async function updateAccountFilters(
     vacationScriptName: vacationScriptToInclude(all, parsed),
     vacationAudienceIdle: parsed.vacationAudienceIdle,
     serverRules: parsed.serverRules,
+    pluginSections: parsed.pluginSections,
     vacationForward: parsed.vacationForward,
     vacationAudience: parsed.vacationAudience,
     extensions: capabilities?.sieveExtensions,

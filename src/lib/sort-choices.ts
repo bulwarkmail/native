@@ -33,7 +33,8 @@ export function sortChoiceFor(levels: SortLevel[], ascending: boolean): SortChoi
 }
 
 export interface SortChoiceChanges {
-  messageListOrder: SortLevel[];
+  /** Left out when the order set is the Inbox's alone and the pick doesn't touch it. */
+  messageListOrder?: SortLevel[];
   mailSortAscending: boolean;
   /** Set when the order only applied to the Inbox and was picked in another folder. */
   messageListOrderScope?: 'all';
@@ -42,6 +43,8 @@ export interface SortChoiceChanges {
 /**
  * The settings a pick writes. Picked outside the Inbox while the order applies
  * to the Inbox only, it applies to all folders, or the pick would do nothing.
+ * Such a folder is by date already, so Newest and Oldest only set the
+ * direction there and the Inbox keeps its order.
  */
 export function sortChoiceChanges(
   key: SortChoiceKey,
@@ -50,9 +53,11 @@ export function sortChoiceChanges(
 ): SortChoiceChanges | null {
   const choice = SORT_CHOICES.find((c) => c.key === key);
   if (!choice) return null;
+  const inboxOnly = scope === 'inbox' && folderRole !== 'inbox';
+  if (inboxOnly && choice.levels.length === 0) return { mailSortAscending: choice.ascending };
   return {
     messageListOrder: sanitizeSortLevels(choice.levels.map((level) => ({ ...level }))),
     mailSortAscending: choice.ascending,
-    ...(scope === 'inbox' && folderRole !== 'inbox' && choice.levels.length > 0 ? { messageListOrderScope: 'all' as const } : {}),
+    ...(inboxOnly ? { messageListOrderScope: 'all' as const } : {}),
   };
 }

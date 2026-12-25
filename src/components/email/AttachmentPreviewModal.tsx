@@ -19,6 +19,7 @@ import {
 import { pdfPageFileName, renderPdfPage } from '../../lib/pdf-pages';
 import type { ZipArchive } from '../../lib/zip-preview';
 import { formatFullDateTime } from '../../lib/email-date';
+import { subjectLine } from '../../lib/single-line';
 import type { EmlPreview } from './use-body-override';
 import { useFilePreview } from './use-file-preview';
 import { ArchiveSummary, PreviewPartList, type PreviewPart } from './PreviewPartList';
@@ -374,7 +375,7 @@ export function AttachmentPreviewModal({
       case 'eml':
         return renderDocument(
           <View style={styles.emlHeader}>
-            <Text style={styles.emlSubject}>{item.eml?.subject || t('email_viewer.no_subject', '(No Subject)')}</Text>
+            <Text style={styles.emlSubject}>{subjectLine(item.eml?.subject) || t('email_viewer.no_subject', '(No Subject)')}</Text>
             {item.eml?.from ? <Text style={styles.emlMeta}>{item.eml.from}</Text> : null}
             {item.eml?.date ? <Text style={styles.emlMeta}>{formatFullDateTime(item.eml.date, timeFormat, locale) || item.eml.date}</Text> : null}
           </View>,

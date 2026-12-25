@@ -11,6 +11,7 @@
  */
 
 import type { Email } from '../api/types';
+import { stripBidiControls } from './bidi';
 import { decodeCharacterReferences } from './structured-mail/html-parser';
 
 export interface SnippetSegment {
@@ -52,10 +53,10 @@ export function parseSearchSnippet(snippet: string): SnippetSegment[] {
 /**
  * The segments of a snippet as one line of a list row: whitespace runs
  * (line breaks of the body excerpt) become one space, the ends are trimmed
- * and empty segments dropped, like `singleLine` does for the plain preview.
+ * and empty segments dropped, like `subjectLine` and `singleLine` do for the plain text.
  */
 export function snippetLineSegments(snippet: string): SnippetSegment[] {
-  const segments = parseSearchSnippet(snippet).map((s) => ({ ...s, text: s.text.replace(/\s+/g, ' ') }));
+  const segments = parseSearchSnippet(snippet).map((s) => ({ ...s, text: stripBidiControls(s.text).replace(/\s+/g, ' ') }));
   if (segments.length > 0) {
     segments[0].text = segments[0].text.trimStart();
     segments[segments.length - 1].text = segments[segments.length - 1].text.trimEnd();

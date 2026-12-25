@@ -16,7 +16,8 @@ import { EVENT_LOOKAHEAD_DAYS, expandUpcomingSeries, formatContactEventTime, pic
 import { useSettingsStore } from '../../stores/settings-store';
 import { getDateFnsLocale } from '../../lib/calendar-locale';
 import { hasCalendarCapability } from '../../lib/capabilities';
-import { singleLine } from '../../lib/single-line';
+import { singleLine, subjectLine } from '../../lib/single-line';
+import { shownName } from '../../lib/bidi';
 import { prefetchMessage } from '../../lib/email-detail-cache';
 import SenderAvatar from '../SenderAvatar';
 import { radius, spacing, typography, componentSizes, type ThemePalette } from '../../theme/tokens';
@@ -164,7 +165,7 @@ export function ContactActivity({ contact }: Props) {
           ) : (
             emails.map((email) => {
               const sender = email.from?.[0];
-              const senderName = sender?.name || sender?.email || t('contacts.activity.unknown_sender', 'Unknown sender');
+              const senderName = shownName(sender) || sender?.email || t('contacts.activity.unknown_sender', 'Unknown sender');
               const preview = singleLine(email.preview);
               return (
                 <Pressable
@@ -186,7 +187,7 @@ export function ContactActivity({ contact }: Props) {
                       <Text style={styles.rowDate}>{formatRelativeDate(parseISO(email.receivedAt), dateLocale)}</Text>
                     </View>
                     <Text style={styles.rowSubject} numberOfLines={1}>
-                      {singleLine(email.subject) || t('contacts.activity.no_subject', '(No subject)')}
+                      {subjectLine(email.subject) || t('contacts.activity.no_subject', '(No subject)')}
                     </Text>
                     {preview ? (
                       <Text style={styles.rowPreview} numberOfLines={1}>{preview}</Text>

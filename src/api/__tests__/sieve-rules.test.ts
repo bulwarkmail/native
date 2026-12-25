@@ -61,6 +61,16 @@ describe('updateAccountFilters', () => {
     expect(written.vacationAudience?.only).toBe('internal');
   });
 
+  it('keeps the sections plugins manage', async () => {
+    const text = '# BEGIN tabs (managed by Tabs)\nif header :contains "Subject" "Sale" {\n    fileinto "Offers";\n}\n# END tabs';
+    api.getSieveScripts.mockResolvedValue([{ id: 's1', name: 'filters', blobId: 'b1', isActive: true }]);
+    api.getSieveScriptContent.mockResolvedValue(generateScript([rule('old')], undefined, {
+      pluginSections: [{ id: 'tabs', text, requires: ['fileinto'] }],
+    }));
+    await updateAccountFilters((rules) => [rule('new'), ...rules], 'own');
+    expect(api.updateSieveScript.mock.calls[0][1]).toContain(text);
+  });
+
   it('creates the filters script when there is none', async () => {
     api.getSieveScripts.mockResolvedValue([]);
     await updateAccountFilters(() => [rule('new')], 'own');

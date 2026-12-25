@@ -224,6 +224,83 @@ describe('parseScript', () => {
     });
   });
 
+  describe('a hand-written script with an auto-reply', () => {
+    const save = (script: string) => {
+      const parsed = parseScript(script);
+      expect(parsed.isOpaque).toBe(false);
+      return generateScript([makeRule(), ...parsed.rules.filter((r) => r.id !== 'rule-1')], parsed.vacation, {
+        externalRequires: parsed.externalRequires,
+      });
+    };
+
+    it.each([
+      ['a forward next to it', 'redirect :copy "me@example.org";\nvacation "Away";', ['redirect :copy "me@example.org";', 'vacation "Away";']],
+      ['its other arguments', 'vacation :days 3 :addresses ["a@example.org"] :from "b@example.org" :handle "h" :subject "S" "Away";', [
+        'vacation :days 3 :addresses ["a@example.org"] :from "b@example.org" :handle "h" :subject "S" "Away";',
+      ]],
+      ['a text over several lines', 'vacation text:\nAway; back soon\n.\n;', ['vacation text:\nAway; back soon\n.\n;']],
+      ['its comments', '# Vacation auto-reply\nvacation :days 3 "Away";', ['# Vacation auto-reply\nvacation :days 3 "Away";']],
+      ['a reply that is not plain text', 'vacation :mime "Content-Type: text/html\n\n<b>Away</b>";', ['<b>Away</b>']],
+    ])('keeps %s on every save', (_name, body, kept) => {
+      const once = save(`require ["vacation", "copy"];\n${body}\n`);
+      const twice = save(once);
+      for (const text of kept) {
+        expect(once).toContain(text);
+        expect(twice).toContain(text);
+      }
+      expect(twice).toMatch(/^require \[.*"vacation".*\];$/m);
+    });
+
+    it('still reads one that is only a subject and a text', () => {
+      const mime = 'Content-Type: text/plain; charset=\\"utf-8\\"\r\nContent-Transfer-Encoding: 7bit\r\n\r\nBack \\"soon\\"\r\n';
+      expect(parseScript(`require ["vacation"];\n\nvacation :mime :subject "Away" "${mime}";\nkeep;\n`)).toMatchObject({
+        rules: [], isOpaque: false, vacation: { isEnabled: true, subject: 'Away', textBody: 'Back "soon"' },
+      });
+    });
+  });
+
+  describe('text around the rules', () => {
+    // A save on top of what the script holds, then another one.
+    const saveTwice = (script: string, options: Parameters<typeof generateScript>[2] = {}) => {
+      const save = (from: string, own: FilterRule[]) => {
+        const parsed = parseScript(from);
+        expect(parsed.isOpaque).toBe(false);
+        return generateScript([...own, ...parsed.rules], parsed.vacation, { externalRequires: parsed.externalRequires, ...options });
+      };
+      const once = save(script, parseScript(script).rules.some((r) => !r.origin) ? [] : [makeRule()]);
+      const twice = save(once, []);
+      expect(twice).toBe(once);
+      return twice;
+    };
+    const OFF = '# Rule: Test Rule\n# if header :is "Subject" "x" {\n#     discard;\n# }';
+
+    it.each([
+      ['above the require, before a rule', `${OFF}\nrequire ["fileinto"];\n\nif header :is "Subject" "y" {\n    fileinto "Y";\n}\n`, 'fileinto "Y";'],
+      ['above the require of an auto-reply', `${OFF}\nrequire ["vacation"];\nvacation "Away";\n`, 'vacation "Away";'],
+      ['that is all there is', `${OFF}\n`, ''],
+    ])('keeps a rule that is commented out %s', (_name, script, kept) => {
+      const saved = saveTwice(script);
+      expect(saved).toContain(OFF);
+      expect(saved).toContain(kept);
+    });
+
+    it("keeps comments behind Bulwark's own rules and what stands above the metadata", () => {
+      const own = generateScript([makeRule()]);
+      expect(saveTwice(`${own}\n${OFF}\n`)).toContain(OFF);
+      const saved = saveTwice(`require ["imap4flags"];\nredirect "me@example.org";\n${own}`);
+      expect(saved).toContain('redirect "me@example.org";');
+      expect(saved).toContain('"imap4flags"');
+      expect(saved.match(/# Rule: Test Rule/g)).toHaveLength(1);
+    });
+
+    it("keeps a hand-written auto-reply next to the include of the server's own", () => {
+      const reply = '# Vacation auto-reply\nvacation :days 3 "Away";';
+      const saved = saveTwice(`require ["vacation"];\n${reply}\n`, { includeVacation: true });
+      expect(saved).toContain(reply);
+      expect(saved.match(/^include /gm)).toHaveLength(1);
+    });
+  });
+
   describe('validation edge cases', () => {
     it('returns isOpaque when rule has non-string id', () => {
       const script = `/* @metadata:begin\n${JSON.stringify({ version: 1, rules: [{ id: 123, name: 'x', enabled: true, matchType: 'all', conditions: [{ field: 'from', comparator: 'contains', value: 'a' }], actions: [{ type: 'keep' }], stopProcessing: false }] })}\n@metadata:end */`;
@@ -255,6 +332,19 @@ describe('parseScript', () => {
       const result = parseScript(script);
       expect(result.isOpaque).toBe(false);
       expect(result.rules).toEqual([]);
+    });
+
+    it('reads "starts with" and "ends with" back as typed without the metadata', () => {
+      const conditions: FilterRule['conditions'] = [
+        { field: 'subject', comparator: 'ends_with', value: '?' },
+        { field: 'subject', comparator: 'starts_with', value: ['a*b\\c', 'why?'] },
+        { field: 'body', comparator: 'starts_with', value: '*** SPAM' },
+        { field: 'subject', comparator: 'matches', value: 'a?b*' },
+      ];
+      const script = generateScript([makeRule({ name: 'Q', conditions })]);
+      expect(script).toContain('"*\\\\?"');
+      const external = parseScript(script.slice(script.indexOf('# Rule: Q')));
+      expect(external.rules[0].conditions).toEqual(conditions);
     });
 
     it('preserves all comparator types through round-trip', () => {

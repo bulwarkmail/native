@@ -23,7 +23,8 @@ import {
   getFaviconDomain,
   getFaviconUrl,
 } from './avatar-utils';
-import { singleLine } from './single-line';
+import { shownName } from './bidi';
+import { singleLine, subjectLine } from './single-line';
 import { cleanPreview } from './preview-text';
 import { makeKeyedLane } from './lane';
 import { isMailboxMuted, normalizeNotificationMutes } from './notification-mutes';
@@ -751,10 +752,10 @@ async function notifyForPush(accountId: string, session: DetachedSession, payloa
 
   for (const email of unmuted) {
     const from = email.from?.[0];
-    const name = from?.name ?? '';
+    const name = shownName(from);
     const address = from?.email ?? '';
     const title = name || address || translate(locale, 'notifications.new_email', 'New email');
-    const body = email.subject || translate(locale, 'email_viewer.no_subject', '(No Subject)');
+    const body = subjectLine(email.subject) || translate(locale, 'email_viewer.no_subject', '(No Subject)');
     const initials = getEmailInitials(name, address);
     const bgColorHex = hslToHex(generateEmailAvatarColor(name, address));
     const faviconDomain = favicons ? getFaviconDomain(address) : null;
