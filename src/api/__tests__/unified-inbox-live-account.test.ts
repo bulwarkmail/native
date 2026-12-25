@@ -43,7 +43,7 @@ vi.mock('../jmap-client', () => {
 
 import { jmapClient } from '../jmap-client';
 import {
-  emptyUnifiedRole, fetchUnifiedInbox, keepUnreachableAccounts, moveUnifiedEmails, positionsAfterPage, resetUnifiedCache, shiftPositions,
+  emptyUnifiedRole, fetchUnifiedInbox, keepUnreachableAccounts, moveUnifiedEmails, positionsAfterPage, putBackRows, resetUnifiedCache, shiftPositions,
 } from '../unified-inbox';
 import { setKnownAccounts } from '../../lib/account-utils';
 
@@ -141,6 +141,24 @@ describe('the next page of a unified view', () => {
     const moved = shiftPositions(positions, [row('a'), row('b')], -1);
     expect(moved).toEqual({ [`${LIVE_8016}|c`]: 23, 'other|x': 25 });
     expect(shiftPositions(moved, [row('a')], 1)).toEqual({ [`${LIVE_8016}|c`]: 24, 'other|x': 25 });
+  });
+
+  it('has the rows of a failed action back where they were, and its cursor', () => {
+    const mail = (id: string, day: number, seen = false) => ({
+      id, sourceAccountId: 'a', jmapAccountId: '1', receivedAt: `2026-10-${day}T10:00:00Z`, keywords: seen ? { $seen: true } : {},
+    }) as never;
+    const ids = (shown: { emails: Array<{ id: string }> }) => shown.emails.map((e) => e.id);
+    // Archived, and read in All unread, while the account can't be reached.
+    const archived = putBackRows({ emails: [mail('x', 20), mail('z', 18)], positions: { 'a|1': 24 } }, [mail('y', 19)], () => true);
+    expect(ids(archived)).toEqual(['x', 'y', 'z']);
+    expect(archived.positions).toEqual({ 'a|1': 25 });
+    const unread = (e: { keywords?: Record<string, boolean> }) => !e.keywords?.$seen;
+    const read = putBackRows({ emails: [mail('x', 20), mail('y', 19, true)], positions: { 'a|1': 24 } }, [mail('y', 19)], unread);
+    expect(ids(read)).toEqual(['x', 'y']);
+    expect(read.emails[1].keywords).toEqual({});
+    expect(read.positions).toEqual({ 'a|1': 25 });
+    // A list read meanwhile holds the row already.
+    expect(putBackRows({ emails: [mail('y', 19)], positions: { 'a|1': 25 } }, [mail('y', 19)], () => true).positions).toEqual({ 'a|1': 25 });
   });
 
   it('is asked for again for an account whose rows changed while it was on its way', () => {

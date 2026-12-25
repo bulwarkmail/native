@@ -28,7 +28,7 @@ import { rowHoverActions, type RowHoverAction } from '../lib/row-hover-actions';
 import {
   fetchUnifiedInbox, patchUnifiedKeywords, moveUnifiedEmails, deleteUnifiedEmails, unifiedPermanentDeleteCount, emptyUnifiedRole,
   unifiedCanArchive, UnifiedActionError,
-  unifiedSnippetStamp, shiftPositions, positionsAfterPage, keepUnreachableAccounts, type UnifiedEmail, type UnifiedRole, type CrossView, type UnifiedInboxResult,
+  unifiedSnippetStamp, shiftPositions, positionsAfterPage, keepUnreachableAccounts, putBackRows, type UnifiedEmail, type UnifiedRole, type CrossView, type UnifiedInboxResult,
 } from '../api/unified-inbox';
 import { withSearchSnippets } from '../lib/search-snippet';
 import { toast } from '../stores/toast-store';
@@ -441,6 +441,16 @@ export default function UnifiedInboxScreen({ navigation, role = 'inbox', view, w
       }).join('\n')
       : err instanceof Error ? err.message : String(err);
     Alert.alert(t('email_list.error', 'Error'), message);
+    if (err instanceof UnifiedActionError && shownOptsRef.current === fetchOpts) {
+      const failed = err.failures.flatMap((f) => f.emails);
+      const back = putBackRows({ emails: emailsRef.current, positions: positionsRef.current }, failed, (e) => (
+        view === 'unread' ? !e.keywords?.$seen : view === 'starred' ? !!e.keywords?.$flagged : true
+      ));
+      positionsRef.current = back.positions;
+      // The load below may read the rows before they are drawn.
+      emailsRef.current = back.emails;
+      setEmails(back.emails);
+    }
     void load();
   };
 

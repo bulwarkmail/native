@@ -594,6 +594,31 @@ export function shiftPositions(
 }
 
 /**
+ * The rows and cursors of `shown` with `failed` as they were before an action
+ * their account did not take: a list read again keeps them while that account
+ * can't be reached. `listed` tells which rows the server's list holds.
+ */
+export function putBackRows(
+  shown: Pick<UnifiedInboxResult, 'emails' | 'positions'>,
+  failed: readonly UnifiedEmail[],
+  listed: (email: UnifiedEmail) => boolean,
+): Pick<UnifiedInboxResult, 'emails' | 'positions'> {
+  const keyOf = (email: UnifiedEmail) => `${targetKey(email.sourceAccountId, email.jmapAccountId)}|${email.id}`;
+  const now = new Map(shown.emails.map((email) => [keyOf(email), email]));
+  const counted = (email: UnifiedEmail) => {
+    const current = now.get(keyOf(email));
+    return !!current && listed(current);
+  };
+  const back = failed.filter((email) => listed(email) && !counted(email));
+  const gone = failed.filter((email) => !listed(email) && counted(email));
+  const keys = new Set(failed.map(keyOf));
+  return {
+    emails: [...shown.emails.filter((email) => !keys.has(keyOf(email))), ...failed].sort(newestFirst),
+    positions: shiftPositions(shiftPositions(shown.positions, back, 1), gone, -1),
+  };
+}
+
+/**
  * Where to go on after a page that was asked for at `asked` and ends at
  * `result`, with the cursors at `now`. An account whose rows changed while the
  * page was on its way asks for it again: the server may have answered before
@@ -739,6 +764,8 @@ export interface UnifiedActionFailure {
   /** Name of the group account, when the messages are one's. */
   sharedLabel?: string;
   message: string;
+  /** The messages the action failed for, as they were handed to it. */
+  emails: UnifiedEmail[];
 }
 
 /** An action some of the accounts did not take; the others did it. */
@@ -774,6 +801,7 @@ async function actForEachOwner(emails: UnifiedEmail[], act: (group: OwnerGroup) 
           accountId: g.accountId,
           sharedLabel: g.emails[0].sharedLabel,
           message: err instanceof Error ? err.message : String(err),
+          emails: g.emails,
         });
       }
     }
