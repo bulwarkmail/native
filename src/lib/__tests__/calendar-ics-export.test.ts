@@ -29,7 +29,8 @@ describe('eventToICS', () => {
     expect(ics).toContain('BEGIN:VCALENDAR\r\n');
     expect(ics).toContain('UID:uid-1');
     expect(ics).toContain('DTSTART;TZID=Europe/Berlin:20260302T090000');
-    expect(ics).toContain('DTEND:20260302T083000Z');
+    expect(ics).toContain('DURATION:PT30M');
+    expect(eventToICS({ ...event, recurrenceRules: undefined })).toContain('DTEND:20260302T083000Z');
     expect(ics).toContain('SUMMARY:Team sync\\; weekly');
     expect(ics).toContain('DESCRIPTION:Line 1\\nLine 2');
     expect(ics).toContain('ORGANIZER;CN=Alice:mailto:alice@example.com');
@@ -79,6 +80,29 @@ describe('eventToICS', () => {
     expect(ics).toContain('ORGANIZER;CN="Ops: Alice":mailto:alice@example.com');
     expect(ics).toContain('ATTENDEE;CN="Smith, Bob \'BB\'";PARTSTAT=NEEDS-ACTION:mailto:bob@example.com');
     expect(ics).toContain('ATTENDEE;PARTSTAT=NEEDS-ACTION:mailto:carol@example.com');
+  });
+
+  it('writes a changed occurrence of a series as an event with RECURRENCE-ID', () => {
+    const ics = eventToICS({
+      ...event,
+      recurrenceRules: [{ frequency: 'weekly' }],
+      recurrenceOverrides: {
+        '2026-03-09T09:00:00': { start: '2026-03-09T11:00:00' },
+        '2026-03-12T09:00:00': {},
+      },
+    });
+    const [series, moved, ...others] = ics.split('BEGIN:VEVENT').slice(1);
+
+    expect(others).toEqual([]);
+    expect(series).toContain('DTSTART;TZID=Europe/Berlin:20260302T090000\r\n');
+    expect(series).toContain('RRULE:FREQ=WEEKLY\r\n');
+    // An occurrence the rule doesn't give is an added date.
+    expect(series.match(/^RDATE.*$/gm)).toEqual(['RDATE;TZID=Europe/Berlin:20260312T090000']);
+    expect(moved).toContain('UID:uid-1\r\n');
+    expect(moved).toContain('RECURRENCE-ID;TZID=Europe/Berlin:20260309T090000\r\n');
+    expect(moved).toContain('DTSTART;TZID=Europe/Berlin:20260309T110000\r\n');
+    expect(moved).toContain('DURATION:PT30M\r\n');
+    expect(moved).not.toContain('RRULE');
   });
 
   it('exports privacy CLASS, participant ROLE, single validated URL, and EXDATE (#1986)', () => {

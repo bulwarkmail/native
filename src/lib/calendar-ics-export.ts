@@ -1,5 +1,7 @@
 import type { CalendarEvent } from '../api/types';
 import { t } from '../stores/locale-store';
+import { seriesOccursAt } from './recurrence-expansion';
+import { applyOverridePatch } from './recurrence-instances';
 
 // Port of the webmail's lib/calendar-ics-export.ts: serialise one event as
 // an RFC 5545 VCALENDAR so it can be shared as a .ics file.
@@ -73,7 +75,7 @@ function attendeeRole(p: { roles?: Record<string, boolean> }): string {
 
 function pushDateProp(
   lines: string[],
-  prop: 'DTSTART' | 'DTEND' | 'EXDATE',
+  prop: 'DTSTART' | 'DTEND' | 'EXDATE' | 'RDATE' | 'RECURRENCE-ID',
   value: string,
   showWithoutTime: boolean,
   tz?: string | null,
@@ -139,6 +141,23 @@ function pushExcludedDates(lines: string[], event: CalendarEvent): void {
   }
 }
 
+type Override = Partial<CalendarEvent> & { excluded?: boolean };
+
+/** The series' entries for single occurrences, without the days taken out; an occurrence itself has none. */
+function changedOccurrences(event: CalendarEvent): [string, Override][] {
+  if (event.recurrenceId || !event.start) return [];
+  return Object.entries((event.recurrenceOverrides ?? {}) as Record<string, Override | null>)
+    .filter((entry): entry is [string, Override] => !!entry[1] && !entry[1].excluded);
+}
+
+// The days added to a series beside its rule (RFC 5545 RDATE).
+function pushAddedDates(lines: string[], event: CalendarEvent): void {
+  for (const [recurrenceId] of changedOccurrences(event)) {
+    if (seriesOccursAt(event.start, event.recurrenceRules, recurrenceId)) continue;
+    pushDateProp(lines, 'RDATE', recurrenceId, !!event.showWithoutTime, event.timeZone);
+  }
+}
+
 function participantEmail(p: { email?: string; calendarAddress?: string; sendTo?: Record<string, string> }): string | undefined {
   return (
     p.email
@@ -148,17 +167,32 @@ function participantEmail(p: { email?: string; calendarAddress?: string; sendTo?
 }
 
 export function eventToICS(event: CalendarEvent): string {
-  const now = formatNow();
   const lines: string[] = [
     'BEGIN:VCALENDAR',
     'PRODID:-//Bulwark Mobile//EN',
     'VERSION:2.0',
     'CALSCALE:GREGORIAN',
     'METHOD:PUBLISH',
-    'BEGIN:VEVENT',
-    `UID:${event.uid}`,
-    `DTSTAMP:${now}`,
   ];
+  pushEvent(lines, event);
+  // Each changed occurrence is an event of its own that replaces the one the
+  // rule gives (RFC 5545 §3.8.4.4).
+  for (const [recurrenceId, override] of changedOccurrences(event)) {
+    if (Object.keys(override).length === 0) continue;
+    const planned: CalendarEvent = { ...event, start: recurrenceId, utcStart: undefined, utcEnd: undefined };
+    pushEvent(lines, applyOverridePatch(planned, override as Record<string, unknown>), { series: event, recurrenceId });
+  }
+  lines.push('END:VCALENDAR');
+
+  return lines.map(foldLine).join('\r\n') + '\r\n';
+}
+
+/** The VEVENT of an event or a series, or with `replaces` that of one changed occurrence. */
+function pushEvent(lines: string[], event: CalendarEvent, replaces?: { series: CalendarEvent; recurrenceId: string }): void {
+  lines.push('BEGIN:VEVENT', `UID:${event.uid}`, `DTSTAMP:${formatNow()}`);
+  if (replaces) {
+    pushDateProp(lines, 'RECURRENCE-ID', replaces.recurrenceId, !!replaces.series.showWithoutTime, replaces.series.timeZone);
+  }
 
   if (event.created) lines.push(`CREATED:${stripDateSeparators(event.created)}`);
   if (event.updated) lines.push(`LAST-MODIFIED:${stripDateSeparators(event.updated)}`);
@@ -168,7 +202,10 @@ export function eventToICS(event: CalendarEvent): string {
   if (event.start) {
     pushDateProp(lines, 'DTSTART', event.start, allDay, event.timeZone);
   }
-  if (event.utcEnd && !allDay) {
+  // A series' utcEnd can be that of a later occurrence once its first one was
+  // changed (0.16.23), so its length is written.
+  const isSeries = !!event.recurrenceRules?.length && !event.recurrenceId;
+  if (event.utcEnd && !allDay && !(isSeries && event.duration)) {
     pushDateProp(lines, 'DTEND', event.utcEnd, allDay, event.timeZone);
   } else if (event.duration) {
     lines.push(`DURATION:${event.duration}`);
@@ -214,14 +251,14 @@ export function eventToICS(event: CalendarEvent): string {
     }
   }
 
-  pushFrequencyRule(lines, event);
-  pushExcludedDates(lines, event);
+  if (!replaces) {
+    pushFrequencyRule(lines, event);
+    pushExcludedDates(lines, event);
+    pushAddedDates(lines, event);
+  }
   pushAlerts(lines, event);
 
   lines.push('END:VEVENT');
-  lines.push('END:VCALENDAR');
-
-  return lines.map(foldLine).join('\r\n') + '\r\n';
 }
 
 export function icsFilename(event: CalendarEvent): string {
