@@ -295,7 +295,9 @@ function parseParams(paramStr: string): Record<string, string> {
     if (eq > 0) {
       const name = part.substring(0, eq).toUpperCase();
       const rawVal = part.substring(eq + 1).replace(/^"(.*)"$/, '$1');
-      params[name] = decodeParamValue(rawVal);
+      const paramVal = decodeParamValue(rawVal);
+      // "TYPE=CELL;TYPE=VOICE" is the same list as "TYPE=CELL,VOICE".
+      params[name] = name === 'TYPE' && params.TYPE ? `${params.TYPE},${paramVal}` : paramVal;
     } else {
       const upper = part.toUpperCase();
       if (upper === 'QUOTED-PRINTABLE' || upper === 'BASE64') {
@@ -446,6 +448,12 @@ function typeToContext(typeStr: string | undefined): Record<string, boolean> | u
   if (types.includes('HOME')) ctx.private = true;
   if (!ctx.work && !ctx.private) return undefined;
   return ctx;
+}
+
+// The TYPE words that name the value itself, without work, home and pref: a
+// service, a format, a label.
+function ownTypes(typeStr: string | undefined): string | undefined {
+  return typeStr?.split(',').filter((t) => !/^\s*(work|home|pref)?\s*$/i.test(t)).join(',') || undefined;
 }
 
 // Parse a vCard DATE / DATE-AND-OR-TIME value (RFC 6350 §4.3) into an
@@ -621,6 +629,7 @@ function buildContact(raw: Record<string, string[]>): ContactCard | null {
     const paramStr = segments.join(';');
     const params = parseParams(paramStr);
     const pref = parsePrefParam(params);
+    const ownType = ownTypes(params.TYPE);
 
     const isQuotedPrintable = params.ENCODING?.toUpperCase() === 'QUOTED-PRINTABLE';
 
@@ -769,7 +778,7 @@ function buildContact(raw: Record<string, string[]>): ContactCard | null {
           const idx = Object.keys(card.media).length;
           const encoding = params.ENCODING?.toUpperCase();
           // vCard 4.0 uses MEDIATYPE; 3.0 reuses TYPE for the image kind.
-          const mediaType = params.MEDIATYPE || (params.TYPE && params.TYPE.includes('/') ? params.TYPE : (params.TYPE && /^(JPEG|JPG|PNG|GIF|WEBP|HEIC|BMP|SVG)$/i.test(params.TYPE) ? params.TYPE : '')) || '';
+          const mediaType = params.MEDIATYPE || (ownType && (ownType.includes('/') || /^(JPEG|JPG|PNG|GIF|WEBP|HEIC|BMP|SVG)$/i.test(ownType)) ? ownType : '');
           if (encoding === 'B' || encoding === 'BASE64') {
             // Inline base64 photo - construct a data URI
             const mime = mediaType.includes('/') ? mediaType : mediaType ? `image/${mediaType.toLowerCase()}` : 'image/jpeg';
@@ -809,8 +818,7 @@ function buildContact(raw: Record<string, string[]>): ContactCard | null {
           card.onlineServices[`u${idx}`] = {
             uri: val,
             contexts: typeToContext(params.TYPE),
-            label: params['X-ABLABEL']
-              || (params.TYPE?.toLowerCase() === 'home' || params.TYPE?.toLowerCase() === 'work' ? undefined : params.TYPE),
+            label: params['X-ABLABEL'] || ownType,
             pref,
           };
           break;
@@ -831,11 +839,8 @@ function buildContact(raw: Record<string, string[]>): ContactCard | null {
             svc.service = params['X-SERVICE-TYPE'];
           } else if (params.SERVICE) {
             svc.service = params.SERVICE;
-          } else if ((propName === 'X-SOCIALPROFILE' || propName === 'SOCIALPROFILE') && params.TYPE) {
-            const typeVal = params.TYPE.toLowerCase();
-            if (typeVal !== 'work' && typeVal !== 'home') {
-              svc.service = params.TYPE;
-            }
+          } else if ((propName === 'X-SOCIALPROFILE' || propName === 'SOCIALPROFILE') && ownType) {
+            svc.service = ownType;
           }
           if (params['X-USER']) svc.user = params['X-USER'];
           if (params['X-ABLABEL']) svc.label = params['X-ABLABEL'];
@@ -888,7 +893,7 @@ function buildContact(raw: Record<string, string[]>): ContactCard | null {
           const idx = Object.keys(card.cryptoKeys).length;
           card.cryptoKeys[`k${idx}`] = {
             uri: val,
-            mediaType: params.MEDIATYPE || (params.TYPE && params.TYPE.includes('/') ? params.TYPE : undefined),
+            mediaType: params.MEDIATYPE || (ownType?.includes('/') ? ownType : undefined),
             contexts: typeToContext(params.TYPE),
           };
           break;
@@ -902,7 +907,7 @@ function buildContact(raw: Record<string, string[]>): ContactCard | null {
           if (params.TYPE) {
             for (const t of params.TYPE.split(',')) {
               const norm = t.trim().toLowerCase();
-              if (norm) relation[norm] = true;
+              if (norm && norm !== 'pref') relation[norm] = true;
             }
           }
           card.relatedTo[val] = { relation: Object.keys(relation).length > 0 ? relation : undefined };
@@ -979,7 +984,7 @@ function buildContact(raw: Record<string, string[]>): ContactCard | null {
           const encoding = params.ENCODING?.toUpperCase();
           // Prefer MEDIATYPE (vCard 4.0); fall back to TYPE only when it's a
           // MIME type or a known image format token (vCard 3.0 idiom).
-          const mediaType = params.MEDIATYPE || (params.TYPE && (params.TYPE.includes('/') || /^(JPEG|JPG|PNG|GIF|WEBP|SVG)$/i.test(params.TYPE)) ? params.TYPE : '');
+          const mediaType = params.MEDIATYPE || (ownType && (ownType.includes('/') || /^(JPEG|JPG|PNG|GIF|WEBP|SVG)$/i.test(ownType)) ? ownType : '');
           if (encoding === 'B' || encoding === 'BASE64') {
             const mime = mediaType.includes('/') ? mediaType : mediaType ? `image/${mediaType.toLowerCase()}` : 'image/png';
             card.media[`m${idx}`] = {
@@ -1001,7 +1006,7 @@ function buildContact(raw: Record<string, string[]>): ContactCard | null {
           if (!card.media) card.media = {};
           const idx = Object.keys(card.media).length;
           const encoding = params.ENCODING?.toUpperCase();
-          const mediaType = params.MEDIATYPE || (params.TYPE && (params.TYPE.includes('/') || /^(OGG|MP3|WAV|AAC|FLAC)$/i.test(params.TYPE)) ? params.TYPE : '');
+          const mediaType = params.MEDIATYPE || (ownType && (ownType.includes('/') || /^(OGG|MP3|WAV|AAC|FLAC)$/i.test(ownType)) ? ownType : '');
           if (encoding === 'B' || encoding === 'BASE64') {
             const mime = mediaType.includes('/') ? mediaType : mediaType ? `audio/${mediaType.toLowerCase()}` : 'audio/ogg';
             card.media[`m${idx}`] = {

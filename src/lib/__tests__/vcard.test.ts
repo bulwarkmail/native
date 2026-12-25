@@ -196,6 +196,24 @@ describe('generateVCard', () => {
   });
 });
 
+describe('a TYPE written several times', () => {
+  it('keeps every type, as Apple exports them', () => {
+    const [card] = parseVCard([
+      'BEGIN:VCARD', 'VERSION:3.0', 'FN:Test Person',
+      'TEL;type=CELL;type=VOICE;type=pref:+1',
+      'URL;type=WORK;type=pref:https://example.com',
+      'X-SOCIALPROFILE;type=twitter;type=pref:https://example.com/x',
+      'PHOTO;ENCODING=b;TYPE=PNG;TYPE=pref:AAAA',
+      'END:VCARD',
+    ].join('\r\n'));
+    expect(card.phones?.p0).toMatchObject({ features: { mobile: true, voice: true }, pref: 1 });
+    expect(card.onlineServices?.u0).toMatchObject({ contexts: { work: true }, pref: 1 });
+    expect(card.onlineServices?.u0.label).toBeUndefined();
+    expect(card.onlineServices?.u1).toMatchObject({ service: 'twitter', pref: 1 });
+    expect(card.media?.m0.mediaType).toBe('image/png');
+  });
+});
+
 describe('escaped separators inside a value', () => {
   it('keeps names, company, address, categories and pronouns as they were after export and import', () => {
     const card: ContactCard = {
