@@ -484,6 +484,10 @@ export function buildFilter(
   return conditions.length === 1 ? conditions[0] : { operator: 'AND', conditions };
 }
 
+function newestFirst(a: UnifiedEmail, b: UnifiedEmail): number {
+  return new Date(b.receivedAt).getTime() - new Date(a.receivedAt).getTime();
+}
+
 function targetKey(accountId: string, jmapAccountId: string): string {
   return `${accountId}|${jmapAccountId}`;
 }
@@ -572,11 +576,89 @@ async function fetchTarget(
 }
 
 /**
+ * `positions` after `rows` left the view (`by` -1) or came back into it (1).
+ * The server's lists are that much shorter or longer, and the next page starts
+ * where the rows on screen end.
+ */
+export function shiftPositions(
+  positions: Record<string, number>,
+  rows: readonly UnifiedEmail[],
+  by: 1 | -1,
+): Record<string, number> {
+  const next = { ...positions };
+  for (const row of rows) {
+    const key = targetKey(row.sourceAccountId, row.jmapAccountId);
+    if (key in next) next[key] = Math.max(0, next[key] + by);
+  }
+  return next;
+}
+
+/**
+ * The rows and cursors of `shown` with `failed` as they were before an action
+ * their account did not take: a list read again keeps them while that account
+ * can't be reached. `listed` tells which rows the server's list holds.
+ */
+export function putBackRows(
+  shown: Pick<UnifiedInboxResult, 'emails' | 'positions'>,
+  failed: readonly UnifiedEmail[],
+  listed: (email: UnifiedEmail) => boolean,
+): Pick<UnifiedInboxResult, 'emails' | 'positions'> {
+  const keyOf = (email: UnifiedEmail) => `${targetKey(email.sourceAccountId, email.jmapAccountId)}|${email.id}`;
+  const now = new Map(shown.emails.map((email) => [keyOf(email), email]));
+  const counted = (email: UnifiedEmail) => {
+    const current = now.get(keyOf(email));
+    return !!current && listed(current);
+  };
+  const back = failed.filter((email) => listed(email) && !counted(email));
+  const gone = failed.filter((email) => !listed(email) && counted(email));
+  const keys = new Set(failed.map(keyOf));
+  return {
+    emails: [...shown.emails.filter((email) => !keys.has(keyOf(email))), ...failed].sort(newestFirst),
+    positions: shiftPositions(shiftPositions(shown.positions, back, 1), gone, -1),
+  };
+}
+
+/**
+ * Where to go on after a page that was asked for at `asked` and ends at
+ * `result`, with the cursors at `now`. An account whose rows changed while the
+ * page was on its way asks for it again: the server may have answered before
+ * the change or after it.
+ */
+export function positionsAfterPage(
+  asked: Record<string, number>,
+  now: Record<string, number>,
+  result: Record<string, number>,
+): Record<string, number> {
+  const changed = Object.keys(now).filter((key) => now[key] !== asked[key]);
+  return { ...result, ...Object.fromEntries(changed.map((key) => [key, now[key]])) };
+}
+
+/**
+ * A list read again, with the rows already `shown` of each account that could
+ * not be read this time, and their cursors.
+ */
+export function keepUnreachableAccounts(
+  shown: Pick<UnifiedInboxResult, 'emails' | 'positions'>,
+  result: UnifiedInboxResult,
+): UnifiedInboxResult {
+  const positions = { ...result.positions };
+  const kept = shown.emails.filter((email) => {
+    const key = targetKey(email.sourceAccountId, email.jmapAccountId);
+    if (key in result.positions || !(email.sourceAccountId in result.errors || key in result.errors)) return false;
+    if (key in shown.positions) positions[key] = shown.positions[key];
+    return true;
+  });
+  if (kept.length === 0) return result;
+  return { ...result, positions, emails: [...result.emails, ...kept].sort(newestFirst) };
+}
+
+/**
  * One page of the unified view over `accountIds`. Every target (a registry
  * account's own mailbox plus, with `includeGroup`, each group/shared account
  * reachable through it) is queried at its own `positions` cursor and the
  * results are merged newest-first. Per-account failures are collected in
- * `errors` while the others still show.
+ * `errors` while the others still show. A further page waits for the actions
+ * under way, as its cursors count their messages as gone.
  */
 export async function fetchUnifiedInbox(
   accountIds: string[],
@@ -586,6 +668,7 @@ export async function fetchUnifiedInbox(
   const { includeGroup = false } = opts;
   const errors: Record<string, string> = {};
   const positions: Record<string, number> = { ...(opts.positions ?? {}) };
+  if (Object.values(positions).some((position) => position > 0)) await Promise.allSettled([...actionsUnderWay]);
   let hasMore = false;
   const snippetBatches: Array<Promise<SnippetBatch | null>> = [];
 
@@ -629,9 +712,7 @@ export async function fetchUnifiedInbox(
       }
     }),
   );
-  const emails = settled
-    .flat()
-    .sort((a, b) => new Date(b.receivedAt).getTime() - new Date(a.receivedAt).getTime());
+  const emails = settled.flat().sort(newestFirst);
   const result: UnifiedInboxResult = { emails, errors, positions, hasMore };
   if (snippetBatches.length > 0) {
     result.snippets = Promise.all(snippetBatches)
@@ -683,6 +764,8 @@ export interface UnifiedActionFailure {
   /** Name of the group account, when the messages are one's. */
   sharedLabel?: string;
   message: string;
+  /** The messages the action failed for, as they were handed to it. */
+  emails: UnifiedEmail[];
 }
 
 /** An action some of the accounts did not take; the others did it. */
@@ -693,8 +776,20 @@ export class UnifiedActionError extends Error {
   }
 }
 
+const actionsUnderWay = new Set<Promise<void>>();
+
 /** Run `act` for the messages of each owning account, also after one failed. */
 async function forEachOwner(emails: UnifiedEmail[], act: (group: OwnerGroup) => Promise<void>): Promise<void> {
+  const action = actForEachOwner(emails, act);
+  actionsUnderWay.add(action);
+  try {
+    await action;
+  } finally {
+    actionsUnderWay.delete(action);
+  }
+}
+
+async function actForEachOwner(emails: UnifiedEmail[], act: (group: OwnerGroup) => Promise<void>): Promise<void> {
   const failures: UnifiedActionFailure[] = [];
   for (const g of groupByOwner(emails).values()) {
     try {
@@ -706,6 +801,7 @@ async function forEachOwner(emails: UnifiedEmail[], act: (group: OwnerGroup) => 
           accountId: g.accountId,
           sharedLabel: g.emails[0].sharedLabel,
           message: err instanceof Error ? err.message : String(err),
+          emails: g.emails,
         });
       }
     }

@@ -229,6 +229,21 @@ describe('setFileNodeShare', () => {
 });
 
 describe('getAllFileNodesAcrossAccounts', () => {
+  it('stays in the login it began in', async () => {
+    const served = jmapClient as unknown as { username?: string };
+    setSession({ accounts: { 'acc-1': { name: 'me', isPersonal: true }, 'acc-2': { name: 'Team', isPersonal: false } } });
+    mockRequest.mockImplementationOnce(async () => {
+      served.username = 'someone-else';
+      return { methodResponses: [['FileNode/get', { list: [] }, '0']] };
+    });
+    try {
+      await expect(getAllFileNodesAcrossAccounts()).rejects.toMatchObject({ name: 'LoginSwitchedError' });
+      expect(mockRequest).toHaveBeenCalledTimes(1);
+    } finally {
+      delete served.username;
+    }
+  });
+
   it('namespaces ids of nodes from other principals and tags them isShared', async () => {
     setSession({
       primaryAccounts: { [CAPABILITIES.FILES]: 'acc-1' },
@@ -717,6 +732,24 @@ describe('copyFileTree', () => {
     await expect(copyFileTree(tree[0], tree, null, 'Docs (1)')).rejects.toThrow();
     expect(destroys).toEqual([['new-3'], ['new-2'], ['new-1']]);
   });
+
+  it('stays in the account it began in', async () => {
+    const served = jmapClient as unknown as { username?: string };
+    const { creates } = serve();
+    const answer = mockRequest.getMockImplementation() as (calls: unknown) => Promise<unknown>;
+    mockRequest.mockImplementationOnce(async (calls: unknown) => {
+      const response = await answer(calls);
+      served.username = 'someone-else';
+      return response;
+    });
+    try {
+      await expect(copyFileTree(tree[0], tree, null, 'Docs (1)')).rejects.toMatchObject({ name: 'LoginSwitchedError' });
+      expect(creates).toHaveLength(1);
+      expect(mockRequest).toHaveBeenCalledTimes(1);
+    } finally {
+      delete served.username;
+    }
+  });
 });
 
 describe('fileNodeKind', () => {
@@ -1075,6 +1108,30 @@ describe('uploadFileBatch', () => {
     const result = await uploadFileBatch(assets, null, [], { signal: controller.signal });
     expect(mockUploadBlob).toHaveBeenCalledTimes(1);
     expect(result).toEqual({ uploaded: [], replaced: [], failed: [] });
+  });
+
+  it('stays in the account it began in, and names the files left', async () => {
+    const served = jmapClient as unknown as { username?: string };
+    const controller = new AbortController();
+    mockRequest.mockResolvedValue({ methodResponses: [['FileNode/set', { created: { 'new-file': { id: 'n1' } } }, '0']] });
+    mockUploadBlob.mockImplementation(async (uri: string) => {
+      if (uri === 'file:///b') {
+        served.username = 'someone-else';
+        controller.abort();
+      }
+      return { blobId: 'blob', size: 1, type: 'text/plain' };
+    });
+    try {
+      const result = await uploadFileBatch(assets, 'dir-1', [], { signal: controller.signal, replace: new Map([['b.txt', 'n-b']]) });
+      expect(result.uploaded.map((n) => n.name)).toEqual(['a.txt']);
+      expect(result.replaced).toEqual([]);
+      expect(result.failed.map((f) => [f.name, (f.error as Error).name]))
+        .toEqual([['b.txt', 'LoginSwitchedError'], ['c.txt', 'LoginSwitchedError']]);
+      expect(mockUploadBlob).toHaveBeenCalledTimes(2);
+      expect(mockRequest).toHaveBeenCalledTimes(1);
+    } finally {
+      delete served.username;
+    }
   });
 });
 

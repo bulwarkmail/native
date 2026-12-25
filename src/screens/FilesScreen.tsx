@@ -6,6 +6,7 @@ import {
   FlatList,
   Image,
   Modal,
+  Platform,
   Pressable,
   RefreshControl,
   ScrollView,
@@ -29,8 +30,7 @@ import {
 } from '../components/icons';
 import ActionListSheet, { type ActionListItem } from '../components/contacts/ActionListSheet';
 import { useFocusEffect } from '@react-navigation/native';
-import { File, Paths } from 'expo-file-system';
-import * as Sharing from 'expo-sharing';
+import { File } from 'expo-file-system';
 
 // expo-document-picker is loaded lazily on first upload. Its native module
 // is registered at app launch via Expo autolinking; on builds that predate
@@ -64,8 +64,9 @@ import {
 } from '../lib/files-trash';
 import { toast } from '../stores/toast-store';
 import { jmapClient, SessionSupersededError } from '../api/jmap-client';
-import { downloadAttachment, shareAttachment } from '../lib/email-export';
+import { downloadAttachment, shareAttachment, shareBytes } from '../lib/email-export';
 import { assertCanDownload } from '../lib/download-guard';
+import { loginMovedFrom } from '../lib/compose-login';
 import { zipFiles } from '../lib/files-zip';
 import { getUniqueName } from '../lib/filenode-name';
 import { fileNameProblem, type FileNameProblem } from '../lib/file-name-rules';
@@ -101,6 +102,7 @@ import {
 import { NO_FILES_PLACES, useFilesPlacesStore } from '../stores/files-places-store';
 import { usePendingFilesLink, type FilesLink } from '../navigation/pending-files-link';
 import { MODAL_ORIENTATIONS } from '../lib/modal-orientations';
+import { createAfterDismissQueue } from '../lib/after-modal-dismiss';
 import { OrgAnnouncementBanner } from '../components/OrgAnnouncementBanner';
 import { OfflineBanner } from '../components/OfflineBanner';
 import { friendlyLoadError } from '../lib/friendly-error';
@@ -264,6 +266,8 @@ export default function FilesScreen() {
   const [uploadProgress, setUploadProgress] = useState<UploadProgress | null>(null);
   // A name the upload would take is there already: Replace, Keep both or Skip.
   const [conflictQuestion, setConflictQuestion] = useState<UploadConflictQuestion | null>(null);
+  const conflictQuestionRef = useRef(conflictQuestion);
+  conflictQuestionRef.current = conflictQuestion;
   const uploadAbortRef = useRef<AbortController | null>(null);
   const [batchBusy, setBatchBusy] = useState<string | null>(null);
 
@@ -334,8 +338,12 @@ export default function FilesScreen() {
   // Only the latest read is shown: one started before an account switch or a
   // write may finish after the next one.
   const loadSeqRef = useRef(0);
+  // Whether the drive on screen has been read. Until then there is nothing a
+  // quiet read could keep, so it shows its spinner and its error.
+  const driveReadRef = useRef(false);
   const loadFiles = useCallback(
-    async (mode: 'initial' | 'refresh' | 'quiet' = 'initial') => {
+    async (requested: 'initial' | 'refresh' | 'quiet' = 'initial') => {
+      const mode = requested === 'quiet' && !driveReadRef.current ? 'initial' : requested;
       const seq = ++loadSeqRef.current;
       const account = useAuthStore.getState().activeAccountId;
       if (mode === 'refresh') setRefreshing(true);
@@ -346,6 +354,8 @@ export default function FilesScreen() {
         // principals shared with us (tagged isShared, ids namespaced).
         const nodes = await getAllFileNodesAcrossAccounts();
         if (seq === loadSeqRef.current) {
+          driveReadRef.current = true;
+          setError(null);
           setAllNodes(nodes);
           // Recent files that are gone or in the trash drop off.
           if (account && account === useAuthStore.getState().activeAccountId) {
@@ -409,6 +419,7 @@ export default function FilesScreen() {
       // The last delete's Undo belongs to the previous drive.
       if (undoToastRef.current) toast.dismiss(undoToastRef.current);
       undoToastRef.current = null;
+      driveReadRef.current = false;
       setAllNodes([]);
       setPath([]);
       setInTrash(false);
@@ -416,9 +427,15 @@ export default function FilesScreen() {
       setActionsTarget(null);
       setShareTarget(null);
       setMoveTarget(null);
-      // Confirming would delete in the drive signed in now.
+      // Confirming would act in the drive signed in now.
       setConfirmDelete(null);
       setConfirmEmptyTrash(false);
+      setRenameTarget(null);
+      setRenameValue('');
+      setNewFolderOpen(false);
+      setNewFolderName('');
+      setPlaceMenu(null);
+      conflictQuestionRef.current?.answer(null);
       setPreviewTarget(null);
       setSearchQuery('');
     }
@@ -426,6 +443,15 @@ export default function FilesScreen() {
     if (action !== 'load' && !activeAccountId) return;
     void loadFiles(action === 'reload' ? 'refresh' : 'initial');
   }, [activeAccountId, session, loadFiles]);
+
+  // Node ids repeat across logins. The client serves the next account a
+  // moment before the drive on screen is reset, so a write checks that it
+  // still reaches the drive it was asked for in.
+  const refuseOtherLogin = useCallback((owner = driveRef.current?.account) => {
+    if (!loginMovedFrom(owner)) return false;
+    Alert.alert(t('email_composer.login_switched_title', 'Account switched'));
+    return true;
+  }, [t]);
 
   // Read the drive again when the tab comes back into view or the app to the
   // foreground: another device may have restored, moved or emptied what the
@@ -622,14 +648,8 @@ export default function FilesScreen() {
       assertCanDownload();
       const bytes = await zipFiles(entries, (count) => setBatchBusy(`${count}/${entries.length}`));
       const baseName = rows.length === 1 ? rows[0].name : (path[path.length - 1]?.name ?? rootLabel);
-      const dest = new File(Paths.cache, `${baseName.replace(/[\\/:*?"<>|]/g, '_')}.zip`);
-      if (dest.exists) dest.delete();
-      dest.create();
-      dest.write(bytes);
-      if (!(await Sharing.isAvailableAsync())) {
-        throw new Error(t('files.share_unavailable', 'Sharing is not available on this device'));
-      }
-      await Sharing.shareAsync(dest.uri, { mimeType: 'application/zip', dialogTitle: dest.name });
+      // Cut before the extension: a name made shorter later would lose it.
+      await shareBytes(bytes, `${baseName.slice(0, 100)}.zip`, 'application/zip', { forceSheet: true });
     } catch (e) {
       const detail = e instanceof SessionSupersededError ? undefined : e instanceof Error ? e.message : String(e);
       Alert.alert(t('files.download_error', 'Failed to download'), detail);
@@ -726,6 +746,7 @@ export default function FilesScreen() {
     const name = newFolderName.trim();
     if (!name) return;
     if (!checkName(name, currentParentId)) return;
+    if (refuseOtherLogin()) return;
     setNewFolderOpen(false);
     setNewFolderName('');
     try {
@@ -734,7 +755,7 @@ export default function FilesScreen() {
     } catch (e) {
       Alert.alert(t('files.create_folder_error', 'Failed to create folder'), fileErrorMessage(e, t));
     }
-  }, [newFolderName, currentParentId, loadFiles, checkName, t]);
+  }, [newFolderName, currentParentId, loadFiles, checkName, refuseOtherLogin, t]);
 
   const submitRename = useCallback(async () => {
     if (!renameTarget) return;
@@ -744,6 +765,7 @@ export default function FilesScreen() {
       return;
     }
     if (!checkName(name, renameTarget.parentId ?? null, renameTarget.id)) return;
+    if (refuseOtherLogin()) return;
     const target = renameTarget;
     setRenameTarget(null);
     setRenameValue('');
@@ -759,11 +781,12 @@ export default function FilesScreen() {
     } catch (e) {
       Alert.alert(t('files.rename_error', 'Failed to rename'), fileErrorMessage(e, t));
     }
-  }, [renameTarget, renameValue, loadFiles, checkName, folderPathFor, t]);
+  }, [renameTarget, renameValue, loadFiles, checkName, folderPathFor, refuseOtherLogin, t]);
 
   const duplicateFile = useCallback(async (row: FileRow) => {
     // A folder is copied with everything in it (webmail copyFileNode).
     if (isSymlink(row) || !fileNodeAccess(row, allNodes).duplicate) return;
+    if (refuseOtherLogin()) return;
     setBusyId(row.id);
     try {
       const siblings = new Set(
@@ -776,11 +799,12 @@ export default function FilesScreen() {
     } finally {
       setBusyId(null);
     }
-  }, [allNodes, loadFiles, t]);
+  }, [allNodes, loadFiles, refuseOtherLogin, t]);
 
   const performMove = useCallback(async (row: FileRow, destinationId: string | null) => {
     setMoveTarget(null);
     if ((row.parentId ?? null) === destinationId) return;
+    if (refuseOtherLogin()) return;
     if (takesTrashName(row.name, destinationId, row.id)) {
       Alert.alert(t('files.move_error', 'Failed to move'), trashNameText(t));
       return;
@@ -801,7 +825,7 @@ export default function FilesScreen() {
     } finally {
       setBusyId(null);
     }
-  }, [loadFiles, folderPathFor, t]);
+  }, [loadFiles, folderPathFor, refuseOtherLogin, t]);
 
   // Stars of deleted folders, and of those below them, go (webmail
   // deleteNode / trashResources); recent files drop off with the next
@@ -826,6 +850,7 @@ export default function FilesScreen() {
       );
       return;
     }
+    const owner = driveRef.current?.account;
     let result;
     try {
       result = await picker.getDocumentAsync({
@@ -837,6 +862,7 @@ export default function FilesScreen() {
       return;
     }
     if (result.canceled || result.assets.length === 0) return;
+    if (refuseOtherLogin(owner)) return;
 
     // Skip anything over the server's advertised ceiling up front instead of
     // letting the upload endpoint answer with an opaque 4xx.
@@ -877,6 +903,7 @@ export default function FilesScreen() {
     if (!plan) return;
     const toUpload = accepted.filter((a) => !plan.skip.has(a.name));
     if (toUpload.length === 0) return;
+    if (refuseOtherLogin(owner)) return;
 
     const controller = new AbortController();
     uploadAbortRef.current = controller;
@@ -904,7 +931,7 @@ export default function FilesScreen() {
         uploadFailureDetail(failed, t),
       );
     }
-  }, [uploading, currentParentId, allNodes, loadFiles, t]);
+  }, [uploading, currentParentId, allNodes, loadFiles, refuseOtherLogin, t]);
 
   // Undo of a delete: the items go back from the trash the way Restore puts
   // them back, judged against the drive as it is by then. Nothing happens
@@ -925,6 +952,7 @@ export default function FilesScreen() {
   // question, like the webmail. A drive someone shared has no trash of the
   // user's, and in the trash a delete is for good: those ask first.
   const trashRows = useCallback(async (rows: FileRow[]) => {
+    if (refuseOtherLogin()) return;
     clearSelection();
     const listing = allNodes;
     const folderPaths = new Map(rows.filter((r) => isFolder(r)).map((r) => [r.id, folderPathFor(r.id)]));
@@ -947,7 +975,7 @@ export default function FilesScreen() {
       else Alert.alert(t('files.delete_error', 'Failed to delete'), fileErrorMessage(e, t));
       await loadFiles('refresh');
     }
-  }, [allNodes, clearSelection, loadFiles, undoTrash, folderPathFor, dropStarsOf, t]);
+  }, [allNodes, clearSelection, loadFiles, undoTrash, folderPathFor, dropStarsOf, refuseOtherLogin, t]);
 
   const requestDelete = useCallback((rows: FileRow[]) => {
     if (rows.length === 0) return;
@@ -959,6 +987,7 @@ export default function FilesScreen() {
     if (!confirmDelete) return;
     const targets = confirmDelete.rows;
     setConfirmDelete(null);
+    if (refuseOtherLogin()) return;
     clearSelection();
     try {
       const fromTrash = targets.flatMap((r) => (r.trash ? [r.trash] : []));
@@ -980,11 +1009,12 @@ export default function FilesScreen() {
       Alert.alert(t('files.delete_error', 'Failed to delete'), fileErrorMessage(e, t));
     }
     await loadFiles('refresh');
-  }, [confirmDelete, clearSelection, loadFiles, folderPathFor, dropStarsOf, t]);
+  }, [confirmDelete, clearSelection, loadFiles, folderPathFor, dropStarsOf, refuseOtherLogin, t]);
 
   const restoreRows = useCallback(async (rows: FileRow[]) => {
     const items = rows.flatMap((r) => (r.trash ? [r.trash] : []));
     if (items.length === 0) return;
+    if (refuseOtherLogin()) return;
     clearSelection();
     try {
       const { done, refused } = await restoreFromTrash(items);
@@ -998,10 +1028,11 @@ export default function FilesScreen() {
       Alert.alert(t('files.restore_error', "Couldn't restore"), fileErrorMessage(e, t));
     }
     await loadFiles('refresh');
-  }, [clearSelection, loadFiles, t]);
+  }, [clearSelection, loadFiles, refuseOtherLogin, t]);
 
   const performEmptyTrash = useCallback(async () => {
     setConfirmEmptyTrash(false);
+    if (refuseOtherLogin()) return;
     clearSelection();
     try {
       await emptyTrash();
@@ -1010,13 +1041,15 @@ export default function FilesScreen() {
       Alert.alert(t('files.empty_trash_error', "Couldn't empty the trash"), fileErrorMessage(e, t));
     }
     await loadFiles('refresh');
-  }, [clearSelection, loadFiles, t]);
+  }, [clearSelection, loadFiles, refuseOtherLogin, t]);
 
   const sortLabel = t(`files.${sortKey}`, sortKey);
   const SortDirIcon = sortDir === 'desc' ? ArrowDownWideNarrow : ArrowUpNarrowWide;
-  const allVisibleSelected = visibleFiles.length > 0 && visibleFiles.every((r) => selection.has(r.id));
+  // Rows another account shared stay out, as in toggleSelect.
+  const selectable = visibleFiles.filter((r) => !r.isShared);
+  const allVisibleSelected = selectable.length > 0 && selectable.every((r) => selection.has(r.id));
   const toggleSelectAll = () => {
-    setSelection(allVisibleSelected ? new Set() : new Set(visibleFiles.map((r) => r.id)));
+    setSelection(allVisibleSelected ? new Set() : new Set(selectable.map((r) => r.id)));
   };
 
   const renderHeader = () => {
@@ -1110,10 +1143,10 @@ export default function FilesScreen() {
                 <Pressable
                   onPress={toggleSelectAll}
                   hitSlop={10}
-                  style={styles.selectAllBtn}
-                  disabled={visibleFiles.length === 0}
+                  style={[styles.selectAllBtn, selectable.length === 0 && { opacity: 0.5 }]}
+                  disabled={selectable.length === 0}
                   accessibilityRole="checkbox"
-                  accessibilityState={{ checked: allVisibleSelected, disabled: visibleFiles.length === 0 }}
+                  accessibilityState={{ checked: allVisibleSelected, disabled: selectable.length === 0 }}
                   accessibilityLabel={t('files.select_all', 'Select all')}
                 >
                   <View style={[styles.checkbox, allVisibleSelected && styles.checkboxSelected]}>
@@ -1701,50 +1734,22 @@ export default function FilesScreen() {
         sharingEnabled={sharingEnabled}
         t={t}
         onClose={() => setActionsTarget(null)}
-        onPreview={(r) => {
-          setActionsTarget(null);
-          openPreview(r);
-        }}
-        onOpenWith={(r) => {
-          setActionsTarget(null);
-          void openFileWith(r);
-        }}
-        onDownload={(r) => {
-          setActionsTarget(null);
-          void downloadFile(r);
-        }}
-        onShare={(r) => {
-          setActionsTarget(null);
-          setShareTarget(r);
-        }}
-        onMove={(r) => {
-          setActionsTarget(null);
-          setMoveTarget(r);
-        }}
-        onDuplicate={(r) => {
-          setActionsTarget(null);
-          void duplicateFile(r);
-        }}
+        onPreview={openPreview}
+        onOpenWith={(r) => void openFileWith(r)}
+        onDownload={(r) => void downloadFile(r)}
+        onShare={setShareTarget}
+        onMove={setMoveTarget}
+        onDuplicate={(r) => void duplicateFile(r)}
         onRename={(r) => {
-          setActionsTarget(null);
           setRenameTarget(r);
           setRenameValue(r.displayName);
         }}
-        onDelete={(r) => {
-          setActionsTarget(null);
-          requestDelete([r]);
-        }}
-        onRestore={(r) => {
-          setActionsTarget(null);
-          void restoreRows([r]);
-        }}
+        onDelete={(r) => requestDelete([r])}
+        onRestore={(r) => void restoreRows([r])}
         starred={actionsTarget && isFolder(actionsTarget) && !actionsTarget.trash
           ? places.favorites.includes(folderPathFor(actionsTarget.id) ?? '')
           : null}
-        onToggleStar={(r) => {
-          setActionsTarget(null);
-          toggleStar(r);
-        }}
+        onToggleStar={toggleStar}
       />
 
       <FolderPickerSheet
@@ -1982,17 +1987,50 @@ interface ActionsSheetProps {
   onToggleStar: (r: FileRow) => void;
 }
 
+/**
+ * What a menu shows: the last value it was opened with, kept while the menu
+ * slides out.
+ */
+function useLastShown<T>(value: T | null): T | null {
+  const last = useRef(value);
+  if (value) last.current = value;
+  return last.current;
+}
+
+/**
+ * What a menu does once it is gone, unless another account was opened while
+ * it slid out: the row is one of the drive the menu was opened in.
+ */
+function inThisAccount(action: () => void): () => void {
+  const account = useAuthStore.getState().activeAccountId;
+  return () => {
+    if (useAuthStore.getState().activeAccountId === account) action();
+  };
+}
+
+/**
+ * The menu of a row. It closes first and then runs what was picked: a dialog
+ * or sheet the action opens only shows on iOS once this one is gone.
+ */
 function ActionsSheet({
-  target, access, sharingEnabled, t, onClose, onPreview, onOpenWith, onDownload, onShare, onMove, onDuplicate, onRename, onDelete,
-  onRestore, starred, onToggleStar,
+  target: openTarget, access: openAccess, sharingEnabled, t, onClose, onPreview, onOpenWith, onDownload, onShare, onMove, onDuplicate,
+  onRename, onDelete, onRestore, starred: openStarred, onToggleStar,
 }: ActionsSheetProps) {
+  const visible = openTarget != null;
+  const shown = useLastShown(openTarget && openAccess ? { target: openTarget, access: openAccess, starred: openStarred } : null);
+  const afterDismiss = useRef(createAfterDismissQueue(Platform.OS)).current;
   // Centred on a wide window, clear of side insets in landscape.
   const sheetInsets = useSheetInsets();
-  const bottomInset = useSheetBottomInset(!!target);
+  const bottomInset = useSheetBottomInset(visible);
   const formatModified = useFormatModified();
   const c = useColors();
   const styles = React.useMemo(() => makeSheetStyles(c), [c]);
-  if (!target || !access) return null;
+  if (!shown) return null;
+  const { target, access, starred } = shown;
+  const pick = (action: (r: FileRow) => void) => () => {
+    onClose();
+    afterDismiss.run(inThisAccount(() => action(target)));
+  };
   const isDir = isFolder(target);
   // A symlink (Stalwart 1.0) has no content: it can be renamed, moved and
   // deleted, but not previewed, opened, downloaded, duplicated or shared.
@@ -2006,7 +2044,7 @@ function ActionsSheet({
   // A deleted item can be restored, looked at or deleted for good, nothing else.
   if (target.trash) {
     return (
-      <Modal supportedOrientations={MODAL_ORIENTATIONS} visible transparent animationType="slide" onRequestClose={onClose}>
+      <Modal supportedOrientations={MODAL_ORIENTATIONS} visible={visible} transparent animationType="slide" onRequestClose={onClose} onDismiss={afterDismiss.flush}>
         <TouchableWithoutFeedback accessible={false} onPress={onClose}>
           <View style={[styles.backdrop, { paddingLeft: sheetInsets.left, paddingRight: sheetInsets.right }]}>
             <TouchableWithoutFeedback accessible={false}>
@@ -2021,23 +2059,23 @@ function ActionsSheet({
                     modified ? `${t('files.deleted', 'Deleted')} ${formatModified(modified)}` : null,
                   ].filter(Boolean).join(' · ')}
                 </Text>
-                <Pressable style={styles.action} onPress={() => onRestore(target)}>
+                <Pressable style={styles.action} onPress={pick(onRestore)}>
                   <Restore size={18} color={c.text} />
                   <Text style={styles.actionLabel}>{t('files.restore', 'Restore')}</Text>
                 </Pressable>
                 {isFile && canPreviewInApp(target) ? (
-                  <Pressable style={styles.action} onPress={() => onPreview(target)}>
+                  <Pressable style={styles.action} onPress={pick(onPreview)}>
                     <Eye size={18} color={c.text} />
                     <Text style={styles.actionLabel}>{t('files.preview', 'Preview')}</Text>
                   </Pressable>
                 ) : null}
                 {isFile ? (
-                  <Pressable style={styles.action} onPress={() => onDownload(target)}>
+                  <Pressable style={styles.action} onPress={pick(onDownload)}>
                     <Download size={18} color={c.text} />
                     <Text style={styles.actionLabel}>{t('files.download', 'Download')}</Text>
                   </Pressable>
                 ) : null}
-                <Pressable style={styles.action} onPress={() => onDelete(target)}>
+                <Pressable style={styles.action} onPress={pick(onDelete)}>
                   <Trash2 size={18} color={c.error} />
                   <Text style={[styles.actionLabel, { color: c.error }]}>{t('files.delete_forever', 'Delete permanently')}</Text>
                 </Pressable>
@@ -2049,7 +2087,7 @@ function ActionsSheet({
     );
   }
   return (
-    <Modal supportedOrientations={MODAL_ORIENTATIONS} visible transparent animationType="slide" onRequestClose={onClose}>
+    <Modal supportedOrientations={MODAL_ORIENTATIONS} visible={visible} transparent animationType="slide" onRequestClose={onClose} onDismiss={afterDismiss.flush}>
       <TouchableWithoutFeedback accessible={false} onPress={onClose}>
         <View style={[styles.backdrop, { paddingLeft: sheetInsets.left, paddingRight: sheetInsets.right }]}>
           <TouchableWithoutFeedback accessible={false}>
@@ -2067,55 +2105,55 @@ function ActionsSheet({
                 ].filter(Boolean).join(' · ')}
               </Text>
               {isFile && canPreviewInApp(target) ? (
-                <Pressable style={styles.action} onPress={() => onPreview(target)}>
+                <Pressable style={styles.action} onPress={pick(onPreview)}>
                   <Eye size={18} color={c.text} />
                   <Text style={styles.actionLabel}>{t('files.preview', 'Preview')}</Text>
                 </Pressable>
               ) : null}
               {isFile ? (
-                <Pressable style={styles.action} onPress={() => onOpenWith(target)}>
+                <Pressable style={styles.action} onPress={pick(onOpenWith)}>
                   <ExternalLink size={18} color={c.text} />
                   <Text style={styles.actionLabel}>{t('files.open_with', 'Open with…')}</Text>
                 </Pressable>
               ) : null}
               {isFile ? (
-                <Pressable style={styles.action} onPress={() => onDownload(target)}>
+                <Pressable style={styles.action} onPress={pick(onDownload)}>
                   <Download size={18} color={c.text} />
                   <Text style={styles.actionLabel}>{t('files.download', 'Download')}</Text>
                 </Pressable>
               ) : null}
               {starred !== null ? (
-                <Pressable style={styles.action} onPress={() => onToggleStar(target)}>
+                <Pressable style={styles.action} onPress={pick(onToggleStar)}>
                   <Star size={18} color={starred ? c.starred : c.text} fill={starred ? c.starred : 'transparent'} />
                   <Text style={styles.actionLabel}>{starred ? t('files.unstar', 'Remove star') : t('files.star', 'Star')}</Text>
                 </Pressable>
               ) : null}
               {canShare ? (
-                <Pressable style={styles.action} onPress={() => onShare(target)}>
+                <Pressable style={styles.action} onPress={pick(onShare)}>
                   <Share size={18} color={c.text} />
                   <Text style={styles.actionLabel}>{t('files.sharing_access', 'Sharing & access')}</Text>
                 </Pressable>
               ) : null}
               {access.move ? (
-                <Pressable style={styles.action} onPress={() => onMove(target)}>
+                <Pressable style={styles.action} onPress={pick(onMove)}>
                   <FolderInput size={18} color={c.text} />
                   <Text style={styles.actionLabel}>{t('files.move_to', 'Move to…')}</Text>
                 </Pressable>
               ) : null}
               {access.duplicate && !isSymlink(target) ? (
-                <Pressable style={styles.action} onPress={() => onDuplicate(target)}>
+                <Pressable style={styles.action} onPress={pick(onDuplicate)}>
                   <Copy size={18} color={c.text} />
                   <Text style={styles.actionLabel}>{t('files.duplicate', 'Duplicate')}</Text>
                 </Pressable>
               ) : null}
               {access.rename ? (
-                <Pressable style={styles.action} onPress={() => onRename(target)}>
+                <Pressable style={styles.action} onPress={pick(onRename)}>
                   <CursorText size={18} color={c.text} />
                   <Text style={styles.actionLabel}>{t('files.rename', 'Rename')}</Text>
                 </Pressable>
               ) : null}
               {access.delete ? (
-                <Pressable style={styles.action} onPress={() => onDelete(target)}>
+                <Pressable style={styles.action} onPress={pick(onDelete)}>
                   <Trash2 size={18} color={c.error} />
                   <Text style={[styles.actionLabel, { color: c.error }]}>{t('files.delete', 'Delete')}</Text>
                 </Pressable>
@@ -2142,30 +2180,33 @@ interface PlaceMenu {
 
 /**
  * The actions of a starred folder or a recent file, with a Cancel row. Back
- * and a tap outside close it too.
+ * and a tap outside close it too. As in ActionsSheet, it closes before the
+ * action runs.
  */
 function PlaceActionsSheet({ menu, t, onClose }: { menu: PlaceMenu | null; t: Translate; onClose: () => void }) {
   // Centred on a wide window, clear of side insets in landscape.
   const sheetInsets = useSheetInsets();
   const bottomInset = useSheetBottomInset(!!menu);
+  const shown = useLastShown(menu);
+  const afterDismiss = useRef(createAfterDismissQueue(Platform.OS)).current;
   const c = useColors();
   const styles = React.useMemo(() => makeSheetStyles(c), [c]);
-  if (!menu) return null;
+  if (!shown) return null;
   return (
-    <Modal supportedOrientations={MODAL_ORIENTATIONS} visible transparent animationType="slide" onRequestClose={onClose}>
+    <Modal supportedOrientations={MODAL_ORIENTATIONS} visible={!!menu} transparent animationType="slide" onRequestClose={onClose} onDismiss={afterDismiss.flush}>
       <TouchableWithoutFeedback accessible={false} onPress={onClose}>
         <View style={[styles.backdrop, { paddingLeft: sheetInsets.left, paddingRight: sheetInsets.right }]}>
           <TouchableWithoutFeedback accessible={false}>
             <View style={[styles.sheet, { paddingBottom: spacing.xxl + bottomInset }]}>
-              <Text style={styles.sheetTitle} numberOfLines={1}>{menu.title}</Text>
-              {menu.actions.map((a) => {
+              <Text style={styles.sheetTitle} numberOfLines={1}>{shown.title}</Text>
+              {shown.actions.map((a) => {
                 const Icon = a.icon;
                 return (
                   <Pressable
                     key={a.key}
                     style={styles.action}
                     accessibilityRole="button"
-                    onPress={() => { onClose(); a.onPress(); }}
+                    onPress={() => { onClose(); afterDismiss.run(inThisAccount(a.onPress)); }}
                   >
                     <Icon size={18} color={c.text} />
                     <Text style={styles.actionLabel}>{a.label}</Text>

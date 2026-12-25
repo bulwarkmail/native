@@ -10,7 +10,7 @@
 import { jmapClient, rewriteSessionUrl, extractOrigin, type StoredCredentials } from './jmap-client';
 import { CAPABILITIES, type CalendarEvent, type ContactCard, type Email, type FileNode, type JMAPMethodCall, type JMAPSession, type Mailbox } from './types';
 import { detachedRequestSlots, fetchDetachedSession, fetchWithDeadline } from './unified-inbox';
-import { fetchAllFileNodes, fileNodeKind, fileNodeOfAccount, getAllFileNodesAcrossAccounts, type FileNodeSource } from './files';
+import { fetchAllFileNodes, fileNodeKind, fileNodeOfAccount, type FileNodeSource } from './files';
 import { namespaceId } from './contacts';
 import { findTrashFolder, trashSubtreeIds } from '../lib/files-trash';
 import { freshStoredCredentials } from '../lib/stored-token-refresh';
@@ -73,7 +73,6 @@ export function getSearchAccounts(): SearchAccount[] {
 interface LoginSession {
   session: JMAPSession;
   post: (calls: JMAPMethodCall[], using: string[]) => Promise<MethodResponses>;
-  live: boolean;
 }
 
 const sessions = new Map<string, { at: number; value: Promise<LoginSession> }>();
@@ -107,7 +106,6 @@ async function openDetached(localAccountId: string): Promise<LoginSession> {
   const slots = detachedRequestSlots(session);
   return {
     session,
-    live: false,
     post: async (calls, using) => {
       try {
         return await slots.run(async () => {
@@ -132,8 +130,20 @@ async function loginSession(account: SearchAccount): Promise<LoginSession> {
   if (isLiveLogin(account.localAccountId)) {
     return {
       session: jmapClient.currentSession!,
-      live: true,
-      post: async (calls, using) => (await jmapClient.request(calls, using)).methodResponses as MethodResponses,
+      post: async (calls, using) => {
+        // The client can go to another login while a search runs, and the ids
+        // in `calls` are this one's: from then on it is asked like the others
+        // (as in the unified inbox).
+        if (!isLiveLogin(account.localAccountId)) return (await loginSession(account)).post(calls, using);
+        try {
+          return (await jmapClient.request(calls, using)).methodResponses as MethodResponses;
+        } catch (err) {
+          // It went there while the request waited to go out.
+          const overtaken = err instanceof Error && err.name === 'SessionSupersededError';
+          if (!overtaken || isLiveLogin(account.localAccountId)) throw err;
+          return (await loginSession(account)).post(calls, using);
+        }
+      },
     };
   }
   const cached = sessions.get(account.localAccountId);
@@ -169,6 +179,18 @@ function responseOf(responses: MethodResponses, callId: string, method: string):
 
 function abortIfNeeded(signal: AbortSignal): void {
   if (signal.aborted) throw Object.assign(new Error('aborted'), { name: 'AbortError' });
+}
+
+/**
+ * The signed-in login the stores hold the data of. None while the app is on
+ * its way to another one than the search was started with: what they hold then
+ * is not this login's.
+ */
+function storesAccount(accounts: SearchAccount[]): SearchAccount | undefined {
+  const account = accounts.find((a) => a.active);
+  if (!account) return undefined;
+  const now = [useAuthStore.getState().activeAccountId, useEmailStore.getState().activeAccountId];
+  return now.every((id) => !id || id === account.localAccountId) ? account : undefined;
 }
 
 // ── Mail ─────────────────────────────────────────────────────────────────
@@ -239,7 +261,7 @@ async function searchMailAccount(
 export const mailProvider: SearchProvider = {
   kind: 'mail',
   local: (parsed, accounts, limit) => {
-    const account = accounts.find((a) => a.active);
+    const account = storesAccount(accounts);
     if (!account) return [];
     const { emails, mailboxes } = useEmailStore.getState();
     let primary = '';
@@ -301,7 +323,7 @@ function contactHit(
 export const contactsProvider: SearchProvider = {
   kind: 'contacts',
   local: (parsed, accounts, limit) => {
-    const account = accounts.find((a) => a.active);
+    const account = storesAccount(accounts);
     if (!account) return [];
     const { contacts, addressBooks } = useContactsStore.getState();
     const primary = jmapClient.currentSession?.primaryAccounts?.[CAPABILITIES.CONTACTS] ?? '';
@@ -384,7 +406,7 @@ function eventFromWire(raw: Record<string, any>): CalendarEvent {
 export const calendarProvider: SearchProvider = {
   kind: 'calendar',
   local: (parsed, accounts, limit) => {
-    const account = accounts.find((a) => a.active);
+    const account = storesAccount(accounts);
     if (!account) return [];
     const { events, calendars } = useCalendarStore.getState();
     const primary = jmapClient.currentSession?.primaryAccounts?.[CAPABILITIES.CALENDARS] ?? '';
@@ -460,7 +482,7 @@ export function rawFileNodeId(node: FileNode): string {
   return node.id;
 }
 
-async function listDetachedFiles(login: LoginSession): Promise<FileNode[]> {
+async function listFiles(login: LoginSession): Promise<FileNode[]> {
   const core = login.session.capabilities?.[CAPABILITIES.CORE] as
     | { maxObjectsInGet?: number; maxCallsInRequest?: number }
     | undefined;
@@ -488,7 +510,7 @@ function fileListing(account: SearchAccount, login: LoginSession): FileListing {
   const entry: FileListing = {
     at: Date.now(),
     nodes: null,
-    promise: (login.live ? getAllFileNodesAcrossAccounts() : listDetachedFiles(login)).then((nodes) => {
+    promise: listFiles(login).then((nodes) => {
       entry.nodes = nodes;
       return nodes;
     }, (err) => {

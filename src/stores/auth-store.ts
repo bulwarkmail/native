@@ -143,9 +143,10 @@ export interface AuthState {
   ) => Promise<void>;
   /** Access-token (Bearer) sign-in with a token the user pasted, e.g. a Fastmail API token. */
   loginWithToken: (serverUrl: string, token: string, opts?: SignInOptions) => Promise<void>;
-  loginViaWebmail: (webmailUrl: string, opts?: SignInOptions) => Promise<void>;
+  /** The browser sign-ins resolve false when the user closed the browser. */
+  loginViaWebmail: (webmailUrl: string, opts?: SignInOptions) => Promise<boolean>;
   /** OAuth/OIDC (PKCE) straight against the mail server's authorization server. */
-  loginViaOAuth: (serverUrl: string, opts?: SignInOptions) => Promise<void>;
+  loginViaOAuth: (serverUrl: string, opts?: SignInOptions) => Promise<boolean>;
   loginViaPairing: (webmailUrl: string, code: string, opts?: SignInOptions) => Promise<void>;
   logout: () => Promise<void>;
   /**
@@ -782,14 +783,14 @@ async function completeOAuthHandoff(
 }
 
 // The browser sign-in, then the JMAP session with its tokens. Closing the
-// browser is a quiet exit.
+// browser is a quiet exit: false, nobody signed in.
 async function signInWithPkce(
   set: (partial: Partial<AuthState>) => void,
   get: () => AuthState,
   serverUrl: string,
   browserSignIn: () => Promise<OAuthTokens>,
   opts?: SignInOptions,
-): Promise<void> {
+): Promise<boolean> {
   let tokens: OAuthTokens;
   try {
     tokens = await browserSignIn();
@@ -797,7 +798,7 @@ async function signInWithPkce(
   } catch (err) {
     if (err instanceof HandoffCancelledError) {
       set({ isLoading: false, error: null });
-      return;
+      return false;
     }
     if (isSignInCancelled(err)) throw err;
     const message = err instanceof Error ? err.message : 'Sign-in failed';
@@ -806,6 +807,7 @@ async function signInWithPkce(
   }
   try {
     await completeOAuthHandoff(set, get, { flow: 'oauth', serverUrl, tokens }, opts);
+    return true;
   } catch (err) {
     set({ isLoading: false, error: oauthSignInMessage(err) });
     throw err;
@@ -829,9 +831,9 @@ async function signInAtExternalProvider(
   webmailUrl: string,
   provider: OAuthMetadata,
   opts?: SignInOptions,
-): Promise<void> {
+): Promise<boolean> {
   const origin = /^(https?:\/\/[^/?#]+)/i.exec(webmailUrl)?.[1] ?? webmailUrl.replace(/\/+$/, '');
-  await signInWithPkce(set, get, origin, async () => {
+  return signInWithPkce(set, get, origin, async () => {
     const clientId = clientIdOf(opts) ?? (await findWebmailClientId(webmailUrl)) ?? DEFAULT_CLIENT_ID;
     cancelledSignIn(set, opts);
     return loginWithPkce(origin, provider, { clientId, addAccount: opts?.addAccount });
@@ -975,14 +977,12 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       const external = opts?.address ? await discoverExternalProvider(webmailUrl, opts.address) : null;
       cancelledSignIn(set, opts);
       if (external) {
-        await signInAtExternalProvider(set, get, webmailUrl, external, opts);
-        return;
+        return signInAtExternalProvider(set, get, webmailUrl, external, opts);
       }
       const metadata = await discoverOAuthMetadata(webmailUrl);
       cancelledSignIn(set, opts);
       if (metadata) {
-        await get().loginViaOAuth(webmailUrl, opts);
-        return;
+        return get().loginViaOAuth(webmailUrl, opts);
       }
       const message = 'No Bulwark webmail or sign-in service found at this address. Use a password instead.';
       set({ isLoading: false, error: message });
@@ -996,7 +996,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       if (err instanceof HandoffCancelledError) {
         // User closed the browser tab — quiet exit, no error banner.
         set({ isLoading: false, error: null });
-        return;
+        return false;
       }
       if (isSignInCancelled(err)) throw err;
       const message = err instanceof Error ? err.message : 'Sign-in failed';
@@ -1009,7 +1009,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       // registration + feature-store wiring all behave identically to a
       // manual sign-in.
       await get().login(result.serverUrl, result.username, result.password, { ...opts, webmailUrl });
-      return;
+      return true;
     }
 
     // OAuth — the webmail did the dance against Stalwart and handed us a
@@ -1017,6 +1017,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     // ensure/forceRefreshToken keep it alive going forward.
     try {
       await completeOAuthHandoff(set, get, result, { ...opts, webmailUrl });
+      return true;
     } catch (err) {
       set({ isLoading: false, error: oauthSignInMessage(err) });
       throw err;
@@ -1027,7 +1028,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     set({ isLoading: true, error: null });
     refuseAddWhenFull(set, opts);
     const base = serverUrl.replace(/\/+$/, '');
-    await signInWithPkce(set, get, base, async () => {
+    return signInWithPkce(set, get, base, async () => {
       const metadata = await discoverOAuthMetadata(base);
       if (!metadata) throw new HandoffError('This server does not offer OAuth sign-in');
       return loginWithPkce(base, metadata, { addAccount: opts?.addAccount, clientId: clientIdOf(opts) });

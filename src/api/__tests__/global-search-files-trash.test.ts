@@ -19,10 +19,6 @@ vi.mock('../jmap-client', () => ({
   rewriteSessionUrl: (url: string) => url,
   extractOrigin: () => null,
 }));
-vi.mock('../files', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../files')>()),
-  getAllFileNodesAcrossAccounts: vi.fn(async () => nodes.list),
-}));
 vi.mock('../../stores/auth-store', () => ({ useAuthStore: { getState: () => ({ activeAccountId: null }) } }));
 vi.mock('../../stores/account-store', () => ({ useAccountStore: { getState: () => ({ accounts: [] }) } }));
 vi.mock('../../stores/email-store', () => ({ useEmailStore: { getState: () => ({ emails: [], mailboxes: [] }) } }));
@@ -48,6 +44,7 @@ const live = {
 beforeEach(() => {
   resetGlobalSearchCache();
   client.currentSession = session;
+  client.request.mockImplementation(async () => ({ methodResponses: [['FileNode/get', { list: nodes.list }, '0']] }));
   nodes.list = [
     { id: 'tr', name: '.Trash', parentId: null, type: '', nodeType: 'directory' },
     { id: 'b1', name: '1730112000000~', parentId: 'tr', type: '', nodeType: 'directory' },

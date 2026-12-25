@@ -75,6 +75,11 @@ function signInLinkConfirmation(
   };
 }
 
+/** What a second factor is asked for: an address at a server. */
+function totpAccount(server: string, address: string): string {
+  return `${address.trim()} ${server}`;
+}
+
 /**
  * Sign-in, one question per screen, cheapest question first.
  *
@@ -120,9 +125,15 @@ export default function LoginScreen({ onLogin, isAddMode = false, onCancel }: Lo
   const [serverDiscovered, setServerDiscovered] = React.useState(false);
   const [password, setPassword] = React.useState('');
   // Second factor. Shown only after the server asked for it (402), so the
-  // common no-2FA sign-in stays a two-field form.
+  // common no-2FA sign-in stays a two-field form, and only for the account it
+  // was asked for: another address or server may not have one.
   const [totp, setTotp] = React.useState('');
-  const [totpRequired, setTotpRequired] = React.useState(false);
+  const [totpAskedFor, setTotpAskedFor] = React.useState<string | null>(null);
+  const totpRequired = totpAskedFor === totpAccount(serverUrl, email);
+  const askForTotp = React.useCallback((server: string, address: string) => {
+    setTotp('');
+    setTotpAskedFor(totpAccount(server, address));
+  }, []);
   // Access-token (Bearer) sign-in in place of username and password, for
   // providers that hand out API tokens (Fastmail accepts nothing else).
   const [tokenMode, setTokenMode] = React.useState(start.tokenMode);
@@ -331,7 +342,7 @@ export default function LoginScreen({ onLogin, isAddMode = false, onCancel }: Lo
       setEmail(pending.username);
       setPassword(pending.password);
       setServerUrl(pending.serverUrl);
-      setTotpRequired(true);
+      askForTotp(pending.serverUrl, pending.username);
       setTokenMode(false);
       setBusy(null);
       setNotice(describeLoginError(err, { serverUrl: target, t }));
@@ -339,7 +350,7 @@ export default function LoginScreen({ onLogin, isAddMode = false, onCancel }: Lo
       setStep('password');
       return true;
     },
-    [step, t],
+    [askForTotp, step, t],
   );
 
   const runHandoff = React.useCallback(
@@ -352,16 +363,16 @@ export default function LoginScreen({ onLogin, isAddMode = false, onCancel }: Lo
         // The typed address lets the sign-in find an identity provider the
         // server only accepts tokens from (#195).
         const address = isEmailAddress(email.trim()) ? email.trim() : undefined;
-        await loginViaWebmail(target, {
+        const signedIn = await loginViaWebmail(target, {
           addAccount: isAddMode,
           signal: attempt.signal,
           address,
           clientId: clientId.trim() || undefined,
         });
         if (!isLive(attempt)) return;
-        // loginViaWebmail resolves quietly when the user closes the browser —
-        // that's a cancellation, not a failure, so leave them where they were.
-        finishIfSignedIn(wasAuthenticated);
+        // False when the user closed the browser: that's a cancellation, not a
+        // failure, so leave them where they were.
+        if (signedIn) finishIfSignedIn(wasAuthenticated);
       } catch (err) {
         if (!isLive(attempt) || isSignInCancelled(err)) return;
         if (continueWithSecondFactor(err, target)) return;
@@ -485,7 +496,7 @@ export default function LoginScreen({ onLogin, isAddMode = false, onCancel }: Lo
     } catch (err) {
       if (!isLive(attempt) || isSignInCancelled(err)) return;
       if (err instanceof Error && err.name === 'TotpRequiredError') {
-        setTotpRequired(true);
+        if (!totpRequired) askForTotp(serverUrl, email);
         setNotice(describeLoginError(err, { serverUrl: target, t }));
         return;
       }
@@ -493,7 +504,7 @@ export default function LoginScreen({ onLogin, isAddMode = false, onCancel }: Lo
     } finally {
       if (endAttempt(attempt)) setBusy(null);
     }
-  }, [accessToken, beginAttempt, email, endAttempt, finishIfSignedIn, isAddMode, login, loginWithToken, password, serverInput, serverUrl, tokenMode, totp, totpRequired, t]);
+  }, [accessToken, askForTotp, beginAttempt, email, endAttempt, finishIfSignedIn, isAddMode, login, loginWithToken, password, serverInput, serverUrl, tokenMode, totp, totpRequired, t]);
 
   // A sign-in code, however it arrived: scanned, pasted, or a tapped
   // `bulwarkmail://` link.

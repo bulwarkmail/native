@@ -42,7 +42,9 @@ vi.mock('../jmap-client', () => {
 });
 
 import { jmapClient } from '../jmap-client';
-import { emptyUnifiedRole, fetchUnifiedInbox, resetUnifiedCache } from '../unified-inbox';
+import {
+  emptyUnifiedRole, fetchUnifiedInbox, keepUnreachableAccounts, moveUnifiedEmails, positionsAfterPage, putBackRows, resetUnifiedCache, shiftPositions,
+} from '../unified-inbox';
 import { setKnownAccounts } from '../../lib/account-utils';
 
 const OLD_8120 = 'me@10.10.10.62';
@@ -107,5 +109,80 @@ describe('the live account in the unified views', () => {
     const result = await fetchUnifiedInbox([LIVE_8016], 25, {});
     expect(client.getStoredCredentials).not.toHaveBeenCalled();
     expect(result.emails.map((e) => e.subject)).toEqual(['On 8016']);
+  });
+});
+
+describe('a unified view read again', () => {
+  const row = (sourceAccountId: string, jmapAccountId: string, id: string, day: number) => ({
+    id, sourceAccountId, jmapAccountId, receivedAt: `2026-10-${day}T10:00:00Z`,
+  }) as never;
+
+  it('keeps the rows of an account that could not be read, and only those', () => {
+    const shown = {
+      emails: [row('a', '1', 'a1', 20), row('b', '1', 'b1', 19), row('b', 'team', 'g1', 18), row('gone', '1', 'x1', 17)],
+      positions: { 'a|1': 25, 'b|1': 50, 'b|team': 25, 'gone|1': 25 },
+    };
+    const read = {
+      emails: [row('a', '1', 'a2', 21), row('b', 'team', 'g2', 16)],
+      positions: { 'a|1': 1, 'b|team': 1 }, errors: { b: 'Not reachable' }, hasMore: false,
+    };
+    const kept = keepUnreachableAccounts(shown, read);
+    expect(kept.emails.map((e) => e.id)).toEqual(['a2', 'b1', 'g2']);
+    expect(kept.positions).toEqual({ 'a|1': 1, 'b|1': 50, 'b|team': 1 });
+    expect(keepUnreachableAccounts(shown, { ...read, errors: {} }).emails).toEqual(read.emails);
+  });
+});
+
+describe('the next page of a unified view', () => {
+  const row = (id: string) => ({ id, sourceAccountId: LIVE_8016, jmapAccountId: 'c' }) as never;
+
+  it('starts where the rows on screen end after some were moved or came back', () => {
+    const positions = { [`${LIVE_8016}|c`]: 25, 'other|x': 25 };
+    const moved = shiftPositions(positions, [row('a'), row('b')], -1);
+    expect(moved).toEqual({ [`${LIVE_8016}|c`]: 23, 'other|x': 25 });
+    expect(shiftPositions(moved, [row('a')], 1)).toEqual({ [`${LIVE_8016}|c`]: 24, 'other|x': 25 });
+  });
+
+  it('has the rows of a failed action back where they were, and its cursor', () => {
+    const mail = (id: string, day: number, seen = false) => ({
+      id, sourceAccountId: 'a', jmapAccountId: '1', receivedAt: `2026-10-${day}T10:00:00Z`, keywords: seen ? { $seen: true } : {},
+    }) as never;
+    const ids = (shown: { emails: Array<{ id: string }> }) => shown.emails.map((e) => e.id);
+    // Archived, and read in All unread, while the account can't be reached.
+    const archived = putBackRows({ emails: [mail('x', 20), mail('z', 18)], positions: { 'a|1': 24 } }, [mail('y', 19)], () => true);
+    expect(ids(archived)).toEqual(['x', 'y', 'z']);
+    expect(archived.positions).toEqual({ 'a|1': 25 });
+    const unread = (e: { keywords?: Record<string, boolean> }) => !e.keywords?.$seen;
+    const read = putBackRows({ emails: [mail('x', 20), mail('y', 19, true)], positions: { 'a|1': 24 } }, [mail('y', 19)], unread);
+    expect(ids(read)).toEqual(['x', 'y']);
+    expect(read.emails[1].keywords).toEqual({});
+    expect(read.positions).toEqual({ 'a|1': 25 });
+    // A list read meanwhile holds the row already.
+    expect(putBackRows({ emails: [mail('y', 19)], positions: { 'a|1': 25 } }, [mail('y', 19)], () => true).positions).toEqual({ 'a|1': 25 });
+  });
+
+  it('is asked for again for an account whose rows changed while it was on its way', () => {
+    expect(positionsAfterPage({ a: 25, b: 25 }, { a: 24, b: 25 }, { a: 50, b: 50 })).toEqual({ a: 24, b: 50 });
+  });
+
+  it('waits for a move that is still under way', async () => {
+    const order: string[] = [];
+    client.request.mockImplementation(async (calls: Array<[string, Record<string, unknown>, string]>) => {
+      const [name, , id] = calls[0];
+      if (name === 'Mailbox/get') {
+        return { methodResponses: [[name, { list: [{ id: 'c-in', role: 'inbox', name: 'Inbox' }, { id: 'c-ar', role: 'archive', name: 'Archive' }] }, id]] };
+      }
+      if (name === 'Email/set') {
+        await new Promise((resolve) => setTimeout(resolve, 5));
+        order.push(name);
+        return { methodResponses: [[name, { updated: {} }, id]] };
+      }
+      order.push(name);
+      return server.current!.request(calls as never);
+    });
+    const move = moveUnifiedEmails([row('a')], 'archive');
+    await fetchUnifiedInbox([LIVE_8016], 25, { positions: { [`${LIVE_8016}|c`]: 1 } });
+    await move;
+    expect(order).toEqual(['Email/set', 'Email/query']);
   });
 });

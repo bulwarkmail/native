@@ -5,7 +5,7 @@ import type {
 } from './types';
 import { getDownloadUrl, uploadBlob, type UploadBlobOptions } from './blob';
 import { batched, JMAPSetError, requireMethodResult } from './jmap-result';
-import { assertSignedIn, signedInLogin } from './signed-in-login';
+import { assertSignedIn, LoginSwitchedError, signedInLogin } from './signed-in-login';
 import { decodeFileNodeName, getUniqueName } from '../lib/filenode-name';
 import { acceptedFileName, fileNameRulesFrom, type FileNameRules } from '../lib/file-name-rules';
 import { mediaTypeEssence } from '../lib/media-type';
@@ -227,11 +227,15 @@ export interface FileNodeSource {
   maxCallsInRequest: () => number;
 }
 
-/** The login the JMAP client serves. */
+/** The login the JMAP client serves now; it stops once another one is active. */
 function liveSource(): FileNodeSource {
   const using = fileUsing();
+  const login = signedInLogin();
   return {
-    post: async (calls) => (await jmapClient.request(calls, using)).methodResponses ?? [],
+    post: async (calls) => {
+      assertSignedIn(login);
+      return (await jmapClient.request(calls, using)).methodResponses ?? [];
+    },
     maxObjectsInGet: () => jmapClient.getMaxObjectsInGet(),
     maxCallsInRequest: () => jmapClient.getMaxCallsInRequest(),
   };
@@ -373,14 +377,17 @@ export function fileNodeOfAccount(
 // tagged `isShared: true` with the owning accountId/accountName, and their
 // ids/parentIds are namespaced "accountId:nodeId". Folders listed only as the
 // way down to a shared node are marked `discoverableOnly`. Mirrors the
-// webmail's listAllFileNodesAcrossAccounts.
+// webmail's listAllFileNodesAcrossAccounts. Stops with LoginSwitchedError
+// once another login is active: the accounts read by then are not a listing.
 export async function getAllFileNodesAcrossAccounts(): Promise<FileNode[]> {
+  const login = signedInLogin();
   const primaryId = filesAccountId();
   const accounts = jmapClient.currentSession?.accounts ?? {};
   const all: FileNode[] = [];
 
   for (const accountId of filesCapableAccountIds()) {
     const isPrimary = accountId === primaryId;
+    assertSignedIn(login);
     try {
       const nodes = await fetchAllFileNodes(accountId);
       const account = { id: accountId, name: accounts[accountId]?.name || accountId, primary: isPrimary };
@@ -394,6 +401,7 @@ export async function getAllFileNodesAcrossAccounts(): Promise<FileNode[]> {
     }
   }
 
+  assertSignedIn(login);
   return all;
 }
 
@@ -585,10 +593,10 @@ export async function updateFileNodes(
  * Remove folders that hold nothing, without onDestroyRemoveChildren: the
  * server refuses one that still holds anything (`nodeHasChildren`), so what
  * another client has just put there stays. Refusals are not errors here;
- * returns the ids that went.
+ * returns the ids that went. Stops with LoginSwitchedError once another login
+ * than `login` is active.
  */
-export async function destroyEmptyFolders(ids: string[]): Promise<string[]> {
-  const login = signedInLogin();
+export async function destroyEmptyFolders(ids: string[], login = signedInLogin()): Promise<string[]> {
   const gone: string[] = [];
   const byAccount = new Map<string, Map<string, string>>();
   for (const id of ids) {
@@ -697,7 +705,9 @@ export async function uploadFileNode(
   parentId: string | null,
   options: UploadBlobOptions = {},
 ): Promise<FileNode> {
+  const login = signedInLogin();
   const blob = await uploadBlob(uri, mimeType, options);
+  assertSignedIn(login);
   return createFileNodeFromBlob(name, blob.blobId, blob.type || mimeType, parentId);
 }
 
@@ -723,7 +733,8 @@ export interface UploadBatchResult {
  * stored under a variant the server accepts, made unique among
  * `existingNames`. A file the server refuses no longer stops the rest; it
  * comes back in `failed`. Cancelling through `signal` stops after the file in
- * flight.
+ * flight. Once another login is active nothing more is sent: the files left
+ * come back in `failed` with LoginSwitchedError.
  */
 export async function uploadFileBatch(
   assets: UploadAsset[],
@@ -746,20 +757,36 @@ export async function uploadFileBatch(
   // Duplicate names get " (1)", " (2)", ... so two nodes never share a name.
   const existing = new Set(existingNames);
   const result: UploadBatchResult = { uploaded: [], replaced: [], failed: [] };
+  const login = signedInLogin();
+  const loginSwitch = (): LoginSwitchedError | null => {
+    try {
+      assertSignedIn(login);
+      return null;
+    } catch (err) {
+      return err as LoginSwitchedError;
+    }
+  };
   for (let i = 0; i < assets.length; i++) {
-    if (signal?.aborted) break;
     const asset = assets[i];
+    const switched = loginSwitch();
+    if (switched) {
+      result.failed.push({ name: asset.name, error: switched });
+      continue;
+    }
+    if (signal?.aborted) break;
     const replaceId = replace?.get(asset.name);
     if (replaceId) {
       onFile?.(i, asset.name);
       try {
         const mimeType = asset.mimeType || 'application/octet-stream';
         const blob = await uploadBlob(asset.uri, mimeType, { signal, onProgress });
+        assertSignedIn(login);
         await replaceFileNodeBlob(replaceId, blob.blobId);
         result.replaced.push(replaceId);
       } catch (err) {
-        if (signal?.aborted || (err instanceof Error && err.name === 'AbortError')) break;
-        result.failed.push({ name: asset.name, error: err });
+        const moved = loginSwitch();
+        if (!moved && (signal?.aborted || (err instanceof Error && err.name === 'AbortError'))) break;
+        result.failed.push({ name: asset.name, error: moved ?? err });
       }
       continue;
     }
@@ -775,8 +802,9 @@ export async function uploadFileBatch(
         { signal, onProgress },
       ));
     } catch (err) {
-      if (signal?.aborted || (err instanceof Error && err.name === 'AbortError')) break;
-      result.failed.push({ name: asset.name, error: err });
+      const moved = loginSwitch();
+      if (!moved && (signal?.aborted || (err instanceof Error && err.name === 'AbortError'))) break;
+      result.failed.push({ name: asset.name, error: moved ?? err });
     }
   }
   return result;
@@ -801,7 +829,8 @@ export async function copyFileNode(
  * `parentId` come from; the files in it point at the same blobs. A copy that
  * fails part-way is taken back, the deepest level first, without
  * onDestroyRemoveChildren: whatever someone else put into its folders
- * meanwhile stays.
+ * meanwhile stays. Stops with LoginSwitchedError once another login is
+ * active, and leaves what it made by then.
  */
 export async function copyFileTree(
   node: FileNode,
@@ -822,8 +851,10 @@ export async function copyFileTree(
   }
   // The ids this copy creates, by level below the copy (0 is the copy itself).
   const made: string[][] = [];
+  const login = signedInLogin();
   const seen = new Set<string>([node.id]);
   const create = async (source: FileNode, name: string, parent: string | null, level: number): Promise<FileNode> => {
+    assertSignedIn(login);
     const created = fileNodeKind(source) === 'directory'
       ? await createFolder(name, parent)
       : await createFileNodeFromBlob(name, source.blobId!, source.type, parent);
@@ -847,7 +878,7 @@ export async function copyFileTree(
     await copyChildren(node.id, root.id, 1);
   } catch (err) {
     for (let level = made.length - 1; level >= 0; level--) {
-      await destroyEmptyFolders(made[level] ?? []).catch(() => []);
+      await destroyEmptyFolders(made[level] ?? [], login).catch(() => []);
     }
     throw err;
   }
