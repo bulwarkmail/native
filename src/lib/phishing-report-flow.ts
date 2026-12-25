@@ -7,8 +7,10 @@
 
 import Constants from 'expo-constants';
 import { sendPhishingReport } from '../api/phishing-report';
+import { jmapClient } from '../api/jmap-client';
 import type { Email } from '../api/types';
 import { useEmailStore } from '../stores/email-store';
+import { stayInLogin } from './login-guard';
 import { PHISHING_KEYWORD, type PhishingReportSetup } from './phishing-report';
 
 type Translate = (key: string, fallback: string, params?: Record<string, string | number>) => string;
@@ -26,12 +28,18 @@ export async function reportEmailAsPhishing(
   setup: PhishingReportSetup,
   t: Translate,
 ): Promise<PhishingReportResult> {
+  // The message is moved only in the login it was reported from. The stores go
+  // to another account before the client does, so both are compared.
+  const stay = stayInLogin(jmapClient);
+  const login = useEmailStore.getState().activeAccountId;
   await sendPhishingReport(email, {
     setup,
     sourceAccountId: accountId,
     appVersion: Constants.expoConfig?.version,
   });
   try {
+    stay();
+    if (useEmailStore.getState().activeAccountId !== login) return 'notMoved';
     await useEmailStore.getState().markSpam([email.id], { email, accountId }, {
       keywords: [PHISHING_KEYWORD],
       markRead: true,
