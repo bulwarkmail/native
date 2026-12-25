@@ -1,5 +1,6 @@
 import { fillHtmlTemplate, fillTextTemplate } from './org-signature';
 import type { OrgVacationTemplate } from './org-organisation';
+import { htmlToPlainText } from './compose-html';
 
 // Out-of-office templates from the admin library (policy
 // `organisation.vacationTemplates.library`; webmail lib/vacation-templates.ts).
@@ -113,6 +114,15 @@ export function fillVacationTemplate(template: OrgVacationTemplate, values: Vaca
     text: template.text.trim() ? restoreForeign(fillTextTemplate(asSignatureTemplate(template.text), signatureValues)) : '',
     html: template.html.trim() ? restoreForeign(fillHtmlTemplate(asSignatureTemplate(template.html), signatureValues)) : '',
   };
+}
+
+/**
+ * The reply's body with the template in place of what was there: a text-only
+ * template takes the formatted version (`html` '') away as well, which most
+ * mail programs show instead of the text.
+ */
+export function vacationBodyFrom(filled: FilledVacationTemplate): { text: string; html: string } {
+  return { text: filled.text || htmlToPlainText(filled.html), html: filled.html };
 }
 
 /** The library sorted for the picker: by category, then name. */

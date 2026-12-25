@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import fs from 'node:fs';
 import path from 'node:path';
 import { buildEditorHtml } from '../editor-html';
-import { linkPromptInput } from '../compose-link';
+import { linkPromptInput, webAddressInput } from '../compose-link';
 import { LIGHT_COLORS } from '../../theme/tokens';
 
 // Insert link asks for the text and the address (webmail link-dialog.tsx):
@@ -75,6 +75,14 @@ describe('insert link with a text', () => {
     expect(linkPromptInput('intranet:8080?a=1').url).toBe('https://intranet:8080?a=1');
     expect(linkPromptInput('tel:110').url).toBe('tel:110');
     expect(linkPromptInput('sms:12345?body=x').url).toBe('sms:12345?body=x');
+  });
+
+  it('takes only web addresses where a web address is asked for', () => {
+    expect(webAddressInput(' example.com/app ')).toBe('https://example.com/app');
+    expect(webAddressInput('http://intranet')).toBe('http://intranet');
+    for (const typed of ['', 'https://', '/app', '#app', 'mailto:a@b.c', 'ftp://example.com', 'exa mple.com']) {
+      expect(webAddressInput(typed)).toBeNull();
+    }
   });
 
   // No RN renderer in the suite: the prompt, read from the composer's source.

@@ -3,7 +3,7 @@
  * their exceptions, attendees and reminders (docs/device-sync.md, "Calendar
  * mapping"). Tasks never sync; a calendar that holds only tasks gets no row.
  */
-import { findTasksOnlyCalendarIds, isTaskLikeObject, SCAN_PROPERTIES, type ScannedCalendarObject } from '../../lib/calendar-component-detection';
+import { isTaskLikeObject, SCAN_PROPERTIES, type ScannedCalendarObject } from '../../lib/calendar-component-detection';
 import { collectionKey, parseCollectionKey, parseObjectRef, pendingUidOf } from '../common/ids';
 import { deepEqual } from '../common/json';
 import type { CalendarContext, CalendarEventWire, CalendarLike, CalendarPlanner, LocalCalendar, LocalEvent, OpGroup } from '../planner';
@@ -18,12 +18,15 @@ import { accountOfRef, idInAccount, refOf, type Held, type Kind, type ServerObje
 import { poisonFingerprint } from './poison';
 import { flag, num, str } from './provider';
 import { isCollectionSelected } from './selection';
-import { accountOf, type SyncState } from './sync-state';
+import { TASK_SCAN, accountOf, type AccountState, type SyncState } from './sync-state';
 
 const MASTER = 'original_id IS NULL AND original_sync_id IS NULL';
 const WITH_IDENTITY = "_sync_id IS NOT NULL AND _sync_id NOT LIKE '~pending/%'";
 /** CalendarProvider leaves DIRTY (and may leave DELETED) NULL on sync-adapter inserts: NULL is clean. */
 const CLEAN = '(dirty IS NULL OR dirty = 0) AND (deleted IS NULL OR deleted = 0)';
+
+/** Objects per call when the scan of a calendar goes past its first ones. */
+const TASK_SCAN_PAGE = 500;
 
 type PairPlan = ReturnType<CalendarPlanner['planPairs']>[number];
 
@@ -35,6 +38,11 @@ function onIds(map: Record<string, boolean> | undefined | null): string[] {
 
 function union(a: readonly string[], b: readonly string[]): string[] {
   return [...new Set([...a, ...b])];
+}
+
+/** The calendars stored as holding only tasks, as far as the scan that found them is this one. */
+function storedTaskOnly(account: Readonly<AccountState>): string[] {
+  return account.taskScan === TASK_SCAN ? account.taskOnly ?? [] : [];
 }
 
 export class CalendarSync extends ItemSync {
@@ -59,6 +67,8 @@ export class CalendarSync extends ItemSync {
   private deleteRows: number[] = [];
   /** Per account: calendars found to hold only tasks (true) or events again (false). */
   private readonly taskOnlyNotes = new Map<string, Map<string, boolean>>();
+  /** Accounts where a calendar of tasks got an event in this run. */
+  private readonly eventsArrived = new Set<string>();
   private readonly collectionStates = new Map<string, string>();
   private addresses: CalendarAddresses = { ownerAccount: '', selfAddresses: [] };
   private subscriptions: SubscriptionCalendar[] = [];
@@ -202,15 +212,48 @@ export class CalendarSync extends ItemSync {
   }
 
   private isTaskOnly(acct: string, calendarId: string): boolean {
-    return this.taskOnlyNotes.get(acct)?.get(calendarId) ?? (this.env.store.account(acct).taskOnly ?? []).includes(calendarId);
+    return this.taskOnlyNotes.get(acct)?.get(calendarId) ?? storedTaskOnly(this.env.store.account(acct)).includes(calendarId);
   }
 
-  /** A calendar whose first objects are all tasks (Stalwart offers no per-calendar component set). */
+  /**
+   * A calendar whose objects are all tasks (Stalwart offers no per-calendar
+   * component set). The first objects tell for most; the rest is read only
+   * while nothing but tasks turned up.
+   */
   private async scanTaskOnly(acct: string, calendarId: string): Promise<boolean> {
-    const ids = await this.env.jmap.queryFirst('CalendarEvent', acct, { inCalendar: calendarId }, this.env.tuning.taskScanLimit);
-    if (!ids.length) return false;
-    const { list } = await this.env.jmap.get<ScannedCalendarObject>('CalendarEvent', acct, ids, SCAN_PROPERTIES);
-    return findTasksOnlyCalendarIds(list.map((o) => ({ ...o, calendarIds: { [calendarId]: true } })), [calendarId]).has(calendarId);
+    const filter = { inCalendar: calendarId };
+    const limit = this.env.tuning.taskScanLimit;
+    const read = async (ids: string[]) =>
+      (await this.env.jmap.get<ScannedCalendarObject>('CalendarEvent', acct, ids, SCAN_PROPERTIES)).list;
+    const first = await this.env.jmap.queryFirst('CalendarEvent', acct, filter, limit);
+    const objects = first.length ? await read(first) : [];
+    if (!objects.length || !objects.every(isTaskLikeObject)) return false;
+    if (first.length < limit) return true;
+    const seen = new Set(first);
+    const rest = (await this.env.jmap.queryAll('CalendarEvent', acct, filter)).filter((id) => !seen.has(id));
+    for (let i = 0; i < rest.length; i += TASK_SCAN_PAGE) {
+      await this.env.checkpoints.check('scan');
+      if (!(await read(rest.slice(i, i + TASK_SCAN_PAGE))).every(isTaskLikeObject)) return false;
+    }
+    return true;
+  }
+
+  /** An event in a calendar marked as holding only tasks: the mark goes. */
+  protected async beforePlanning(acct: string, objects: ServerObject[]): Promise<void> {
+    for (const object of objects) {
+      if (isTaskLikeObject(object as ScannedCalendarObject)) continue;
+      for (const id of onIds(object.calendarIds as Record<string, boolean>)) {
+        if (!this.isTaskOnly(acct, id)) continue;
+        this.noteTaskOnly(acct, id, false);
+        this.eventsArrived.add(acct);
+      }
+    }
+  }
+
+  /** A calendar that just got its first event is added and loaded in the same run. */
+  protected async loadNewlySelected(acct: string): Promise<void> {
+    if (this.eventsArrived.delete(acct)) await this.collections(true);
+    await super.loadNewlySelected(acct);
   }
 
   protected async collections(write: boolean): Promise<void> {
@@ -321,13 +364,14 @@ export class CalendarSync extends ItemSync {
     const account = accountOf(next, acct);
     const notes = this.taskOnlyNotes.get(acct);
     const consumed = new Map(notes ?? []);
-    if (consumed.size) {
-      const taskOnly = new Set(account.taskOnly ?? []);
+    if (consumed.size || (account.taskOnly?.length && account.taskScan !== TASK_SCAN)) {
+      const taskOnly = new Set(storedTaskOnly(account));
       for (const [id, only] of consumed) {
         if (only) taskOnly.add(id);
         else taskOnly.delete(id);
       }
       account.taskOnly = [...taskOnly];
+      account.taskScan = TASK_SCAN;
     }
     const collections = this.collectionStates.get(acct);
     if (collections) account.collectionsState = collections;
@@ -667,13 +711,18 @@ export class CalendarSync extends ItemSync {
     await this.reminderOwnerPass();
   }
 
-  /** Every clean master, in chunks, through `plan`; `finish` rides with the last chunk's batch. */
-  private async passOverCleanMasters(
+  /**
+   * Every master, in chunks, through `plan`; `finish` rides with the last
+   * chunk's batch. With `waiting`, events that wait for an upload are planned
+   * too, and one edited during the pass is planned again.
+   */
+  private async passOverMasters(
     label: string,
     plan: (e: LocalEvent, acct: string) => OpGroup | null,
     finish: (next: SyncState) => void,
+    waiting = false,
   ): Promise<void> {
-    const ids = await this.masterIds(`${CLEAN} AND ${WITH_IDENTITY}`);
+    const ids = await this.masterIds(waiting ? WITH_IDENTITY : `${CLEAN} AND ${WITH_IDENTITY}`);
     const size = this.env.tuning.chunkSize;
     if (!ids.length) {
       await this.env.writer.write([], this.env.store.tail(finish));
@@ -682,17 +731,27 @@ export class CalendarSync extends ItemSync {
     for (let i = 0; i < ids.length; i += size) {
       await this.env.checkpoints.check(label);
       const works: Work[] = [];
-      for (const local of await this.eventKind.loadByRowIds(ids.slice(i, i + size))) {
+      const workOf = (local: LocalEvent): Work | null => {
         const sourceId = this.eventKind.meta(local).sourceId;
         const acct = accountOfRef(sourceId);
-        if (!acct || !this.isClean(local)) continue;
+        if (!acct || !(waiting || this.isClean(local))) return null;
         try {
           const group = plan(local, acct);
-          // A group that fails its assert was edited meanwhile: the upload takes it from here.
-          if (group) works.push({ group });
+          if (!group) return null;
+          // A group that fails its assert was edited meanwhile: without `waiting` the upload takes it from here.
+          return waiting ? { group, replan: () => again(local.eventId) } : { group };
         } catch (error) {
           this.plannerFailed(acct, sourceId as string, 'download', error);
+          return null;
         }
+      };
+      const again = async (rowId: number) => {
+        const [current] = await this.eventKind.loadByRowIds([rowId]);
+        return current ? workOf(current) : null;
+      };
+      for (const local of await this.eventKind.loadByRowIds(ids.slice(i, i + size))) {
+        const work = workOf(local);
+        if (work) works.push(work);
       }
       await this.env.writer.write(works, i + size >= ids.length ? this.env.store.tail(finish) : undefined);
     }
@@ -719,7 +778,7 @@ export class CalendarSync extends ItemSync {
         next.deviceZonePending = this.zone;
       }));
     }
-    await this.passOverCleanMasters(
+    await this.passOverMasters(
       'zone',
       (e, acct) => this.planner.planZoneChange(e, stored, this.ctx(acct)),
       (next) => {
@@ -746,12 +805,13 @@ export class CalendarSync extends ItemSync {
       }));
       return;
     }
-    await this.passOverCleanMasters(
+    await this.passOverMasters(
       'reminders',
       (e, acct) => this.planner.planReminderOwnerChange(e, this.ctx(acct)),
       (next) => {
         next.reminderOwner = wanted;
       },
+      true,
     );
     const selected: Array<{ jmapAccountId: string; calendar: CalendarLike; readOnly: boolean; accountName: string }> = [];
     for (const account of this.env.accounts) {

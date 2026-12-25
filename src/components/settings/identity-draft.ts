@@ -17,3 +17,13 @@ export function identityDraftChanged(initial: IdentityDraftFields | null, curren
   if (!initial || !current) return false;
   return FIELDS.some((field) => initial[field] !== current[field]);
 }
+
+/**
+ * The fields a save sends: those changed since the editor was opened, so what
+ * was changed elsewhere meanwhile stays. Both parts of a signature go
+ * together once the formatted one changed, since the text is made from it.
+ */
+export function changedIdentityFields(initial: IdentityDraftFields, current: IdentityDraftFields): (keyof IdentityDraftFields)[] {
+  return FIELDS.filter((field) => initial[field] !== current[field]
+    || (field === 'textSignature' && initial.htmlSignature !== current.htmlSignature));
+}

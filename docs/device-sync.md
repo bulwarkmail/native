@@ -336,7 +336,8 @@ JSON, versioned.
       "created": [],
       "reconcile": null,
       "groups": ["c/e12"],
-      "taskOnly": []
+      "taskOnly": [],
+      "taskScan": 2
     }
   },
   "deviceZone": "Europe/Berlin",
@@ -389,7 +390,9 @@ JSON, versioned.
   batch that inserts or deletes the group's row (such a batch ends with a
   state op, also on a retry), and a group a download finds unchanged is listed
   too.
-- `taskOnly` lists calendars found to hold only tasks.
+- `taskOnly` lists calendars found to hold only tasks, by the scan `taskScan`
+  names; a list without the current number is dropped and the calendars are
+  scanned again.
 - `deviceZone` (calendar) is the zone floating events were written in;
   `deviceZonePending` is set while a zone-change pass runs and cleared, with
   `deviceZone` updated, in the batch of its last chunk.
@@ -685,6 +688,9 @@ per data kind:
    the kind's primary value (email address case-insensitively, phone digits,
    URL, date + type, …); then, only when the numbers of unmatched rows and
    entries are equal, pairwise in order.
+   A date in a form no card can hold (`1990/05/05`) takes the place of the
+   unmatched entry of its type; without one the row is the device's alone: it
+   is never uploaded, never deleted and matched to nothing.
 4. Rows still unmatched are new entries and get fresh keys: `b` + 8 random
    base36 characters (Stalwart parses numeric keys as array indexes and
    generates `k<n>` itself, so neither is used).
@@ -1164,9 +1170,10 @@ group's card.
 | — | `SYNC_EVENTS=1` (the default 0 hides every instance; written again when an app turns it off), `VISIBLE=1` on insert only (local afterwards), `ALLOWED_REMINDERS="1,2"`, `ALLOWED_AVAILABILITY="0,1"`, `ALLOWED_ATTENDEE_TYPES="0,1,2,3"`, `MAX_REMINDERS=5` (0 when Bulwark owns reminders), `CAN_ORGANIZER_RESPOND=0`, `CAN_PARTIALLY_UPDATE=0` |
 
 Not synced: the virtual birthday calendar (client-side only), calendars
-without `mayReadItems`, and task-only calendars: a calendar whose first 50
-objects are all `@type: "Task"` (`isTaskLikeObject`), re-checked on each full
-reconcile.
+without `mayReadItems`, and task-only calendars: a calendar whose objects are
+all `@type: "Task"` (`isTaskLikeObject`; past the first 50 it reads on only
+while it found nothing but tasks), re-checked on each full reconcile. The first
+event downloaded in such a calendar brings it to the device in the same run.
 
 Deleting a calendar row deletes its events (provider trigger); the engine
 first uploads the calendar's dirty events.
@@ -1363,9 +1370,9 @@ Changing the choice requests a calendar sync. The calendar SyncState records
 who the rows were written for (`reminderOwner`), so that run notices the
 change: its uploads still work for the old owner, so pending reminder edits
 go up first. After the upload it rewrites the Reminders rows of that account's
-clean events together with their baselines, one group per event that asserts
-the projection it read, and sets the calendars' `MAX_REMINDERS`; no server
-writes. A reminder edit that has not reached the server is never overwritten.
+events (also of those with a change that still waits) together with their
+baselines, one group per event that asserts the projection it read, and sets
+the calendars' `MAX_REMINDERS`; no server writes. A reminder edit that has not reached the server is never overwritten.
 
 ## Headless payload, report and SyncResult
 

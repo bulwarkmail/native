@@ -87,10 +87,13 @@ export function ContactsSettings() {
         { count: exportable.length },
       );
   // Imports land in the account's default book unless the user picks another.
-  const resolvedImportTarget = importTargetBookId ?? getDefaultAddressBookId();
+  const pickedImportTarget = books.find((b) => b.id === importTargetBookId)?.id;
+  const resolvedImportTarget = pickedImportTarget ?? getDefaultAddressBookId();
   const importTargetName = books.find((b) => b.id === resolvedImportTarget)?.name;
 
   const loginAccountId = useAuthStore((s) => s.activeAccountId);
+  // Book ids repeat across accounts: a target picked in one is not one in the next.
+  React.useEffect(() => { setImportTargetBookId(null); }, [loginAccountId]);
   const sharedCollectionDefaults = useSettingsStore((s) => s.sharedCollectionDefaults);
   const defaultBook = React.useMemo(
     () => resolveDefaultCollection('book', books, loginAccountId, sharedCollectionDefaults),

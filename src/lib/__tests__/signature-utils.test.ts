@@ -29,7 +29,12 @@ describe('sanitizeSignatureHtml', () => {
   });
 
   it('drops disallowed tags but keeps their text', () => {
-    expect(sanitizeSignatureHtml('<h1>Hi</h1><ul><li>x</li></ul>')).toBe('Hix');
+    expect(sanitizeSignatureHtml('<h1>Hi</h1><form><button>x</button></form>')).toBe('Hix');
+  });
+
+  it('keeps the lists the toolbar makes', () => {
+    const list = '<ul><li>Sales</li><li>Support</li></ul><ol><li>One</li></ol>';
+    expect(sanitizeSignatureHtml(list)).toBe(list);
   });
 });
 

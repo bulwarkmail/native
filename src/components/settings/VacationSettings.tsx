@@ -35,7 +35,7 @@ import { isBlankReply, vacationMessageBlocksSave, vacationMessageEmpty } from '.
 import { VacationCalendarBlock } from './VacationCalendarBlock';
 import { VacationTemplatePicker } from './VacationTemplatePicker';
 import { useAccountOrganisation } from '../../lib/account-organisation';
-import type { FilledVacationTemplate } from '../../lib/vacation-templates';
+import { vacationBodyFrom, type FilledVacationTemplate } from '../../lib/vacation-templates';
 import { usePolicyStore } from '../../stores/policy-store';
 import { jmapClient } from '../../api/jmap-client';
 import { getSieveCapabilities } from '../../api/sieve';
@@ -431,12 +431,11 @@ export function VacationSettings() {
         }}
         onApply={(filled: FilledVacationTemplate) => {
           if (filled.subject) setSubject(filled.subject);
-          setBody(filled.text || htmlToPlainText(filled.html));
-          if (filled.html) {
-            setHtmlEnabled(true);
-            setHtmlBody(filled.html);
-            setEditorSeed(filled.html);
-          }
+          const message = vacationBodyFrom(filled);
+          setBody(message.text);
+          setHtmlEnabled(!!message.html);
+          setHtmlBody(message.html);
+          setEditorSeed(message.html);
         }}
       />
 

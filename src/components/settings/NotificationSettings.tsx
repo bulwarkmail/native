@@ -137,6 +137,15 @@ export function NotificationSettings() {
   const inboxOnlyAvailable = supported && !!client && serverSupportsEmailPush();
   const upSupported = isUnifiedPushSupported();
   const [relayUrl, setRelayUrl] = useState(DEFAULT_RELAY_BASE_URL);
+  // The address last put into the field by the app: while the field holds
+  // anything else, someone is typing a new one, and a re-read leaves it.
+  const loadedRelayUrl = React.useRef(DEFAULT_RELAY_BASE_URL);
+  const relayUrlNow = React.useRef(relayUrl);
+  relayUrlNow.current = relayUrl;
+  const showRelayUrl = (url: string) => {
+    loadedRelayUrl.current = url;
+    setRelayUrl(url);
+  };
   const [transport, setTransport] = useState<PushTransport>('fcm');
   const [distributors, setDistributors] = useState<string[]>([]);
   const [savedDistributor, setSavedDistributor] = useState<string | null>(null);
@@ -163,15 +172,31 @@ export function NotificationSettings() {
     return () => sub.remove();
   }, []);
 
+  // A setup or disable that ends after an account switch says nothing about
+  // the account shown now: its own state is read instead.
+  const accountLeft = (accountId: string | null) => useAuthStore.getState().activeAccountId !== accountId;
+  const settledForOther = (accountId: string | null) => {
+    if (!accountLeft(accountId)) return false;
+    setPushStatus({ kind: 'idle' });
+    setRecheck((n) => n + 1);
+    return true;
+  };
+
   useEffect(() => {
     let cancelled = false;
+    // An error is never read over (shouldRecheckPushState), so one left here
+    // belongs to the account just left.
+    if (pushStatusKind.current === 'error') {
+      pushStatusKind.current = 'idle';
+      setPushStatus({ kind: 'idle' });
+    }
     void (async () => {
       const stored = await getStoredRelayBaseUrl();
       const enabled = activeAccountId ? await isPushActiveForAccount(activeAccountId) : false;
       // An enable or disable that started meanwhile has the final word.
       if (!shouldRecheckPushState(pushStatusKind.current)) return;
       if (cancelled) return;
-      if (stored) setRelayUrl(stored);
+      if (stored && relayUrlNow.current === loadedRelayUrl.current) showRelayUrl(stored);
       setPushEnabled(enabled);
       setPushStatus(enabled ? { kind: 'enabled' } : { kind: 'idle' });
       const storedTransport = await getStoredPushTransport();
@@ -192,14 +217,22 @@ export function NotificationSettings() {
 
   // `relay` is the relay an enable run just settled on: the field's state
   // has not caught up with it yet.
+  // Only the newest read sets the list, and only for the account shown: ids
+  // repeat across accounts, and Revoke acts on them.
+  const devicesRead = React.useRef(0);
   const refreshDevices = useCallback(async (relay?: string) => {
-    if (!activeAccountId || !client) return;
+    if (useAuthStore.getState().activeAccountId !== activeAccountId) return;
+    const read = ++devicesRead.current;
+    if (!activeAccountId || !client) {
+      setDevices({ kind: 'idle' });
+      return;
+    }
     setDevices({ kind: 'loading' });
     try {
       const list = await listPushDevices({ accountId: activeAccountId, relayBaseUrl: relay ?? trimmed });
-      setDevices({ kind: 'loaded', devices: list });
+      if (read === devicesRead.current) setDevices({ kind: 'loaded', devices: list });
     } catch {
-      setDevices({ kind: 'error' });
+      if (read === devicesRead.current) setDevices({ kind: 'error' });
     }
   }, [activeAccountId, client, trimmed]);
 
@@ -274,7 +307,8 @@ export function NotificationSettings() {
       accountLabel: username ?? undefined,
       forceRecreate,
     });
-    setRelayUrl(outcome.relayBaseUrl);
+    showRelayUrl(outcome.relayBaseUrl);
+    if (settledForOther(activeAccountId)) return;
     setPushEnabled(outcome.enabled);
     setPushStatus(outcome.error
       ? { kind: 'error', message: describeError(outcome.error) }
@@ -331,11 +365,13 @@ export function NotificationSettings() {
       const remaining = await readPushAccountIds();
       if (remaining.length === 0) {
         await setStoredRelayBaseUrl(null);
-        setRelayUrl(DEFAULT_RELAY_BASE_URL);
+        showRelayUrl(DEFAULT_RELAY_BASE_URL);
       }
+      if (settledForOther(activeAccountId)) return;
       setPushEnabled(false);
       setPushStatus({ kind: 'idle' });
     } catch (error) {
+      if (settledForOther(activeAccountId)) return;
       setPushStatus({ kind: 'error', message: describeError(error) });
     } finally {
       void refreshDevices();
@@ -349,11 +385,13 @@ export function NotificationSettings() {
     setRevokingId(device.id);
     try {
       await revokePushDevice({ accountId: activeAccountId, device, relayBaseUrl: trimmed });
-      if (device.isThisDevice) {
+      // A revoke never showed as busy, so the account shown now has its own state already, or a setup under way.
+      if (device.isThisDevice && !accountLeft(activeAccountId)) {
         setPushEnabled(false);
         setPushStatus({ kind: 'idle' });
       }
     } catch (error) {
+      if (accountLeft(activeAccountId)) return;
       setPushStatus({ kind: 'error', message: describeError(error) });
     } finally {
       setRevokingId(null);

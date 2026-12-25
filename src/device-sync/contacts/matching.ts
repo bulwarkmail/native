@@ -6,7 +6,9 @@
  * for cards written over CardDAV, so keys can shift under us.
  */
 import type { LocalDataRow } from '../planner';
-import { isEmptyRow, SPECS, type Unit } from './project';
+import { CommonKind } from '../android-columns';
+import { sameCell } from './cells';
+import { isEmptyRow, isUnreadableDate, SPECS, type Unit } from './project';
 
 export interface Match {
   row: LocalDataRow;
@@ -27,7 +29,9 @@ export interface KindMatch {
 
 /**
  * Matches one kind's non-empty rows to units: by key, then by the kind's
- * primary value, then (only when the counts agree) pairwise in order.
+ * primary value, then (only when the counts agree) pairwise in order. A
+ * date the card can't hold stands in for the entry of its type that lost its
+ * row; without one it belongs to the device alone and is no row of the kind.
  */
 export function matchKind(mimetype: string, rows: LocalDataRow[], units: Unit[]): KindMatch {
   const spec = SPECS[mimetype];
@@ -57,13 +61,26 @@ export function matchKind(mimetype: string, rows: LocalDataRow[], units: Unit[])
       takenRows.add(row);
     }
   }
-  const restRows = live.filter((r) => !takenRows.has(r));
+  const deviceOnly = new Set<LocalDataRow>();
+  for (const row of live) {
+    if (takenRows.has(row) || row.key || !isUnreadableDate(mimetype, row.cells)) continue;
+    const u = kindUnits.find((x) => !takenUnits.has(x) && [CommonKind.TYPE, CommonKind.LABEL].every((c) => sameCell(row.cells[c], x.cells[c])));
+    if (u) {
+      matched.push({ row, unit: u, how: 'pair' });
+      takenUnits.add(u);
+      takenRows.add(row);
+    } else {
+      deviceOnly.add(row);
+    }
+  }
+  const kindRows = live.filter((r) => !deviceOnly.has(r));
+  const restRows = kindRows.filter((r) => !takenRows.has(r));
   const restUnits = kindUnits.filter((u) => !takenUnits.has(u));
   if (restRows.length && restRows.length === restUnits.length) {
     restRows.forEach((row, i) => matched.push({ row, unit: restUnits[i], how: 'pair' }));
-    return { mimetype, matched, fresh: [], missing: [], rows: live };
+    return { mimetype, matched, fresh: [], missing: [], rows: kindRows };
   }
-  return { mimetype, matched, fresh: restRows, missing: restUnits, rows: live };
+  return { mimetype, matched, fresh: restRows, missing: restUnits, rows: kindRows };
 }
 
 /**

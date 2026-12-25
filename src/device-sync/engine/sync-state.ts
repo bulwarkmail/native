@@ -9,6 +9,9 @@ import type { ProviderOp, ReminderOwner } from '../types';
 
 export const SYNC_STATE_VERSION = 1;
 
+/** The scan behind `taskOnly`: every object of the calendar looked at, the mark cleared by its first event. */
+export const TASK_SCAN = 2;
+
 /** A full reconcile in progress. */
 export interface ReconcileMarker {
   /** The item state taken before listing anything; null when a reconcile was asked for and has not started. */
@@ -46,6 +49,8 @@ export interface AccountState {
   groups?: string[];
   /** Calendar: ids of calendars found to hold only tasks. */
   taskOnly?: string[];
+  /** Calendar: how `taskOnly` was found (`TASK_SCAN`); a list found another way is not relied on. */
+  taskScan?: number;
 }
 
 export interface SyncState {
@@ -99,6 +104,7 @@ function parseAccount(value: unknown): AccountState {
   if (a.created !== undefined) out.created = strings(a.created);
   if (a.groups !== undefined) out.groups = strings(a.groups);
   if (a.taskOnly !== undefined) out.taskOnly = strings(a.taskOnly);
+  if (a.taskScan === TASK_SCAN) out.taskScan = TASK_SCAN;
   return out;
 }
 

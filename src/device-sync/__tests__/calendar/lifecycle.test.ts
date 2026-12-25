@@ -100,6 +100,27 @@ describe('calendar planner: new events', () => {
     expect(calendarPlanner.planDownload(server, after, h.ctx).effect).toBe('none');
   });
 
+  it('creates a new series with the reminder one of its occurrences was given', async () => {
+    const h = await new Harness().setup();
+    const id = h.fake.user.insertEvent(
+      h.rowIds.get('b')!,
+      { [Events.TITLE]: 'Standup', [Events.DTSTART]: utc('2026-10-05T07:00:00Z'), [Events.DURATION]: 'P900S', [Events.RRULE]: 'FREQ=DAILY;COUNT=5', [Events.EVENT_TIMEZONE]: 'Europe/Berlin', [Events.STATUS]: 1 },
+      { reminders: [{ [Reminders.MINUTES]: 10, [Reminders.METHOD]: 1 }] },
+    );
+    const claim = calendarPlanner.planUpload(await h.byRow(id), h.ctx);
+    if (claim.kind === 'claim') await h.apply(claim.ops);
+    const at = utc('2026-10-06T07:00:00Z');
+    const changed = h.fake.user.insertException(id, at, { [Events.DTSTART]: at, [Events.DTEND]: at + 900_000 });
+    h.fake.user.setReminders(changed, [{ minutes: 60 }]);
+    const [create] = actionsOf(calendarPlanner.planUpload(await h.byRow(id), h.ctx));
+    if (create.kind !== 'create') throw new Error('not a create');
+    const server = { ...(create.object as CalendarEventWire), id: 's2' } as CalendarEventWire;
+    await h.apply(calendarPlanner.planAccepted(await h.byRow(id), server, h.ctx).ops);
+    const minutes = (row: number) => h.fake.rows('reminders', `${Reminders.EVENT_ID} = ?`, [row]).map((r) => r[Reminders.MINUTES]);
+    expect(minutes(id)).toEqual([10]);
+    expect(minutes(changed)).toEqual([60]);
+  });
+
   it('creates an event an app left without a status (Google Calendar) without making it tentative', async () => {
     const h = await new Harness().setup();
     // CalendarProvider has no default for STATUS: an app that does not write it leaves it NULL.
@@ -623,6 +644,10 @@ describe('calendar planner: baselines, zones and reminder owners', () => {
     await h.apply(group);
     expect(h.row(id)).toMatchObject({ [Events.DTSTART]: utc('2026-10-06T18:00:00Z'), [Events.EVENT_TIMEZONE]: 'America/New_York' });
     expect(calendarPlanner.planZoneChange((await h.local('f'))!, 'Europe/Berlin', h.ctx)).toBeNull();
+    // The pass was cut off, and the device is back in the zone the state still names.
+    h.ctx = { ...h.ctx, deviceZone: 'Europe/Berlin' };
+    await h.apply(calendarPlanner.planZoneChange((await h.local('f'))!, 'Europe/Berlin', h.ctx)!);
+    expect(h.row(id)[Events.DTSTART]).toBe(utc('2026-10-06T12:00:00Z'));
     // Events with a zone are not floating.
     const t = await synced(single());
     expect(calendarPlanner.planZoneChange((await t.h.local('e1'))!, 'Europe/Berlin', { ...t.h.ctx, deviceZone: 'Asia/Tokyo' })).toBeNull();
@@ -640,6 +665,30 @@ describe('calendar planner: baselines, zones and reminder owners', () => {
     expect(h.fake.rows('reminders', `${Reminders.EVENT_ID} = ?`, [id]).map((r) => r[Reminders.MINUTES])).toEqual([15]);
     // Back with the calendar app: an echo download writes nothing.
     expect(calendarPlanner.planDownload(weekly(), await h.local('bl'), h.ctx).effect).toBe('none');
+  });
+
+  it('takes the reminders of an event that waits for its upload along when Bulwark takes over, and keeps its changes', async () => {
+    const { h, id } = await synced(weekly());
+    h.fake.user.updateEvent(id, { [Events.TITLE]: 'Renamed' });
+    const at = utc('2026-10-14T13:00:00Z');
+    const moved = h.fake.user.insertException(id, at, { [Events.DTSTART]: at + 3_600_000, [Events.DTEND]: at + 7_200_000 });
+    h.fake.user.setReminders(moved, [{ minutes: 15 }]);
+    const before = calendarPlanner.planUpload((await h.local('bl'))!, h.ctx);
+    h.ctx = { ...h.ctx, reminderOwner: 'bulwark' };
+    await h.apply(calendarPlanner.planReminderOwnerChange((await h.local('bl'))!, h.ctx)!);
+    expect(h.fake.rows('reminders')).toEqual([]);
+    const after = calendarPlanner.planUpload((await h.local('bl'))!, h.ctx);
+    if (before.kind !== 'upload' || after.kind !== 'upload' || after.actions[0].kind !== 'update') throw new Error('not an upload');
+    expect(after.actions).toEqual(before.actions);
+    expect(Object.keys(after.actions[0].patch).sort()).toEqual(['recurrenceOverrides/2026-10-14T09:00:00', 'title']);
+
+    // Also where the record of what was last written is missing.
+    const t = await synced(single({ alerts: { a: { '@type': 'Alert', trigger: { '@type': 'OffsetTrigger', offset: '-PT10M', relativeTo: 'start' }, action: 'display' } } }));
+    t.h.fake.user.updateEvent(t.id, { [Events.TITLE]: 'Renamed' });
+    const bare = { ...(await t.h.local('e1'))!, baseline: null };
+    await t.h.apply(calendarPlanner.planReminderOwnerChange(bare, { ...t.h.ctx, reminderOwner: 'bulwark' })!);
+    expect(t.h.fake.rows('reminders')).toEqual([]);
+    expect((await t.h.local('e1'))!.baseline?.cells[Events.TITLE]).not.toBe('Renamed');
   });
 });
 

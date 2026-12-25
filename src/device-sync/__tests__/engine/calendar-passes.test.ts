@@ -90,6 +90,29 @@ describe('device sync engine: calendar passes', () => {
     expect(h.state(CALENDAR_AUTHORITY)?.reminderOwner).toBe('bulwark');
   });
 
+  it('rewrites the reminders of events whose change is still waiting, too', async () => {
+    const h = createHarness();
+    const id = addServerEvent(h, 'Standup');
+    await h.run(CALENDAR_AUTHORITY);
+    const planned: boolean[] = [];
+    withPlanner(h, {
+      planReminderOwnerChange: vi.fn((local) => {
+        planned.push(local.dirty);
+        return { ref: String(local.syncId), ops: [{ op: 'delete' as const, table: 'reminders' as const, where: 'event_id = ?', args: [local.eventId] }] };
+      }),
+    });
+    h.device.user.setReminders(Number(h.events()[0]._id), [{ minutes: 10 }]);
+    h.device.user.updateEvent(Number(h.events()[0]._id), { title: 'Daily standup' });
+    h.server.setErrorFor('CalendarEvent', 'a', id, { type: 'tooLarge' });
+    h.prefs.reminderOwner = 'bulwark';
+
+    await h.run(CALENDAR_AUTHORITY);
+
+    expect(planned).toEqual([true]);
+    expect(h.device.rows('reminders')).toEqual([]);
+    expect(h.events()[0]).toMatchObject({ title: 'Daily standup', dirty: 1 });
+  });
+
   it('uploads the clone of a CONTENT_EXCEPTION_URI split as a new event after its source', async () => {
     const h = createHarness();
     const series = addServerEvent(h, 'Series');

@@ -93,6 +93,39 @@ describe('device sync engine: calendar', () => {
     expect(titles(h)).toEqual(['Standup']);
   });
 
+  it('brings a calendar of tasks to the device when it gets its first event', async () => {
+    const h = createHarness();
+    const todo = h.server.addCalendar('a', { name: 'To do' });
+    for (let i = 0; i < 3; i++) h.server.addEvent('a', { uid: `t${i}`, '@type': 'Task', title: `Task ${i}`, calendarIds: { [todo]: true } });
+    await h.run(CALENDAR_AUTHORITY);
+    expect(calendarRow(h, todo)).toBeUndefined();
+
+    addServerEvent(h, 'Dentist', todo);
+    await h.run(CALENDAR_AUTHORITY);
+
+    expect(calendarRow(h, todo)).toBeDefined();
+    expect(titles(h)).toEqual(['Dentist']);
+    expect(h.state(CALENDAR_AUTHORITY)?.accounts.a).toMatchObject({ taskOnly: [], selected: expect.arrayContaining([`a/${todo}`]) });
+  });
+
+  it('finds the events of a calendar behind its tasks, also where an earlier version stored it as tasks only', async () => {
+    const h = createHarness({ tuning: { taskScanLimit: 2 } });
+    const mixed = h.server.addCalendar('a', { name: 'Mixed' });
+    for (let i = 0; i < 3; i++) h.server.addEvent('a', { uid: `t${i}`, '@type': 'Task', title: `Task ${i}`, calendarIds: { [mixed]: true } });
+    await h.run(CALENDAR_AUTHORITY);
+    addServerEvent(h, 'Dentist', mixed);
+    // As it was stored before: marked, with the event already seen.
+    const state = h.state(CALENDAR_AUTHORITY)!;
+    delete state.accounts.a.taskScan;
+    state.accounts.a.itemsState = h.server.state('CalendarEvent', 'a');
+    await h.device.port(ANDROID_ACCOUNT, CALENDAR_AUTHORITY).applyBatch([{ op: 'syncState', value: JSON.stringify(state) }]);
+
+    await h.run(CALENDAR_AUTHORITY);
+
+    expect(calendarRow(h, mixed)).toBeDefined();
+    expect(titles(h)).toEqual(['Dentist']);
+  });
+
   it('drops a deselected calendar once its events are uploaded, keeping the others', async () => {
     const h = createHarness();
     const work = h.server.addCalendar('a', { name: 'Work' });

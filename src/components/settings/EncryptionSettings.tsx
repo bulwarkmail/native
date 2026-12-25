@@ -30,7 +30,13 @@ async function pickFileBytes(types: string[]): Promise<{ bytes: Uint8Array; name
   const picked = await DocumentPicker.getDocumentAsync({ type: types, copyToCacheDirectory: true, multiple: false });
   if (picked.canceled || !picked.assets?.[0]) return null;
   const asset = picked.assets[0];
-  return { bytes: await new File(asset.uri).bytes(), name: asset.name ?? '' };
+  // The picker's copy of the file, which may hold a private key.
+  const copy = new File(asset.uri);
+  try {
+    return { bytes: await copy.bytes(), name: asset.name ?? '' };
+  } finally {
+    try { copy.delete(); } catch { /* already gone */ }
+  }
 }
 
 function errorText(err: unknown, t: Translate): string {

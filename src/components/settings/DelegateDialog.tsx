@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   KeyboardAvoidingView,
@@ -107,6 +107,13 @@ export function DelegateDialog({
   const typedAddress = query.trim();
   const canLookUp = canLookUpAddress(query, candidates);
 
+  // Only the newest lookup may pick a person, and none once one was picked
+  // or something else typed.
+  const lookupRun = useRef(0);
+  const endLookup = () => {
+    lookupRun.current += 1;
+    setLookup({ state: 'idle' });
+  };
   const lookUp = async () => {
     if (!canLookUp || lookup.state === 'busy') return;
     if (ownEmails.some((email) => email.toLowerCase() === typedAddress.toLowerCase())) {
@@ -114,7 +121,9 @@ export function DelegateDialog({
       return;
     }
     setLookup({ state: 'busy' });
+    const run = ++lookupRun.current;
     const found = await findPrincipalByEmail(typedAddress);
+    if (run !== lookupRun.current) return;
     const result = lookupResult(typedAddress, found, ownIds);
     if (result.picked) setPrincipal(result.picked);
     setLookup(result.lookup);
@@ -202,7 +211,7 @@ export function DelegateDialog({
                     <SenderAvatar name={principal.name} email={principal.email ?? ''} size={32} disableImages />
                     <PrincipalText principal={principal} styles={styles} groupLabel={t('delegates.group', 'Group')} />
                     {!changing && (
-                      <Button variant="ghost" size="sm" onPress={() => { setPrincipal(null); setLookup({ state: 'idle' }); }}>
+                      <Button variant="ghost" size="sm" onPress={() => { setPrincipal(null); endLookup(); }}>
                         {t('delegates.change_person', 'Change')}
                       </Button>
                     )}
@@ -211,7 +220,7 @@ export function DelegateDialog({
                   <View style={styles.field}>
                     <TextInput
                       value={query}
-                      onChangeText={(text) => { setQuery(text); setLookup({ state: 'idle' }); }}
+                      onChangeText={(text) => { setQuery(text); endLookup(); }}
                       onSubmitEditing={() => void lookUp()}
                       placeholder={t('delegates.search_placeholder', 'Name or email address')}
                       placeholderTextColor={c.textMuted}
@@ -236,7 +245,7 @@ export function DelegateDialog({
                         {candidates.slice(0, 50).map((p, index) => (
                           <Pressable
                             key={p.id}
-                            onPress={() => setPrincipal(p)}
+                            onPress={() => { setPrincipal(p); endLookup(); }}
                             accessibilityRole="button"
                             style={({ pressed }) => [styles.candidate, index > 0 && styles.rowBorder, pressed && styles.pressed]}
                           >

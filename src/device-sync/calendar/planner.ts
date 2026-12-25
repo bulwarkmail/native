@@ -411,11 +411,15 @@ function planPairs(
 
 // ─── Device zone and reminder owner ─────────────────────
 
-function planZoneChange(local: LocalEvent, previousZone: string, ctx: CalendarContext): OpGroup | null {
+/**
+ * Planned whatever `previousZone` says: a pass that was cut off left some
+ * events in a third zone, and one that is right writes nothing.
+ */
+function planZoneChange(local: LocalEvent, _previousZone: string, ctx: CalendarContext): OpGroup | null {
   const shadow = local.shadow;
   if (!shadow || local.split || local.deleted || local.dirty || local.exceptions.some((x) => x.dirty || x.deleted)) return null;
   refuseTask(shadow);
-  if (previousZone === ctx.deviceZone || !eventZone(shadow, ctx.deviceZone).floating) return null;
+  if (!eventZone(shadow, ctx.deviceZone).floating) return null;
   const target = pickCalendar(shadow, local, ctx);
   if (!target) return null;
   const image = eventImage(shadow, target.calendarRowId, target.calendarId, ctx);
@@ -443,7 +447,9 @@ function planReminderOwnerChange(local: LocalEvent, ctx: CalendarContext): OpGro
   for (const x of local.exceptions) {
     if (x.deleted || !x.recurrenceId) continue;
     const xi = image.exceptions.get(x.recurrenceId);
-    add(x, true, xi ? xi.reminders : null);
+    // An occurrence still to upload: its app copied the series' reminders, or set some that are left alone.
+    const copied = ctx.reminderOwner === 'bulwark' && !remindersDiffer(sideOfRow(x), sideOfRow(local));
+    add(x, true, xi ? xi.reminders : copied ? [] : null);
   }
   const changing = rows.filter(({ row, wanted }) => {
     const have = row.reminders.map((r) => r.cells);
@@ -455,6 +461,9 @@ function planReminderOwnerChange(local: LocalEvent, ctx: CalendarContext): OpGro
   for (const { row, isException, wanted } of changing) {
     for (const r of row.reminders) group.write({ op: 'delete', table: 'reminders', id: r.id, expectCount: 1 });
     for (const w of wanted) group.write({ op: 'insert', table: 'reminders', values: { ...w, event_id: row.eventId } });
+    // Without a baseline an occurrence is new and measured against the series, a waiting event against the
+    // server's version: one made from the row as it is would take its changes for uploaded.
+    if (!row.baseline && (isException || row.dirty)) continue;
     const baseline = row.baseline ?? makeBaseline(row.cells, isException ? EXCEPTION_CELLS : MASTER_CELLS, row.attendees.map((a) => a.cells), []);
     group.write({
       op: 'update',

@@ -19,3 +19,14 @@ export function linkPromptInput(value: string): { url?: string; error: boolean }
     : `https://${address}`;
   return { url, error: false };
 }
+
+/** The web address typed into a form, https:// added when it has no scheme; null when it is none. */
+export function webAddressInput(value: string): string | null {
+  const { url } = linkPromptInput(value);
+  if (!url || !/^https?:\/\/[^\s/?#]/i.test(url)) return null;
+  try {
+    return new URL(url) ? url : null;
+  } catch {
+    return null;
+  }
+}
