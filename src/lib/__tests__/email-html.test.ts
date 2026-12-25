@@ -210,6 +210,8 @@ describe('isExternalResourceUrl', () => {
     expect(isExternalResourceUrl('\n\nhttps://x/p.gif')).toBe(true);
     expect(isExternalResourceUrl('ht\ttps://x')).toBe(true);
     expect(isExternalResourceUrl('//x/p.gif')).toBe(true);
+    for (const url of ['https:/x/p.gif', 'http:x/p.gif', '\\\\x/p.gif', '/\\x/p.gif']) expect(isExternalResourceUrl(url)).toBe(true);
+    expect(isExternalResourceUrl('/p.gif')).toBe(false);
     expect(isExternalResourceUrl('data:image/png;base64,AA')).toBe(false);
     expect(isExternalResourceUrl('cid:abc')).toBe(false);
     expect(isExternalResourceUrl(undefined)).toBe(false);

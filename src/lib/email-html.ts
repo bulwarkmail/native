@@ -487,14 +487,15 @@ export function plainTextToSafeHtml(text: string): string {
  * engine normalizes it. The URL parser removes ASCII tab/newline characters
  * anywhere in the string and trims leading/trailing C0-control + space before
  * resolving, so `"\n\nhttps://t"` and `"h\ttps://t"` are both external even
- * though they don't literally start with "https://". Protocol-relative
- * `//host` is external too. data:, blob:, and cid: never count as external.
+ * though they don't literally start with "https://". It also takes
+ * `https:/t` and `https:t` for `https://t`, and a backslash for a slash.
+ * Protocol-relative `//host` is external too. data:, blob:, and cid: never count as external.
  */
 export function isExternalResourceUrl(value: string | null | undefined): boolean {
   if (!value) return false;
   // eslint-disable-next-line no-control-regex
   const normalized = value.replace(/[\u0000-\u0020]+/g, '');
-  return /^(?:https?:\/\/|\/\/)/i.test(normalized);
+  return /^(?:https?:|[/\\]{2})/i.test(normalized);
 }
 
 /**
