@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { Alert, View, Text, StyleSheet, Pressable, Linking, ActivityIndicator, Platform } from 'react-native';
+import { endOfDay } from 'date-fns';
 import DateTimePicker, { type DateTimePickerEvent } from '@react-native-community/datetimepicker';
 import {
   Key, Smartphone, Lock, Eye, EyeOff, Trash2,
@@ -565,7 +566,7 @@ function CredentialSection({ icon: Icon, title, description, nameLabel, namePlac
     try {
       const result = await onCreate({
         description: name.trim(),
-        expiresAt: expiry ? expiry.toISOString() : null,
+        expiresAt: expiry ? endOfDay(expiry).toISOString() : null,
         allowedIps: parseIpList(allowedIpsRaw),
       });
       setCreatedSecret(result.secret);
