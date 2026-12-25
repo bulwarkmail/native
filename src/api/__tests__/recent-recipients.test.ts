@@ -48,6 +48,18 @@ describe('queryRecentRecipients', () => {
     expect(get[1]['#ids']).toEqual({ resultOf: '0', name: 'Email/query', path: '/ids' });
   });
 
+  it('leaves out the stand-in addresses of imported mail', async () => {
+    mockRequest.mockResolvedValue({
+      methodResponses: [
+        ['Email/query', { ids: ['m1'] }, '0'],
+        ['Email/get', {
+          list: [{ id: 'm1', to: [{ name: 'Jane', email: 'jane@unknown.invalid' }, { name: 'Bob', email: 'bob@x.com' }] }],
+        }, '1'],
+      ],
+    });
+    expect(await queryRecentRecipients('sent-1')).toEqual([{ name: 'Bob', email: 'bob@x.com' }]);
+  });
+
   it('returns nothing without a Sent mailbox', async () => {
     expect(await queryRecentRecipients('')).toEqual([]);
     expect(mockRequest).not.toHaveBeenCalled();
