@@ -42,7 +42,9 @@ vi.mock('../jmap-client', () => {
 });
 
 import { jmapClient } from '../jmap-client';
-import { emptyUnifiedRole, fetchUnifiedInbox, resetUnifiedCache } from '../unified-inbox';
+import {
+  emptyUnifiedRole, fetchUnifiedInbox, moveUnifiedEmails, positionsAfterPage, resetUnifiedCache, shiftPositions,
+} from '../unified-inbox';
 import { setKnownAccounts } from '../../lib/account-utils';
 
 const OLD_8120 = 'me@10.10.10.62';
@@ -107,5 +109,41 @@ describe('the live account in the unified views', () => {
     const result = await fetchUnifiedInbox([LIVE_8016], 25, {});
     expect(client.getStoredCredentials).not.toHaveBeenCalled();
     expect(result.emails.map((e) => e.subject)).toEqual(['On 8016']);
+  });
+});
+
+describe('the next page of a unified view', () => {
+  const row = (id: string) => ({ id, sourceAccountId: LIVE_8016, jmapAccountId: 'c' }) as never;
+
+  it('starts where the rows on screen end after some were moved or came back', () => {
+    const positions = { [`${LIVE_8016}|c`]: 25, 'other|x': 25 };
+    const moved = shiftPositions(positions, [row('a'), row('b')], -1);
+    expect(moved).toEqual({ [`${LIVE_8016}|c`]: 23, 'other|x': 25 });
+    expect(shiftPositions(moved, [row('a')], 1)).toEqual({ [`${LIVE_8016}|c`]: 24, 'other|x': 25 });
+  });
+
+  it('is asked for again for an account whose rows changed while it was on its way', () => {
+    expect(positionsAfterPage({ a: 25, b: 25 }, { a: 24, b: 25 }, { a: 50, b: 50 })).toEqual({ a: 24, b: 50 });
+  });
+
+  it('waits for a move that is still under way', async () => {
+    const order: string[] = [];
+    client.request.mockImplementation(async (calls: Array<[string, Record<string, unknown>, string]>) => {
+      const [name, , id] = calls[0];
+      if (name === 'Mailbox/get') {
+        return { methodResponses: [[name, { list: [{ id: 'c-in', role: 'inbox', name: 'Inbox' }, { id: 'c-ar', role: 'archive', name: 'Archive' }] }, id]] };
+      }
+      if (name === 'Email/set') {
+        await new Promise((resolve) => setTimeout(resolve, 5));
+        order.push(name);
+        return { methodResponses: [[name, { updated: {} }, id]] };
+      }
+      order.push(name);
+      return server.current!.request(calls as never);
+    });
+    const move = moveUnifiedEmails([row('a')], 'archive');
+    await fetchUnifiedInbox([LIVE_8016], 25, { positions: { [`${LIVE_8016}|c`]: 1 } });
+    await move;
+    expect(order).toEqual(['Email/set', 'Email/query']);
   });
 });

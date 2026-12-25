@@ -28,7 +28,7 @@ import { rowHoverActions, type RowHoverAction } from '../lib/row-hover-actions';
 import {
   fetchUnifiedInbox, patchUnifiedKeywords, moveUnifiedEmails, deleteUnifiedEmails, unifiedPermanentDeleteCount, emptyUnifiedRole,
   unifiedCanArchive, UnifiedActionError,
-  unifiedSnippetStamp, type UnifiedEmail, type UnifiedRole, type CrossView, type UnifiedInboxResult,
+  unifiedSnippetStamp, shiftPositions, positionsAfterPage, type UnifiedEmail, type UnifiedRole, type CrossView, type UnifiedInboxResult,
 } from '../api/unified-inbox';
 import { withSearchSnippets } from '../lib/search-snippet';
 import { toast } from '../stores/toast-store';
@@ -220,15 +220,13 @@ export default function UnifiedInboxScreen({ navigation, role = 'inbox', view, w
   const loadMore = React.useCallback(async () => {
     if (loading || loadingMore || !hasMoreRef.current) return;
     const seq = loadSeq.current;
+    const asked = positionsRef.current;
     setLoadingMore(true);
     try {
-      const result = await fetchUnifiedInbox(accountIds, PAGE_SIZE, {
-        ...fetchOpts,
-        positions: positionsRef.current,
-      });
+      const result = await fetchUnifiedInbox(accountIds, PAGE_SIZE, { ...fetchOpts, positions: asked });
       if (seq !== loadSeq.current) return;
-      positionsRef.current = result.positions;
-      hasMoreRef.current = result.hasMore;
+      hasMoreRef.current = result.hasMore || positionsRef.current !== asked;
+      positionsRef.current = positionsAfterPage(asked, positionsRef.current, result.positions);
       setEmails((prev) => {
         const seen = new Set(prev.map(rowKey));
         const merged = [...prev];
@@ -384,6 +382,7 @@ export default function UnifiedInboxScreen({ navigation, role = 'inbox', view, w
     const active = useAuthStore.getState().activeAccountId;
     const { rows, next } = removeUnifiedPaneRow(emailsRef.current, current, active, rowKey, removedEmailId, activePageRef.current);
     activePageRef.current = null;
+    positionsRef.current = shiftPositions(positionsRef.current, emailsRef.current.filter((e) => !rows.includes(e)), -1);
     setEmails(rows);
     if (next) openRow(next, rows);
     else closePane();
@@ -406,6 +405,7 @@ export default function UnifiedInboxScreen({ navigation, role = 'inbox', view, w
 
   // ── Actions (routed to each message's own account) ────────────────────
   const removeRows = (targets: UnifiedEmail[]) => {
+    positionsRef.current = shiftPositions(positionsRef.current, targets, -1);
     const gone = new Set(targets.map(rowKey));
     setEmails((prev) => prev.filter((e) => !gone.has(rowKey(e))));
   };
@@ -432,11 +432,21 @@ export default function UnifiedInboxScreen({ navigation, role = 'inbox', view, w
     void load();
   };
 
+  // A message read leaves All unread and one unstarred leaves All starred on
+  // the server, though its row stays on screen until the next load.
   const setRead = (targets: UnifiedEmail[], read: boolean) => {
+    if (view === 'unread') {
+      const changed = targets.filter((e) => !!e.keywords?.$seen !== read);
+      positionsRef.current = shiftPositions(positionsRef.current, changed, read ? -1 : 1);
+    }
     patchRows(targets, { $seen: read ? true : null });
     patchUnifiedKeywords(targets, { $seen: read ? true : null }).catch(fail);
   };
   const setStarred = (targets: UnifiedEmail[], starred: boolean) => {
+    if (view === 'starred') {
+      const changed = targets.filter((e) => !!e.keywords?.$flagged !== starred);
+      positionsRef.current = shiftPositions(positionsRef.current, changed, starred ? 1 : -1);
+    }
     patchRows(targets, { $flagged: starred ? true : null });
     patchUnifiedKeywords(targets, { $flagged: starred ? true : null }).catch(fail);
   };

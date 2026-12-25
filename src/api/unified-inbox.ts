@@ -572,11 +572,45 @@ async function fetchTarget(
 }
 
 /**
+ * `positions` after `rows` left the view (`by` -1) or came back into it (1).
+ * The server's lists are that much shorter or longer, and the next page starts
+ * where the rows on screen end.
+ */
+export function shiftPositions(
+  positions: Record<string, number>,
+  rows: readonly UnifiedEmail[],
+  by: 1 | -1,
+): Record<string, number> {
+  const next = { ...positions };
+  for (const row of rows) {
+    const key = targetKey(row.sourceAccountId, row.jmapAccountId);
+    if (key in next) next[key] = Math.max(0, next[key] + by);
+  }
+  return next;
+}
+
+/**
+ * Where to go on after a page that was asked for at `asked` and ends at
+ * `result`, with the cursors at `now`. An account whose rows changed while the
+ * page was on its way asks for it again: the server may have answered before
+ * the change or after it.
+ */
+export function positionsAfterPage(
+  asked: Record<string, number>,
+  now: Record<string, number>,
+  result: Record<string, number>,
+): Record<string, number> {
+  const changed = Object.keys(now).filter((key) => now[key] !== asked[key]);
+  return { ...result, ...Object.fromEntries(changed.map((key) => [key, now[key]])) };
+}
+
+/**
  * One page of the unified view over `accountIds`. Every target (a registry
  * account's own mailbox plus, with `includeGroup`, each group/shared account
  * reachable through it) is queried at its own `positions` cursor and the
  * results are merged newest-first. Per-account failures are collected in
- * `errors` while the others still show.
+ * `errors` while the others still show. A further page waits for the actions
+ * under way, as its cursors count their messages as gone.
  */
 export async function fetchUnifiedInbox(
   accountIds: string[],
@@ -586,6 +620,7 @@ export async function fetchUnifiedInbox(
   const { includeGroup = false } = opts;
   const errors: Record<string, string> = {};
   const positions: Record<string, number> = { ...(opts.positions ?? {}) };
+  if (Object.values(positions).some((position) => position > 0)) await Promise.allSettled([...actionsUnderWay]);
   let hasMore = false;
   const snippetBatches: Array<Promise<SnippetBatch | null>> = [];
 
@@ -693,8 +728,20 @@ export class UnifiedActionError extends Error {
   }
 }
 
+const actionsUnderWay = new Set<Promise<void>>();
+
 /** Run `act` for the messages of each owning account, also after one failed. */
 async function forEachOwner(emails: UnifiedEmail[], act: (group: OwnerGroup) => Promise<void>): Promise<void> {
+  const action = actForEachOwner(emails, act);
+  actionsUnderWay.add(action);
+  try {
+    await action;
+  } finally {
+    actionsUnderWay.delete(action);
+  }
+}
+
+async function actForEachOwner(emails: UnifiedEmail[], act: (group: OwnerGroup) => Promise<void>): Promise<void> {
   const failures: UnifiedActionFailure[] = [];
   for (const g of groupByOwner(emails).values()) {
     try {
