@@ -245,6 +245,8 @@ function sharedMailAccountsOf(session: JMAPSession, primaryId: string): { id: st
 interface AccountEntry {
   accountId: string;
   transport: Transport;
+  /** What a detached entry signs its requests with. */
+  authHeader?: string;
   primaryJmapId: string;
   shared: { id: string; name: string }[];
   /** Registry account served by the live jmapClient right now. */
@@ -311,6 +313,7 @@ async function entryFor(accountId: string): Promise<AccountEntry> {
   creds = await freshStoredCredentials(accountId, creds);
   const baseUrl = creds.serverUrl.replace(/\/+$/, '');
   const authHeader = authHeaderFor(creds);
+  const renewable = !!creds.accessToken;
 
   const session = await fetchDetachedSession(baseUrl, authHeader);
   // Point the advertised apiUrl at the origin we actually connected to
@@ -325,14 +328,21 @@ async function entryFor(accountId: string): Promise<AccountEntry> {
   const entry: AccountEntry = {
     accountId,
     live: false,
+    authHeader,
     transport: {
       post: async (calls) => {
         try {
           return await slots.run(() => jmapPost(apiUrl, authHeader, calls));
         } catch (err) {
+          if (!(err instanceof Error && err.message === 'Session expired')) throw err;
           // A dead session must not be reused for the next refresh.
-          if (err instanceof Error && err.message === 'Session expired') entries.delete(accountId);
-          throw err;
+          if (entries.get(accountId) === entry) entries.delete(accountId);
+          if (!renewable) throw err;
+          // The access token ran out while the entry was kept. The refused
+          // request ran nothing, so it goes out again with a fresh one.
+          const renewed = await entryFor(accountId);
+          if (renewed.authHeader === authHeader) throw err;
+          return renewed.transport.post(calls);
         }
       },
     },

@@ -8,7 +8,10 @@ const server = vi.hoisted(() => ({
 }));
 
 vi.mock('../../lib/client-cert', () => ({ secureFetch: server.fetch }));
-vi.mock('../../lib/stored-token-refresh', () => ({ freshStoredCredentials: async (_id: string, creds: unknown) => creds }));
+const signIn = vi.hoisted(() => ({ token: null as string | null }));
+vi.mock('../../lib/stored-token-refresh', () => ({
+  freshStoredCredentials: async (_id: string, creds: object) => (signIn.token ? { ...creds, accessToken: signIn.token } : creds),
+}));
 
 vi.mock('../jmap-client', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../jmap-client')>();
@@ -55,6 +58,7 @@ function answer(calls: Array<[string, Record<string, unknown>, string]>) {
 
 beforeEach(() => {
   resetUnifiedCache();
+  signIn.token = null;
   server.fetch.mockReset();
 });
 
@@ -102,6 +106,23 @@ describe('a detached account in the unified inbox', () => {
     resetUnifiedCache();
     max = 500;
     expect((await fetchUnifiedInbox(['bob@other.example'], 4)).errors).toEqual({ 'bob@other.example': 'requestTooLarge' });
+  });
+
+  it('goes on with a fresh access token when the one it kept has run out', async () => {
+    signIn.token = 'one';
+    let valid = 'Bearer one';
+    server.fetch.mockImplementation(async (url, init) => {
+      if ((init?.headers as Record<string, string>).Authorization !== valid) return json(401, {});
+      if (url === 'https://other.example/jmap/session') return json(200, SESSION);
+      return json(200, { methodResponses: answer(JSON.parse(String(init?.body)).methodCalls) });
+    });
+    await fetchUnifiedInbox(['bob@other.example']);
+
+    signIn.token = 'two';
+    valid = 'Bearer two';
+    const result = await fetchUnifiedInbox(['bob@other.example']);
+    expect(result.errors).toEqual({});
+    expect(result.emails.map((e) => e.id)).toEqual(['m1']);
   });
 
   it('falls back to /.well-known/jmap where /jmap/session is missing', async () => {
