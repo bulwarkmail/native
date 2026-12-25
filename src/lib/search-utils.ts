@@ -96,6 +96,14 @@ export type SearchTextProperty = 'text' | 'from' | 'to' | 'subject' | 'body';
 const SEARCH_PART_RE = /"([^"]*)"?|(\S+)/g;
 
 /**
+ * `text` with straight double quotes in place of the curly, low and angle
+ * ones a phone's keyboard types on its own (iOS Smart Punctuation).
+ */
+export function straightQuotes(text: string): string {
+  return text.replace(/[\u201c-\u201f\u00ab\u00bb]/g, '"');
+}
+
+/**
  * Splits typed search text into the values to send as separate text
  * conditions, ANDed together.
  *
@@ -120,7 +128,7 @@ export function splitSearchText(raw: string): string[] {
   const parts: string[] = [];
   const words: string[] = [];
   let wordsAt = -1;
-  for (const [, phrase, word] of raw.matchAll(SEARCH_PART_RE)) {
+  for (const [, phrase, word] of straightQuotes(raw).matchAll(SEARCH_PART_RE)) {
     if (phrase !== undefined) {
       const trimmed = phrase.trim();
       if (trimmed) parts.push(`"${trimmed}"`);

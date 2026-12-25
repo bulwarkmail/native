@@ -34,6 +34,13 @@ describe('splitSearchText', () => {
     expect(splitSearchText('"annual report" 2024 "draft"')).toEqual(['"annual report"', '2024', '"draft"']);
   });
 
+  it('takes the quotes a phone types for straight ones', () => {
+    expect(splitSearchText('\u201cannual report\u201d 2024')).toEqual(['"annual report"', '2024']);
+    expect(splitSearchText('\u201eannual report\u201c')).toEqual(['"annual report"']);
+    expect(splitSearchText('\u00ab\u00a0annual report\u00a0\u00bb')).toEqual(['"annual report"']);
+    expect(splitSearchText('Anna\u2019s report')).toEqual(['Anna\u2019s report']);
+  });
+
   it('keeps plain queries as one part, as typed', () => {
     expect(splitSearchText('project budget')).toEqual(['project budget']);
     expect(splitSearchText('anna@firma.de')).toEqual(['anna@firma.de']);
