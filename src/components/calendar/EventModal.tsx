@@ -57,6 +57,7 @@ import { formatCalendarDay } from '../../lib/calendar-system';
 import {
   alertsToReminders,
   calendarDefaultAlerts,
+  editableReminders,
   reminderFieldsToSave,
   preservedAlerts,
   withOwnAlertIds,
@@ -338,7 +339,7 @@ export function EventModal({
       setRecurrence(detected);
       setCustomRule(detected === 'custom' ? event.recurrenceRules?.[0] ?? null : null);
       setRecurrenceEditorOpen(false);
-      setReminders(alertsToReminders(event.alerts));
+      setReminders(editableReminders(event.alerts));
       setUseDefaults(false);
       setPreserved(preservedAlerts(event.alerts));
       setSendInvitations(true);
@@ -583,7 +584,7 @@ export function EventModal({
   const defaultReminders = alertsToReminders(calendarDefaults);
   // Start the event's own reminders from the defaults, to change them.
   const customizeReminders = () => {
-    setReminders(defaultReminders);
+    setReminders(editableReminders(calendarDefaults));
     // Under ids of their own: Stalwart 1.0 drops an event's alert under a
     // default alert's id.
     const kept = preservedAlerts(calendarDefaults);

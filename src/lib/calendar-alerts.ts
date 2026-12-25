@@ -49,9 +49,9 @@ export function minutesBeforeToOffset(minutesBefore: number): string {
   return `${sign}${out}`;
 }
 
-// Pull the list of reminders out of an event's `alerts` map. Only display-style
-// offset alerts relative to start are surfaced in the editor; anything exotic is
-// dropped from the UI list (but the event keeps it until the user saves).
+// Pull the list of reminders out of an event's `alerts` map, to show them:
+// every alert with an offset, whatever it does (editableReminders for the
+// ones an editor can change).
 export function alertsToReminders(alerts: CalendarEvent['alerts']): Reminder[] {
   if (!alerts) return [];
   const out: Reminder[] = [];
@@ -70,20 +70,29 @@ export function alertsToReminders(alerts: CalendarEvent['alerts']): Reminder[] {
     .sort((a, b) => b.minutesBefore - a.minutesBefore);
 }
 
+/** Whether the picker can represent an alert: one shown on screen, at an offset from the start. */
+function isEditable({ trigger, action }: Alert): boolean {
+  return trigger.offset !== undefined &&
+    (trigger.relativeTo === undefined || trigger.relativeTo === 'start') &&
+    (!action || action === 'display') &&
+    offsetToMinutesBefore(trigger.offset) !== null;
+}
+
+/** The reminders an editor lists and writes back; preservedAlerts are the others. */
+export function editableReminders(alerts: CalendarEvent['alerts']): Reminder[] {
+  return alertsToReminders(Object.fromEntries(
+    Object.entries(alerts ?? {}).filter(([, alert]) => alert?.trigger && isEditable(alert)),
+  ));
+}
+
 // Alerts the picker can't represent (absolute triggers, end-relative offsets,
 // non-display actions) — kept as-is so a save doesn't drop them.
 export function preservedAlerts(alerts: CalendarEvent['alerts']): Record<string, Alert> {
   const out: Record<string, Alert> = {};
   if (!alerts) return out;
   for (const [id, alert] of Object.entries(alerts)) {
-    const trigger = alert?.trigger;
-    if (!trigger) continue;
-    const representable =
-      trigger.offset !== undefined &&
-      (trigger.relativeTo === undefined || trigger.relativeTo === 'start') &&
-      (!alert.action || alert.action === 'display') &&
-      offsetToMinutesBefore(trigger.offset) !== null;
-    if (!representable) out[id] = alert;
+    if (!alert?.trigger) continue;
+    if (!isEditable(alert)) out[id] = alert;
   }
   return out;
 }
@@ -200,9 +209,9 @@ export function reminderFieldsToSave(
   preserved: Record<string, Alert>,
   reservedIds: Iterable<string> = [],
 ): Partial<Pick<CalendarEvent, 'alerts' | 'useDefaultAlerts'>> {
-  const before = reminderMinutes(alertsToReminders(event?.alerts));
-  const after = reminderMinutes(reminders);
-  if (before.length === after.length && before.every((minutes, i) => minutes === after[i])) return {};
+  // A new event has nothing yet: what it took over from the defaults is written.
+  const keptForNew = !event && Object.keys(preserved).length > 0;
+  if (!keptForNew && sameReminders(editableReminders(event?.alerts), reminders)) return {};
 
   const usesDefaults = !!event?.useDefaultAlerts;
   let alerts = remindersToAlerts(reminders, preserved);
@@ -212,7 +221,7 @@ export function reminderFieldsToSave(
   const fields: Partial<Pick<CalendarEvent, 'alerts' | 'useDefaultAlerts'>> = {};
   if (alerts) fields.alerts = alerts;
   else if (event?.alerts && Object.keys(event.alerts).length > 0) fields.alerts = null;
-  if (reminders.length > 0 || usesDefaults) fields.useDefaultAlerts = false;
+  if (reminders.length > 0 || usesDefaults || keptForNew) fields.useDefaultAlerts = false;
   return fields;
 }
 

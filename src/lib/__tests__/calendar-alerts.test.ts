@@ -3,6 +3,7 @@ import {
   offsetToMinutesBefore,
   minutesBeforeToOffset,
   alertsToReminders,
+  editableReminders,
   remindersToAlerts,
   formatReminder,
   preservedAlerts,
@@ -137,6 +138,19 @@ describe('reminderFieldsToSave', () => {
     for (const id of ids) expect(['default-15', 'default-abs', 'reminder-1']).not.toContain(id);
     // The alert the editor cannot show stays, under its new id.
     expect(Object.values(fields.alerts ?? {})).toContainEqual(onDefaults.alerts['default-abs']);
+  });
+
+  it('leaves an email reminder as it is when the others change', () => {
+    const mail = { ...offsetAlert('-PT15M'), action: 'email' } as Alert;
+    const alerts = { mail, a: offsetAlert('-PT5M') };
+    // The editor lists only what it can change; the detail sheet shows both.
+    expect(editableReminders(alerts)).toEqual([{ minutesBefore: 5 }]);
+    expect(alertsToReminders(alerts)).toHaveLength(2);
+    expect(reminderFieldsToSave({ alerts }, editableReminders(alerts), preservedAlerts(alerts))).toEqual({});
+    expect(reminderFieldsToSave({ alerts }, [{ minutesBefore: 30 }], preservedAlerts(alerts)).alerts)
+      .toEqual({ mail, 'reminder-1': offsetAlert('-PT30M') });
+    // Taken over from the calendar's defaults into a new event.
+    expect(reminderFieldsToSave(null, [], { mail })).toEqual({ alerts: { mail }, useDefaultAlerts: false });
   });
 
   it('removes the alerts and the defaults when every reminder is removed', () => {
