@@ -870,7 +870,8 @@ async function flushSends(accountId: string): Promise<'done' | 'transient'> {
 
     const blockedReason = checkRegisteredOutboxPolicy(current);
     if (blockedReason) {
-      const next = afterFailure(current, 'refused', blockedReason);
+      // Nothing was asked now: an earlier attempt can still have gone out.
+      const next = { ...afterFailure(current, 'refused', blockedReason), maybeSent: current.maybeSent };
       updateSend(accountId, next);
       void notifyQueuedSendFailed(next, blockedReason);
       continue;

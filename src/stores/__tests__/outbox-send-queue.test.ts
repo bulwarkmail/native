@@ -305,6 +305,19 @@ describe('offline send queue', () => {
     expect(toast.error).toHaveBeenCalledTimes(1);
   });
 
+  it('still looks for an earlier attempt of a message the policy blocks later', async () => {
+    const id = useOutboxStore.getState().enqueueSend(payload('Secret'), { maybeSent: true })!;
+    registerOutboxPolicyCheck(() => 'This label requires encryption.');
+    useNetworkStore.setState({ online: true });
+    await useOutboxStore.getState().flush();
+    registerOutboxPolicyCheck(null);
+    expect(useOutboxStore.getState().sends[0]).toMatchObject({ status: 'failed', maybeSent: true });
+
+    takeBackQueuedSend.mockResolvedValueOnce({ kind: 'released' });
+    expect(await useOutboxStore.getState().cancelSend(id, { keepAsDraft: true })).toBe(true);
+    expect(saveDraftVersion).not.toHaveBeenCalled();
+  });
+
   it('lets the user discard a waiting message, but not one on its way', async () => {
     const id = useOutboxStore.getState().enqueueSend(payload())!;
     const sending = { ...useOutboxStore.getState().sends[0], status: 'sending' as const };
