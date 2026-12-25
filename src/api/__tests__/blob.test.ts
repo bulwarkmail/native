@@ -38,6 +38,8 @@ vi.mock('../jmap-client', () => ({
     },
     authHeader: 'Basic dXNlcjpwYXNz',
     login: { serverUrl: 'https://mail.example.com', username: 'user' },
+    ensureFreshToken: vi.fn(async () => undefined),
+    forceRefreshToken: vi.fn(async () => false),
     // As the client does: only for the login it holds now.
     authHeaderFor(login: unknown) {
       if (login !== this.login) throw Object.assign(new Error('Another account was opened'), { name: 'SessionSupersededError' });
@@ -47,7 +49,8 @@ vi.mock('../jmap-client', () => ({
 }));
 
 import { jmapClient } from '../jmap-client';
-import { getDownloadUrl, isStaleUploadCopy, uploadBlob } from '../blob';
+import { getDownloadUrl, isStaleUploadCopy, uploadBlob, uploadBytes } from '../blob';
+import { secureFetch } from '../../lib/client-cert';
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -110,6 +113,28 @@ describe('uploadBlob', () => {
     expect(uri).toBe('file:///tmp/a.png');
     expect(options.httpMethod).toBe('POST');
     expect(options.headers).toEqual({ 'Content-Type': 'image/png', Authorization: 'Basic dXNlcjpwYXNz' });
+  });
+
+  it('renews the sign-in token and sends the file once more after a 401', async () => {
+    vi.mocked(jmapClient.forceRefreshToken).mockResolvedValueOnce(true);
+    uploadTask.uploadAsync
+      .mockResolvedValueOnce({ status: 401, body: '' })
+      .mockResolvedValueOnce({ status: 200, body: JSON.stringify({ blobId: 'b' }) });
+    expect((await uploadBlob('file:///tmp/a.pdf', 'application/pdf')).blobId).toBe('b');
+    expect(jmapClient.ensureFreshToken).toHaveBeenCalled();
+    expect(createUploadTask).toHaveBeenCalledTimes(2);
+
+    vi.mocked(jmapClient.forceRefreshToken).mockResolvedValueOnce(true);
+    vi.mocked(secureFetch)
+      .mockResolvedValueOnce(new Response('', { status: 401 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ blobId: 'c' }), { status: 200 }));
+    expect((await uploadBytes(new Uint8Array([1]), 'text/plain')).blobId).toBe('c');
+  });
+
+  it('reports a 401 no new token answers', async () => {
+    uploadTask.uploadAsync.mockResolvedValueOnce({ status: 401, body: '' });
+    await expect(uploadBlob('file:///tmp/a.pdf', 'application/pdf')).rejects.toThrow('Upload failed: 401');
+    expect(createUploadTask).toHaveBeenCalledTimes(1);
   });
 
   it('accepts the per-account nested response shape', async () => {
