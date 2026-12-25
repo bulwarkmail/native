@@ -1,5 +1,5 @@
 import type { Email, Mailbox } from '../api/types';
-import { rowKeyOf } from './thread-utils';
+import { groupByThread, rowKeyOf } from './thread-utils';
 
 export type RowAction =
   | 'delete'
@@ -54,6 +54,21 @@ export function rowMessages(members: Email[], action: RowAction, where: RowWhere
     }
     return true;
   });
+}
+
+/**
+ * The messages a selection-bar action takes: each ticked conversation goes by
+ * the rule for its row, so a message with a row of its own is taken as it is
+ * (webmail rowSelection).
+ */
+export function selectionMessages(
+  selected: Email[],
+  action: RowAction,
+  where: RowWhere,
+  disableThreading: boolean,
+): Email[] {
+  return [...groupByThread(selected, disableThreading).values()]
+    .flatMap((members) => rowMessages(members, action, where));
 }
 
 export function sentCopiesOutsideFolder(

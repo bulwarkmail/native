@@ -90,7 +90,7 @@ import {
 } from '../lib/thread-utils';
 import { confirmPermanentDelete } from '../lib/delete-confirm';
 import { confirmMailRemoval } from '../lib/mail-removal-confirm';
-import { listFolder, rowMessages, starToggleTarget, type RowAction } from '../lib/conversation-row';
+import { listFolder, rowMessages, selectionMessages, starToggleTarget, type RowAction } from '../lib/conversation-row';
 import { patchUnloadedThreadMembers } from '../lib/complete-thread-selection';
 import { emptyFolderPrompt } from '../lib/empty-folder-text';
 import { moveSheetCurrentId } from '../lib/move-targets';
@@ -1271,7 +1271,7 @@ export default function EmailListScreen({
       );
       return;
     }
-    const ids = rowMessages(selectedEmails, 'delete', rowWhere).map(rowKeyOf);
+    const ids = selectionMessages(selectedEmails, 'delete', rowWhere, disableThreading).map(rowKeyOf);
     if (ids.length === 0) {
       sayNothingTaken('delete', selectedEmails.length, selectedEmails);
       return;
@@ -1287,7 +1287,7 @@ export default function EmailListScreen({
   };
 
   const handleBulkArchive = async () => {
-    const ids = rowMessages(selectedEmails, 'archive', rowWhere).map(rowKeyOf);
+    const ids = selectionMessages(selectedEmails, 'archive', rowWhere, disableThreading).map(rowKeyOf);
     if (ids.length === 0) {
       sayNothingTaken('archive', selectedEmails.length, selectedEmails);
       return;
@@ -1299,7 +1299,7 @@ export default function EmailListScreen({
 
   const handleBulkSpam = async () => {
     const action: RowAction = inJunk ? 'notSpam' : 'spam';
-    const ids = rowMessages(selectedEmails, action, rowWhere).map(rowKeyOf);
+    const ids = selectionMessages(selectedEmails, action, rowWhere, disableThreading).map(rowKeyOf);
     if (ids.length === 0) {
       sayNothingTaken(action, selectedEmails.length, selectedEmails);
       return;
@@ -1315,7 +1315,7 @@ export default function EmailListScreen({
     currentRole !== 'sent' && currentRole !== 'drafts' && (inJunk || junkMailboxId != null);
 
   const handleBatchMovePick = (toId: string) => {
-    const ids = rowMessages(selectedEmails, 'move', rowWhere).map(rowKeyOf);
+    const ids = selectionMessages(selectedEmails, 'move', rowWhere, disableThreading).map(rowKeyOf);
     setBatchMoveOpen(false);
     if (ids.length === 0) {
       sayNothingTaken('move', selectedEmails.length, selectedEmails);

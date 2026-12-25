@@ -14,7 +14,7 @@ describe('mail list selection', () => {
   });
 
   it('moves by the conversation rule, so a draft reply stays in Drafts', () => {
-    expect(src).toMatch(/const ids = rowMessages\(selectedEmails, 'move', rowWhere\)\.map\(rowKeyOf\);\n\s+setBatchMoveOpen\(false\);/);
+    expect(src).toMatch(/const ids = selectionMessages\(selectedEmails, 'move', rowWhere, disableThreading\)\.map\(rowKeyOf\);\n\s+setBatchMoveOpen\(false\);/);
     expect(src).toMatch(/const ids = idsForRow\(id, 'move'\);/);
   });
 });

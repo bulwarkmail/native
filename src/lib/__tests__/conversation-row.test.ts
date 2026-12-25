@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Email, Mailbox } from '../../api/types';
-import { listFolder, rowMessages, sentCopiesOutsideFolder, starToggleTarget } from '../conversation-row';
+import { listFolder, rowMessages, selectionMessages, sentCopiesOutsideFolder, starToggleTarget } from '../conversation-row';
 
 const email = (id: string, mailboxIds: Record<string, boolean>, keywords: Record<string, boolean> = {}): Email => ({
   id,
@@ -61,6 +61,17 @@ describe('rowMessages', () => {
     expect(rowMessages([inbox, filed], 'notSpam', where('junk'))).toEqual([]);
     expect(rowMessages([filed], 'notSpam', where('junk'))).toEqual([]);
     expect(rowMessages([junk], 'notSpam', where('junk')).map((e) => e.id)).toEqual(['4']);
+  });
+
+  it('takes ticked rows one by one: a draft or Sent copy in a row of its own is taken', () => {
+    const otherDraft = email('6', { drafts: true }, { $draft: true });
+    const otherSent = email('7', { sent: true });
+    const ids = (selected: Email[], action: 'delete' | 'archive', flat = false) =>
+      selectionMessages(selected, action, where(null), flat).map((e) => e.id);
+    expect(ids([draft, otherDraft].map((e) => ({ ...e, threadId: `t${e.id}` })), 'delete')).toEqual(['3', '6']);
+    expect(ids([sent, otherSent].map((e) => ({ ...e, threadId: `t${e.id}` })), 'archive')).toEqual(['2', '7']);
+    expect(ids([inbox, sent, draft].map((e) => ({ ...e, threadId: 't' })), 'archive')).toEqual(['1']);
+    expect(ids([inbox, draft].map((e) => ({ ...e, threadId: 't' })), 'delete', true)).toEqual(['1', '3']);
   });
 
   it('returns single messages unchanged', () => {
