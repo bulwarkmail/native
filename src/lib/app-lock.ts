@@ -67,6 +67,21 @@ export function isDeviceAuthInProgress(now = Date.now()): boolean {
   return activeAuthCount > 0 || (lastAuthEndedAt > 0 && now - lastAuthEndedAt < AUTH_DISMISS_GRACE_MS);
 }
 
+/** Whether a device credential prompt is open right now. */
+export function isDevicePromptOpen(): boolean {
+  return activeAuthCount > 0;
+}
+
+/**
+ * Whether an app state change means the user leaves the app. An open prompt
+ * takes the app out of the foreground itself, and iOS can still report
+ * 'inactive' while the prompt closes; 'background' after that is the user.
+ */
+export function isLeavingApp(next: string, now = Date.now()): boolean {
+  if (next === 'active' || isDevicePromptOpen()) return false;
+  return next === 'background' || !isDeviceAuthInProgress(now);
+}
+
 export async function authenticateDevice(title: string, subtitle: string): Promise<boolean> {
   const mod = nativeModule();
   if (!mod) return false;
