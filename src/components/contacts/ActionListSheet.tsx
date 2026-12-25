@@ -81,7 +81,7 @@ export default function ActionListSheet({ visible, onClose, title, items }: Prop
             </Pressable>
           </View>
         </View>
-        <ScrollView>
+        <ScrollView keyboardShouldPersistTaps="handled">
           {items.map((item) => (
             <Pressable
               key={item.key}

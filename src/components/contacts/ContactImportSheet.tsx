@@ -247,7 +247,7 @@ export default function ContactImportSheet({
                 </Text>
               )}
               {result.failures.length > 0 && (
-                <ScrollView style={styles.failureList} contentContainerStyle={{ gap: spacing.xs }}>
+                <ScrollView style={styles.failureList} contentContainerStyle={{ gap: spacing.xs }} keyboardShouldPersistTaps="handled">
                   {result.failures.map((f, i) => (
                     <Text key={i} style={styles.failureText}>
                       <Text style={styles.failureName}>
@@ -307,7 +307,7 @@ export default function ContactImportSheet({
                 </View>
               </View>
 
-              <ScrollView style={{ flex: 1 }}>
+              <ScrollView style={{ flex: 1 }} keyboardShouldPersistTaps="handled">
                 {parsed.map((contact, idx) => {
                   const name = getContactDisplayName(contact);
                   const email = getContactPrimaryEmail(contact);

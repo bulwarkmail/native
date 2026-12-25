@@ -234,7 +234,7 @@ export default function ContactsSidebarDrawer({ visible, onClose }: Props) {
             <Text style={styles.headerTitle}>{t('contacts.title', 'Contacts')}</Text>
           </View>
 
-          <ScrollView style={styles.scroll} contentContainerStyle={styles.scrollContent}>
+          <ScrollView style={styles.scroll} contentContainerStyle={styles.scrollContent} keyboardShouldPersistTaps="handled">
             <CategoryRow
               icon={<Users size={16} color={c.primary} />}
               label={t('contacts.all_contacts', 'All Contacts')}

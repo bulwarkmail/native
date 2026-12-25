@@ -91,6 +91,7 @@ export function DirectoryBrowser({ query }: DirectoryBrowserProps) {
     <View style={{ flex: 1 }}>
       <FlatList
         data={filtered}
+        keyboardShouldPersistTaps="handled"
         keyExtractor={(e) => e.email.toLowerCase()}
         ListHeaderComponent={restrictedNote ? (
           <View style={styles.note}>

@@ -555,6 +555,7 @@ export default function ContactsScreen({ onOpenContact, activeContactId = null }
 
       {showDirectory && directoryAvailable && !selectionMode ? <DirectoryBrowser query={searchQuery} /> : <SectionList
         sections={sections}
+        keyboardShouldPersistTaps="handled"
         keyExtractor={(item) => item.id}
         renderItem={({ item }) => (
           <ContactListRow

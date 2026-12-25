@@ -8,7 +8,7 @@ import path from 'node:path';
 // on the sheet's Save button (Settings > Folders > New folder on the tablet,
 // where the page sits in the split pane's ScrollView). No renderer in the test
 // env, so this checks every scroll container in the settings, calendar sheets,
-// files and sharing code.
+// files, sharing and contacts code, and in the lists that are searched.
 
 const SRC = path.resolve(__dirname, '..', '..', '..');
 
@@ -26,19 +26,22 @@ const GRIDS = new Set(['MonthScrollView.tsx', 'TimeGridScrollView.tsx', 'WeekVie
 const files = [
   path.join(SRC, 'screens', 'SettingsScreen.tsx'),
   path.join(SRC, 'screens', 'FilesScreen.tsx'),
+  path.join(SRC, 'screens', 'ContactsScreen.tsx'),
+  path.join(SRC, 'screens', 'EmailListScreen.tsx'),
   // The reader's page pager sits around the quick reply box.
   path.join(SRC, 'screens', 'EmailThreadScreen.tsx'),
   ...walk(path.join(SRC, 'components', 'settings')),
   ...walk(path.join(SRC, 'components', 'calendar')).filter((f) => !GRIDS.has(path.basename(f))),
   ...walk(path.join(SRC, 'components', 'files')),
   ...walk(path.join(SRC, 'components', 'sharing')),
+  ...walk(path.join(SRC, 'components', 'contacts')),
 ];
 
 /** The opening JSX tags of every scroll container in `src`. */
 function scrollTags(src: string): string[] {
   const tags: string[] = [];
   // Not a type argument such as useRef<ScrollView>.
-  const re = /(?<![\w.])<(ScrollView|FlatList|SectionList|Animated\.ScrollView)\b/g;
+  const re = /(?<![\w.])<(ScrollView|FlatList|SwipeLockedFlatList|SectionList|Animated\.ScrollView)\b/g;
   let m: RegExpExecArray | null;
   while ((m = re.exec(src))) {
     let depth = 0;

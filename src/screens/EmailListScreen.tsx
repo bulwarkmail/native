@@ -2352,6 +2352,7 @@ export default function EmailListScreen({
           // Without it FlatList gives its cells a new render function on each
           // of its own renders, and every mounted row re-renders with it.
           strictMode
+          keyboardShouldPersistTaps="handled"
           ItemSeparatorComponent={EmailRowSeparator}
           contentContainerStyle={styles.listContent}
           initialNumToRender={12}
