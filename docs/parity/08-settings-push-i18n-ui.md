@@ -289,8 +289,8 @@ RN toggles that are stored but never read (fix: either wire them or remove the c
 
 - [ ] **Sidebar apps: no admin defaults (#931)** — `P3` — `partial` — the drawer lists the apps with "Show on mobile" and opens them in the browser (src/lib/sidebar-apps.ts); admin defaults are not read
   - What WEB does: apps render in the navigation rail (`components/layout/navigation-rail.tsx:391` filters `showOnMobile`), inline iframe or new tab, `keepAppsLoaded`, drag reorder, plus operator-pinned apps merged from policy (`lib/sidebar-apps.ts:103-112`, commit 4fe5701b).
-  - What RN does: `SidebarAppsSettings.tsx` adds/edits/removes entries into `sidebarApps` (`settings-store.ts:502-523`) but `SidebarDrawer.tsx` never reads them (grep: no usage outside settings); reorder handle is decorative (`:72`).
-  - Fix hint: minimal viable subset = list `sidebarApps.filter(showOnMobile)` at the bottom of `SidebarDrawer`, open with `expo-web-browser` (`openMode:'tab'`) or a `react-native-webview` screen (`inline`); admin defaults are N/A without a policy source (could be read from a webmail `/api/config` if the webmail origin becomes known).
+  - What RN does: `SidebarAppsSettings.tsx` adds, edits and removes entries in `sidebarApps`; `SidebarDrawer.tsx` lists those with "Show on mobile" below the tags and opens them in the system browser, inline ones too. The reorder handle in the settings is decorative.
+  - Fix hint: read the operator's apps (`defaultSidebarApps`) from the cached policy (`src/stores/policy-store.ts`) and list them before the user's own.
 
 ### Misc UI
 
