@@ -28,5 +28,8 @@ describe('store-epoch login ownership (GHSA-4cgp-4pcq-4m7f)', () => {
     ]) {
       expect(read(rel), rel).toContain('isSameLoginEpoch(');
     }
+    // Also for the flag an answered receipt request gets, which "Ignore" sets alone.
+    expect(read('components/email/ReadReceiptBanner.tsx'))
+      .toMatch(/const flagSent = [^\n]*\n(?:\s*\/\/[^\n]*\n)*\s*if \(!isSameLoginEpoch\([^\n]*\) return;/);
   });
 });

@@ -73,6 +73,8 @@ export function ReadReceiptBanner({ email, requestedBy, jmapAccountId, currentMa
     && !!identity;
 
   const flagSent = React.useCallback(async () => {
+    // Another login may serve the write by now, where the id names another message.
+    if (!isSameLoginEpoch(originRef.current.login, originRef.current.epoch, useAuthStore.getState().activeAccountId)) return;
     try {
       await patchKeywordsForEmails([email.id], { $mdnsent: true }, jmapAccountId);
     } catch { /* best effort - the local flag still hides the banner */ }
