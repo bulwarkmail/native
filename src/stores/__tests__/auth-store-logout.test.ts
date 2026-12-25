@@ -145,6 +145,7 @@ import { useAccountStore } from '../account-store';
 import { useAuthStore } from '../auth-store';
 import { useEmailStore } from '../email-store';
 import { useOutboxStore } from '../outbox-store';
+import { useOfflineCacheStore } from '../offline-cache-store';
 import { useSearchHistoryStore } from '../search-history-store';
 import { useCalendarSubscriptionsStore, type CalendarSubscription } from '../calendar-subscriptions-store';
 
@@ -393,6 +394,56 @@ describe('what a sign-out leaves behind', () => {
     expect(clearAccountSpy).toHaveBeenCalledWith(B);
     expect(useAccountStore.getState().accounts.map((a) => a.id)).toEqual([A]);
     clearAccountSpy.mockRestore();
+  });
+});
+
+describe('the offline mail of an account that signs out', () => {
+  const offline = () => useOfflineCacheStore.getState();
+  const storedFor = async (id: string) =>
+    (await AsyncStorage.getAllKeys()).filter((key) => key.startsWith('webmail:offline-cache:') && key.includes(id));
+
+  async function keepsMail(...ids: string[]): Promise<void> {
+    for (const id of ids) {
+      await offline().setAccount(id);
+      await offline().put({ id: 'm1', receivedAt: '2026-01-01T00:00:00Z' } as never, 10);
+      offline().setChoice(id, { days: 7 });
+    }
+    await offline().setAccount(client.served);
+    await settle();
+  }
+
+  it('goes when the active account signs out, and the next one keeps its own', async () => {
+    await signedIn(A, B);
+    await keepsMail(A, B);
+    expect(await storedFor(A)).toHaveLength(2);
+
+    await useAuthStore.getState().logout();
+    await settle();
+
+    expect(await storedFor(A)).toEqual([]);
+    expect(offline().choices[A]).toBeUndefined();
+    expect(await storedFor(B)).toHaveLength(2);
+    expect(offline().choices[B]).toEqual({ days: 7 });
+  });
+
+  it('goes when another account is removed', async () => {
+    await signedIn(A, B);
+    await keepsMail(A, B);
+
+    await useAuthStore.getState().removeAccount(B);
+
+    expect(await storedFor(B)).toEqual([]);
+    expect(await storedFor(A)).toHaveLength(2);
+  });
+
+  it('goes for every account when all sign out', async () => {
+    await signedIn(A, B);
+    await keepsMail(A, B);
+
+    await useAuthStore.getState().logoutAll();
+
+    expect([...await storedFor(A), ...await storedFor(B)]).toEqual([]);
+    expect(offline().choices).toEqual({});
   });
 });
 

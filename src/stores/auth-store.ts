@@ -20,6 +20,7 @@ import { useSettingsStore } from './settings-store';
 import { useFilterStore } from './filter-store';
 import { useVacationStore } from './vacation-store';
 import { useOutboxStore } from './outbox-store';
+import { useOfflineCacheStore } from './offline-cache-store';
 import { useSearchHistoryStore } from './search-history-store';
 import { useCalendarSubscriptionsStore } from './calendar-subscriptions-store';
 import { flushPersistedWrites } from './persist-storage';
@@ -206,6 +207,20 @@ function clearDeviceWideAccountData(): void {
   void clearAppCookies();
 }
 
+// The message copies an account kept for reading offline, and the window and
+// total chosen for them.
+async function forgetOfflineMail(accountId: string): Promise<void> {
+  const offline = useOfflineCacheStore.getState();
+  try {
+    await offline.clearAccount(accountId);
+    // The stored choices may not have been read yet.
+    await offline.hydrateChoices();
+    offline.forgetChoice(accountId);
+  } catch (err) {
+    console.warn('[auth-store] could not drop the offline mail of a removed account:', err);
+  }
+}
+
 // An account left the registry: signed out, or evicted because its
 // credentials are gone or refused. Its own calendar feeds go now, since feed
 // URLs are often secret; feeds made before they recorded their account stay
@@ -217,6 +232,7 @@ async function forgetRemovedAccount(accountId: string): Promise<void> {
   void clearRescuedDrafts(accountId);
   // Queued offline mutations and sends belonging only to this login.
   await useOutboxStore.getState().clearAccount(accountId).catch(() => undefined);
+  await forgetOfflineMail(accountId);
   try {
     const feeds = useCalendarSubscriptionsStore;
     // On a cold start the stored list may not have been read yet; written
@@ -1096,7 +1112,6 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       await jmapClient.clearAccountCredentials(currentId);
       accountStore.removeAccount(currentId);
       clearVerifiedBrandSenders(currentId);
-      await forgetRemovedAccount(currentId);
     } else {
       await jmapClient.logout();
     }
@@ -1107,6 +1122,9 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     // Neither the switch below nor a failed one, which puts back the account
     // it left, may bring the signed-out account back.
     set({ serverUrl: null, username: null, session: null, accountId: null, activeAccountId: null });
+    // Once the stores let go of the account: a sync still running would add
+    // to its offline mail otherwise.
+    if (currentId) await forgetRemovedAccount(currentId);
 
     // Switch to the next remaining account, if any. The registry is read
     // afresh each time: the state taken above still lists the account just
@@ -1190,6 +1208,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     clearAllFeatureStores();
 
     for (const id of ids) accountStore.removeAccount(id);
+    for (const id of ids) await forgetOfflineMail(id);
 
     set({
       isAuthenticated: false,
