@@ -1207,8 +1207,9 @@ function buildContact(raw: Record<string, string[]>): ContactCard | null {
     if (birthPlace) {
       let birth = Object.values(card.anniversaries).find((a) => a.kind === 'birth');
       if (!birth) {
-        card.anniversaries.a0 = { kind: 'birth', date: '' };
-        birth = card.anniversaries.a0;
+        const key = `a${Object.keys(card.anniversaries).length}`;
+        card.anniversaries[key] = { kind: 'birth', date: '' };
+        birth = card.anniversaries[key];
       }
       birth.place = { fullAddress: birthPlace };
     }
