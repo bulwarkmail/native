@@ -83,7 +83,7 @@ import {
 import { toUnicodeEmail } from '../lib/idn';
 import { mergeRecipientSuggestions } from '../lib/recipient-suggestions';
 import {
-  findComposeIdentityId, findDraftIdentityId, resolveComposeAccountEmail, resolveReplyIdentity,
+  findComposeIdentityId, resolveComposeAccountEmail, resolveReplyIdentity,
 } from '../lib/reply-identity';
 import { shouldBlockEditorRemoteImages } from '../lib/editor-html';
 import { placeholderWordsFor, unfilledPlaceholdersInMessage } from '../lib/placeholder-check';
@@ -147,7 +147,7 @@ import {
 import {
   generateSubAddress, extractDomain, suggestTagsForDomain, getTagValidationError, MAX_TAG_LENGTH,
 } from '../lib/sub-addressing';
-import { activeFromOverride, composeSenderAddress } from '../lib/compose-sender';
+import { activeFromOverride, composeSenderAddress, draftSender } from '../lib/compose-sender';
 import type { Email, EmailAddress, FileNode, Identity } from '../api/types';
 import type { RootStackParamList } from '../navigation/types';
 import { MODAL_ORIENTATIONS } from '../lib/modal-orientations';
@@ -1059,8 +1059,11 @@ export default function ComposeScreen({ route, navigation }: Props) {
     const defaultIdentity = defaultSenderIdentity(identities, activeEmail, preferredId)!;
 
     if (draft) {
-      const matched = findDraftIdentityId(identities, draft.from?.[0]);
-      setSelectedIdentityId(matched ?? defaultIdentity.id);
+      // And the From it was saved with, a tag or a custom address included.
+      const sender = draftSender(identities, draft.from?.[0], { customFromEnabled, subAddressingEnabled, subAddressDelimiter });
+      setSelectedIdentityId(sender.identityId ?? defaultIdentity.id);
+      if (sender.subAddressTag) setSubAddressTag(sender.subAddressTag);
+      if (sender.fromOverride) setFromOverride(sender.fromOverride);
       return;
     }
     if (!replyTo) {
