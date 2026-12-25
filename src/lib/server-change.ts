@@ -79,18 +79,19 @@ export async function forgetServerDerivedState(
   // Offline bodies are keyed by message id.
   await step(() => useOfflineCacheStore.getState().clearAccount(accountId));
   await step(() => forgetQuickRepliesOf(accountId));
+  // The sender identities name others too; the composer reads them again.
+  await step(() => forgetSenderIdentities(accountId));
+  // Before the outbox: an open composer queues without the old ids from here on.
+  await step(() => forgetServerIdsOfDrafts(accountId));
   // Every queued op names a message by its server id, and a `destroy`
   // replayed against a server that gave the id to another message deletes
   // that one. So all of them go, failed ops too. Offline edits still
   // waiting are lost; a message the user wrote never is: those waiting to be
   // sent stay, without the ids in them.
-  // The sender identities name others too; the composer reads them again.
-  await step(() => forgetSenderIdentities(accountId));
   let droppedOps = 0;
   await step(async () => {
     droppedOps = await useOutboxStore.getState().forgetServer(accountId);
   });
-  await step(() => forgetServerIdsOfDrafts(accountId));
   await step(() => forgetPushServerState(accountId));
   // Calendar ids start over as well: a subscription's mirror id may name
   // another calendar now, which its next sync would fill and "Remove" would
@@ -152,12 +153,12 @@ async function forgetUnconfirmedServerState(accountId: string): Promise<void> {
   let droppedOps = 0;
   await forgetSenderIdentities(accountId);
   try {
-    droppedOps = await useOutboxStore.getState().forgetServer(accountId);
+    await forgetServerIdsOfDrafts(accountId);
   } catch (err) {
     failures.push(err);
   }
   try {
-    await forgetServerIdsOfDrafts(accountId);
+    droppedOps = await useOutboxStore.getState().forgetServer(accountId);
   } catch (err) {
     failures.push(err);
   }

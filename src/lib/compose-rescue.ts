@@ -78,12 +78,32 @@ export function clearRescuedDrafts(accountId: string): Promise<void> {
   return serial(accountId, () => AsyncStorage.removeItem(key(accountId))).catch(() => undefined);
 }
 
+// How often the server behind each account may have changed since the app
+// started. An open composer holds ids read before that.
+const serverChanges = new Map<string, number>();
+const serverChangeListeners = new Set<(accountId: string) => void>();
+const serverChangesOf = (accountId: string | null) => (accountId && serverChanges.get(accountId)) || 0;
+
+/** A check whether ids of `accountId` read by now still count: false once its server may have changed. */
+export function sameServerCheck(accountId: string | null): () => boolean {
+  const before = serverChangesOf(accountId);
+  return () => serverChangesOf(accountId) === before;
+}
+
+/** Told the account whose server may have changed, before anything is saved there. */
+export function onServerChange(listener: (accountId: string) => void): () => void {
+  serverChangeListeners.add(listener);
+  return () => { serverChangeListeners.delete(listener); };
+}
+
 /**
  * The server behind an account may have changed (lib/server-change), and the
  * folder, the account and the version saved before can name others there: its
- * kept drafts stay without them.
+ * kept drafts stay without them, and open composers drop theirs.
  */
 export function forgetServerIdsOfDrafts(accountId: string): Promise<void> {
+  serverChanges.set(accountId, serverChangesOf(accountId) + 1);
+  for (const listener of serverChangeListeners) listener(accountId);
   return serial(accountId, async () => {
     const drafts = await read(accountId);
     if (drafts.length === 0) return;

@@ -34,7 +34,8 @@ import { useOutboxStore } from '../outbox-store';
 import { useNetworkStore } from '../network-store';
 import { useToastStore } from '../toast-store';
 import {
-  composerClosed, composerOpened, forgetRescuedDraft, forgetServerIdsOfDrafts, rescueDraft, rescuedDrafts, type RescuedDraft,
+  composerClosed, composerOpened, forgetRescuedDraft, forgetServerIdsOfDrafts, onServerChange, rescueDraft, rescuedDrafts,
+  sameServerCheck, type RescuedDraft,
 } from '../../lib/compose-rescue';
 
 const ACCOUNT = 'user1@mail.example.org';
@@ -90,6 +91,17 @@ describe('drafts kept on the device', () => {
     expect(saveDraftVersion).toHaveBeenCalledWith(
       expect.objectContaining({ subject: 'Plans' }), 'new-drafts', undefined, undefined, undefined,
     );
+  });
+
+  it('tell open composers of the account that their ids no longer count', async () => {
+    const here = sameServerCheck(ACCOUNT);
+    const elsewhere = sameServerCheck('other@mail.example.org');
+    const told = vi.fn();
+    const stop = onServerChange(told);
+    await forgetServerIdsOfDrafts(ACCOUNT);
+    stop();
+    expect(told.mock.calls).toEqual([[ACCOUNT]]);
+    expect([here(), elsewhere(), sameServerCheck(ACCOUNT)()]).toEqual([false, true, true]);
   });
 
   it('are not reported as kept when the device refuses the write', async () => {

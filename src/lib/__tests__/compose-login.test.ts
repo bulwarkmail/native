@@ -12,7 +12,7 @@ const { client, blob } = vi.hoisted(() => ({
   },
 }));
 const { auth } = vi.hoisted(() => ({
-  auth: { retrySession: vi.fn(async () => true) },
+  auth: { retrySession: vi.fn(async () => true), session: null as unknown },
 }));
 vi.mock('../../api/jmap-client', () => ({ jmapClient: client }));
 vi.mock('../../api/blob', () => blob);
@@ -20,7 +20,7 @@ vi.mock('../../stores/auth-store', () => ({ useAuthStore: { getState: () => auth
 
 import { useAccountStore } from '../../stores/account-store';
 import {
-  ComposerLoginMovedError, ComposerOfflineError, loginMovedFrom, uploadBytesForLogin, uploadFileForLogin,
+  assertServerChecked, ComposerLoginMovedError, ComposerOfflineError, loginMovedFrom, uploadBytesForLogin, uploadFileForLogin,
 } from '../compose-login';
 
 const LOGIN = 'me@example.com@mail.example.com';
@@ -29,6 +29,15 @@ beforeEach(() => {
   vi.clearAllMocks();
   client.serverUrl = 'https://mail.example.com';
   useAccountStore.setState({ activeAccountId: LOGIN });
+});
+
+describe('assertServerChecked', () => {
+  it('holds writes back while the session is being read again', () => {
+    auth.session = null;
+    expect(() => assertServerChecked()).toThrow('Not connected');
+    auth.session = {};
+    expect(() => assertServerChecked()).not.toThrow();
+  });
 });
 
 describe('composer writes after an account switch', () => {
