@@ -1014,9 +1014,11 @@ export default function FilesScreen() {
 
   const sortLabel = t(`files.${sortKey}`, sortKey);
   const SortDirIcon = sortDir === 'desc' ? ArrowDownWideNarrow : ArrowUpNarrowWide;
-  const allVisibleSelected = visibleFiles.length > 0 && visibleFiles.every((r) => selection.has(r.id));
+  // Rows another account shared stay out, as in toggleSelect.
+  const selectable = visibleFiles.filter((r) => !r.isShared);
+  const allVisibleSelected = selectable.length > 0 && selectable.every((r) => selection.has(r.id));
   const toggleSelectAll = () => {
-    setSelection(allVisibleSelected ? new Set() : new Set(visibleFiles.map((r) => r.id)));
+    setSelection(allVisibleSelected ? new Set() : new Set(selectable.map((r) => r.id)));
   };
 
   const renderHeader = () => {
@@ -1110,10 +1112,10 @@ export default function FilesScreen() {
                 <Pressable
                   onPress={toggleSelectAll}
                   hitSlop={10}
-                  style={styles.selectAllBtn}
-                  disabled={visibleFiles.length === 0}
+                  style={[styles.selectAllBtn, selectable.length === 0 && { opacity: 0.5 }]}
+                  disabled={selectable.length === 0}
                   accessibilityRole="checkbox"
-                  accessibilityState={{ checked: allVisibleSelected, disabled: visibleFiles.length === 0 }}
+                  accessibilityState={{ checked: allVisibleSelected, disabled: selectable.length === 0 }}
                   accessibilityLabel={t('files.select_all', 'Select all')}
                 >
                   <View style={[styles.checkbox, allVisibleSelected && styles.checkboxSelected]}>
