@@ -26,7 +26,11 @@ const attAttachment = 0x00069005;
 // MAPI property types
 const PT_SHORT = 0x0002;
 const PT_LONG = 0x0003;
+const PT_DOUBLE = 0x0005;
+const PT_CURRENCY = 0x0006;
+const PT_APPTIME = 0x0007;
 const PT_BOOLEAN = 0x000b;
+const PT_OBJECT = 0x000d;
 const PT_STRING8 = 0x001e;
 const PT_UNICODE = 0x001f;
 const PT_BINARY = 0x0102;
@@ -130,6 +134,9 @@ function readMAPIFixedValue(r: BinaryReader, propType: number): Uint8Array | num
     case PT_LONG:
     case PT_BOOLEAN:
       return r.readUint32LE();
+    case PT_DOUBLE:
+    case PT_CURRENCY:
+    case PT_APPTIME:
     case PT_I8:
     case PT_SYSTIME:
       return r.readBytes(8);
@@ -151,7 +158,7 @@ function readMAPIVarValue(r: BinaryReader): Uint8Array | null {
 }
 
 function isVarLengthType(baseType: number): boolean {
-  return baseType === PT_STRING8 || baseType === PT_UNICODE || baseType === PT_BINARY;
+  return baseType === PT_STRING8 || baseType === PT_UNICODE || baseType === PT_BINARY || baseType === PT_OBJECT;
 }
 
 function decodeMAPIString(data: Uint8Array, propType: number): string {
@@ -308,7 +315,8 @@ export function parseTnef(data: Uint8Array): TnefResult {
 
         const attachData = props.get(PR_ATTACH_DATA_BIN);
         if (attachData?.value instanceof Uint8Array) {
-          curAttach.data = attachData.value;
+          // An object (an embedded message or document) starts with the 16-byte id of its interface.
+          curAttach.data = (attachData.type & 0x0fff) === PT_OBJECT ? attachData.value.subarray(16) : attachData.value;
         }
       }
     }

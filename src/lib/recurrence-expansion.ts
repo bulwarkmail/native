@@ -530,17 +530,13 @@ export function generateDates(
 
   while (iterations++ < maxIterations) {
     if (totalCount >= countLimit || dates.length >= maxOccurrences) break;
-    if (until && current > until) break;
     // Stop once no candidate in this or a later period can fall before
-    // rangeEnd. Monthly/yearly candidates may precede the period anchor
-    // within the same month/year, so floor the anchor before comparing.
-    if (rule.frequency === 'monthly') {
-      if (new Date(current.getFullYear(), current.getMonth(), 1) >= rangeEnd) break;
-    } else if (rule.frequency === 'yearly') {
-      if (new Date(current.getFullYear(), 0, 1) >= rangeEnd) break;
-    } else if (current >= rangeEnd) {
-      break;
-    }
+    // `until` or rangeEnd. Monthly/yearly candidates may precede the period
+    // anchor within the same month/year, so floor the anchor before comparing.
+    let earliest = current;
+    if (rule.frequency === 'monthly') earliest = new Date(current.getFullYear(), current.getMonth(), 1);
+    else if (rule.frequency === 'yearly') earliest = new Date(current.getFullYear(), 0, 1);
+    if ((until && earliest > until) || earliest >= rangeEnd) break;
 
     const candidates = generateCandidatesForPeriod(current, rule, eventStart, timeZone);
 
@@ -550,10 +546,14 @@ export function generateDates(
 
     for (const d of filtered) {
       if (until && d > until) break;
-      if (totalCount >= countLimit || dates.length >= maxOccurrences) break;
 
       // Spec rule 4: eliminate dates before event start
       if (d < eventStart) continue;
+
+      // The start is the first occurrence and uses up one of `count`, also
+      // when the rule itself does not give it.
+      if (includeStartDate && totalCount === 0 && d.getTime() !== eventStart.getTime()) totalCount++;
+      if (totalCount >= countLimit || dates.length >= maxOccurrences) break;
 
       totalCount++;
       if (d >= rangeStart && d < rangeEnd) {
@@ -571,12 +571,13 @@ export function generateDates(
   }
 
   // Spec rule 1: the start date-time is ALWAYS the first occurrence.
-  if (includeStartDate && dates.length > 0 && dates[0].getTime() !== eventStart.getTime()) {
-    if (eventStart >= rangeStart && eventStart < rangeEnd) {
-      if (!dates.some((d) => d.getTime() === eventStart.getTime())) {
-        dates.unshift(eventStart);
-      }
-    }
+  if (
+    includeStartDate
+    && eventStart >= rangeStart && eventStart < rangeEnd
+    && !(until && eventStart > until)
+    && dates[0]?.getTime() !== eventStart.getTime()
+  ) {
+    dates.unshift(eventStart);
   }
 
   return dates;
@@ -682,9 +683,11 @@ function expandYearly(
       }
     }
   } else if (rule.byDay?.length) {
-    for (const mo of months) {
-      const expanded = expandByDayInMonth(year, mo, rule.byDay, h, m, s);
-      dates.push(...expanded);
+    // Numbered weekdays count within the month when byMonth is given, else within the year.
+    if (rule.byMonth?.length) {
+      for (const mo of months) dates.push(...expandByDayInMonth(year, mo, rule.byDay, h, m, s));
+    } else {
+      dates.push(...expandByDayInYear(year, rule.byDay, h, m, s));
     }
   } else if (rule.byMonthDay?.length) {
     for (const mo of months) {
@@ -936,6 +939,12 @@ function expandByDayInMonth(
   return dates;
 }
 
+/** These weekdays over the whole year; matchesByX picks the numbered ones. */
+function expandByDayInYear(year: number, byDay: NDay[], h: number, m: number, s: number): Date[] {
+  const weekdays = [...new Set(byDay.map(({ day }) => day))].map((day) => ({ day }));
+  return Array.from({ length: 12 }, (_, month) => expandByDayInMonth(year, month, weekdays, h, m, s)).flat();
+}
+
 function nthWeekdayOfMonth(
   year: number,
   month: number,
@@ -987,9 +996,8 @@ function resolveMonthDay(year: number, month: number, day: number): Date | null 
 }
 
 function getDayOfYear(date: Date): number {
-  const start = new Date(date.getFullYear(), 0, 0);
-  const diff = date.getTime() - start.getTime();
-  return Math.floor(diff / 86400000);
+  // Calendar days: an exact difference is an hour short in summer time.
+  return differenceInCalendarDays(date, new Date(date.getFullYear(), 0, 0));
 }
 
 function dayOfYear(year: number, yd: number): Date | null {

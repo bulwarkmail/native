@@ -937,8 +937,10 @@ export default function CalendarScreen() {
         await updateEvent(event.id, fields);
         setDetailEvent((current) => (current?.id === event.id ? { ...current, ...fields } : current));
         toast.success(t('calendar.detail.note_saved', 'Note saved'));
+        return true;
       } catch (err) {
         reportError(err);
+        return false;
       }
     },
     [updateEvent, reportError, t],
@@ -979,10 +981,16 @@ export default function CalendarScreen() {
   );
 
   const handleExportFromDetail = React.useCallback(
-    (event: CalendarEvent) => {
-      shareEventICS(event).catch(reportError);
+    async (event: CalendarEvent) => {
+      try {
+        // An occurrence is exported as its series, with the series' own start.
+        const series = isRecurringSeriesMember(event) ? await getMasterEvent(event) : null;
+        await shareEventICS(series ?? event);
+      } catch (err) {
+        reportError(err);
+      }
     },
-    [reportError],
+    [getMasterEvent, reportError],
   );
 
   const handleCopyLink = React.useCallback(

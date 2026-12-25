@@ -57,6 +57,15 @@ describe('decideBlock', () => {
     expect(decideBlock(input({ block: false, event: span(last.start, last.end), last }))).toEqual({ action: 'destroy' });
   });
 
+  it('knows its own event when the reply ends at 23:59:59 and the event a second later', () => {
+    const late = { start: last.start, end: '2026-12-05T22:59:59.000Z' };
+    const dates = { fromDate: late.start, toDate: late.end };
+    const event = span(late.start, '2026-12-05T23:00:00Z');
+    expect(decideBlock(input({ reply: reply(dates), event, last: late }))).toEqual({ action: 'none' });
+    expect(decideBlock(input({ reply: reply({ ...dates, isEnabled: false }), event, last: late }))).toEqual({ action: 'destroy' });
+    expect(decideBlock(input({ reply: reply({ ...dates, isEnabled: false }), event, previous: dates }))).toEqual({ action: 'destroy' });
+  });
+
   it('ends a running event now when the reply is switched off early', () => {
     const now = new Date('2026-12-03T10:00:00Z');
     expect(decideBlock(input({ reply: reply({ isEnabled: false }), event: span(last.start, last.end), last, now }))).toEqual({ action: 'end-now', end: now });

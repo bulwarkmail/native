@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest';
+import { afterEach, beforeEach, describe, it, expect } from 'vitest';
 import { parseISO } from 'date-fns';
 import { expandRecurringEvents, occurrencesBefore, seriesOccursAt } from '../recurrence-expansion';
 import { computeFireTime } from '../calendar-alert-scheduler';
@@ -490,6 +490,59 @@ describe('expandRecurringEvents - the master\'s instants', () => {
       ['2026-10-05T07:00:00.000Z', '2026-10-05T08:00:00.000Z'],
       ['2026-10-06T07:00:00.000Z', '2026-10-06T08:00:00.000Z'],
     ]);
+  });
+});
+
+describe('a start its own rule does not give', () => {
+  // Monday, repeating every Tuesday, 3 times.
+  const event = ev({ recurrenceRules: [{ frequency: 'weekly', byDay: [{ day: 'tu' }], count: 3 }] });
+  const starts = (from: string, to: string) => expandRecurringEvents([event], from, to).map((e) => e.start);
+
+  it('is shown in a range that holds nothing else, and counts as the first occurrence', () => {
+    expect(starts('2026-04-06T00:00:00', '2026-04-07T00:00:00')).toEqual(['2026-04-06T09:00:00']);
+    expect(starts('2026-04-14T00:00:00', '2026-05-01T00:00:00')).toEqual(['2026-04-14T09:00:00']);
+    expect(starts('2026-04-01T00:00:00', '2026-05-01T00:00:00')).toEqual([
+      '2026-04-06T09:00:00', '2026-04-07T09:00:00', '2026-04-14T09:00:00',
+    ]);
+  });
+});
+
+describe('an end date early in the last month or year', () => {
+  const starts = (start: string, rule: Partial<RecurrenceRule>) => expandRecurringEvents(
+    [ev({ start, recurrenceRules: [rule as RecurrenceRule] })], '2025-12-01T00:00:00', '2026-12-01T00:00:00',
+  ).map((e) => e.start.slice(0, 10));
+
+  it('keeps the dates before it, also those before the day the series started on', () => {
+    // Every Monday from 1 December, and the first Monday of a month from 6 April.
+    expect(starts('2025-12-01T09:00:00', { frequency: 'yearly', byDay: [{ day: 'mo' }], until: '2026-01-20T00:00:00' })).toEqual([
+      '2025-12-01', '2025-12-08', '2025-12-15', '2025-12-22', '2025-12-29', '2026-01-05', '2026-01-12', '2026-01-19',
+    ]);
+    expect(starts('2026-04-06T09:00:00', { frequency: 'monthly', byDay: [{ day: 'mo', nthOfPeriod: 1 }], until: '2026-05-05T00:00:00' }))
+      .toEqual(['2026-04-06', '2026-05-04']);
+  });
+});
+
+describe('yearly on a weekday without a month', () => {
+  const originalTZ = process.env.TZ;
+  beforeEach(() => { process.env.TZ = 'Europe/Berlin'; });
+  afterEach(() => {
+    if (originalTZ === undefined) delete process.env.TZ;
+    else process.env.TZ = originalTZ;
+  });
+
+  // All-day: midnight in summer time is the 23rd hour of the day before in winter time.
+  const in2026 = (byDay: RecurrenceRule['byDay']) => expandRecurringEvents(
+    [ev({ start: '2025-01-06T00:00:00', showWithoutTime: true, recurrenceRules: [{ frequency: 'yearly', byDay }] })],
+    '2026-01-01T00:00:00', '2027-01-01T00:00:00',
+  ).map((e) => e.start);
+
+  it('gives that weekday in every month', () => {
+    expect(in2026([{ day: 'mo' }])).toHaveLength(52);
+  });
+
+  it('counts a numbered weekday within the year', () => {
+    expect(in2026([{ day: 'mo', nthOfPeriod: 20 }, { day: 'fr', nthOfPeriod: -1 }]))
+      .toEqual(['2026-05-18T00:00:00', '2026-12-25T00:00:00']);
   });
 });
 

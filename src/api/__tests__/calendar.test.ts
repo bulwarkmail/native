@@ -399,6 +399,18 @@ describe('calendar operations', () => {
       expect(mockRequest.mock.calls[1][0][0][1].position).toBe(1000);
     });
 
+    it('should go on after a short page until the total is reached', async () => {
+      // A server may give fewer results per page than asked for.
+      const stored = Array.from({ length: 5 }, (_, i) => `ev${i}`);
+      mockRequest.mockImplementation(async (calls: [string, { position: number }, string][]) => {
+        const { position } = calls[0][1];
+        return { methodResponses: [['CalendarEvent/query', { ids: stored.slice(position, position + 2), total: 5 }, '0']] };
+      });
+
+      expect(await queryEvents(['cal-1'], '', '')).toEqual(stored);
+      expect(mockRequest).toHaveBeenCalledTimes(3);
+    });
+
     it('should OR multiple calendars and respect the target account', async () => {
       mockRequest.mockResolvedValue({
         methodResponses: [['CalendarEvent/query', { ids: [] }, '0']],

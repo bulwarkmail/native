@@ -8,6 +8,7 @@ import { useUpdatesStore } from '../../stores/updates-store';
 import { useLocaleStore, type TranslateFn } from '../../stores/locale-store';
 import { stripMarkdown } from '../../api/updates';
 import type { InstallProgress } from '../../lib/install-update';
+import { intlLocale } from '../../lib/intl-locale';
 
 function formatBytes(n: number): string {
   if (n < 1024) return `${n} B`;
@@ -43,6 +44,7 @@ export function UpdatesSettings() {
   const c = useColors();
   const styles = React.useMemo(() => makeStyles(c), [c]);
   const t = useLocaleStore((s) => s.t);
+  const locale = useLocaleStore((s) => s.locale);
   const hydrated = useUpdatesStore((s) => s.hydrated);
   const hydrate = useUpdatesStore((s) => s.hydrate);
   const checking = useUpdatesStore((s) => s.checking);
@@ -81,7 +83,7 @@ export function UpdatesSettings() {
     void installLatest();
   };
 
-  const formatTime = (ts: number): string => (ts ? new Date(ts).toLocaleString() : t('updates.never', 'never'));
+  const formatTime = (ts: number): string => (ts ? new Date(ts).toLocaleString(intlLocale(locale)) : t('updates.never', 'never'));
 
   const notes = cachedLatest?.body ? stripMarkdown(cachedLatest.body) : '';
 
@@ -98,7 +100,7 @@ export function UpdatesSettings() {
         <SettingItem
           label={t('updates.latest_version', 'Latest version')}
           description={cachedLatest?.publishedAt
-            ? t('updates.published', 'Published {date}', { date: new Date(cachedLatest.publishedAt).toLocaleDateString() })
+            ? t('updates.published', 'Published {date}', { date: new Date(cachedLatest.publishedAt).toLocaleDateString(intlLocale(locale)) })
             : undefined}
         >
           <View style={styles.valueRow}>

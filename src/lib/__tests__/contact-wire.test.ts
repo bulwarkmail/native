@@ -115,6 +115,15 @@ describe('contactToWire', () => {
     expect(birth.place).toEqual({ full: 'Hamburg' });
   });
 
+  it('writes the source link once when a stored card is copied', () => {
+    const directories = {
+      staff: { kind: 'directory', uri: 'https://dir.example/' },
+      d1: { kind: 'entry', uri: 'https://dir.example/card.vcf', label: 'Staff' },
+    };
+    const stored = contactFromWire({ id: 'c', addressBookIds: {}, directories } as unknown as ContactCard);
+    expect(contactToWire(stored, 'create').directories).toEqual(directories);
+  });
+
   it('drops the client-only account fields', () => {
     const wire = contactToWire({ originalId: 'x', accountId: 'a', accountName: 'n', isShared: true, name: { full: 'C' } }, 'create');
     expect(wire).toEqual({ name: { full: 'C' } });

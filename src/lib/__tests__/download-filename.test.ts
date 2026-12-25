@@ -50,6 +50,15 @@ describe('attachmentDownloadFilename', () => {
     expect(name).toBe('Rechnung 2026.pdf');
   });
 
+  it('keeps names with combining marks, and composes decomposed accents', () => {
+    for (const name of ['हिन्दी.pdf', 'ภาษาไทย ที่นี่.pdf']) {
+      expect(attachmentDownloadFilename(SAMPLE, { name })).toBe(name);
+      expect(attachmentDownloadFilename(null, { name })).toBe(name);
+    }
+    expect(attachmentDownloadFilename(SAMPLE, { name: 'Re\u0301sume\u0301.pdf' })).toBe('R\u00e9sum\u00e9.pdf');
+    expect(attachmentDownloadFilename(SAMPLE, { name: 'I \u2764\uFE0F you.pdf' })).toBe('I _ you.pdf');
+  });
+
   it('re-appends the extension when the template omits it', () => {
     const name = attachmentDownloadFilename(SAMPLE, attachment, '{date_short} {name}');
     expect(name.endsWith('.pdf')).toBe(true);

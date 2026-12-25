@@ -566,12 +566,15 @@ export function formToPatch(
     if (before && previousOrg && before.name === o.name && before.department === o.department) {
       organizations[o.key!] = previousOrg;
     } else if (name || department) {
-      // Further units stay until the department, the first one, is edited.
-      const unitsKept = !!before && before.department === o.department;
+      // The form shows the first unit; the further ones stay.
+      const [firstUnit, ...furtherUnits] = previousOrg?.units ?? [];
+      const units = before && before.department === o.department
+        ? previousOrg?.units
+        : department ? [{ ...firstUnit, name: department }, ...furtherUnits] : furtherUnits;
       organizations[previousOrg ? o.key! : orgKey()] = compact({
         ...previousOrg,
         name: name || undefined,
-        units: unitsKept ? previousOrg?.units : department ? [{ name: department }] : undefined,
+        units: units?.length ? units : undefined,
       });
     }
 

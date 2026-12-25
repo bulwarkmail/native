@@ -21,6 +21,8 @@ function collect(
       if (!r?.email) continue;
       const key = r.email.toLowerCase().trim();
       if (!key || byEmail.has(key)) continue;
+      // Stands in for a missing address in imported mail (RFC 2606).
+      if (key.endsWith('.invalid')) continue;
       const name = (r.name || '').trim();
       if (!keep(key, name)) continue;
       byEmail.set(key, { name, email: r.email });

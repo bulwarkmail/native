@@ -312,6 +312,13 @@ describe('contact form save keeps what the form does not show', () => {
     expect(patch).toEqual({ organizations: { o1: { ...rich.organizations!.o1, name: 'Example Inc' } } });
   });
 
+  it('keeps further units when the department is changed or emptied', () => {
+    const changed = edit((form) => { form.orgs[0] = { ...form.orgs[0], department: 'Loans' }; });
+    expect(changed).toEqual({ organizations: { o1: { name: 'Example Co', units: [{ name: 'Loans' }, { name: 'Branch 7' }] } } });
+    const emptied = edit((form) => { form.orgs[0] = { ...form.orgs[0], department: '' }; });
+    expect(emptied).toEqual({ organizations: { o1: { name: 'Example Co', units: [{ name: 'Branch 7' }] } } });
+  });
+
   it('builds an edited title on the stored one', () => {
     const patch = edit((form) => { form.orgs[0] = { ...form.orgs[0], jobTitle: 'Director' }; });
     expect(patch).toEqual({ titles: { t1: { name: 'Director', kind: 'title', organizationId: 'o1' } } });

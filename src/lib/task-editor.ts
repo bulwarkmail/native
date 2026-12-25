@@ -71,7 +71,7 @@ export function taskEditorFromTask(
 }
 
 type ExistingTask = Pick<CalendarEvent, 'calendarIds'>
-  & Partial<Pick<CalendarEvent, 'id' | 'title' | 'due' | 'timeZone' | 'showWithoutTime'>>;
+  & Partial<Pick<CalendarEvent, 'id' | 'title' | 'due' | 'timeZone' | 'showWithoutTime' | 'priority'>>;
 
 /** Did the editor leave the due of `existing` as it was shown? */
 function dueUnchanged(editor: TaskEditorState, existing: ExistingTask | undefined): boolean {
@@ -96,8 +96,12 @@ export function buildTaskEditorChanges(
   const data: Partial<CalendarEvent> = {
     title: editor.title.trim(),
     description: editor.description.trim(),
-    priority: levelToPriority(editor.priority),
   };
+  // The field has three levels for the nine a task can have: one that still
+  // shows the task's own level keeps the exact value another app gave it.
+  if (!existing || editor.priority !== priorityToLevel(existing.priority)) {
+    data.priority = levelToPriority(editor.priority);
+  }
   if (editor.id && dueUnchanged(editor, existing)) {
     // Keep the stored due, zone and all-day flag.
   } else if (editor.due) {

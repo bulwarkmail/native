@@ -11,7 +11,7 @@ import { parseBase64DataUri } from './data-uri';
 
 // Convert RFC 9553 AnniversaryDate (PartialDate|Timestamp|string) to a vCard
 // 4.0 date, which uses the ISO 8601 basic format (RFC 6350 §4.3.1): 19850412,
-// --0412, 1985-04, 1985.
+// --0412, 1985-04, 1985, --04, ---12. Empty when there is nothing to write.
 function anniversaryDateToVcardString(date: AnniversaryDate): string {
   if (typeof date === 'string') return date;
   if (date && typeof date === 'object') {
@@ -28,9 +28,11 @@ function anniversaryDateToVcardString(date: AnniversaryDate): string {
     if (pd.year && pd.month) {
       return `${String(pd.year).padStart(4, '0')}-${String(pd.month).padStart(2, '0')}`;
     }
-    if (pd.year) return String(pd.year);
+    if (pd.year) return String(pd.year).padStart(4, '0');
+    if (pd.month) return `--${String(pd.month).padStart(2, '0')}`;
+    if (pd.day) return `---${String(pd.day).padStart(2, '0')}`;
   }
-  return String(date);
+  return '';
 }
 
 const VCARD_SEX_TO_GENDER: Record<string, string> = {
@@ -260,6 +262,23 @@ function decodeValue(raw: string): string {
   );
 }
 
+// The decoded parts of a list or structured value (N, ADR, ORG, CATEGORIES):
+// an escaped separator is part of its text.
+function splitValue(raw: string, delim: string): string[] {
+  const parts: string[] = [];
+  let start = 0;
+  for (let i = 0; i < raw.length; i++) {
+    if (raw[i] === '\\') {
+      i++;
+    } else if (raw[i] === delim) {
+      parts.push(raw.slice(start, i));
+      start = i + 1;
+    }
+  }
+  parts.push(raw.slice(start));
+  return parts.map(decodeValue);
+}
+
 function encodeValue(val: string): string {
   return val
     .replace(/\\/g, '\\\\')
@@ -278,7 +297,9 @@ function parseParams(paramStr: string): Record<string, string> {
     if (eq > 0) {
       const name = part.substring(0, eq).toUpperCase();
       const rawVal = part.substring(eq + 1).replace(/^"(.*)"$/, '$1');
-      params[name] = decodeParamValue(rawVal);
+      const paramVal = decodeParamValue(rawVal);
+      // "TYPE=CELL;TYPE=VOICE" is the same list as "TYPE=CELL,VOICE".
+      params[name] = name === 'TYPE' && params.TYPE ? `${params.TYPE},${paramVal}` : paramVal;
     } else {
       const upper = part.toUpperCase();
       if (upper === 'QUOTED-PRINTABLE' || upper === 'BASE64') {
@@ -429,6 +450,12 @@ function typeToContext(typeStr: string | undefined): Record<string, boolean> | u
   if (types.includes('HOME')) ctx.private = true;
   if (!ctx.work && !ctx.private) return undefined;
   return ctx;
+}
+
+// The TYPE words that name the value itself, without work, home and pref: a
+// service, a format, a label.
+function ownTypes(typeStr: string | undefined): string | undefined {
+  return typeStr?.split(',').filter((t) => !/^\s*(work|home|pref)?\s*$/i.test(t)).join(',') || undefined;
 }
 
 // Parse a vCard DATE / DATE-AND-OR-TIME value (RFC 6350 §4.3) into an
@@ -604,14 +631,16 @@ function buildContact(raw: Record<string, string[]>): ContactCard | null {
     const paramStr = segments.join(';');
     const params = parseParams(paramStr);
     const pref = parsePrefParam(params);
+    const ownType = ownTypes(params.TYPE);
 
     const isQuotedPrintable = params.ENCODING?.toUpperCase() === 'QUOTED-PRINTABLE';
 
     for (const rawValue of values) {
-      const decoded = isQuotedPrintable
+      // Still with its backslash escapes, to split with splitValue.
+      const escaped = isQuotedPrintable
         ? decodeQuotedPrintable(rawValue, params.CHARSET)
         : rawValue;
-      const val = decodeValue(decoded);
+      const val = decodeValue(escaped);
 
       switch (propName) {
         case 'FN':
@@ -637,7 +666,7 @@ function buildContact(raw: Record<string, string[]>): ContactCard | null {
           // Mapped to JSContact-standard kinds (RFC 9553 §2.2.1):
           //   prefix→title, additional→given2, suffix→generation.
           // Pushed in natural display order so `isOrdered: true` renders correctly.
-          const nParts = val.split(';');
+          const nParts = splitValue(escaped, ';');
           const components: NameComponent[] = [];
           if (nParts[3]) components.push({ kind: 'title', value: nParts[3] });
           if (nParts[1]) components.push({ kind: 'given', value: nParts[1] });
@@ -680,18 +709,19 @@ function buildContact(raw: Record<string, string[]>): ContactCard | null {
 
         case 'ORG': {
           if (!card.organizations) card.organizations = {};
-          const orgParts = val.split(';').filter(Boolean);
+          // ";Sales" is a department without an organization name.
+          const [orgName, ...units] = splitValue(escaped, ';');
           const idx = Object.keys(card.organizations).length;
           card.organizations[`o${idx}`] = {
-            name: orgParts[0],
-            units: orgParts.slice(1).map((u) => ({ name: u })),
+            name: orgName || undefined,
+            units: units.filter(Boolean).map((u) => ({ name: u })),
           };
           break;
         }
 
         case 'ADR': {
           if (!card.addresses) card.addresses = {};
-          const adrParts = val.split(';');
+          const adrParts = splitValue(escaped, ';');
           const idx = Object.keys(card.addresses).length;
           card.addresses[`a${idx}`] = {
             street: adrParts[2] || undefined,
@@ -751,7 +781,7 @@ function buildContact(raw: Record<string, string[]>): ContactCard | null {
           const idx = Object.keys(card.media).length;
           const encoding = params.ENCODING?.toUpperCase();
           // vCard 4.0 uses MEDIATYPE; 3.0 reuses TYPE for the image kind.
-          const mediaType = params.MEDIATYPE || (params.TYPE && params.TYPE.includes('/') ? params.TYPE : (params.TYPE && /^(JPEG|JPG|PNG|GIF|WEBP|HEIC|BMP|SVG)$/i.test(params.TYPE) ? params.TYPE : '')) || '';
+          const mediaType = params.MEDIATYPE || (ownType && (ownType.includes('/') || /^(JPEG|JPG|PNG|GIF|WEBP|HEIC|BMP|SVG)$/i.test(ownType)) ? ownType : '');
           if (encoding === 'B' || encoding === 'BASE64') {
             // Inline base64 photo - construct a data URI
             const mime = mediaType.includes('/') ? mediaType : mediaType ? `image/${mediaType.toLowerCase()}` : 'image/jpeg';
@@ -791,8 +821,7 @@ function buildContact(raw: Record<string, string[]>): ContactCard | null {
           card.onlineServices[`u${idx}`] = {
             uri: val,
             contexts: typeToContext(params.TYPE),
-            label: params['X-ABLABEL']
-              || (params.TYPE?.toLowerCase() === 'home' || params.TYPE?.toLowerCase() === 'work' ? undefined : params.TYPE),
+            label: params['X-ABLABEL'] || ownType,
             pref,
           };
           break;
@@ -813,11 +842,8 @@ function buildContact(raw: Record<string, string[]>): ContactCard | null {
             svc.service = params['X-SERVICE-TYPE'];
           } else if (params.SERVICE) {
             svc.service = params.SERVICE;
-          } else if ((propName === 'X-SOCIALPROFILE' || propName === 'SOCIALPROFILE') && params.TYPE) {
-            const typeVal = params.TYPE.toLowerCase();
-            if (typeVal !== 'work' && typeVal !== 'home') {
-              svc.service = params.TYPE;
-            }
+          } else if ((propName === 'X-SOCIALPROFILE' || propName === 'SOCIALPROFILE') && ownType) {
+            svc.service = ownType;
           }
           if (params['X-USER']) svc.user = params['X-USER'];
           if (params['X-ABLABEL']) svc.label = params['X-ABLABEL'];
@@ -858,7 +884,7 @@ function buildContact(raw: Record<string, string[]>): ContactCard | null {
 
         case 'CATEGORIES': {
           if (!card.keywords) card.keywords = {};
-          const cats = val.split(',').map((cat) => cat.trim()).filter(Boolean);
+          const cats = splitValue(escaped, ',').map((cat) => cat.trim()).filter(Boolean);
           for (const cat of cats) {
             card.keywords[cat] = true;
           }
@@ -870,7 +896,7 @@ function buildContact(raw: Record<string, string[]>): ContactCard | null {
           const idx = Object.keys(card.cryptoKeys).length;
           card.cryptoKeys[`k${idx}`] = {
             uri: val,
-            mediaType: params.MEDIATYPE || (params.TYPE && params.TYPE.includes('/') ? params.TYPE : undefined),
+            mediaType: params.MEDIATYPE || (ownType?.includes('/') ? ownType : undefined),
             contexts: typeToContext(params.TYPE),
           };
           break;
@@ -884,7 +910,7 @@ function buildContact(raw: Record<string, string[]>): ContactCard | null {
           if (params.TYPE) {
             for (const t of params.TYPE.split(',')) {
               const norm = t.trim().toLowerCase();
-              if (norm) relation[norm] = true;
+              if (norm && norm !== 'pref') relation[norm] = true;
             }
           }
           card.relatedTo[val] = { relation: Object.keys(relation).length > 0 ? relation : undefined };
@@ -938,7 +964,7 @@ function buildContact(raw: Record<string, string[]>): ContactCard | null {
           // sex letter to JSContact's grammaticalGender and stuff the free-
           // form identity into pronouns (a coarse approximation; RFC 9554's
           // PRONOUNS / GRAMGENDER, handled below, are preferred when present).
-          const gParts = val.split(';');
+          const gParts = splitValue(escaped, ';');
           const sexCode = gParts[0]?.toUpperCase();
           const identityText = gParts[1];
           if (sexCode || identityText) {
@@ -961,7 +987,7 @@ function buildContact(raw: Record<string, string[]>): ContactCard | null {
           const encoding = params.ENCODING?.toUpperCase();
           // Prefer MEDIATYPE (vCard 4.0); fall back to TYPE only when it's a
           // MIME type or a known image format token (vCard 3.0 idiom).
-          const mediaType = params.MEDIATYPE || (params.TYPE && (params.TYPE.includes('/') || /^(JPEG|JPG|PNG|GIF|WEBP|SVG)$/i.test(params.TYPE)) ? params.TYPE : '');
+          const mediaType = params.MEDIATYPE || (ownType && (ownType.includes('/') || /^(JPEG|JPG|PNG|GIF|WEBP|SVG)$/i.test(ownType)) ? ownType : '');
           if (encoding === 'B' || encoding === 'BASE64') {
             const mime = mediaType.includes('/') ? mediaType : mediaType ? `image/${mediaType.toLowerCase()}` : 'image/png';
             card.media[`m${idx}`] = {
@@ -983,7 +1009,7 @@ function buildContact(raw: Record<string, string[]>): ContactCard | null {
           if (!card.media) card.media = {};
           const idx = Object.keys(card.media).length;
           const encoding = params.ENCODING?.toUpperCase();
-          const mediaType = params.MEDIATYPE || (params.TYPE && (params.TYPE.includes('/') || /^(OGG|MP3|WAV|AAC|FLAC)$/i.test(params.TYPE)) ? params.TYPE : '');
+          const mediaType = params.MEDIATYPE || (ownType && (ownType.includes('/') || /^(OGG|MP3|WAV|AAC|FLAC)$/i.test(ownType)) ? ownType : '');
           if (encoding === 'B' || encoding === 'BASE64') {
             const mime = mediaType.includes('/') ? mediaType : mediaType ? `audio/${mediaType.toLowerCase()}` : 'audio/ogg';
             card.media[`m${idx}`] = {
@@ -1143,7 +1169,7 @@ function buildContact(raw: Record<string, string[]>): ContactCard | null {
         case 'X-ANDROID-CUSTOM': {
           // Android's catch-all for fields vCard has no property for:
           //   vnd.android.cursor.item/<kind>;<value>;<type>;;;…
-          const parts = val.split(';');
+          const parts = splitValue(escaped, ';');
           const mime = (parts[0] || '').toLowerCase();
           const kind = mime.substring(mime.lastIndexOf('/') + 1);
           const value = parts[1] || '';
@@ -1183,8 +1209,9 @@ function buildContact(raw: Record<string, string[]>): ContactCard | null {
     if (birthPlace) {
       let birth = Object.values(card.anniversaries).find((a) => a.kind === 'birth');
       if (!birth) {
-        card.anniversaries.a0 = { kind: 'birth', date: '' };
-        birth = card.anniversaries.a0;
+        const key = `a${Object.keys(card.anniversaries).length}`;
+        card.anniversaries[key] = { kind: 'birth', date: '' };
+        birth = card.anniversaries[key];
       }
       birth.place = { fullAddress: birthPlace };
     }
@@ -1218,8 +1245,9 @@ function buildContact(raw: Record<string, string[]>): ContactCard | null {
 
   const hasName = (card.name && (card.name.components?.length ?? 0) > 0) || !!card.name?.full;
   const hasEmail = card.emails && Object.keys(card.emails).length > 0;
-  // An organization name identifies the card just as well as a personal name.
-  const hasOrg = !!Object.values(card.organizations || {})[0]?.name;
+  // An organization or department identifies the card just as well as a personal name.
+  const org = Object.values(card.organizations || {})[0];
+  const hasOrg = !!org?.name || !!org?.units?.length;
   if (!hasName && !hasEmail && !hasOrg && card.kind !== 'group') return null;
 
   return card;
@@ -1598,7 +1626,7 @@ function generateSingleVCard(contact: ContactCard): string {
     const pronouns = contact.speakToAs.pronouns;
     const identity = pronouns ? Object.values(pronouns)[0]?.pronouns || '' : '';
     if (sex || identity) {
-      lines.push(`GENDER:${sex}${identity ? `;${identity}` : ''}`);
+      lines.push(`GENDER:${sex}${identity ? `;${encodeValue(identity)}` : ''}`);
     }
   }
 
