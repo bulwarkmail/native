@@ -215,7 +215,10 @@ function protectedHeadersOf(payload: Uint8Array, outerSubject: string | undefine
 function withoutLegacyDisplay(body: { html: string | null; text: string | null }, payload: Uint8Array): { html: string | null; text: string | null } {
   if (!/hp-legacy-display\s*=\s*"?1/i.test(bytesToBinary(payload))) return body;
   const text = body.text?.replace(/^(?:[A-Za-z][A-Za-z0-9-]*:[^\r\n]*\r?\n)+\r?\n/, '') ?? null;
-  const html = body.html?.replace(/<div class="header-protection-legacy-display">[\s\S]*?<\/div>\s*/i, '') ?? null;
+  let { html } = body;
+  const from = html?.search(/<div class="header-protection-legacy-display">/i) ?? -1;
+  const to = html && from >= 0 ? html.slice(from).search(/<\/div>/i) : -1;
+  if (html && to >= 0) html = html.slice(0, from) + html.slice(from + to + '</div>'.length).trimStart();
   return { html, text };
 }
 

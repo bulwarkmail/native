@@ -242,10 +242,11 @@ export async function verifyCleartext(opts: {
 
 // ── detection (incoming) ─────────────────────────────────────────────
 
-const ARMOR_MESSAGE = /-----BEGIN PGP MESSAGE-----[\s\S]+?-----END PGP MESSAGE-----/;
-const ARMOR_SIGNED = /-----BEGIN PGP SIGNED MESSAGE-----[\s\S]+?-----END PGP SIGNATURE-----/;
-const ARMOR_SIGNATURE = /-----BEGIN PGP SIGNATURE-----[\s\S]+?-----END PGP SIGNATURE-----/;
-const ARMOR_PUBKEY = /-----BEGIN PGP PUBLIC KEY BLOCK-----[\s\S]+?-----END PGP PUBLIC KEY BLOCK-----/;
+type Armor = readonly [begin: string, end: string];
+const ARMOR_MESSAGE: Armor = ['-----BEGIN PGP MESSAGE-----', '-----END PGP MESSAGE-----'];
+const ARMOR_SIGNED: Armor = ['-----BEGIN PGP SIGNED MESSAGE-----', '-----END PGP SIGNATURE-----'];
+const ARMOR_SIGNATURE: Armor = ['-----BEGIN PGP SIGNATURE-----', '-----END PGP SIGNATURE-----'];
+const ARMOR_PUBKEY: Armor = ['-----BEGIN PGP PUBLIC KEY BLOCK-----', '-----END PGP PUBLIC KEY BLOCK-----'];
 
 /** `whole`: the message has no parts or text beside the encrypted or signed ones. */
 export type PgpDetection =
@@ -255,9 +256,11 @@ export type PgpDetection =
   | { kind: 'inline-signed'; cleartext: string; whole: boolean }
   | { kind: 'none' };
 
-function extract(re: RegExp, text: string): string {
-  const m = re.exec(text || '');
-  return m ? m[0] : '';
+/** The first armored block in the text, or '' without one. Reads the text once, whatever is in it. */
+function extract([begin, end]: Armor, text: string): string {
+  const from = text.indexOf(begin);
+  const to = from < 0 ? -1 : text.indexOf(end, from + begin.length);
+  return to < 0 ? '' : text.slice(from, to + end.length);
 }
 
 function decodedText(node: MimeNode): string {
@@ -275,7 +278,7 @@ export function detectPgp(raw: Uint8Array): PgpDetection {
 
   const encrypted = findNode(root, (n) => n.type === 'multipart/encrypted' && /pgp-encrypted/i.test(n.params.protocol || ''));
   if (encrypted) {
-    const part = encrypted.children.find((p) => ARMOR_MESSAGE.test(p.body)) ?? encrypted.children[1];
+    const part = encrypted.children.find((p) => extract(ARMOR_MESSAGE, p.body)) ?? encrypted.children[1];
     const ciphertext = part ? extract(ARMOR_MESSAGE, part.cte === 'base64' || part.cte === 'quoted-printable' ? bytesToBinary(decodeBody(part)) : part.body) : '';
     if (ciphertext) return { kind: 'pgp-mime-encrypted', ciphertext, whole: encrypted === root && encrypted.children.length === 2 };
   }

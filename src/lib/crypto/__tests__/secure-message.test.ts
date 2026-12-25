@@ -277,6 +277,11 @@ describe('PGP/MIME', () => {
     expect(res?.body?.text).toContain('Subject: not a legacy display');
   }, 30_000);
 
+  it('reads a long text of start lines without an end in one pass', async () => {
+    const lines = '-----BEGIN PGP MESSAGE-----\r\n-----BEGIN PGP SIGNED MESSAGE-----\r\n'.repeat(60_000);
+    expect(await openSecureMessage(encode(`From: a@example.org\r\nContent-Type: text/plain\r\n\r\n${lines}`), 'a@example.org', pgpAccess([], []))).toBeNull();
+  }, 10_000);
+
   it('leaves ordinary mail alone', async () => {
     const plain = encode('From: a@example.org\r\nContent-Type: text/plain\r\n\r\nnothing to see');
     expect(await openSecureMessage(plain, 'a@example.org', pgpAccess([], []))).toBeNull();
