@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest';
+import { beforeEach, describe, it, expect } from 'vitest';
 import {
   parseDuration,
   parseLocalDateTime,
@@ -547,7 +547,8 @@ describe('all-day events across a clock change', () => {
     ev({ start: `${start}T00:00:00`, showWithoutTime: true, timeZone: null, duration });
 
   // The clocks change on 28 March and 31 October 2027 in Berlin, on 14 March
-  // and 7 November in New York, and at midnight on 5 September in Santiago.
+  // and 7 November in New York, on 4 April and 26 September in Auckland, and
+  // at midnight on 5 September in Santiago.
   it.each([
     ['Europe/Berlin', '2027-03-28', 'P1D', ['2027-03-28']],
     ['Europe/Berlin', '2027-03-27', 'P2D', ['2027-03-27', '2027-03-28']],
@@ -556,6 +557,12 @@ describe('all-day events across a clock change', () => {
     ['America/New_York', '2027-03-14', 'P1D', ['2027-03-14']],
     ['America/New_York', '2027-03-13', 'P2D', ['2027-03-13', '2027-03-14']],
     ['America/New_York', '2027-11-07', 'P1D', ['2027-11-07']],
+    ['Pacific/Auckland', '2027-04-04', 'P1D', ['2027-04-04']],
+    ['Pacific/Auckland', '2027-04-03', 'P2D', ['2027-04-03', '2027-04-04']],
+    ['Pacific/Auckland', '2027-09-26', 'P1D', ['2027-09-26']],
+    ['Pacific/Auckland', '2027-09-23', 'P1W', [
+      '2027-09-23', '2027-09-24', '2027-09-25', '2027-09-26', '2027-09-27', '2027-09-28', '2027-09-29',
+    ]],
     ['America/Santiago', '2027-09-05', 'P1D', ['2027-09-05']],
     ['America/Santiago', '2027-09-04', 'P1D', ['2027-09-04']],
   ])('covers its own days only, in %s from %s for %s', (zone, start, duration, expected) => {
@@ -573,9 +580,15 @@ describe('all-day events across a clock change', () => {
 });
 
 describe('events without a length', () => {
-  const day = new Date(2026, 3, 20);
-  const before = new Date(2026, 3, 19);
-  const after = new Date(2026, 3, 21);
+  // Made in each test: the ones above change the device's zone.
+  let day: Date;
+  let before: Date;
+  let after: Date;
+  beforeEach(() => {
+    day = new Date(2026, 3, 20);
+    before = new Date(2026, 3, 19);
+    after = new Date(2026, 3, 21);
+  });
 
   it('gives an all-day event without a duration its one day', () => {
     const event = ev({ start: '2026-04-20T00:00:00', showWithoutTime: true, timeZone: null });
