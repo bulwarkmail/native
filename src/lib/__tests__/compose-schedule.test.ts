@@ -72,6 +72,12 @@ describe('formatScheduledSendAt', () => {
 });
 
 describe('schedule wiring', () => {
+  it('counts the hold of a scheduled message from the moment it is sent', () => {
+    const compose = read('../../screens/ComposeScreen.tsx');
+    const send = compose.slice(compose.indexOf('const performSendInner'), compose.indexOf('const headerTitle'));
+    expect(send).toMatch(/const holdFor = scheduledAt \? resolveHoldForScheduledAt\(scheduledAt\) : holdForSeconds;\s+if \(holdFor === null\) return;\s+const result = await sendEmail\(/);
+  });
+
   it('offers the presets in the composer and in Reschedule, and labels times rounded', () => {
     const compose = read('../../screens/ComposeScreen.tsx');
     expect(compose).toMatch(/\.\.\.webmailSchedulePresets\(now\)\.map\(/);

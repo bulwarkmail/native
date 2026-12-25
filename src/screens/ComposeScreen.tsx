@@ -3254,11 +3254,14 @@ export default function ComposeScreen({ route, navigation }: Props) {
         toast.error(t('classification.encryption_required', 'This label requires encryption. Enable S/MIME or OpenPGP encryption in the composer.'));
         return;
       }
+      // The server counts a hold from now: the questions above took time.
+      const holdFor = scheduledAt ? resolveHoldForScheduledAt(scheduledAt) : holdForSeconds;
+      if (holdFor === null) return;
       const result = await sendEmail(
         outgoing,
         target.identityId,
         target.sentMailboxId ?? sentMailbox.id,
-        holdForSeconds,
+        holdFor,
         {
           draftsMailboxId: target.accountId ? target.draftsMailboxId : draftsMailbox?.id,
           draftId: draftIdRef.current ?? undefined,
