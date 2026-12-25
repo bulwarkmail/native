@@ -152,7 +152,9 @@ export function MessageContent({
         />
       )}
 
-      {(secure.loading || secure.result) && <SecureMessageBanner status={secure.result?.status ?? null} loading={secure.loading} offeredKey={secure.result?.offeredKey} />}
+      {(secure.loading || secure.result || secure.problem) && (
+        <SecureMessageBanner status={secure.result?.status ?? null} loading={secure.loading} offeredKey={secure.result?.offeredKey} problem={secure.problem} onRetry={secure.retry} />
+      )}
       <CalendarInvitationBanner email={email} jmapAccountId={jmapAccountId} onFileNeeded={setListedInvitation} />
       {!phishingMarked && <StructuredMailBanner email={email} jmapAccountId={jmapAccountId} />}
 
