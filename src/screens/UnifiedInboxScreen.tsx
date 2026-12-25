@@ -28,7 +28,7 @@ import { rowHoverActions, type RowHoverAction } from '../lib/row-hover-actions';
 import {
   fetchUnifiedInbox, patchUnifiedKeywords, moveUnifiedEmails, deleteUnifiedEmails, unifiedPermanentDeleteCount, emptyUnifiedRole,
   unifiedCanArchive, UnifiedActionError,
-  unifiedSnippetStamp, shiftPositions, positionsAfterPage, type UnifiedEmail, type UnifiedRole, type CrossView, type UnifiedInboxResult,
+  unifiedSnippetStamp, shiftPositions, positionsAfterPage, keepUnreachableAccounts, type UnifiedEmail, type UnifiedRole, type CrossView, type UnifiedInboxResult,
 } from '../api/unified-inbox';
 import { withSearchSnippets } from '../lib/search-snippet';
 import { toast } from '../stores/toast-store';
@@ -142,6 +142,9 @@ export default function UnifiedInboxScreen({ navigation, role = 'inbox', view, w
   const [errors, setErrors] = React.useState<Record<string, string>>({});
   const [loading, setLoading] = React.useState(true);
   const [loadingMore, setLoadingMore] = React.useState(false);
+  // The next page could not be read and there is no other to go on with: the
+  // end of the list offers Retry, as asking by itself would go on and on.
+  const [moreFailed, setMoreFailed] = React.useState(false);
   const [opening, setOpening] = React.useState(false);
   const [searchInput, setSearchInput] = React.useState('');
   const [query, setQuery] = React.useState('');
@@ -150,6 +153,8 @@ export default function UnifiedInboxScreen({ navigation, role = 'inbox', view, w
   const [drawerOpenAccountMenu, setDrawerOpenAccountMenu] = React.useState(false);
   const positionsRef = React.useRef<Record<string, number>>({});
   const hasMoreRef = React.useRef(false);
+  // The view the rows on screen were read for.
+  const shownOptsRef = React.useRef<object | null>(null);
   const loadSeq = React.useRef(0);
   const reloadTracker = React.useMemo(() => createUnifiedReloadTracker(), []);
 
@@ -202,10 +207,15 @@ export default function UnifiedInboxScreen({ navigation, role = 'inbox', view, w
     if (!opts?.quiet) setLoading(true);
     const limit = opts?.quiet ? Math.max(PAGE_SIZE, ...Object.values(positionsRef.current)) : PAGE_SIZE;
     try {
-      const result = await fetchUnifiedInbox(accountIds, limit, { ...fetchOpts, positions: {} });
+      const read = await fetchUnifiedInbox(accountIds, limit, { ...fetchOpts, positions: {} });
       if (seq !== loadSeq.current) return;
+      const result = shownOptsRef.current === fetchOpts
+        ? keepUnreachableAccounts({ emails: emailsRef.current, positions: positionsRef.current }, read)
+        : read;
+      shownOptsRef.current = fetchOpts;
       positionsRef.current = result.positions;
-      hasMoreRef.current = result.hasMore;
+      hasMoreRef.current = result.hasMore || (result !== read && hasMoreRef.current);
+      setMoreFailed(false);
       setEmails(result.emails);
       setErrors(result.errors);
       highlight(result, seq);
@@ -217,15 +227,17 @@ export default function UnifiedInboxScreen({ navigation, role = 'inbox', view, w
   // A pull also brings a session that failed to come up back (#172).
   const pullRefresh = usePullRefresh(() => refreshWithSession(load));
 
-  const loadMore = React.useCallback(async () => {
-    if (loading || loadingMore || !hasMoreRef.current) return;
+  const loadMore = React.useCallback(async (retry = false) => {
+    if (loading || loadingMore || !hasMoreRef.current || (moreFailed && !retry)) return;
     const seq = loadSeq.current;
     const asked = positionsRef.current;
     setLoadingMore(true);
     try {
       const result = await fetchUnifiedInbox(accountIds, PAGE_SIZE, { ...fetchOpts, positions: asked });
       if (seq !== loadSeq.current) return;
-      hasMoreRef.current = result.hasMore || positionsRef.current !== asked;
+      const failed = Object.keys(result.errors).length > 0;
+      setMoreFailed(failed && !result.hasMore);
+      hasMoreRef.current = result.hasMore || failed || positionsRef.current !== asked;
       positionsRef.current = positionsAfterPage(asked, positionsRef.current, result.positions);
       setEmails((prev) => {
         const seen = new Set(prev.map(rowKey));
@@ -238,7 +250,7 @@ export default function UnifiedInboxScreen({ navigation, role = 'inbox', view, w
     } finally {
       setLoadingMore(false);
     }
-  }, [accountIds, fetchOpts, loading, loadingMore, highlight]);
+  }, [accountIds, fetchOpts, loading, loadingMore, moreFailed, highlight]);
 
   // Reload whenever the inputs change, and on coming back into focus only
   // when something may have changed meanwhile (a message read or deleted in
@@ -891,7 +903,11 @@ export default function UnifiedInboxScreen({ navigation, role = 'inbox', view, w
           onRefresh={pullRefresh.onRefresh}
           onEndReached={() => { void loadMore(); }}
           onEndReachedThreshold={0.3}
-          ListFooterComponent={loadingMore ? <ActivityIndicator style={{ padding: spacing.md }} color={c.primary} /> : null}
+          ListFooterComponent={loadingMore ? <ActivityIndicator style={{ padding: spacing.md }} color={c.primary} /> : moreFailed ? (
+            <Pressable style={styles.retryMore} onPress={() => { void loadMore(true); }} accessibilityRole="button">
+              <Text style={styles.retryMoreText}>{t('common.retry', 'Retry')}</Text>
+            </Pressable>
+          ) : null}
           contentContainerStyle={styles.listContent}
           {...rowHoverListProps}
         />
@@ -963,6 +979,8 @@ function makeStyles(c: ThemePalette) {
     errorBannerText: { ...typography.caption, color: c.error, flex: 1 },
     center: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: spacing.sm },
     loadingText: { ...typography.body, color: c.textSecondary },
+    retryMore: { minHeight: componentSizes.buttonLg, alignItems: 'center', justifyContent: 'center' },
+    retryMoreText: { ...typography.bodyMedium, color: c.primary },
     separator: { height: StyleSheet.hairlineWidth, backgroundColor: c.border },
     listContent: { paddingBottom: LIST_BOTTOM_CLEARANCE },
     row: {

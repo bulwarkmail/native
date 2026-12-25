@@ -484,6 +484,10 @@ export function buildFilter(
   return conditions.length === 1 ? conditions[0] : { operator: 'AND', conditions };
 }
 
+function newestFirst(a: UnifiedEmail, b: UnifiedEmail): number {
+  return new Date(b.receivedAt).getTime() - new Date(a.receivedAt).getTime();
+}
+
 function targetKey(accountId: string, jmapAccountId: string): string {
   return `${accountId}|${jmapAccountId}`;
 }
@@ -605,6 +609,25 @@ export function positionsAfterPage(
 }
 
 /**
+ * A list read again, with the rows already `shown` of each account that could
+ * not be read this time, and their cursors.
+ */
+export function keepUnreachableAccounts(
+  shown: Pick<UnifiedInboxResult, 'emails' | 'positions'>,
+  result: UnifiedInboxResult,
+): UnifiedInboxResult {
+  const positions = { ...result.positions };
+  const kept = shown.emails.filter((email) => {
+    const key = targetKey(email.sourceAccountId, email.jmapAccountId);
+    if (key in result.positions || !(email.sourceAccountId in result.errors || key in result.errors)) return false;
+    if (key in shown.positions) positions[key] = shown.positions[key];
+    return true;
+  });
+  if (kept.length === 0) return result;
+  return { ...result, positions, emails: [...result.emails, ...kept].sort(newestFirst) };
+}
+
+/**
  * One page of the unified view over `accountIds`. Every target (a registry
  * account's own mailbox plus, with `includeGroup`, each group/shared account
  * reachable through it) is queried at its own `positions` cursor and the
@@ -664,9 +687,7 @@ export async function fetchUnifiedInbox(
       }
     }),
   );
-  const emails = settled
-    .flat()
-    .sort((a, b) => new Date(b.receivedAt).getTime() - new Date(a.receivedAt).getTime());
+  const emails = settled.flat().sort(newestFirst);
   const result: UnifiedInboxResult = { emails, errors, positions, hasMore };
   if (snippetBatches.length > 0) {
     result.snippets = Promise.all(snippetBatches)

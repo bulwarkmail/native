@@ -43,7 +43,7 @@ vi.mock('../jmap-client', () => {
 
 import { jmapClient } from '../jmap-client';
 import {
-  emptyUnifiedRole, fetchUnifiedInbox, moveUnifiedEmails, positionsAfterPage, resetUnifiedCache, shiftPositions,
+  emptyUnifiedRole, fetchUnifiedInbox, keepUnreachableAccounts, moveUnifiedEmails, positionsAfterPage, resetUnifiedCache, shiftPositions,
 } from '../unified-inbox';
 import { setKnownAccounts } from '../../lib/account-utils';
 
@@ -109,6 +109,27 @@ describe('the live account in the unified views', () => {
     const result = await fetchUnifiedInbox([LIVE_8016], 25, {});
     expect(client.getStoredCredentials).not.toHaveBeenCalled();
     expect(result.emails.map((e) => e.subject)).toEqual(['On 8016']);
+  });
+});
+
+describe('a unified view read again', () => {
+  const row = (sourceAccountId: string, jmapAccountId: string, id: string, day: number) => ({
+    id, sourceAccountId, jmapAccountId, receivedAt: `2026-10-${day}T10:00:00Z`,
+  }) as never;
+
+  it('keeps the rows of an account that could not be read, and only those', () => {
+    const shown = {
+      emails: [row('a', '1', 'a1', 20), row('b', '1', 'b1', 19), row('b', 'team', 'g1', 18), row('gone', '1', 'x1', 17)],
+      positions: { 'a|1': 25, 'b|1': 50, 'b|team': 25, 'gone|1': 25 },
+    };
+    const read = {
+      emails: [row('a', '1', 'a2', 21), row('b', 'team', 'g2', 16)],
+      positions: { 'a|1': 1, 'b|team': 1 }, errors: { b: 'Not reachable' }, hasMore: false,
+    };
+    const kept = keepUnreachableAccounts(shown, read);
+    expect(kept.emails.map((e) => e.id)).toEqual(['a2', 'b1', 'g2']);
+    expect(kept.positions).toEqual({ 'a|1': 1, 'b|1': 50, 'b|team': 1 });
+    expect(keepUnreachableAccounts(shown, { ...read, errors: {} }).emails).toEqual(read.emails);
   });
 });
 
