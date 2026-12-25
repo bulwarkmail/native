@@ -203,6 +203,23 @@ export function localDateTimeToInstant(value: string, timeZone: string): Date | 
   return new Date(asUtc - getTimeZoneOffsetMs(new Date(guess), timeZone));
 }
 
+/**
+ * `days` calendar days on the clock of `timeZone` (the same time of day,
+ * across a clock change), then `seconds` elapsed. Either may be negative.
+ * Days in a JSCalendar duration are meant this way (RFC 8984, 1.4.6).
+ */
+export function shiftInstant(start: Date, days: number, seconds: number, timeZone: string): Date {
+  if (isNaN(start.getTime())) return start;
+  let base = start.getTime() + days * 86400000;
+  if (days && isValidTimeZone(timeZone)) {
+    const w = getWallClock(start, timeZone);
+    const asUtc = Date.UTC(w.year, w.month - 1, w.day + days, w.hour, w.minute, w.second, start.getMilliseconds());
+    const guess = asUtc - getTimeZoneOffsetMs(new Date(asUtc), timeZone);
+    base = asUtc - getTimeZoneOffsetMs(new Date(guess), timeZone);
+  }
+  return new Date(base + seconds * 1000);
+}
+
 /** Instant -> display date. The identity unless the calendar zone differs from the device's. */
 export function toDisplayDate(date: Date): Date {
   const timeZone = getEffectiveTimeZone();

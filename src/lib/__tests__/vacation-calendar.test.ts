@@ -20,7 +20,7 @@ vi.mock('@react-native-async-storage/async-storage', () => ({
 }));
 
 import {
-  blockTimes, decideBlock, effectiveBlockSetting, eventSpan, isoDuration, oooUid, resetVacationCalendarSync, SYNC_DEBOUNCE_MS,
+  blockTimes, decideBlock, effectiveBlockSetting, eventSpan, blockDuration, oooUid, resetVacationCalendarSync, SYNC_DEBOUNCE_MS,
   syncVacationBlock, vacationReplyLoaded, vacationReplySaved, type DecisionInput,
 } from '../vacation-calendar';
 import { useVacationCalendarStore } from '../../stores/vacation-calendar-store';
@@ -109,9 +109,19 @@ describe('blockTimes and eventSpan', () => {
   });
 
   it('formats durations', () => {
-    expect(isoDuration(90 * 60000)).toBe('PT1H30M');
-    expect(isoDuration(2 * 86400000)).toBe('P2D');
-    expect(isoDuration(0)).toBe('PT0S');
+    const start = new Date('2026-12-01T08:00:00Z');
+    const after = (ms: number) => blockDuration(start, new Date(start.getTime() + ms), 'Europe/Berlin');
+    expect(after(90 * 60000)).toBe('PT1H30M');
+    expect(after(2 * 86400000)).toBe('P2D');
+    expect(after(0)).toBe('PT0S');
+  });
+
+  it('ends at the chosen time when the clocks change in between', () => {
+    const start = new Date('2027-03-27T08:00:00Z'); // 09:00 Berlin
+    const end = new Date('2027-03-29T07:00:00Z'); // 09:00 Berlin
+    const times = blockTimes(start, end, 'Europe/Berlin');
+    expect(times.duration).toBe('P2D');
+    expect(eventSpan(times, 'Europe/Berlin')).toEqual({ start, end });
   });
 });
 
@@ -159,6 +169,15 @@ describe('syncVacationBlock', () => {
     const result = await syncVacationBlock(undefined, reply({ isEnabled: false }), 'save', NOW, { fromDate: last.start, toDate: last.end });
     expect(result).toBe('destroy');
     expect(api.deleteEvents).toHaveBeenCalledWith(['e1'], false, undefined);
+  });
+
+  it('puts right its own event that ends an hour off because the clocks change', async () => {
+    const dates = { fromDate: '2027-03-27T08:00:00Z', toDate: '2027-03-29T07:00:00Z' };
+    useVacationCalendarStore.setState({
+      written: { 'alice@example.org@mail.example.org|alice': { start: dates.fromDate, end: dates.toDate } },
+    });
+    found({ id: 'e1', start: '2027-03-27T09:00:00', duration: 'P1DT23H', timeZone: 'Europe/Berlin', showWithoutTime: false });
+    expect(await syncVacationBlock(undefined, reply(dates), 'load', NOW)).toBe('update');
   });
 
   it('leaves an event someone else made alone', async () => {
