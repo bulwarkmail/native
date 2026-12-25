@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 // The registration an account has with the push relay, against a relay that
 // follows the rules of its README ("Record ownership") and a mail server that
@@ -26,6 +26,7 @@ const { keychain, server } = vi.hoisted(() => ({
     subs: [] as Array<{ id: string; deviceClientId: string; expires: string; types: string[]; url: string }>,
     nextId: 1,
     refusal: null as Error | null,
+    signedIn: true,
   },
 }));
 
@@ -43,7 +44,11 @@ vi.mock('../../api/jmap-client', () => ({
     accountId: 'jmap-primary',
     currentSession: { capabilities: { 'urn:ietf:params:jmap:core': {} } },
   },
-  JMAPClient: class {},
+  JMAPClient: class {
+    username = 'user@example.com';
+    accountId = 'jmap-primary';
+    loadAccount = async () => server.signedIn;
+  },
 }));
 
 vi.mock('../../api/email', () => ({ getMailboxes: vi.fn(async () => []), getSharedMailboxes: vi.fn(async () => []) }));
@@ -68,16 +73,20 @@ vi.mock('../../api/push', () => ({
 }));
 
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { createPushSubscription } from '../../api/push';
+import { PermissionsAndroid, Platform } from 'react-native';
+import { jmapClient } from '../../api/jmap-client';
+import { createPushSubscription, destroyPushSubscription, listPushSubscriptions, verifyPushSubscription } from '../../api/push';
 import { JMAPSetError } from '../../api/jmap-result';
 import { generateAccountId } from '../account-utils';
 import {
   deviceClientIdKey,
   listPushDevices,
+  readPushAccountIds,
+  resyncPushNotifications,
   setupPushNotifications,
   teardownPushNotificationsForAccount,
 } from '../push-notifications';
-import { relayPushKey } from '../push-relay-registration';
+import { ensureRelayRegistration, relayPushKey } from '../push-relay-registration';
 
 const RELAY = 'https://relay.example.com';
 const ACCOUNT_ID = generateAccountId('user@example.com', 'https://mail.example.com');
@@ -88,6 +97,8 @@ const relay = {
   knowsSecrets: true,
   records: new Map<string, { secret?: string; code: string | null }>(),
   requests: [] as Array<{ method: string; path: string; authorization?: string; body?: Record<string, unknown> }>,
+  /** Runs once, before the first poll for a verification code is answered. */
+  onPoll: null as (() => unknown) | null,
 };
 
 const answer = (status: number, body: unknown) => new Response(JSON.stringify(body), { status });
@@ -100,6 +111,11 @@ async function relayFetch(input: RequestInfo | URL, init?: RequestInit): Promise
   const body = init?.body ? (JSON.parse(String(init.body)) as Record<string, unknown>) : undefined;
   const authorization = new Headers(init?.headers).get('authorization') ?? undefined;
   relay.requests.push({ method, path: url.pathname, authorization, body });
+  if (url.pathname.startsWith('/api/push/verify/') && relay.onPoll) {
+    const onPoll = relay.onPoll;
+    relay.onPoll = null;
+    await onPoll();
+  }
   const id = String(body?.subscriptionId ?? url.pathname.split('/').at(-1));
   const record = relay.records.get(id);
   const refused = answer(403, { error: 'Wrong or missing secret for this subscription' });
@@ -146,8 +162,8 @@ beforeEach(async () => {
   vi.clearAllMocks();
   await AsyncStorage.clear();
   keychain.clear();
-  Object.assign(server, { subs: [], nextId: 1, refusal: null });
-  Object.assign(relay, { knowsSecrets: true, records: new Map(), requests: [] });
+  Object.assign(server, { subs: [], nextId: 1, refusal: null, signedIn: true });
+  Object.assign(relay, { knowsSecrets: true, records: new Map(), requests: [], onPoll: null });
   global.fetch = vi.fn(relayFetch) as typeof fetch;
 });
 
@@ -232,6 +248,99 @@ describe('an account set up without a secret', () => {
     expect((await setup()).subscriptionId).toBe('sub-1');
     expect(await inUse()).not.toBe(OLD_ID);
   });
+});
+
+describe('while an account changes to its own id', () => {
+  const open = jmapClient as unknown as { serverUrl: string };
+  const switchAccount = () => { open.serverUrl = 'https://other.example.net'; };
+
+  beforeEach(setUpWithoutSecret.bind(null, OLD_ID));
+  afterEach(() => { open.serverUrl = 'https://mail.example.com'; });
+
+  it('ends both registrations when it is signed out', async () => {
+    vi.useFakeTimers();
+    try {
+      relay.onPoll = async () => {
+        await teardownPushNotificationsForAccount(ACCOUNT_ID);
+        server.signedIn = false;
+        switchAccount();
+      };
+      const refused = expect(setup()).rejects.toMatchObject({ phase: 'verify' });
+      for (let i = 0; i < 90; i++) await vi.advanceTimersByTimeAsync(1000);
+      await refused;
+    } finally {
+      vi.useRealTimers();
+    }
+
+    expect(server.subs).toEqual([]);
+    expect(relay.records.size).toBe(0);
+    expect(keychain.size).toBe(0);
+    expect([await inUse(), await AsyncStorage.getItem(SUB_KEY)]).toEqual([null, null]);
+    expect(await readPushAccountIds()).toEqual([]);
+  });
+
+  it('stays off when push is turned off as the code is confirmed', async () => {
+    vi.mocked(verifyPushSubscription).mockImplementationOnce(() => teardownPushNotificationsForAccount(ACCOUNT_ID));
+
+    await expect(setup()).rejects.toMatchObject({ phase: 'account' });
+
+    expect(server.subs).toEqual([]);
+    expect(relay.records.size).toBe(0);
+    expect(keychain.size).toBe(0);
+    expect([await inUse(), await AsyncStorage.getItem(SUB_KEY)]).toEqual([null, null]);
+  });
+
+  it('finishes for its own account when another one is opened', async () => {
+    relay.onPoll = switchAccount;
+
+    expect(await setup()).toEqual({ subscriptionId: 'sub-1', verified: true });
+
+    expect([...relay.records.keys()]).toEqual([await inUse()]);
+    const throughOpenAccount = [
+      ...vi.mocked(verifyPushSubscription).mock.calls.map((c) => c[2]),
+      ...vi.mocked(destroyPushSubscription).mock.calls.map((c) => c[1]),
+    ].filter((client) => client === undefined || client === jmapClient);
+    expect(throughOpenAccount).toEqual([]);
+    expect(server.subs.map((s) => s.id)).toEqual(['sub-1']);
+  });
+
+  it('is not taken for revoked by a resync at the same time', async () => {
+    await AsyncStorage.setItem(`push:subscriptionExpires:v1:${ACCOUNT_ID}`, server.subs[0].expires);
+
+    // The change goes through while the resync waits for its listing.
+    vi.mocked(listPushSubscriptions).mockImplementationOnce(async () => {
+      await setup();
+      return listPushSubscriptions();
+    });
+
+    expect((await resyncPushNotifications({ relayBaseUrl: RELAY }))?.subscriptionId).toBe('sub-1');
+    expect(createPushSubscription).toHaveBeenCalledTimes(1);
+    expect(await AsyncStorage.getItem(SUB_KEY)).toBe('sub-1');
+  });
+});
+
+it('sets up nothing for an account opened while the permission is asked for', async () => {
+  const open = jmapClient as unknown as { serverUrl: string };
+  vi.mocked(PermissionsAndroid.request).mockClear();
+  Object.assign(Platform, { Version: 34 });
+  vi.mocked(PermissionsAndroid.request).mockImplementationOnce(async () => {
+    open.serverUrl = 'https://other.example.net';
+    return 'granted';
+  });
+  try {
+    await expect(setup()).rejects.toMatchObject({ phase: 'account' });
+    expect(PermissionsAndroid.request).toHaveBeenCalled();
+  } finally {
+    Object.assign(Platform, { Version: 30 });
+    open.serverUrl = 'https://mail.example.com';
+  }
+  expect(relay.requests).toEqual([]);
+  expect(keychain.size).toBe(0);
+});
+
+it('makes one registration for an account that is asked for twice at once', async () => {
+  const [a, b] = await Promise.all([ensureRelayRegistration(ACCOUNT_ID), ensureRelayRegistration(ACCOUNT_ID)]);
+  expect(b.id).toBe(a.id);
 });
 
 describe('a relay that refuses the registration', () => {

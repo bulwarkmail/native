@@ -40,6 +40,7 @@ import {
   createRelayRegistration,
   ensureRelayRegistration,
   readRelayLabels,
+  readRelayRegistration,
   relayAuthorization,
   relayPushKey,
   relayRegistrationFor,
@@ -1529,6 +1530,10 @@ async function pollVerificationCode(
 // PushVerification"). Callers share the first in-flight run instead.
 const inFlightSetups = new Map<string, Promise<PushSetupResult>>();
 
+function setupKey(): string {
+  return `${jmapClient.username ?? ''}@${jmapClient.serverUrl ?? ''}`;
+}
+
 /**
  * The local account the singleton client serves with a live session; null
  * while it has none, such as during an account change, when it holds the
@@ -1560,7 +1565,7 @@ function accountChangedError(): PushSetupError {
 export function setupPushNotifications(
   params: PushSetupParams,
 ): Promise<PushSetupResult> {
-  const key = `${jmapClient.username ?? ''}@${jmapClient.serverUrl ?? ''}`;
+  const key = setupKey();
   const existing = inFlightSetups.get(key);
   if (existing) return existing;
   const rollback: SetupRollback = {};
@@ -1589,6 +1594,7 @@ async function setupPushNotificationsInner(
   params: PushSetupParams,
   rollback: SetupRollback,
 ): Promise<PushSetupResult> {
+  const startedFor = servedAccountId();
   const transport = await getEffectivePushTransport();
   const native = getNative();
   if (transport === 'fcm' && !native) {
@@ -1642,6 +1648,9 @@ async function setupPushNotificationsInner(
   if (!accountId) {
     throw new PushSetupError('account', t('settings.notifications.push.err_no_account', 'No account is loaded, so push can\'t be set up.'));
   }
+  // The permission prompt and the push token can take a while: push was asked
+  // for in the account open then, not in one switched to since.
+  if (startedFor && startedFor !== accountId) throw accountChangedError();
 
   await migrateLegacyPushKeys();
 
@@ -1649,6 +1658,10 @@ async function setupPushNotificationsInner(
   // The registration a new subscription is made with.
   let own = await ensureRelayRegistration(accountId);
   if (!activeId) await AsyncStorage.setItem(deviceClientIdKey(accountId), own.id);
+  // Signing out or turning push off clears the recorded id, and doesn't wait
+  // for a setup: from then on this run records nothing.
+  const recordedId = activeId ?? own.id;
+  const stillWanted = async () => (await AsyncStorage.getItem(deviceClientIdKey(accountId))) === recordedId;
   // The one in use. Set up without a secret, it can't be given one in place:
   // it keeps delivering until a subscription under the account's own id is
   // verified, and goes then.
@@ -1794,6 +1807,7 @@ async function setupPushNotificationsInner(
           throw subscriptionError(err, relayBaseUrl);
         }
         if (refreshed) {
+          if (!(await stillWanted())) throw accountChangedError();
           // The update's answer doesn't say what the server settled on, and
           // the expiry recorded above is from before it. Left there, it would
           // read as lapsed days before the server's copy is, which turns the
@@ -1939,8 +1953,10 @@ async function setupPushNotificationsInner(
         t('settings.notifications.push.err_verify_rejected', 'The mail server rejected the verification code: {detail}', { detail }),
       );
     }
+    if (!(await stillWanted())) throw accountChangedError();
   } catch (err) {
-    if (current !== own) {
+    const wanted = await stillWanted();
+    if (current !== own || !wanted) {
       // The id in use stays; nothing of the one that was to replace it does.
       if (serverAssignedId) {
         const created = serverAssignedId;
@@ -1948,7 +1964,8 @@ async function setupPushNotificationsInner(
       }
       await deregisterFromRelay(relayBaseUrl, own);
     }
-    if (!kept) throw err;
+    if (!wanted) await removeRelayRegistration(accountId);
+    if (!kept || !wanted) throw err;
     logPhase('done', `kept the existing subscription: ${err instanceof Error ? err.message : String(err)}`);
     return kept;
   }
@@ -2091,6 +2108,16 @@ async function deregisterFromRelay(
   ).catch(() => undefined);
 }
 
+/**
+ * What this device may be registered as for the account: the id in use, and
+ * the account's own while a setup is still changing over to it.
+ */
+async function deviceRegistrations(accountId: string): Promise<RelayRegistration[]> {
+  const inUse = await AsyncStorage.getItem(deviceClientIdKey(accountId));
+  const own = await readRelayRegistration(accountId).catch(() => null);
+  return [...(inUse && inUse !== own?.id ? [{ id: inUse }] : []), ...(own ? [own] : [])];
+}
+
 async function clearAccountPushKeys(accountId: string): Promise<void> {
   if (Platform.OS === 'ios') {
     const jmapAccountId = (await readPushJmapAccountIds())[accountId];
@@ -2226,7 +2253,8 @@ export async function teardownPushNotificationsForAccount(
   await migrateLegacyPushKeys();
 
   const storedSubId = await AsyncStorage.getItem(subscriptionIdKey(accountId));
-  const storedDcid = await AsyncStorage.getItem(deviceClientIdKey(accountId));
+  const registrations = await deviceRegistrations(accountId);
+  const deviceIds = registrations.map((r) => r.id);
   const relayBaseUrl = await getStoredRelayBaseUrl();
   const pendingIds = await readPendingDestroyIds(accountId);
 
@@ -2237,11 +2265,11 @@ export async function teardownPushNotificationsForAccount(
   // a server reinstalled at the same address it can name another device's.
   const client = await clientServing(accountId);
   const idsToDestroy = new Set<string>(pendingIds);
-  const existing = client && storedDcid ? await listPushSubscriptions(client).catch(() => null) : null;
+  const existing = client && deviceIds.length > 0 ? await listPushSubscriptions(client).catch(() => null) : null;
   if (existing) {
     for (const s of existing) {
       const recordedWithoutDevice = s.id === storedSubId && !s.deviceClientId;
-      if (s.deviceClientId === storedDcid || recordedWithoutDevice) idsToDestroy.add(s.id);
+      if (deviceIds.includes(s.deviceClientId) || recordedWithoutDevice) idsToDestroy.add(s.id);
     }
   } else if (storedSubId) {
     idsToDestroy.add(storedSubId);
@@ -2264,8 +2292,8 @@ export async function teardownPushNotificationsForAccount(
         : new Error(String(firstDestroyError));
     }
   }
-  if (relayBaseUrl && storedDcid) {
-    await deregisterFromRelay(relayBaseUrl, await relayRegistrationFor(accountId, storedDcid));
+  if (relayBaseUrl) {
+    for (const registration of registrations) await deregisterFromRelay(relayBaseUrl, registration);
   }
 
   await clearAccountPushKeys(accountId);
@@ -2311,7 +2339,9 @@ async function wasRevokedOnServer(accountId: string): Promise<boolean> {
   if (expires - Date.now() < REVOKED_EXPIRY_MARGIN_MS) return false;
   const deviceClientId = await AsyncStorage.getItem(deviceClientIdKey(accountId));
   const subs = await listPushSubscriptions();
-  return !subs.some((s) => isOwnSubscription(s, storedServerId, deviceClientId));
+  if (subs.some((s) => isOwnSubscription(s, storedServerId, deviceClientId))) return false;
+  // Not when a setup has replaced it since: that ends the old one itself.
+  return (await AsyncStorage.getItem(subscriptionIdKey(accountId))) === storedServerId;
 }
 
 /**
@@ -2348,6 +2378,10 @@ export async function resyncPushNotifications(
   const accountId = servedAccountId();
   if (!accountId) return null;
   if (await AsyncStorage.getItem(optedOutKey(accountId))) return null;
+  // A setup under way may be replacing the recorded subscription: the old one
+  // being gone is no revocation then.
+  const running = inFlightSetups.get(setupKey());
+  if (running) return running;
   const revoked = await wasRevokedOnServer(accountId);
   // The listing went to whatever account the client served meanwhile.
   if (servedAccountId() !== accountId) return null;
@@ -2480,6 +2514,8 @@ async function renewPushAccount(accountId: string, relayBaseUrl: string | null):
   const deviceClientId = await AsyncStorage.getItem(deviceClientIdKey(accountId));
   const client = new JMAPClient();
   if (!(await client.loadAccount(accountId))) return;
+  // Signed out, or set up anew, while the account was loading.
+  if ((await AsyncStorage.getItem(deviceClientIdKey(accountId))) !== deviceClientId) return;
   let jmapAccountId: string | null = null;
   try {
     jmapAccountId = client.accountId;
@@ -2597,8 +2633,8 @@ async function destroyDeviceSubscriptions(accountIds: string[]): Promise<void> {
   const ownClients: JMAPClient[] = [];
   const destroyFor = async (accountId: string) => {
     const storedSubId = await AsyncStorage.getItem(subscriptionIdKey(accountId));
-    const storedDcid = await AsyncStorage.getItem(deviceClientIdKey(accountId));
-    if (!storedSubId && !storedDcid) return;
+    const deviceIds = (await deviceRegistrations(accountId)).map((r) => r.id);
+    if (!storedSubId && deviceIds.length === 0) return;
     let client = jmapClient;
     if (servedAccountId() !== accountId) {
       client = new JMAPClient();
@@ -2606,7 +2642,7 @@ async function destroyDeviceSubscriptions(accountIds: string[]): Promise<void> {
       if (!(await client.loadAccount(accountId))) return;
     }
     for (const s of await listPushSubscriptions(client)) {
-      if (s.deviceClientId ? s.deviceClientId !== storedDcid : s.id !== storedSubId) continue;
+      if (s.deviceClientId ? !deviceIds.includes(s.deviceClientId) : s.id !== storedSubId) continue;
       if (!waiting || (client === jmapClient && servedAccountId() !== accountId)) return;
       await destroyPushSubscription(s.id, client).catch(() => undefined);
     }
@@ -2637,9 +2673,8 @@ export async function teardownPushNotifications(): Promise<void> {
   await destroyDeviceSubscriptions(accountIds);
 
   for (const accountId of accountIds) {
-    const storedDcid = await AsyncStorage.getItem(deviceClientIdKey(accountId));
-    if (relayBaseUrl && storedDcid) {
-      await deregisterFromRelay(relayBaseUrl, await relayRegistrationFor(accountId, storedDcid));
+    if (relayBaseUrl) {
+      for (const registration of await deviceRegistrations(accountId)) await deregisterFromRelay(relayBaseUrl, registration);
     }
     await clearAccountPushKeys(accountId);
   }

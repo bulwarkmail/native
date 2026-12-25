@@ -2397,7 +2397,8 @@ describe('teardownPushNotificationsForAccount', () => {
         listMock.mockImplementation((client?: unknown) => (ownClient(client) ? new Promise(() => undefined) : answer(client)));
 
         const done = teardownPushNotifications();
-        await vi.advanceTimersByTimeAsync(10_000);
+        // In steps: the module imports of the mocks above take real time.
+        for (let i = 0; i < 100; i++) await vi.advanceTimersByTimeAsync(100);
         await done;
 
         expect(destroyMock.mock.calls.map((c) => c[0])).toEqual(['c']);

@@ -77,9 +77,21 @@ export async function createRelayRegistration(accountId: string, label?: string)
   return registration;
 }
 
-/** The account's own registration, made now if it has none. */
-export async function ensureRelayRegistration(accountId: string): Promise<OwnRelayRegistration> {
-  return (await readRelayRegistration(accountId)) ?? createRelayRegistration(accountId);
+const ensuring = new Map<string, Promise<OwnRelayRegistration>>();
+
+/**
+ * The account's own registration, made now if it has none. Calls at the same
+ * time get the same one: the setup and the renewal of the other accounts can
+ * overlap after a switch.
+ */
+export function ensureRelayRegistration(accountId: string): Promise<OwnRelayRegistration> {
+  const running = ensuring.get(accountId);
+  if (running) return running;
+  const run = readRelayRegistration(accountId)
+    .then((own) => own ?? createRelayRegistration(accountId))
+    .finally(() => ensuring.delete(accountId));
+  ensuring.set(accountId, run);
+  return run;
 }
 
 export async function removeRelayRegistration(accountId: string): Promise<void> {
