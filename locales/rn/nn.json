@@ -1258,7 +1258,8 @@
         "description_synced_mobile": "Eksternt innhald blir alltid lasta for avsendarar på denne lista. {count} synkronisert via adresseboka di.",
         "sync_add_failed": "Klarte ikkje synkronisere til adresseboka",
         "sync_remove_failed": "Klarte ikkje fjerne frå adresseboka",
-        "synced_badge": "Synkronisert via adresseboka"
+        "synced_badge": "Synkronisert via adresseboka",
+        "undo_other_account": "Denne avsendaren stod i adresseboka til ein annan konto. Byt tilbake til den kontoen for å leggje til avsendaren igjen."
       },
       "mark_read_on_reply": {
         "description": "Ei melding du svarar på eller vidaresender, vert merkt som lesen, òg når meldingar aldri vert merkte som lesne ved opning.",

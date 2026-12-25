@@ -1072,7 +1072,8 @@
         "description_synced_mobile": "此清單中寄件者的外部內容一律會載入。其中 {count} 位透過通訊錄同步。",
         "sync_add_failed": "無法同步至通訊錄",
         "sync_remove_failed": "無法從通訊錄移除",
-        "synced_badge": "已透過通訊錄同步"
+        "synced_badge": "已透過通訊錄同步",
+        "undo_other_account": "此寄件者在另一個帳號的通訊錄中。請切換回該帳號再重新加入。"
       },
       "disable_threading": {
         "description": "將郵件個別顯示，而不是依對話串分組",

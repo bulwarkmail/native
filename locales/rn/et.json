@@ -490,7 +490,8 @@
         "description_synced_mobile": "Selle loendi saatjate väline sisu laaditakse alati. {count} on sünkroonitud sinu aadressiraamatu kaudu.",
         "sync_add_failed": "Aadressiraamatuga sünkroonimine ebaõnnestus",
         "sync_remove_failed": "Aadressiraamatust eemaldamine ebaõnnestus",
-        "synced_badge": "Sünkroonitud aadressiraamatu kaudu"
+        "synced_badge": "Sünkroonitud aadressiraamatu kaudu",
+        "undo_other_account": "See saatja oli teise konto aadressiraamatus. Uuesti lisamiseks lülitu tagasi sellele kontole."
       }
     },
     "filters": {

@@ -1219,7 +1219,8 @@
         "description_synced_mobile": "Nội dung bên ngoài luôn được tải cho người gửi trong danh sách này. {count} được đồng bộ qua sổ địa chỉ của bạn.",
         "sync_add_failed": "Không thể đồng bộ vào sổ địa chỉ",
         "sync_remove_failed": "Không thể gỡ khỏi sổ địa chỉ",
-        "synced_badge": "Đồng bộ qua sổ địa chỉ"
+        "synced_badge": "Đồng bộ qua sổ địa chỉ",
+        "undo_other_account": "Người gửi này nằm trong sổ địa chỉ của một tài khoản khác. Hãy chuyển lại tài khoản đó để thêm lại."
       }
     },
     "experimental": {

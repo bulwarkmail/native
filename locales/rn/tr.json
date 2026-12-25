@@ -1074,7 +1074,8 @@
         "description_synced_mobile": "Bu listedeki göndericiler için harici içerik her zaman yüklenir. Adres defteriniz aracılığıyla senkronize edilen: {count}.",
         "sync_add_failed": "Adres defteriyle senkronize edilemedi",
         "sync_remove_failed": "Adres defterinden kaldırılamadı",
-        "synced_badge": "Adres defteri aracılığıyla senkronize edildi"
+        "synced_badge": "Adres defteri aracılığıyla senkronize edildi",
+        "undo_other_account": "Bu gönderen başka bir hesabın adres defterindeydi. Yeniden eklemek için o hesaba geri dönün."
       },
       "disable_threading": {
         "description": "E-postaları konuşmaya göre gruplamak yerine ayrı iletiler olarak göster",

@@ -1073,7 +1073,8 @@
         "description_synced_mobile": "El contingut extern sempre es carrega per als remitents d'aquesta llista. {count, plural, one {# sincronitzat} other {# sincronitzats}} mitjançant la llibreta d'adreces.",
         "sync_add_failed": "No s'ha pogut sincronitzar amb la llibreta d'adreces",
         "sync_remove_failed": "No s'ha pogut eliminar de la llibreta d'adreces",
-        "synced_badge": "Sincronitzat mitjançant la llibreta d'adreces"
+        "synced_badge": "Sincronitzat mitjançant la llibreta d'adreces",
+        "undo_other_account": "Aquest remitent era a la llibreta d'adreces d'un altre compte. Torneu a aquell compte per afegir-lo de nou."
       },
       "disable_threading": {
         "description": "Mostra els correus com a missatges individuals en lloc d'agrupar-los per conversa",

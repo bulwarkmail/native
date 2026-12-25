@@ -1073,7 +1073,8 @@
         "description_synced_mobile": "Treści zewnętrzne zawsze ładują się dla nadawców z tej listy. Synchronizowani przez książkę adresową: {count}.",
         "sync_add_failed": "Nie udało się zsynchronizować z książką adresową",
         "sync_remove_failed": "Nie udało się usunąć z książki adresowej",
-        "synced_badge": "Synchronizowany przez książkę adresową"
+        "synced_badge": "Synchronizowany przez książkę adresową",
+        "undo_other_account": "Ten nadawca był w książce adresowej innego konta. Przełącz się na to konto, aby dodać go ponownie."
       },
       "disable_threading": {
         "description": "Pokazuj wiadomości e-mail jako pojedyncze wiadomości zamiast grupowania według konwersacji",

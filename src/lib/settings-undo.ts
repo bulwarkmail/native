@@ -4,6 +4,7 @@
 // trusted-senders-modal.tsx handleRemoveSender).
 
 import { toast } from '../stores/toast-store';
+import { useAccountStore } from '../stores/account-store';
 import { useFilterStore } from '../stores/filter-store';
 import { useKeywordsStore } from '../stores/keywords-store';
 
@@ -12,9 +13,16 @@ type Translate = (key: string, fallback?: string, params?: Record<string, string
 /** How long a toast offering Undo stays (webmail lib/email-action-toast.ts). */
 export const UNDO_TOAST_DURATION = 8000;
 
+/** Remembers the account in use; the returned check says whether it still is. */
+function sameAccountCheck(): () => boolean {
+  const owner = useAccountStore.getState().activeAccountId;
+  return () => useAccountStore.getState().activeAccountId === owner;
+}
+
 /** Deletes a filter rule on the server at once; the toast's Undo saves it back. */
 export async function deleteFilterRuleWithUndo(ruleId: string, t: Translate): Promise<void> {
   const failed = () => toast.error(t('notifications.filters_save_failed', 'Failed to save filters'));
+  const sameAccount = sameAccountCheck();
   let undo: (() => Promise<boolean>) | null;
   try {
     undo = await useFilterStore.getState().deleteRuleNow(ruleId);
@@ -27,7 +35,10 @@ export async function deleteFilterRuleWithUndo(ruleId: string, t: Translate): Pr
   toast.success(t('notifications.filters_deleted', 'Filter rule deleted'), {
     action: {
       label: t('notifications.rule_undo', 'Undo'),
-      onPress: () => { void putBack().catch(failed); },
+      onPress: () => {
+        if (sameAccount()) void putBack().catch(failed);
+        else failed();
+      },
     },
   });
 }
@@ -69,13 +80,16 @@ export interface TrustedSenderStores {
 /**
  * Takes a sender off the trusted list (the settings list and the synced
  * address book, wherever it is); the toast's Undo adds it back to the same
- * places. Nothing changes when the address book can't be written.
+ * places. The address book belongs to the account in use, so with another
+ * one open Undo leaves it alone and says so. Nothing changes when the address
+ * book can't be written.
  */
 export async function removeTrustedSenderWithUndo(
   row: TrustedSenderRemoval,
   stores: TrustedSenderStores,
   t: Translate,
 ): Promise<void> {
+  const sameAccount = sameAccountCheck();
   try {
     if (row.synced) await stores.removeFromBook(row.email);
   } catch {
@@ -90,7 +104,12 @@ export async function removeTrustedSenderWithUndo(
       label: t('notifications.undo', 'Undo'),
       onPress: () => {
         if (row.local) stores.addLocal(row.email);
-        if (row.synced) {
+        if (row.synced && !sameAccount()) {
+          toast.warning(t(
+            'settings.email_behavior.trusted_senders.undo_other_account',
+            'This sender was in the address book of another account. Switch back to that account to add it again.',
+          ));
+        } else if (row.synced) {
           void stores.addToBook(row.email).catch(() => {
             toast.error(t('settings.email_behavior.trusted_senders.save_error', 'Failed to save - check the Contacts debug log for details'));
           });

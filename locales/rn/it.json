@@ -1075,7 +1075,8 @@
         "description_synced_mobile": "I contenuti esterni vengono sempre caricati per i mittenti di questo elenco. {count, plural, one {# sincronizzato} other {# sincronizzati}} tramite la tua rubrica.",
         "sync_add_failed": "Impossibile sincronizzare con la rubrica",
         "sync_remove_failed": "Impossibile rimuovere dalla rubrica",
-        "synced_badge": "Sincronizzato tramite la rubrica"
+        "synced_badge": "Sincronizzato tramite la rubrica",
+        "undo_other_account": "Questo mittente era nella rubrica di un altro account. Torna a quell'account per aggiungerlo di nuovo."
       },
       "disable_threading": {
         "description": "Mostra le email come messaggi singoli anziché raggruppati per conversazione",

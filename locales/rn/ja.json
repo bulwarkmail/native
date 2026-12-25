@@ -1073,7 +1073,8 @@
         "description_synced_mobile": "このリストの送信者からのメールでは、外部コンテンツが常に読み込まれます。うち{count}件はアドレス帳から同期されています。",
         "sync_add_failed": "アドレス帳と同期できませんでした",
         "sync_remove_failed": "アドレス帳から削除できませんでした",
-        "synced_badge": "アドレス帳で同期済み"
+        "synced_badge": "アドレス帳で同期済み",
+        "undo_other_account": "この送信者は別のアカウントのアドレス帳にありました。もう一度追加するには、そのアカウントに戻してください。"
       },
       "disable_threading": {
         "description": "メールを会話ごとにグループ化せず、個別のメッセージとして表示します",
