@@ -145,8 +145,8 @@ function writeImageAlt(html: string, imageAlt: (alt: string) => string): string 
 function blocksToPlainText(html: string, mailMarkup: boolean): string {
   let s = html;
   // Drop comments (Outlook's conditional ones hold settings) and non-content
-  // blocks entirely.
-  s = s.replace(/<!--[\s\S]*?-->|<(script|style|head|title)\b[^>]*>[\s\S]*?<\/\1>/gi, '');
+  // blocks entirely. "<!-->" is a whole comment to the browser.
+  s = s.replace(/<!--(?:-?>|[\s\S]*?-->)|<(script|style|head|title)\b[^>]*>[\s\S]*?<\/\1>/gi, '');
   // Links: "text <href>" unless the text already is the URL (or mailto target).
   s = s.replace(/<a\b([^>]*)>([\s\S]*?)<\/a>/gi, (_full, attrs: string, inner: string) => {
     const hrefMatch = attrs.match(/\shref\s*=\s*("([^"]*)"|'([^']*)'|([^\s>]+))/i);
@@ -155,8 +155,8 @@ function blocksToPlainText(html: string, mailMarkup: boolean): string {
     if (!href) return inner;
     const normalizedHref = href.replace(/^mailto:/i, '');
     // Decoded as an attribute value, where "&copy=2" is a parameter, and
-    // escaped so the pass over the text below reads it back unchanged.
-    const target = decodeCharacterReferences(href, true).replace(/&/g, '&amp;');
+    // escaped so the passes over tags and text below leave it unchanged.
+    const target = escapeHtml(decodeCharacterReferences(href, true));
     if (!text || text === href) return target;
     if (text === normalizedHref) return text;
     // A mention: a mailto: link reading "@Name" is "@Name" in the text part,

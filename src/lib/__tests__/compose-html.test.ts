@@ -97,6 +97,8 @@ describe('htmlToPlainText', () => {
 
   it('leaves out comments with their content', () => {
     expect(htmlToPlainText('<!--[if gte mso 9]><xml><o:PixelsPerInch>96</o:PixelsPerInch></xml><![endif]--><p>Hi</p>')).toBe('Hi');
+    expect(htmlToPlainText('<!--><p>one</p><!-- x --><p>two</p>')).toBe('one\n\ntwo');
+    expect(htmlToPlainText('<!--[if !mso]><!--><p>shown</p><!--<![endif]-->')).toBe('shown');
   });
 
   it('converts <br> to newline', () => {
@@ -201,6 +203,7 @@ describe('htmlToPlainText links', () => {
   it('keeps the parameters of a link target', () => {
     expect(htmlToPlainText('<a href="https://x.y/?a=1&amp;b=2&copy=3">Open</a>')).toBe('Open <https://x.y/?a=1&b=2&copy=3>');
     expect(htmlToPlainText('<a href="https://x.y/?a=1&copy=3">https://x.y/?a=1&copy=3</a>')).toBe('https://x.y/?a=1&copy=3');
+    expect(htmlToPlainText('<a href="https://x.y/?q=&lt;b&gt;c">Open</a>')).toBe('Open <https://x.y/?q=<b>c>');
   });
 
   it('keeps a bare URL link as the URL only', () => {
