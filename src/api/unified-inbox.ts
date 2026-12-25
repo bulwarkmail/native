@@ -271,7 +271,15 @@ async function entryFor(accountId: string): Promise<AccountEntry> {
     const entry: AccountEntry = {
       accountId,
       live: true,
-      transport: { post: async (calls) => (await jmapClient.request(calls)).methodResponses as MethodResponses },
+      transport: {
+        post: async (calls) => {
+          // The client can go to another account while a list loads or a folder
+          // is emptied, and the ids in `calls` are this one's: from then on it
+          // is read like every other account of the view.
+          if (!isLiveAccount(accountId)) return (await entryFor(accountId)).transport.post(calls);
+          return (await jmapClient.request(calls)).methodResponses as MethodResponses;
+        },
+      },
       primaryJmapId: jmapClient.accountId,
       shared: jmapClient.getSharedMailAccounts(),
       discoveredAt: Date.now(),
