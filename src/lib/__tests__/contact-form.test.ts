@@ -366,6 +366,28 @@ describe('contact form save keeps what the form does not show', () => {
     });
   });
 
+  it('keeps the name parts the form does not show when the name is edited', () => {
+    const card: ContactCard = {
+      ...rich,
+      name: {
+        components: [
+          { kind: 'given', value: 'Jon' }, { kind: 'given2', value: 'Philip' }, { kind: 'given2', value: 'Paul' },
+          { kind: 'surname', value: 'Garcia' }, { kind: 'surname2', value: 'Lopez' }, { kind: 'credential', value: 'PhD' },
+        ],
+        isOrdered: true,
+      },
+    };
+    const parts = (change: (form: ReturnType<typeof contactToForm>) => void) => {
+      const form = contactToForm(card, []);
+      change(form);
+      return formToPatch(form, card, false, [card]).name?.components?.map((c) => `${c.kind}:${c.value}`);
+    };
+    expect(parts((form) => { form.given = 'John'; }))
+      .toEqual(['given:John', 'given2:Philip', 'given2:Paul', 'surname:Garcia', 'surname2:Lopez', 'credential:PhD']);
+    expect(parts((form) => { form.middle = ''; form.prefix = 'Dr.'; form.suffix = 'Jr.'; }))
+      .toEqual(['title:Dr.', 'given:Jon', 'given2:Paul', 'surname:Garcia', 'surname2:Lopez', 'generation:Jr.', 'credential:PhD']);
+  });
+
   it('clears every pronouns entry when the field is emptied', () => {
     expect(edit((form) => { form.pronouns = ''; })).toEqual({ speakToAs: null });
   });
