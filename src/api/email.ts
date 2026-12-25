@@ -2475,6 +2475,7 @@ async function listScheduledEmailsIn(accountId: string): Promise<ScheduledEmail[
 // the submission (see `ScheduledEmail.accountId`).
 export async function cancelScheduledSend(emailSubmissionId: string, accountIdOverride?: string): Promise<void> {
   const accountId = accountIdOverride ?? jmapClient.accountId;
+  const login = servedLoginOf(jmapClient);
   const res = await jmapClient.request(
     [['EmailSubmission/set', {
       accountId,
@@ -2494,7 +2495,7 @@ export async function cancelScheduledSend(emailSubmissionId: string, accountIdOv
   // limit. It goes in a request of its own, and only once the cancel is
   // confirmed: had the two gone together and the cancel failed, the mail
   // would still be queued with no record left to cancel it through.
-  if (body.updated && emailSubmissionId in body.updated) {
+  if (body.updated && emailSubmissionId in body.updated && servedLoginOf(jmapClient) === login) {
     await destroyEmailSubmissions([emailSubmissionId], accountId);
   }
 }

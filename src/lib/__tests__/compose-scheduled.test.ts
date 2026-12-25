@@ -70,6 +70,15 @@ describe('Cancel send of a scheduled message', () => {
     await expect(cancelScheduledToDrafts(item, MAILBOXES, 'own')).resolves.toEqual({ inDrafts: false, moveError });
   });
 
+  it('leaves the cancelled message in Sent once another account is open', async () => {
+    const moveError = new Error('The account was switched before this finished');
+    const item = { accountId: 'own', emailSubmissionId: 'sub-1', emailId: 'mail-1' };
+    await expect(cancelScheduledToDrafts(item, MAILBOXES, 'own', () => { throw moveError; }))
+      .resolves.toEqual({ inDrafts: false, moveError });
+    expect(api.cancelScheduledSend).toHaveBeenCalledTimes(1);
+    expect(api.restoreEmailToDraft).not.toHaveBeenCalled();
+  });
+
   it('names the own account as no override', () => {
     expect(scheduledAccountOverride({ accountId: 'own' }, 'own')).toBeUndefined();
     expect(scheduledAccountOverride({ accountId: 'team' }, 'own')).toBe('team');

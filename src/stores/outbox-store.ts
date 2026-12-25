@@ -691,7 +691,7 @@ export const useOutboxStore = create<OutboxState>((set, get) => ({
           stay();
           try {
             if (opts?.keepAsDraft) {
-              const { inDrafts } = await cancelScheduledToDrafts(found, mailboxes, jmapClient.accountId);
+              const { inDrafts } = await cancelScheduledToDrafts(found, mailboxes, jmapClient.accountId, stay);
               void notifySendCancelled(inDrafts ? 'drafts' : 'notMoved');
             } else {
               await cancelScheduledSend(found.emailSubmissionId, found.accountId);
