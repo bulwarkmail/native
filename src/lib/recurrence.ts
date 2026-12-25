@@ -266,6 +266,12 @@ export function editorValueFromRule(
   };
 }
 
+/** The number a field of the editor holds as typed, kept within its range; an empty one counts as `min`. */
+export function numberFromField(text: string, min: number, max: number): number {
+  const n = parseInt(text, 10);
+  return Number.isFinite(n) ? Math.min(max, Math.max(min, n)) : min;
+}
+
 /** Build the JSCalendar rule the editor state describes. */
 export function buildRuleFromEditorValue(
   value: RecurrenceEditorValue,

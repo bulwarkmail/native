@@ -19,6 +19,7 @@ import {
   editorValueFromRule,
   monthName,
   nthLabel,
+  numberFromField,
   weekdayName,
   type EditorFrequency,
   type EndsMode,
@@ -93,17 +94,22 @@ function NumberInput({
   const c = useColors();
   const styles = React.useMemo(() => makeStyles(c), [c]);
   const [text, setText] = React.useState(String(value));
-  React.useEffect(() => setText(String(value)), [value]);
+  // A text that stands for the value stays as typed: an empty field, or one
+  // out of range, is only filled in when the editing ends.
+  React.useEffect(
+    () => setText((typed) => (numberFromField(typed, min, max) === value ? typed : String(value))),
+    [value, min, max],
+  );
   return (
     <TextInput
       value={text}
-      onChangeText={setText}
-      onEndEditing={() => {
-        const n = parseInt(text, 10);
-        const clamped = Number.isFinite(n) ? Math.min(max, Math.max(min, n)) : min;
-        setText(String(clamped));
-        onChange(clamped);
+      // Reported while typing: Done can be tapped with the keyboard up,
+      // which does not end the editing first.
+      onChangeText={(typed) => {
+        setText(typed);
+        onChange(numberFromField(typed, min, max));
       }}
+      onEndEditing={() => setText(String(numberFromField(text, min, max)))}
       keyboardType="number-pad"
       style={styles.numberInput}
       accessibilityLabel={accessibilityLabel}
