@@ -22,12 +22,14 @@ vi.mock('../../MoveSheet', () => ({ MoveSheet: 'MoveSheet' }));
 vi.mock('../../../lib/sheet-bottom-inset', () => ({ useModalKeyboardPadding: () => 0 }));
 vi.mock('../../../lib/sieve/retroactive-run', () => ({ executeRetroPlan: vi.fn() }));
 vi.mock('../../../api/jmap-client', () => ({ jmapClient: { accountId: 'own' } }));
+const draft = vi.hoisted(() => ({ dirty: false }));
 vi.mock('../use-rule-editor', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../use-rule-editor')>();
   return {
     ...actual,
     useRuleEditor: (options: Parameters<typeof actual.useRuleEditor>[0]) => ({
       ...actual.useRuleEditor(options),
+      dirty: draft.dirty,
       applyOptions: [
         { value: 'new', label: 'New mail only', disabled: false },
         { value: 'all', label: 'New mail and all mail (7)', disabled: false },
@@ -37,6 +39,7 @@ vi.mock('../use-rule-editor', async (importOriginal) => {
   };
 });
 
+import { Alert } from 'react-native';
 import { byLabel, byTestId, findAll, render, renderHook, textOf, type HostNode } from '../../email/structured-mail/__tests__/render-native';
 import { RuleEditorSheet } from '../RuleEditorSheet';
 import { useKeywordsStore } from '../../../stores/keywords-store';
@@ -139,6 +142,24 @@ describe('the rule editor on a phone', () => {
     const save = findAll(tree, (n) => n.type === 'Text' && textOf(n) === 'Save');
     expect(save.length).toBeGreaterThan(0);
     expect(findAll(scroll, (n) => n === save[0])).toHaveLength(0);
+  });
+
+  it('asks before the Back button drops changes', () => {
+    const onClose = vi.fn();
+    const back = (dirty: boolean) => {
+      draft.dirty = dirty;
+      const tree = render(createElement(RuleEditorSheet, { visible: true, rule, mailboxes: [], onSave: vi.fn(), onClose }));
+      draft.dirty = false;
+      findAll(tree, (n) => n.type === 'Modal' && !!n.props.visible)[0].props.onRequestClose();
+    };
+    vi.mocked(Alert.alert).mockClear();
+    back(true);
+    expect(onClose).not.toHaveBeenCalled();
+    expect(Alert.alert).toHaveBeenCalledTimes(1);
+
+    back(false);
+    expect(onClose).toHaveBeenCalledTimes(1);
+    expect(Alert.alert).toHaveBeenCalledTimes(1);
   });
 
   it('makes room for the keyboard', () => {

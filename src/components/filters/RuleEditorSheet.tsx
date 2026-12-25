@@ -62,23 +62,27 @@ export function RuleEditorSheet({ visible, onClose, ...props }: RuleEditorSheetP
   const c = useColors();
   const styles = useMemo(() => makeStyles(c), [c]);
   const key = `${props.rule?.id ?? 'new'}:${props.initialRule?.id ?? ''}`;
+  // The body knows whether there are changes to ask about.
+  const requestClose = useRef(onClose);
   return (
     <SafeAreaModal
       supportedOrientations={MODAL_ORIENTATIONS}
       visible={visible}
       animationType="slide"
       presentationStyle={Platform.OS === 'ios' ? 'fullScreen' : undefined}
-      onRequestClose={onClose}
+      onRequestClose={() => requestClose.current()}
       statusBarTranslucent
     >
       <SafeAreaView style={styles.container} edges={['top', 'bottom']}>
-        {visible && <RuleEditorBody key={key} {...props} onClose={onClose} />}
+        {visible && <RuleEditorBody key={key} {...props} onClose={onClose} requestCloseRef={requestClose} />}
       </SafeAreaView>
     </SafeAreaModal>
   );
 }
 
-function RuleEditorBody(props: Omit<RuleEditorSheetProps, 'visible'>) {
+function RuleEditorBody({ requestCloseRef, ...props }: Omit<RuleEditorSheetProps, 'visible'> & {
+  requestCloseRef: React.RefObject<() => void>;
+}) {
   const { onClose, onDelete, mailboxes } = props;
   const c = useColors();
   const styles = useMemo(() => makeStyles(c), [c]);
@@ -120,6 +124,7 @@ function RuleEditorBody(props: Omit<RuleEditorSheetProps, 'visible'>) {
       { cancelable: true },
     );
   };
+  requestCloseRef.current = requestClose;
 
   const choose = <T extends string>(title: string, options: Choice<T>[], selected: T, onPick: (value: T) => void) =>
     setPicker({ title, options, selected, onPick: onPick as (value: string) => void });
