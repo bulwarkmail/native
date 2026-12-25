@@ -4,6 +4,7 @@ import type { Attachment, Email } from '../../api/types';
 import { pickEmailBody } from '../../lib/email-body';
 import { fetchBlobBytes, bytesToBase64 } from '../../lib/email-export';
 import { isRfc822Attachment, isTnefAttachment } from '../../lib/attachment-display';
+import { inlineCidParts } from '../../lib/cid-inline';
 import { parseTnef } from '../../lib/tnef';
 import { isEmptyHtmlBody, sniffImageMime } from '../../lib/email-html';
 import { shownName } from '../../lib/bidi';
@@ -79,17 +80,17 @@ export async function emlPreviewFromBytes(bytes: Uint8Array): Promise<EmlPreview
 }
 
 function unwrapParsed(parsed: ParsedEmail): UnwrappedMessage {
-  let html = parsed.html ?? null;
   const text = parsed.text ?? null;
+  const parts = (parsed.attachments ?? []).map((att) => ({ ...att, data: toBytes(att.content) }));
+  const { html, embedded } = inlineCidParts(
+    parsed.html ?? '',
+    parts,
+    ({ data, mimeType }) => `data:${sniffImageMime(data, mimeType)};base64,${bytesToBase64(data)}`,
+  );
   const attachments: ExtractedAttachment[] = [];
-  for (const att of parsed.attachments ?? []) {
-    const data = toBytes(att.content);
-    const cid = att.contentId?.replace(/^<|>$/g, '');
-    if (cid && html && html.includes(`cid:${cid}`)) {
-      const mime = sniffImageMime(data, att.mimeType);
-      html = html.split(`cid:${cid}`).join(`data:${mime};base64,${bytesToBase64(data)}`);
-      if (att.disposition === 'inline') continue;
-    }
+  for (const att of parts) {
+    if (embedded.has(att) && att.disposition === 'inline') continue;
+    const { data } = att;
     attachments.push({
       name: att.filename || 'attachment',
       type: att.mimeType || 'application/octet-stream',
@@ -97,7 +98,7 @@ function unwrapParsed(parsed: ParsedEmail): UnwrappedMessage {
       bytes: data,
     });
   }
-  return { html, text, attachments };
+  return { html: html || null, text, attachments };
 }
 
 /**
