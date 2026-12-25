@@ -370,6 +370,28 @@ describe('shareToDeepLink', () => {
       kind: 'compose', to: [{ email: 'alice+news@partner.example' }], cc: [], subject: undefined,
     });
   });
+
+  it('addresses the message to the recipients the sharing app named', () => {
+    expect(shareToDeepLink({
+      text: 'The invoice',
+      subject: 'October',
+      to: ['Ada Lovelace <ada@example.org>', 'not an address'],
+      cc: ['bea@example.org, carl@example.org'],
+      bcc: ['dora@example.org'],
+      uris: ['content://files.example/1'],
+    })).toEqual({
+      kind: 'compose',
+      to: [{ name: 'Ada Lovelace', email: 'ada@example.org' }],
+      cc: [{ email: 'bea@example.org' }, { email: 'carl@example.org' }],
+      bcc: [{ email: 'dora@example.org' }],
+      subject: 'October',
+      body: 'The invoice',
+    });
+    // Without any, a shared address still becomes the recipient.
+    expect(shareToDeepLink({ text: 'a@b.co', to: [], cc: [], bcc: [] })).toEqual({
+      kind: 'compose', to: [{ email: 'a@b.co' }], cc: [], subject: undefined,
+    });
+  });
 });
 
 describe('sign-in links', () => {

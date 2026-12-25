@@ -774,6 +774,8 @@ export default function App() {
           if (!ready || cancelled) return;
           navigationRef.navigate('Compose', {
             prefillTo: link.to,
+            prefillCc: link.cc.length > 0 ? link.cc : undefined,
+            prefillBcc: link.bcc?.length ? link.bcc : undefined,
             prefillSubject: link.subject,
             prefillBody: link.body,
             prefillAttachments: shareAttachments(share),
