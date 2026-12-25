@@ -724,6 +724,27 @@ describe('email operations', () => {
       expect(folder).toEqual([]);
     });
 
+    it('names the refusal once the rest of the folder is gone', async () => {
+      const refuseM1 = (gone: 'destroyed' | 'updated') => mockRequest.mockImplementation(async (calls: Call[]) => ({
+        methodResponses: calls.map(([name, args, id]) => {
+          const page = folder.slice(0, 2);
+          if (name === 'Email/query') return [name, { ids: page }, id];
+          const done = (args.update ? Object.keys(args.update) : page).filter((m) => m !== 'm1');
+          folder = folder.filter((m) => !done.includes(m));
+          return gone === 'destroyed'
+            ? [name, { destroyed: done, notDestroyed: { m1: { type: 'forbidden' } } }, id]
+            : [name, { updated: Object.fromEntries(done.map((m) => [m, null])), notUpdated: { m1: { type: 'forbidden' } } }, id];
+        }),
+      }));
+      refuseM1('destroyed');
+      await expect(emptyMailbox('trash')).rejects.toMatchObject({ type: 'forbidden' });
+      expect(folder).toEqual(['m1']);
+      folder = ['m1', 'm2', 'm3'];
+      refuseM1('updated');
+      await expect(moveMailboxEmailsToTrash('box', 'trash')).rejects.toMatchObject({ type: 'forbidden' });
+      expect(folder).toEqual(['m1']);
+    });
+
     it('stops emptying once another login is active', async () => {
       serve(() => { client.username = 'other@example.com'; });
       await expect(emptyMailbox('trash')).rejects.toMatchObject({ name: 'LoginSwitchedError' });

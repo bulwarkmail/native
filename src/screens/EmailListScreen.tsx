@@ -1648,9 +1648,10 @@ export default function EmailListScreen({
           onPress: () => {
             setEmptying(true);
             void apiEmptyMailbox(currentMailbox.originalId ?? currentMailbox.id, currentOwnerAccountId)
-              .then(async () => {
+              // Also after a refusal: the rest of the folder is gone.
+              .finally(async () => {
                 clearSelection();
-                await Promise.all([refreshEmails(), fetchMailboxes()]);
+                await Promise.allSettled([refreshEmails(), fetchMailboxes()]);
               })
               .catch((err: unknown) => {
                 Alert.alert(

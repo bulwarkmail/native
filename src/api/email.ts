@@ -515,14 +515,16 @@ export async function deleteMailbox(
  * at most `maxObjectsInSet`. Never gates on `Email/query.total`: it is only
  * guaranteed with `calculateTotal`, and Stalwart omits it otherwise, which
  * used to stop after the first batch (#711); nor on a short page, as a server
- * may give fewer ids than asked for. Returns the number destroyed. Stops with
- * LoginSwitchedError once another login is active.
+ * may give fewer ids than asked for. Returns the number destroyed. Throws the
+ * first refusal once the rest is gone: a refused message stays in the folder.
+ * Stops with LoginSwitchedError once another login is active.
  */
 export async function emptyMailbox(mailboxId: string, accountIdOverride?: string): Promise<number> {
   const login = signedInLogin();
   const accountId = accountIdOverride ?? jmapClient.accountId;
   const batchSize = Math.min(500, maxInSet());
   let totalDestroyed = 0;
+  let refusal: unknown = null;
   for (;;) {
     assertSignedIn(login);
     const res = await jmapClient.request([
@@ -534,17 +536,24 @@ export async function emptyMailbox(mailboxId: string, accountIdOverride?: string
     const found: string[] = (query.ids as string[]) ?? [];
     const destroyed = ((set.destroyed as string[] | undefined) ?? []).length;
     totalDestroyed += destroyed;
+    try {
+      assertEmailsDestroyed(set);
+    } catch (err) {
+      refusal ??= err;
+    }
     // Nothing left, or the server refused everything in this batch (missing
     // permission, immutable mail) - stop instead of looping on the same ids.
     if (found.length === 0 || destroyed === 0) break;
   }
+  if (refusal) throw refusal;
   return totalDestroyed;
 }
 
 /**
  * Move every message in a user-created folder to Trash in batches of at most
  * `maxObjectsInSet`. Never gates on `Email/query.total` (#711). Returns the
- * number moved. Stops with LoginSwitchedError once another login is active.
+ * number moved. Throws the first refusal once the rest is moved, and stops
+ * with LoginSwitchedError once another login is active.
  */
 export async function moveMailboxEmailsToTrash(
   mailboxId: string,
@@ -555,6 +564,7 @@ export async function moveMailboxEmailsToTrash(
   const accountId = accountIdOverride ?? jmapClient.accountId;
   const batchSize = Math.min(500, maxInSet());
   let totalMoved = 0;
+  let refusal: unknown = null;
   for (;;) {
     assertSignedIn(login);
     const queryRes = await jmapClient.request([
@@ -568,8 +578,18 @@ export async function moveMailboxEmailsToTrash(
     const set = requireMethodResult(setRes, '0', 'Email/set');
     const moved = Object.keys((set.updated as Record<string, unknown> | undefined) ?? {}).length;
     totalMoved += moved;
+    // A message deleted elsewhere since the query is out of the folder too.
+    const kept = Object.entries((set.notUpdated ?? {}) as Record<string, { type?: string }>)
+      .filter(([, err]) => err?.type !== 'notFound')
+      .map(([id]) => id);
+    try {
+      assertSetResult(set, kept, 'email');
+    } catch (err) {
+      refusal ??= err;
+    }
     if (moved === 0) break;
   }
+  if (refusal) throw refusal;
   return totalMoved;
 }
 
