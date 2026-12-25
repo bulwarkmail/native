@@ -79,6 +79,18 @@ describe('vacation-store account scoping', () => {
     expect(api.setVacationResponse).toHaveBeenCalledWith({ subject: 'Closed' }, 'team');
   });
 
+  it('drops a responder that arrives after the store was reset for another login', async () => {
+    let answer!: (value: vacation.VacationResponse) => void;
+    api.getVacationResponse.mockReturnValueOnce(new Promise((resolve) => { answer = resolve; }));
+    const loading = useVacationStore.getState().fetch();
+
+    useVacationStore.getState().reset();
+    answer(responder({ isEnabled: true, subject: 'Away' }));
+    await loading;
+
+    expect(useVacationStore.getState()).toMatchObject({ hasLoaded: false, isEnabled: false, subject: '' });
+  });
+
   it('does not show the previous account\'s responder while another one loads', async () => {
     api.getVacationResponse.mockResolvedValueOnce(responder({ isEnabled: true, subject: 'Mine' }));
     await useVacationStore.getState().fetch();

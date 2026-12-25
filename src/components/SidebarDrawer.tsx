@@ -52,7 +52,8 @@ import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import type { RootStackParamList } from '../navigation/types';
 import type { Mailbox } from '../api/types';
 import { MODAL_ORIENTATIONS } from '../lib/modal-orientations';
-import { confirmSignOut } from '../lib/sign-out-confirm';
+import { confirmSignOut, withUnsentWarning } from '../lib/sign-out-confirm';
+import { unsentWorkOf } from '../lib/unsent-work';
 import { SafeAreaModal } from './SafeAreaModal';
 import { VacationDrawerBanner } from './VacationDrawerBanner';
 import { DrawerPanel } from './DrawerPanel';
@@ -1004,11 +1005,12 @@ export default function SidebarDrawer({ visible, onClose, docked = false, openAc
     return email && accountDisplayName !== email ? email : '';
   }, [accountDisplayName, accountEmailFull, activeAccount, accounts, needsServerLine]);
 
-  const confirmRemoveAccount = (acc: { id: string; email: string; username: string }) => {
+  const confirmRemoveAccount = async (acc: { id: string; email: string; username: string }) => {
     const label = acc.email || acc.username;
+    const unsent = await unsentWorkOf([acc.id]);
     Alert.alert(
       t('sidebar.remove_account', 'Remove account'),
-      t('sidebar.remove_account_confirm', `Remove ${label} from this device? You can add it back later.`, { account: label }),
+      withUnsentWarning(t, t('sidebar.remove_account_confirm', `Remove ${label} from this device? You can add it back later.`, { account: label }), unsent),
       [
         { text: t('common.cancel', 'Cancel'), style: 'cancel' },
         {
@@ -1216,7 +1218,9 @@ export default function SidebarDrawer({ visible, onClose, docked = false, openAc
               ]}
               onPress={() => {
                 setAccountMenuOpen(false);
-                confirmSignOut(t, { account: accountEmailFull || undefined }, () => { onClose(); void logout(); });
+                void unsentWorkOf(activeAccountId ? [activeAccountId] : []).then((unsent) => {
+                  confirmSignOut(t, { account: accountEmailFull || undefined, unsent }, () => { onClose(); void logout(); });
+                });
               }}
             >
               <LogOut size={16} color={c.textSecondary} />
@@ -1232,7 +1236,9 @@ export default function SidebarDrawer({ visible, onClose, docked = false, openAc
                 ]}
                 onPress={() => {
                   setAccountMenuOpen(false);
-                  confirmSignOut(t, { all: true }, () => { onClose(); void logoutAll(); });
+                  void unsentWorkOf(accounts.map((a) => a.id)).then((unsent) => {
+                    confirmSignOut(t, { all: true, unsent }, () => { onClose(); void logoutAll(); });
+                  });
                 }}
               >
                 <LogOut size={16} color={c.error} />

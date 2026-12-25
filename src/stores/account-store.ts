@@ -197,6 +197,21 @@ export const useAccountStore = create<AccountState>()(
   ),
 );
 
+/**
+ * Resolves once the registry was read from storage. It waits for the read
+ * under way: a second one could put an older registry over a change made
+ * right after the first.
+ */
+export function accountsLoaded(): Promise<void> {
+  if (useAccountStore.persist.hasHydrated()) return Promise.resolve();
+  return new Promise((resolve) => {
+    const off = useAccountStore.persist.onFinishHydration(() => {
+      off();
+      resolve();
+    });
+  });
+}
+
 // generateAccountId keeps the ids accounts were signed in under, which it
 // reads from the registry (see lib/account-utils).
 setKnownAccounts(useAccountStore.getState().accounts);

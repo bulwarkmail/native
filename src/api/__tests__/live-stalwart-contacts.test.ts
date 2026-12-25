@@ -205,7 +205,7 @@ live('live Stalwart: contacts and filters (0.16 and 1.0)', () => {
       createdCards.push(one.id, two.id);
       await useContactsStore.getState().fetchContacts();
 
-      const ids = await useContactsStore.getState().removeKeyword(tag);
+      const { ids } = await useContactsStore.getState().removeKeyword(tag);
       expect(ids.sort()).toEqual([one.id, two.id].sort());
       expect((await getContact(one.id))?.keywords ?? {}).toEqual({ keep: true });
       expect((await getContact(two.id))?.keywords?.[tag]).toBeFalsy();

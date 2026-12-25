@@ -130,6 +130,8 @@ import type { JMAPSession } from '../../api/types';
 import { AuthenticationError, NetworkError, jmapClient } from '../../api/jmap-client';
 import { forgetRefreshRotations } from '../../lib/oauth';
 import { clearAppCookies } from '../../lib/app-cookies';
+import { rescueDraft, rescuedDrafts } from '../../lib/compose-rescue';
+import { unsentWorkOf } from '../../lib/unsent-work';
 import { releaseDeviceSyncBeforeSignOut } from '../../device-sync/app/lifecycle';
 import {
   forgetActivity,
@@ -145,6 +147,8 @@ import { useAccountStore } from '../account-store';
 import { useAuthStore } from '../auth-store';
 import { useEmailStore } from '../email-store';
 import { useOutboxStore } from '../outbox-store';
+import { useOfflineCacheStore } from '../offline-cache-store';
+import { useVacationStore } from '../vacation-store';
 import { useSearchHistoryStore } from '../search-history-store';
 import { useCalendarSubscriptionsStore, type CalendarSubscription } from '../calendar-subscriptions-store';
 
@@ -393,6 +397,107 @@ describe('what a sign-out leaves behind', () => {
     expect(clearAccountSpy).toHaveBeenCalledWith(B);
     expect(useAccountStore.getState().accounts.map((a) => a.id)).toEqual([A]);
     clearAccountSpy.mockRestore();
+  });
+});
+
+describe('the out-of-office reply of an account that signs out', () => {
+  it.each(['logout', 'logoutAll'] as const)('is not shown after %s', async (signOut) => {
+    await signedIn(A);
+    useVacationStore.setState({ hasLoaded: true, isEnabled: true, subject: 'Away' });
+
+    await useAuthStore.getState()[signOut]();
+
+    expect(useVacationStore.getState()).toMatchObject({ hasLoaded: false, isEnabled: false, subject: '' });
+  });
+});
+
+describe('the offline mail of an account that signs out', () => {
+  const offline = () => useOfflineCacheStore.getState();
+  const storedFor = async (id: string) =>
+    (await AsyncStorage.getAllKeys()).filter((key) => key.startsWith('webmail:offline-cache:') && key.includes(id));
+
+  async function keepsMail(...ids: string[]): Promise<void> {
+    for (const id of ids) {
+      await offline().setAccount(id);
+      await offline().put({ id: 'm1', receivedAt: '2026-01-01T00:00:00Z' } as never, 10);
+      offline().setChoice(id, { days: 7 });
+    }
+    await offline().setAccount(client.served);
+    await settle();
+  }
+
+  it('goes when the active account signs out, and the next one keeps its own', async () => {
+    await signedIn(A, B);
+    await keepsMail(A, B);
+    expect(await storedFor(A)).toHaveLength(2);
+
+    await useAuthStore.getState().logout();
+    await settle();
+
+    expect(await storedFor(A)).toEqual([]);
+    expect(offline().choices[A]).toBeUndefined();
+    expect(await storedFor(B)).toHaveLength(2);
+    expect(offline().choices[B]).toEqual({ days: 7 });
+  });
+
+  it('goes when another account is removed', async () => {
+    await signedIn(A, B);
+    await keepsMail(A, B);
+
+    await useAuthStore.getState().removeAccount(B);
+
+    expect(await storedFor(B)).toEqual([]);
+    expect(await storedFor(A)).toHaveLength(2);
+  });
+
+  it('goes for every account when all sign out', async () => {
+    await signedIn(A, B);
+    await keepsMail(A, B);
+
+    await useAuthStore.getState().logoutAll();
+
+    expect([...await storedFor(A), ...await storedFor(B)]).toEqual([]);
+    expect(offline().choices).toEqual({});
+  });
+});
+
+describe('what was not sent yet when everyone signs out', () => {
+  const unsent = async (id: string) => {
+    await useOutboxStore.getState().setAccount(id);
+    const queued = useOutboxStore.getState().entries.length;
+    await useOutboxStore.getState().setAccount(null);
+    return { queued, drafts: (await rescuedDrafts(id)).length };
+  };
+
+  async function leaveUnsent(...ids: string[]): Promise<void> {
+    for (const id of ids) {
+      await useOutboxStore.getState().setAccount(id);
+      useOutboxStore.getState().enqueue({ kind: 'destroy', emailId: 'm1' });
+      await rescueDraft(id, { id: 'c1', savedAt: 0, outgoing: {} as never, draftsMailboxId: 'd' });
+    }
+    await useOutboxStore.getState().setAccount(client.served);
+  }
+
+  it('is dropped for every account when the user signs out', async () => {
+    await signedIn(A, B);
+    await leaveUnsent(A, B);
+    // What the sign-out dialog warns of.
+    expect(await unsentWorkOf([A, B])).toEqual({ messages: 2, changes: 2 });
+
+    await useAuthStore.getState().logoutAll();
+
+    expect(await unsent(A)).toEqual({ queued: 0, drafts: 0 });
+    expect(await unsent(B)).toEqual({ queued: 0, drafts: 0 });
+  });
+
+  it('waits for the next sign-in when a session limit signs out', async () => {
+    await signedIn(A, B);
+    await leaveUnsent(A, B);
+
+    await useAuthStore.getState().logoutAll({ keepUnsent: true });
+
+    expect(await unsent(A)).toEqual({ queued: 1, drafts: 1 });
+    expect(await unsent(B)).toEqual({ queued: 1, drafts: 1 });
   });
 });
 

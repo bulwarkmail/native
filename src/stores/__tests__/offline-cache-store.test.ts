@@ -90,6 +90,16 @@ describe('buckets that change under a write or a read', () => {
     expect(await useOfflineCacheStore.getState().get('e1')).toBeNull();
     expect(await AsyncStorage.getItem(indexKey(OTHER))).toBeNull();
   });
+
+  it('leaves no body behind that a put was still writing when the account was put away', async () => {
+    await useOfflineCacheStore.getState().setAccount(OTHER);
+
+    const putting = useOfflineCacheStore.getState().put(body('e1'), 100);
+    await useOfflineCacheStore.getState().setAccount(null);
+    await putting;
+
+    expect(await AsyncStorage.getItem(entryKey(OTHER, 'e1'))).toBeNull();
+  });
 });
 
 describe('index writes', () => {

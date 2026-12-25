@@ -174,8 +174,9 @@ export default function ContactsSidebarDrawer({ visible, onClose }: Props) {
     if (renameBusy) return;
     setRenameBusy(true);
     let ids: string[];
+    let failed: string[];
     try {
-      ids = await removeKeyword(keyword);
+      ({ ids, failed } = await removeKeyword(keyword));
       setRenaming(null);
     } catch {
       toast.error(t('contacts.category_delete_failed', "Couldn't delete the category"));
@@ -183,14 +184,21 @@ export default function ContactsSidebarDrawer({ visible, onClose }: Props) {
     } finally {
       setRenameBusy(false);
     }
-    toast.success(t('contacts.category_deleted', 'Category "{name}" deleted', { name: keyword }), {
-      action: {
-        label: t('contacts.undo', 'Undo'),
-        onPress: () => {
-          void addKeyword(keyword, ids).catch(() => toast.error(t('contacts.toast.error_update', 'Failed to update contact')));
-        },
+    const undo = {
+      label: t('contacts.undo', 'Undo'),
+      onPress: () => {
+        void addKeyword(keyword, ids).catch(() => toast.error(t('contacts.toast.error_update', 'Failed to update contact')));
       },
-    });
+    };
+    if (failed.length > 0) {
+      // A contact that can't be changed kept it.
+      toast.error(t('contacts.category_delete_failed', "Couldn't delete the category"), {
+        message: `${t('contacts.toast.error_update', 'Failed to update contact')}: ${failed.join(', ')}`,
+        ...(ids.length > 0 ? { action: undo } : {}),
+      });
+      return;
+    }
+    toast.success(t('contacts.category_deleted', 'Category "{name}" deleted', { name: keyword }), { action: undo });
   };
 
   const renderBook = (book: AddressBook & { count: number }) => (

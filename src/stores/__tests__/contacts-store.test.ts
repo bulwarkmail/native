@@ -58,6 +58,8 @@ vi.mock('../../api/blob', () => ({
   getBlobsAsBase64: vi.fn(),
 }));
 
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { useAccountStore } from '../account-store';
 import * as contactsApi from '../../api/contacts';
 import * as blobApi from '../../api/blob';
 import * as filesApi from '../../api/files';
@@ -183,6 +185,44 @@ describe('contacts-store', () => {
       resolveBooks([]);
       await Promise.all([books, contacts]);
       expect(order).toEqual(['books-resolved', 'contacts']);
+    });
+  });
+
+  describe('a change while the list loads', () => {
+    // A load whose answer was read before the change, then one read after it.
+    function loading(before: ContactCard[], after: ContactCard[]) {
+      let answer: () => void = () => {};
+      mockGetAllContacts
+        .mockReturnValueOnce(new Promise((r) => { answer = () => r(before); }))
+        .mockResolvedValueOnce(after);
+      const done = useContactsStore.getState().fetchContacts();
+      return { finish: async () => { answer(); await done; } };
+    }
+    beforeEach(() => {
+      useContactsStore.setState({ addressBooks: [{ id: 'ab-1', name: 'Personal' } as AddressBook], contacts: [card('c1')] });
+    });
+
+    it('is loaded after it when it comes from the server', async () => {
+      const load = loading([card('c1')], [card('c1'), card('c2')]);
+      const change = useContactsStore.getState().handleStateChange({
+        '@type': 'StateChange', changed: { 'acc-1': { ContactCard: 's2' } },
+      });
+      await load.finish();
+      await change;
+      expect(useContactsStore.getState().contacts.map((c) => c.id)).toEqual(['c1', 'c2']);
+      expect(mockGetAllContacts).toHaveBeenCalledTimes(2);
+    });
+
+    it('keeps a contact created here in the list', async () => {
+      const load = loading([card('c1')], [card('c1'), card('c2')]);
+      mockCreateContact.mockResolvedValueOnce(card('c2'));
+      await useContactsStore.getState().createContact({}, 'ab-1');
+      const seen: string[][] = [];
+      const off = useContactsStore.subscribe((s) => { seen.push(s.contacts.map((c) => c.id)); });
+      await load.finish();
+      off();
+      expect(seen.every((ids) => ids.includes('c2'))).toBe(true);
+      expect(mockGetAllContacts).toHaveBeenCalledTimes(2);
     });
   });
 
@@ -405,6 +445,7 @@ describe('contacts-store', () => {
         ],
         contacts: [card('c1', { media: { photo: { blobId: 'b-photo', kind: 'photo', mediaType: 'image/jpeg' } } })],
       });
+      mockGetMedia.mockResolvedValueOnce({ photo: { blobId: 'b-photo', kind: 'photo', mediaType: 'image/jpeg' } });
       mockFetchBlob.mockResolvedValue(new Uint8Array([0xff, 0xd8]).buffer);
       mockCreateContact.mockResolvedValue({ id: 'c9', addressBookIds: { ab: true } });
       mockDeleteContacts.mockResolvedValue(['c1']);
@@ -416,6 +457,27 @@ describe('contacts-store', () => {
         photo: { kind: 'photo', mediaType: 'image/jpeg', uri: 'data:image/jpeg;base64,/9g=' },
       });
       expect(mockDeleteContacts).toHaveBeenCalledWith(['c1'], undefined);
+    });
+
+    it('moves a card listed from the cache with its photo, and not at all when the photo cannot be read', async () => {
+      useContactsStore.setState({
+        addressBooks: [
+          { id: 'acc-team:ab', originalId: 'ab', name: 'Team', accountId: 'acc-team', accountName: 'Team', isShared: true },
+        ],
+        contacts: [card('c1')],
+      });
+      mockCreateContact.mockResolvedValue({ id: 'c9', addressBookIds: { ab: true } });
+      mockDeleteContacts.mockResolvedValue(['c1']);
+
+      mockGetMedia.mockRejectedValueOnce(new Error('offline'));
+      await expect(useContactsStore.getState().moveContactsToAddressBook(['c1'], 'acc-team:ab')).rejects.toThrow('offline');
+      expect(mockCreateContact).not.toHaveBeenCalled();
+      expect(mockDeleteContacts).not.toHaveBeenCalled();
+
+      const photo = { kind: 'photo', uri: 'data:image/jpeg;base64,/9g=' };
+      mockGetMedia.mockResolvedValueOnce({ photo });
+      await useContactsStore.getState().moveContactsToAddressBook(['c1'], 'acc-team:ab');
+      expect(mockCreateContact.mock.calls[0][0].media).toEqual({ photo });
     });
   });
 
@@ -435,6 +497,22 @@ describe('contacts-store', () => {
       const contacts = useContactsStore.getState().contacts;
       expect(contacts.map((c) => c.id)).toEqual(['c2', 'g1']);
       expect(contacts[1].members).toEqual({ c2: true });
+    });
+
+    it('keeps what changed in the list while the delete was on its way', async () => {
+      useContactsStore.setState({ contacts: [card('c1'), card('c2'), card('c3')] });
+      let deleted: (ids: string[]) => void = () => {};
+      mockDeleteContacts.mockReturnValueOnce(new Promise((r) => { deleted = r; }));
+      const first = useContactsStore.getState().deleteContact('c1');
+
+      mockDeleteContacts.mockResolvedValueOnce(['c2']);
+      await useContactsStore.getState().deleteContact('c2');
+      mockUpdateContact.mockResolvedValue(undefined);
+      await useContactsStore.getState().updateContact('c3', { kind: 'org' });
+      deleted(['c1']);
+      await first;
+
+      expect(useContactsStore.getState().contacts).toEqual([card('c3', { kind: 'org' })]);
     });
   });
 
@@ -676,8 +754,9 @@ describe('contacts-store', () => {
         selectedCategory: { type: 'keyword', keyword: 'Gone' },
       });
       mockUpdateContact.mockResolvedValue(undefined);
-      const ids = await useContactsStore.getState().removeKeyword('Gone');
+      const { ids, failed } = await useContactsStore.getState().removeKeyword('Gone');
       expect(ids).toEqual(['c1', 'c2']);
+      expect(failed).toEqual([]);
       expect(mockUpdateContact).toHaveBeenCalledWith('c1', { keywords: { Keep: true } }, undefined);
       expect(mockUpdateContact).toHaveBeenCalledWith('c2', { keywords: {} }, undefined);
       expect(mockUpdateContact).toHaveBeenCalledTimes(2);
@@ -688,6 +767,22 @@ describe('contacts-store', () => {
       expect(mockUpdateContact).toHaveBeenCalledWith('c1', { keywords: { Keep: true, Gone: true } }, undefined);
       expect(mockUpdateContact).toHaveBeenCalledWith('c2', { keywords: { Gone: true } }, undefined);
       expect(useContactsStore.getState().contacts.find((c) => c.id === 'c3')?.keywords).toEqual({ Other: true });
+    });
+
+    it('goes on past a contact that cannot be changed and names it', async () => {
+      useContactsStore.setState({
+        contacts: [
+          card('c1', { keywords: { Gone: true } }),
+          card('c2', { keywords: { Gone: true }, name: { full: 'Read Only' } }),
+          card('c3', { keywords: { Gone: true } }),
+        ],
+      });
+      mockUpdateContact.mockImplementation(async (id: string) => {
+        if (id === 'c2') throw new Error('forbidden');
+      });
+
+      expect(await useContactsStore.getState().removeKeyword('Gone')).toEqual({ ids: ['c1', 'c3'], failed: ['Read Only'] });
+      expect(useContactsStore.getState().contacts.map((c) => c.keywords)).toEqual([{}, { Gone: true }, {}]);
     });
   });
 
@@ -911,6 +1006,59 @@ describe('an account switch while contacts load or save', () => {
     await expect(run).rejects.toThrow(/account changed/);
     expect(mockCreateContact).toHaveBeenCalledTimes(1);
     expect(useContactsStore.getState().contacts).toEqual([]);
+  });
+
+  it.each([
+    ['renaming', () => useContactsStore.getState().renameKeyword('Old', 'New')],
+    ['deleting', () => useContactsStore.getState().removeKeyword('Old')],
+  ])('stops %s a category at the switch', async (_label, change) => {
+    useContactsStore.setState({
+      contacts: [card('c1', { keywords: { Old: true } }), card('c2', { keywords: { Old: true } })],
+    });
+    const first = deferred<void>();
+    mockUpdateContact.mockReturnValueOnce(first.promise);
+    const run = change();
+    useContactsStore.getState().reset();
+    first.resolve();
+    await expect(run).rejects.toThrow(/account changed/);
+    expect(mockUpdateContact).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('the category the list was left on', () => {
+  const book = { type: 'addressBook', addressBookId: 'b' } as const;
+  const signedIn = (activeAccountId: string, ...ids: string[]) =>
+    useAccountStore.setState({ activeAccountId, accounts: ids.map((id) => ({ id })) as never });
+  // As after a restart, with this in storage.
+  const startWith = async (stored: string) => {
+    useContactsStore.setState({ selectedCategory: { type: 'all' }, hydrated: false });
+    vi.mocked(AsyncStorage.getItem).mockResolvedValue(stored);
+    await useContactsStore.getState().hydrate();
+    return useContactsStore.getState().selectedCategory;
+  };
+  const storedLast = () => vi.mocked(AsyncStorage.setItem).mock.calls
+    .filter(([key]) => key === 'webmail:contacts:category:v1').at(-1)![1];
+
+  afterEach(() => {
+    vi.mocked(AsyncStorage.getItem).mockResolvedValue(null);
+    useAccountStore.setState({ activeAccountId: null, accounts: [] });
+  });
+
+  it('comes back in the account it was picked in, not in another one', async () => {
+    signedIn('a@x', 'a@x', 'b@x');
+    useContactsStore.getState().setSelectedCategory(book);
+    const stored = storedLast();
+
+    expect(await startWith(stored)).toEqual(book);
+    signedIn('b@x', 'a@x', 'b@x');
+    expect(await startWith(stored)).toEqual({ type: 'all' });
+  });
+
+  it('is read as earlier builds stored it while there is one account', async () => {
+    signedIn('a@x', 'a@x');
+    expect(await startWith(JSON.stringify(book))).toEqual(book);
+    signedIn('a@x', 'a@x', 'b@x');
+    expect(await startWith(JSON.stringify(book))).toEqual({ type: 'all' });
   });
 });
 

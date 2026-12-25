@@ -339,6 +339,7 @@ export const useOfflineCacheStore = create<OfflineCacheState>((set, get) => ({
     if (forAccountId !== undefined && forAccountId !== accountId) return;
     const epoch = bucketEpoch;
     const key = cacheKey(email.id, jmapAccountId);
+    const indexed = key in state.index.entries;
     try {
       await AsyncStorage.setItem(entryKey(accountId, key), JSON.stringify(email));
     } catch (err) {
@@ -347,9 +348,14 @@ export const useOfflineCacheStore = create<OfflineCacheState>((set, get) => ({
     }
     // Re-read the active account in case it changed while we were awaiting
     // AsyncStorage — don't stamp the new account's index with the old
-    // account's entry, nor put it back into a bucket cleared meanwhile. The
-    // body stays unindexed, so it is never read.
-    if (epoch !== bucketEpoch || get().activeAccountId !== accountId) return;
+    // account's entry, nor put it back into a bucket cleared meanwhile. A body
+    // no index names goes again: clearAccount, which removes what the index
+    // names, would leave it on the device after a sign-out.
+    if (epoch !== bucketEpoch || get().activeAccountId !== accountId) {
+      const loaded = get().activeAccountId === accountId && key in get().index.entries;
+      if (!indexed && !loaded) await AsyncStorage.removeItem(entryKey(accountId, key)).catch(() => undefined);
+      return;
+    }
     const nextEntries = {
       ...get().index.entries,
       [key]: {

@@ -145,6 +145,8 @@ import type { JMAPSession } from '../../api/types';
 import { sessionFingerprint, writeServerFingerprint } from '../../lib/server-fingerprint';
 import { useAccountStore } from '../account-store';
 import { useAuthStore } from '../auth-store';
+import { useFilterStore } from '../filter-store';
+import { useVacationStore } from '../vacation-store';
 import { useEmailStore } from '../email-store';
 import { applyOrQueue, useOutboxStore } from '../outbox-store';
 
@@ -375,5 +377,17 @@ describe('adding an account while the one in use has queued edits (Stalwart 1.0)
     expect(useAuthStore.getState().activeAccountId).toBe(B);
     expect(useEmailStore.getState().activeAccountId).toBe(B);
     expect(useOutboxStore.getState()).toMatchObject({ activeAccountId: B, resumed: true });
+  });
+});
+
+describe('adding an account while the one in use has an out-of-office reply', () => {
+  it('shows nothing of it once the new account is in use', async () => {
+    useVacationStore.setState({ hasLoaded: true, isEnabled: true, subject: 'A is away', forward: { enabled: true, to: 'a@example.org', keepCopy: true } });
+    useFilterStore.setState({ isSupported: true, activeScriptId: 's1', rawScript: 'keep;' });
+
+    await addC();
+
+    expect(useVacationStore.getState()).toMatchObject({ hasLoaded: false, isEnabled: false, subject: '', forward: null });
+    expect(useFilterStore.getState()).toMatchObject({ activeScriptId: null, rawScript: '' });
   });
 });

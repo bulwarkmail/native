@@ -20,4 +20,11 @@ describe('confirmSignOut', () => {
     buttons.find((b) => b.style === 'destructive')!.onPress!();
     expect(onConfirm).toHaveBeenCalledTimes(1);
   });
+
+  it('says what goes that never reached the server', () => {
+    alert.mockClear();
+    confirmSignOut((key) => key, { all: true, unsent: { messages: 2, changes: 0 } }, vi.fn());
+    expect(alert.mock.calls[0][1]).toContain('offline.signout.message');
+    expect(alert.mock.calls[0][1]).not.toContain('offlineStorage.unsent_changes');
+  });
 });

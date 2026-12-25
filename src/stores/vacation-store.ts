@@ -119,6 +119,10 @@ function replyOf(state: Pick<VacationState, 'isEnabled' | 'fromDate' | 'toDate' 
   return { isEnabled: state.isEnabled, fromDate: state.fromDate, toDate: state.toDate, subject: state.subject };
 }
 
+// Moves with each reset: another login took over, whose own reply has the
+// same accountId (null).
+let generation = 0;
+
 export const useVacationStore = create<VacationState>((set, get) => ({
   ...INITIAL,
 
@@ -129,7 +133,8 @@ export const useVacationStore = create<VacationState>((set, get) => ({
     if (get().accountId !== target) set({ ...INITIAL, accountId: target });
     set({ isLoading: true, error: null, isSupported: isVacationSupported(accountId) });
     // A reply for an account the user already switched away from is dropped.
-    const stale = () => get().accountId !== target;
+    const started = generation;
+    const stale = () => started !== generation || get().accountId !== target;
     try {
       const vacation = await getVacationResponse(accountId);
       if (stale()) return;
@@ -276,5 +281,8 @@ export const useVacationStore = create<VacationState>((set, get) => ({
     if (filtersError) throw filtersError;
   },
 
-  reset: () => set({ ...INITIAL }),
+  reset: () => {
+    generation += 1;
+    set({ ...INITIAL });
+  },
 }));
