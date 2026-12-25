@@ -1734,7 +1734,7 @@ export default function EmailListScreen({
   // list column goes into a "More" menu, the least used first.
   type SelectionAction = 'restore' | 'star' | 'read' | 'unread' | 'tag' | 'move' | 'spam' | 'archive' | 'delete';
   const restoreTo = currentRole === 'trash' && currentMailboxId && selectedEmails.length > 0
-    ? restoreTargetForAll(selectedEmails, currentMailboxId, mailboxes, identities.map((i) => i.email))
+    ? restoreTargetForAll(selectedEmails, currentMailboxId, mailboxes, identities.map((i) => i.email), listAccountId)
     : undefined;
   const selectionActions: Array<{ key: SelectionAction; label: string; icon: React.ReactNode; onPress: () => void }> = [
     ...(restoreTo ? [{

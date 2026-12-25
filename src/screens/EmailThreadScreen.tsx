@@ -578,8 +578,9 @@ function EmailViewer({ route, navigation, embedded = false, onActiveChange }: Pr
   // Restore: back where this device saw it come from, else Drafts, Sent or
   // the Inbox by what it is (webmail e8d8486b8, 10d6bb0c2).
   React.useEffect(() => { void loadTrashOrigins(); }, []);
+  const listLogin = useEmailStore((s) => s.activeAccountId);
   const restoreTo = isInTrash && email && trashMailbox
-    ? restoreTarget(email, trashMailbox.id, scopedMailboxes, identities.map((i) => i.email))
+    ? restoreTarget(email, trashMailbox.id, scopedMailboxes, identities.map((i) => i.email), listLogin)
     : undefined;
   // Without an Archive folder the store makes one (webmail #1176).
   const canArchive = archiveEnabled && (!archiveMailbox || sourceMailbox?.id !== archiveMailbox.id);
