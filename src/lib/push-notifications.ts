@@ -2739,8 +2739,15 @@ export function addNotificationTapListener(
     return () => sub.remove();
   }
   if (Platform.OS !== 'android') return () => undefined;
+  const native = NativeModules.BulwarkFcm as { getInitialNotification?: () => Promise<unknown> };
   const emitter = new NativeEventEmitter(NativeModules.BulwarkFcm);
-  const sub = emitter.addListener('fcm:notificationTap', listener);
+  const sub = emitter.addListener('fcm:notificationTap', (payload: NotificationTapPayload) => {
+    // The native side also keeps the tap for getInitialNotificationTap: taken
+    // out here, or it opens again when Android builds the activity anew (a
+    // changed language) or after the next sign-in.
+    void native.getInitialNotification?.().catch(() => undefined);
+    listener(payload);
+  });
   return () => sub.remove();
 }
 
