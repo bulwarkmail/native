@@ -463,6 +463,15 @@ describe('organization-only cards (issue #701)', () => {
   });
 });
 
+describe('a department without an organization', () => {
+  it('stays the department after export and import', () => {
+    const card: ContactCard = { id: 'c1', addressBookIds: {}, organizations: { o0: { units: [{ name: 'Sales' }] } } };
+    const [read] = parseVCard(generateVCard([card]));
+    expect(read.organizations?.o0.name).toBeUndefined();
+    expect(read.organizations?.o0.units).toEqual([{ name: 'Sales' }]);
+  });
+});
+
 describe('MEMBER export', () => {
   const group = (members: Record<string, boolean>): ContactCard => ({
     id: 'g1',

@@ -707,11 +707,12 @@ function buildContact(raw: Record<string, string[]>): ContactCard | null {
 
         case 'ORG': {
           if (!card.organizations) card.organizations = {};
-          const orgParts = splitValue(escaped, ';').filter(Boolean);
+          // ";Sales" is a department without an organization name.
+          const [orgName, ...units] = splitValue(escaped, ';');
           const idx = Object.keys(card.organizations).length;
           card.organizations[`o${idx}`] = {
-            name: orgParts[0],
-            units: orgParts.slice(1).map((u) => ({ name: u })),
+            name: orgName || undefined,
+            units: units.filter(Boolean).map((u) => ({ name: u })),
           };
           break;
         }
@@ -1241,8 +1242,9 @@ function buildContact(raw: Record<string, string[]>): ContactCard | null {
 
   const hasName = (card.name && (card.name.components?.length ?? 0) > 0) || !!card.name?.full;
   const hasEmail = card.emails && Object.keys(card.emails).length > 0;
-  // An organization name identifies the card just as well as a personal name.
-  const hasOrg = !!Object.values(card.organizations || {})[0]?.name;
+  // An organization or department identifies the card just as well as a personal name.
+  const org = Object.values(card.organizations || {})[0];
+  const hasOrg = !!org?.name || !!org?.units?.length;
   if (!hasName && !hasEmail && !hasOrg && card.kind !== 'group') return null;
 
   return card;
