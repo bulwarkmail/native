@@ -1214,17 +1214,24 @@ export function misreadsAllDayOverrides(accountId?: string): boolean {
   return !accountListsMetadata(accountId);
 }
 
+/** Destroy events, as many per request as the server takes; throws when it kept any of them. */
 export async function deleteEvents(
   ids: string[],
   sendSchedulingMessages?: boolean,
   targetAccountId?: string,
 ): Promise<void> {
   const accountId = targetAccountId || jmapClient.accountId;
-  const res = await jmapClient.request(
-    [['CalendarEvent/set', setArgs(accountId, { destroy: ids }, sendSchedulingMessages), '0']],
-    USING,
-  );
-  assertSetResult(methodResult(res), ids, 'event');
+  const login = servedLoginOf(jmapClient);
+  const notDestroyed: Record<string, unknown> = {};
+  for (const batch of batched(ids, jmapClient.getMaxObjectsInSet())) {
+    if (servedLoginOf(jmapClient) !== login) throw new Error('Another account took over before all events were removed');
+    const res = await jmapClient.request(
+      [['CalendarEvent/set', setArgs(accountId, { destroy: batch }, sendSchedulingMessages), '0']],
+      USING,
+    );
+    Object.assign(notDestroyed, methodResult<{ notDestroyed?: Record<string, unknown> }>(res).notDestroyed);
+  }
+  assertSetResult({ notDestroyed }, ids, 'event');
 }
 
 // RSVP to an invitation: patch the participant's participationStatus via a JSON

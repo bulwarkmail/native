@@ -805,6 +805,17 @@ describe('calendar operations', () => {
       expect(call[1].destroy).toEqual(['ev1']);
     });
 
+    it('sends no more ids per request than the server takes, and names those it kept', async () => {
+      const ids = Array.from({ length: 1001 }, (_, i) => `ev${i}`);
+      mockRequest
+        .mockResolvedValueOnce({ methodResponses: [['CalendarEvent/set', { notDestroyed: { ev3: { type: 'forbidden' } } }, '0']] })
+        .mockResolvedValue({ methodResponses: [['CalendarEvent/set', {}, '0']] });
+      await expect(deleteEvents(ids)).rejects.toMatchObject({ failedIds: ['ev3'] });
+      const sent = mockRequest.mock.calls.map((call) => call[0][0][1].destroy as string[]);
+      expect(sent.map((batch) => batch.length)).toEqual([500, 500, 1]);
+      expect(sent.flat()).toEqual(ids);
+    });
+
     it('throws when the server refuses to destroy (B24)', async () => {
       mockRequest.mockResolvedValue({
         methodResponses: [['CalendarEvent/set', {
