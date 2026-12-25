@@ -49,6 +49,15 @@ describe('eventToICS', () => {
     expect(ics).not.toContain('DTEND');
   });
 
+  it('writes the end of a series in UTC, as a date when all-day, and as it is without a zone', () => {
+    const until = (change: Partial<CalendarEvent>) => /UNTIL=([^;\r]+)/.exec(eventToICS({
+      ...event, recurrenceRules: [{ frequency: 'weekly', until: '2026-10-30T23:59:59' }], ...change,
+    }))?.[1];
+    expect(until({ timeZone: 'America/New_York' })).toBe('20261031T035959Z');
+    expect(until({ showWithoutTime: true, timeZone: null })).toBe('20261030');
+    expect(until({ timeZone: null })).toBe('20261030T235959');
+  });
+
   it('folds long lines at 75 octets', () => {
     const ics = eventToICS({ ...event, description: 'x'.repeat(200) });
     const long = ics.split('\r\n').filter((l) => l.length > 75);
