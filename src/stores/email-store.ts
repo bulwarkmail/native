@@ -2886,7 +2886,7 @@ async function crossAccountMove(targets: Email[], from: MailboxRef, to: MailboxR
     const keywords: Record<string, boolean> = {};
     for (const [k, v] of Object.entries(e.keywords ?? {})) if (v) keywords[k] = true;
     stay();
-    await importEmailBlob(blobId, to.id, keywords, to.accountId);
+    await importEmailBlob(blobId, to.id, keywords, to.accountId, e.receivedAt);
     stay();
     await apiDestroyEmails([e.id], from.accountId);
   }

@@ -1276,13 +1276,15 @@ export async function importEmailBlob(
   mailboxId: string,
   keywords: Record<string, boolean> = { $seen: true },
   accountIdOverride?: string,
+  /** The date it is listed under; without one the server takes a Received header or now. */
+  receivedAt?: string,
 ): Promise<string> {
   const accountId = accountIdOverride ?? jmapClient.accountId;
   const res = await jmapClient.request([
     ['Email/import', {
       accountId,
       emails: {
-        'import-0': { blobId, mailboxIds: { [mailboxId]: true }, keywords },
+        'import-0': { blobId, mailboxIds: { [mailboxId]: true }, keywords, ...(receivedAt ? { receivedAt } : {}) },
       },
     }, '0'],
   ]);
