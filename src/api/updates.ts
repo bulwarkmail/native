@@ -97,23 +97,34 @@ export async function resolveApkSha256(release: LatestRelease): Promise<string |
 /**
  * Turn GitHub release markdown into readable plain text: headings, emphasis,
  * links (kept as their label), code spans and list bullets are unwrapped.
+ * Code keeps its text as it is, and so do names such as `max_objects_in_get`.
  * Also strips the `severity:` / `advisory:` control lines.
  */
 export function stripMarkdown(body: string): string {
+  const code: string[] = [];
+  // A control character marks where a piece of code goes back in.
+  const keep = (text: string) => `\u0001${code.push(text) - 1}\u0001`;
   return (body || '')
+    // eslint-disable-next-line no-control-regex
+    .replace(/\u0001/g, '')
     .replace(/\r\n/g, '\n')
     .replace(SEVERITY_RE, '')
     .replace(ADVISORY_RE, '')
-    .replace(/```[\s\S]*?```/g, (block) => block.replace(/```\w*\n?/g, ''))
+    .replace(/```[\s\S]*?```/g, (block) => keep(block.replace(/```\w*\n?/g, '')))
+    .replace(/`([^`]+)`/g, (_span, text: string) => keep(text))
     .replace(/^#{1,6}\s+/gm, '')
     .replace(/!\[([^\]]*)\]\([^)]*\)/g, '$1')
     .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
-    .replace(/(\*\*|__)(.*?)\1/g, '$2')
-    .replace(/(\*|_)(?=\S)(.*?)(?<=\S)\1/g, '$2')
-    .replace(/`([^`]+)`/g, '$1')
+    .replace(/\*\*(.*?)\*\*/g, '$1')
+    .replace(/\*(?=\S)(.*?)(?<=\S)\*/g, '$1')
+    // Underscores inside a word belong to it.
+    .replace(/(?<!\w)__(?=\S)(.*?)(?<=\S)__(?!\w)/g, '$1')
+    .replace(/(?<!\w)_(?=\S)(.*?)(?<=\S)_(?!\w)/g, '$1')
     .replace(/^[ \t]*[-*+][ \t]+/gm, '• ')
     .replace(/^[ \t]*>[ \t]?/gm, '')
     .replace(/<\/?[a-z][^>]*>/gi, '')
+    // eslint-disable-next-line no-control-regex
+    .replace(/\u0001(\d+)\u0001/g, (_mark, i: string) => code[Number(i)])
     .replace(/\n{3,}/g, '\n\n')
     .trim();
 }
