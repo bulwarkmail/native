@@ -313,6 +313,15 @@ describe('anniversary dates (issue #224)', () => {
     expect(Object.values(card.notes ?? {})).toEqual([{ note: 'first\r\nsecond half and the end' }]);
   });
 
+  it('keeps an inline PGP key with its type through an export', () => {
+    for (const line of ['KEY;ENCODING=b;TYPE=PGP:mQENBF+/AAA=', 'KEY;PGP;ENCODING=BASE64:mQENBF+/AAA=']) {
+      const parsed = parseOne(line);
+      const key = { uri: 'data:application/pgp-keys;base64,mQENBF+/AAA=', mediaType: 'application/pgp-keys' };
+      expect(parsed.cryptoKeys).toEqual({ k0: key });
+      expect(parseVCard(generateVCard([parsed]))[0].cryptoKeys).toEqual({ k0: key });
+    }
+  });
+
   it('round-trips a birthday through generateVCard', () => {
     const exported = generateVCard([parseOne('BDAY:19850412')]);
     expect(exported).toContain('BDAY:19850412');

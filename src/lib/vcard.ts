@@ -304,7 +304,7 @@ function parseParams(paramStr: string): Record<string, string> {
       const upper = part.toUpperCase();
       if (upper === 'QUOTED-PRINTABLE' || upper === 'BASE64') {
         params.ENCODING = upper;
-      } else if (['WORK', 'HOME', 'CELL', 'FAX', 'VOICE', 'PREF', 'PAGER', 'VIDEO', 'TEXT', 'TEXTPHONE'].includes(upper)) {
+      } else if (['WORK', 'HOME', 'CELL', 'FAX', 'VOICE', 'PREF', 'PAGER', 'VIDEO', 'TEXT', 'TEXTPHONE', 'PGP', 'X509'].includes(upper)) {
         params.TYPE = params.TYPE ? `${params.TYPE},${upper}` : upper;
       }
     }
@@ -579,6 +579,12 @@ export function parseVCard(vcfString: string): ContactCard[] {
 
   return contacts;
 }
+
+/** The key formats vCard 2.1/3.0 name in TYPE, as MIME types. */
+const KEY_FORMATS: Record<string, string | undefined> = {
+  PGP: 'application/pgp-keys',
+  X509: 'application/pkix-cert',
+};
 
 function buildContact(raw: Record<string, string[]>): ContactCard | null {
   const id = `import-${generateUUID()}`;
@@ -894,9 +900,14 @@ function buildContact(raw: Record<string, string[]>): ContactCard | null {
         case 'KEY': {
           if (!card.cryptoKeys) card.cryptoKeys = {};
           const idx = Object.keys(card.cryptoKeys).length;
+          const mediaType = params.MEDIATYPE || (ownType?.includes('/') ? ownType : KEY_FORMATS[ownType?.toUpperCase() ?? '']);
+          const encoding = params.ENCODING?.toUpperCase();
           card.cryptoKeys[`k${idx}`] = {
-            uri: val,
-            mediaType: params.MEDIATYPE || (ownType?.includes('/') ? ownType : undefined),
+            // Inline base64 (vCard 2.1/3.0) becomes a data: URI, as for pictures.
+            uri: encoding === 'B' || encoding === 'BASE64'
+              ? `data:${mediaType ?? 'application/octet-stream'};base64,${rawValue.replace(/\s/g, '')}`
+              : val,
+            mediaType,
             contexts: typeToContext(params.TYPE),
           };
           break;
