@@ -64,11 +64,11 @@ describe('running a rule over the Inbox', () => {
       return res;
     });
     expect(await applyRuleToMailbox(rule, 'inbox', 'own', send)).toBe(2);
-    expect(sets).toHaveLength(2);
+    expect(sets).toEqual([{ m1: { 'keywords/$seen': true } }, { m3: { mailboxIds: { news: true } } }]);
 
     error = { type: 'forbidden' };
     await expect(applyRuleToMailbox(rule, 'inbox', 'own', send)).rejects.toThrow('forbidden');
-    expect(sets).toHaveLength(4);
+    expect(sets.slice(2)).toEqual(sets.slice(0, 2));
   });
 
   it('changes nothing for a rule old mail cannot be run through', async () => {
