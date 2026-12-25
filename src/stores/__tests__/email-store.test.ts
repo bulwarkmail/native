@@ -674,6 +674,25 @@ describe('email-store', () => {
       expect(useEmailStore.getState().emails).toHaveLength(1);
       expect(useEmailStore.getState().emails[0].id).toBe('e2');
     });
+
+    it('takes a hit out of the folder picked in the search filter', async () => {
+      const mockMoveEmails = emailApi.moveEmails as ReturnType<typeof vi.fn>;
+      const hit = (id: string) => ({ id, keywords: {}, mailboxIds: { receipts: true } }) as any;
+      useEmailStore.setState({
+        mailboxes: ['inbox', 'receipts', 'taxes'].map((id) => ({ id, name: id, isShared: false }) as any),
+        currentMailboxId: 'inbox',
+        filters: { folder: 'receipts' },
+        emails: [hit('e1'), hit('e2'), hit('e3')],
+      });
+
+      await useEmailStore.getState().moveToMailbox('e1', 'inbox', 'taxes');
+      expect(mockMoveEmail).toHaveBeenCalledWith('e1', 'receipts', 'taxes', undefined);
+
+      // Into the open folder, which none of them is in.
+      await useEmailStore.getState().moveEmailsToMailbox(['e2', 'e3'], 'inbox');
+      expect(mockMoveEmails).toHaveBeenCalledWith(['e2', 'e3'], 'receipts', 'inbox', undefined);
+      expect(useEmailStore.getState().emails).toEqual([]);
+    });
   });
 
   describe('deleteEmail', () => {

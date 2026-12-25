@@ -128,6 +128,17 @@ function mailboxesAfterMove(
   return next;
 }
 
+// Whether a message is known to be in a folder; one without a folder list
+// counts, as the caller names the folder it saw it in.
+function isInFolder(email: Email | undefined, mailboxId: string): boolean {
+  return !email || folderIdsOf(email).length === 0 || !!email.mailboxIds[mailboxId];
+}
+// The folders a message is in once moved: out of `fromId`, or out of all of
+// them when it isn't in that one, so it never stays where it was found.
+function moveTarget(email: Email | undefined, fromId: string, toId: string): Record<string, boolean> {
+  return isInFolder(email, fromId) ? mailboxesAfterMove(email?.mailboxIds, fromId, toId) : { [toId]: true };
+}
+
 // Where a folder actually lives. The user's own folders keep their raw JMAP id
 // and get no account override, so every existing call path stays exactly as it
 // was; a shared (Stalwart group account) folder resolves to its owning account
@@ -149,11 +160,18 @@ function rawMailboxId(mailboxes: Mailbox[], mailboxId: string): string {
   return refFor(mailboxes, mailboxId).id;
 }
 
-// The JMAP account behind the folder currently on screen. Undefined for the
+// The folder (list id) the rows on screen come from: one picked in the search
+// filter, else the open folder.
+function listedMailboxId(state: EmailState): string | null {
+  const scope = effectiveFolderScope(state.searchQuery, state.filters, openRoleOf(state));
+  return scope === 'current' || scope === 'all' ? state.currentMailboxId : scope;
+}
+
+// The JMAP account behind the folder currently listed. Undefined for the
 // user's own folders, which keeps every own-mail call on the default path.
 function currentAccountId(state: EmailState): string | undefined {
-  if (!state.currentMailboxId) return undefined;
-  return refFor(state.mailboxes, state.currentMailboxId).accountId;
+  const mailboxId = listedMailboxId(state);
+  return mailboxId ? refFor(state.mailboxes, mailboxId).accountId : undefined;
 }
 
 /**
@@ -204,11 +222,11 @@ function actionTargets(
 }
 
 // Where an action looks up Junk, Inbox or Archive: the viewed message's
-// account, otherwise the open folder's.
+// account, otherwise the listed folder's.
 function actionMailboxes(state: EmailState, viewed?: ViewedEmail): Mailbox[] {
   return viewed
     ? mailboxesOfAccount(state.mailboxes, viewed.accountId)
-    : mailboxesForSiblingOf(state.mailboxes, state.currentMailboxId);
+    : mailboxesForSiblingOf(state.mailboxes, listedMailboxId(state));
 }
 
 // Refuse a viewer action aimed at folders outside the message's account:
@@ -981,7 +999,7 @@ export function permanentDeleteCount(emailIds: string[], viewedMailboxId?: strin
     return spanning.filter((e) => destroysOnDelete(state, e)).length;
   }
   const settings = useSettingsStore.getState();
-  const scoped = mailboxesForSiblingOf(state.mailboxes, state.currentMailboxId);
+  const scoped = mailboxesForSiblingOf(state.mailboxes, listedMailboxId(state));
   const trash = findTrashMailbox(scoped);
   const trashRawId = trash ? rawMailboxId(state.mailboxes, trash.id) : null;
   const viewedRawId = viewedMailboxId ? rawMailboxId(state.mailboxes, viewedMailboxId) : null;
@@ -1897,7 +1915,10 @@ export const useEmailStore = create<EmailState>()(
     if (isGoneSpanningRow(emailId, email)) return;
     // The list row it is, by `rowKeyOf`: ids repeat across accounts.
     const rowKey = email ? rowKeyOf(email) : emailId;
-    const from = refFor(state.mailboxes, fromMailboxId);
+    // A hit found in a folder picked in the search filter is in that folder,
+    // not in the open one.
+    const fromListed = !viewed && fromMailboxId === state.currentMailboxId ? listedMailboxId(state) : null;
+    const from = refFor(state.mailboxes, fromListed ?? fromMailboxId);
     const to = refFor(state.mailboxes, toMailboxId);
     assertViewedAccount(viewed, from, to);
     // A single Email/set is scoped to one account: a move between the user's
@@ -1918,11 +1939,13 @@ export const useEmailStore = create<EmailState>()(
       return;
     }
     const original = email ? { ...email.mailboxIds } : null;
-    const target = mailboxesAfterMove(email?.mailboxIds, from.id, to.id);
+    const target = moveTarget(email, from.id, to.id);
 
     await applyOrQueue(
       { kind: 'mailboxes', emailId, accountId: from.accountId, mailboxIds: target },
-      () => moveEmail(emailId, from.id, to.id, from.accountId),
+      () => (isInFolder(email, from.id)
+        ? moveEmail(emailId, from.id, to.id, from.accountId)
+        : restoreEmailMailboxes([{ id: emailId, mailboxIds: target }], from.accountId)),
     );
     if (!sameLogin(state)) return;
     if (listed) set({ emails: get().emails.filter((e) => rowKeyOf(e) !== rowKey) });
@@ -2018,6 +2041,10 @@ export const useEmailStore = create<EmailState>()(
     if (spanning.length > 0) return fileAcrossAccounts('delete', spanning);
     const { email, listed } = actionTarget(state, emailId, viewed);
     if (isGoneSpanningRow(emailId, email)) return;
+    // The folder picked in the search filter can be another account's.
+    if (!viewed && email && currentAccountId(state) !== refFor(state.mailboxes, currentMailboxId).accountId) {
+      return fileAcrossAccounts('delete', [email]);
+    }
     const rowKey = email ? rowKeyOf(email) : emailId;
     const original = email ? { ...email.mailboxIds } : null;
     const settings = useSettingsStore.getState();
@@ -2121,10 +2148,10 @@ export const useEmailStore = create<EmailState>()(
     // A list spanning accounts files each row in its own account (#1082).
     const spanning = spanningRows(state, emailIds);
     if (spanning.length > 0) return fileAcrossAccounts('archive', spanning);
-    const archiveMailbox = await ensureArchiveMailbox(() => mailboxesForSiblingOf(get().mailboxes, get().currentMailboxId));
+    const archiveMailbox = await ensureArchiveMailbox(() => actionMailboxes(get()));
     if (!sameLogin(state)) throw new LoginMovedError();
     if (!archiveMailbox) return;
-    const scoped = mailboxesForSiblingOf(get().mailboxes, get().currentMailboxId);
+    const scoped = actionMailboxes(get());
     const archive = refFor(get().mailboxes, archiveMailbox.id);
     const targets = rowsByKey(state, emailIds).filter((e) => !e.mailboxIds?.[archive.id]);
     if (targets.length === 0) return;
@@ -2172,12 +2199,13 @@ export const useEmailStore = create<EmailState>()(
 
   moveEmailsToMailbox: async (emailIds, toMailboxId) => {
     const state = await afterUndo();
-    const { currentMailboxId, mailboxes } = state;
+    const { mailboxes } = state;
+    const listedId = listedMailboxId(state);
     // A list spanning accounts files each row in its own account (#1082).
     const spanning = spanningRows(state, emailIds);
     if (spanning.length > 0) return fileAcrossAccounts('move', spanning, toMailboxId);
-    if (!currentMailboxId || toMailboxId === currentMailboxId) return;
-    const source = refFor(mailboxes, currentMailboxId);
+    if (!listedId || toMailboxId === listedId) return;
+    const source = refFor(mailboxes, listedId);
     const to = refFor(mailboxes, toMailboxId);
     const targets = rowsByKey(state, emailIds);
     if (targets.length === 0) return;
@@ -2204,15 +2232,23 @@ export const useEmailStore = create<EmailState>()(
         kind: 'mailboxes',
         emailId: e.id,
         accountId: source.accountId,
-        mailboxIds: mailboxesAfterMove(e.mailboxIds, source.id, to.id),
+        mailboxIds: moveTarget(e, source.id, to.id),
       })),
-      () => apiMoveEmails(targets.map((e) => e.id), source.id, to.id, source.accountId),
+      async () => {
+        const stay = stayInLogin(jmapClient);
+        const here = targets.filter((e) => isInFolder(e, source.id));
+        const elsewhere = targets.filter((e) => !isInFolder(e, source.id));
+        if (here.length > 0) await apiMoveEmails(here.map((e) => e.id), source.id, to.id, source.accountId);
+        if (elsewhere.length === 0) return;
+        stay();
+        await restoreEmailMailboxes(elsewhere.map((e) => ({ id: e.id, mailboxIds: { [to.id]: true } })), source.accountId);
+      },
     );
     if (!sameLogin(state)) return;
 
     const removed = new Set(targets.map(rowKeyOf));
     for (const e of targets) {
-      patchCache(e.id, { mailboxIds: mailboxesAfterMove(e.mailboxIds, source.id, to.id) }, source.accountId);
+      patchCache(e.id, { mailboxIds: moveTarget(e, source.id, to.id) }, source.accountId);
     }
     const targetName = mailboxPath(mailboxes, toMailboxId);
     set({
@@ -2251,6 +2287,8 @@ export const useEmailStore = create<EmailState>()(
     });
     const targets = rowsByKey(state, emailIds);
     if (targets.length === 0) return;
+    // The folder picked in the search filter can be another account's.
+    if (currentAccountId(state) !== source.accountId) return fileAcrossAccounts('delete', targets);
 
     // Partition by each message's own mailbox membership (#2175) so mixed
     // search results never depend solely on the previously browsed folder.
@@ -2579,7 +2617,8 @@ export const useEmailStore = create<EmailState>()(
       return;
     }
 
-    const { currentMailboxId, emails, mailboxes } = get();
+    const { emails, mailboxes } = state;
+    const listedId = listedMailboxId(state);
     const shown = new Set(emails.map(rowKeyOf));
     const back = (it: UndoEntry['items'][number]) => ({
       ...it.email,
@@ -2590,8 +2629,8 @@ export const useEmailStore = create<EmailState>()(
     let restored: Email[] = [];
     if (spanned.length > 0) {
       if (spansAccounts(get())) restored = spanned.filter((it) => !shown.has(rowKeyOf(it.email))).map(back);
-    } else if (currentMailboxId && entry.accountId === currentAccountId(get())) {
-      const currentRawId = rawMailboxId(mailboxes, currentMailboxId);
+    } else if (listedId && entry.accountId === currentAccountId(state)) {
+      const currentRawId = rawMailboxId(mailboxes, listedId);
       restored = entry.items
         .filter((it) => it.originalMailboxIds[currentRawId] && !shown.has(rowKeyOf(it.email)))
         .map(back);
