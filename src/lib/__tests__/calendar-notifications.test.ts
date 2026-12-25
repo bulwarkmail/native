@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import fs from 'node:fs';
 import path from 'node:path';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 
 type Listener = (state: Record<string, unknown>, prev: Record<string, unknown>) => void;
 
@@ -20,7 +21,7 @@ const h = vi.hoisted(() => ({
     fetchCalendars: vi.fn(async () => undefined),
     fetchTasks: vi.fn(async () => undefined),
   },
-  client: { isConnected: true, accountId: 'acc-1' },
+  client: { isConnected: true, accountId: 'acc-1' } as Record<string, unknown>,
   loadEventsInRange: vi.fn(),
   calendarListener: null as Listener | null,
   // Device sync (#34): which events the device's calendar app reminds of.
@@ -106,6 +107,11 @@ function reminder(identifier: string, key: string) {
 let mod: typeof import('../calendar-notifications');
 let N: typeof import('expo-notifications');
 let bus: typeof import('../state-change-bus');
+let accounts: typeof import('../../stores/account-store').useAccountStore;
+
+function signIn(...ids: string[]) {
+  accounts.setState({ accounts: ids.map((id) => ({ id })) as ReturnType<typeof accounts.getState>['accounts'] });
+}
 
 beforeEach(async () => {
   vi.useFakeTimers({ now: NOW });
@@ -120,16 +126,19 @@ beforeEach(async () => {
   h.calendar.events = [];
   h.calendar.tasks = [];
   h.calendar.loadedRange = null;
-  h.client.isConnected = true;
+  h.client = Object.assign(h.client, { isConnected: true, accountId: 'acc-1', username: undefined, serverUrl: undefined });
   h.calendarListener = null;
   h.onDevice = null;
   h.reminderListener = null;
   h.legacyChannel = null;
   h.exact = null;
   h.loadEventsInRange.mockResolvedValue([upcoming]);
+  await AsyncStorage.clear();
   mod = await import('../calendar-notifications');
   N = await import('expo-notifications');
   bus = await import('../state-change-bus');
+  accounts = (await import('../../stores/account-store')).useAccountStore;
+  signIn('app-1');
 });
 
 afterEach(() => {
@@ -208,7 +217,8 @@ describe('calendar reminders (B17)', () => {
       reminder('r1', upcomingKey),
       { identifier: 'other', content: { data: {} } },
     ];
-    h.auth = { hasRestoredSession: true, isAuthenticated: false, session: null, activeAccountId: 'app-1' };
+    h.auth = { hasRestoredSession: true, isAuthenticated: false, session: null, activeAccountId: null };
+    signIn();
 
     await mod.rescheduleCalendarNotifications();
     expect(N.cancelScheduledNotificationAsync).toHaveBeenCalledTimes(1);
@@ -216,6 +226,7 @@ describe('calendar reminders (B17)', () => {
 
     vi.mocked(N.cancelScheduledNotificationAsync).mockClear();
     h.auth = { hasRestoredSession: true, isAuthenticated: true, session: null, activeAccountId: 'app-1' };
+    signIn('app-1');
     h.settings.calendarNotificationsEnabled = false;
     await mod.rescheduleCalendarNotifications();
     expect(N.cancelScheduledNotificationAsync).toHaveBeenCalledWith('r1');
@@ -312,6 +323,99 @@ describe('reminders of events synced to the device (#34)', () => {
     h.reminderListener!();
     await vi.advanceTimersByTimeAsync(1500);
     expect(h.loadEventsInRange).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('reminders of several accounts', () => {
+  const at = (id: string, utcStart: string) => ({ ...upcoming, id, utcStart });
+  const many = (prefix: string, count: number, firstMs: number) => Array.from({ length: count }, (_, i) =>
+    at(`${prefix}${i}`, new Date(firstMs + i * 60_000).toISOString()));
+  const HOUR = 3600_000;
+
+  // The phone's pending notifications, as the calls change them.
+  function trackPending() {
+    vi.mocked(N.scheduleNotificationAsync).mockImplementation(async (request) => {
+      const { login, key } = { login: request.content.data!.appAccountId, key: request.content.data!.key };
+      h.pending = [...h.pending, { identifier: `${login}/${key}`, content: { data: request.content.data! } }];
+      return `${login}/${key}`;
+    });
+    vi.mocked(N.cancelScheduledNotificationAsync).mockImplementation(async (id) => {
+      h.pending = h.pending.filter((r) => r.identifier !== id);
+    });
+  }
+  const pendingEvents = () => h.pending.map((r) => `${r.content.data.appAccountId}:${r.content.data.eventId}`).sort();
+
+  async function openAccount(login: string, events: unknown[]) {
+    h.auth.activeAccountId = login;
+    h.loadEventsInRange.mockResolvedValue(events);
+    await mod.rescheduleCalendarNotifications();
+  }
+
+  beforeEach(() => {
+    trackPending();
+    signIn('app-1', 'app-2');
+  });
+
+  afterEach(() => {
+    vi.mocked(N.scheduleNotificationAsync).mockImplementation(async () => 'id');
+    vi.mocked(N.cancelScheduledNotificationAsync).mockImplementation(async () => undefined);
+  });
+
+  it('keeps the reminders of the account left on a switch', async () => {
+    await openAccount('app-1', [at('a', '2026-09-24T10:00:00Z')]);
+    // The same event id in the other account is another event.
+    await openAccount('app-2', [at('a', '2026-09-24T10:00:00Z'), at('b', '2026-09-25T10:00:00Z')]);
+    expect(pendingEvents()).toEqual(['app-1:a', 'app-2:a', 'app-2:b']);
+  });
+
+  it('removes the reminders of an account that was signed out, and only those', async () => {
+    mod.startCalendarNotificationSync();
+    await openAccount('app-1', [at('a', '2026-09-24T10:00:00Z')]);
+    await openAccount('app-2', [at('b', '2026-09-24T10:00:00Z')]);
+
+    signIn('app-2');
+    await vi.advanceTimersByTimeAsync(0);
+    expect(pendingEvents()).toEqual(['app-2:b']);
+
+    // Signed in again: nothing of before comes back by itself.
+    signIn('app-1', 'app-2');
+    await mod.rescheduleCalendarNotifications();
+    expect(pendingEvents()).toEqual(['app-2:b']);
+  });
+
+  it('gives the pending notifications to the next ones due over all accounts', async () => {
+    // 40 later ones in the first account, 40 earlier ones in the second.
+    await openAccount('app-1', many('a', 40, NOW + 48 * HOUR));
+    await openAccount('app-2', many('b', 40, NOW + 24 * HOUR));
+    expect(h.pending).toHaveLength(48);
+    expect(pendingEvents().filter((id) => id.startsWith('app-2'))).toHaveLength(40);
+    expect(pendingEvents().filter((id) => id.startsWith('app-1')).sort())
+      .toEqual(Array.from({ length: 8 }, (_, i) => `app-1:a${i}`));
+
+    // Once those fired, the first account's others follow without opening it.
+    vi.setSystemTime(NOW + 26 * HOUR);
+    h.pending = h.pending.filter((r) => String(r.content.data.eventId).startsWith('a'));
+    await openAccount('app-2', []);
+    expect(pendingEvents()).toHaveLength(40);
+  });
+
+  it('brings them all back after Do not disturb', async () => {
+    await openAccount('app-1', [at('a', '2026-09-24T10:00:00Z')]);
+    await openAccount('app-2', [at('b', '2026-09-24T10:00:00Z')]);
+    Object.assign(h.settings, { doNotDisturb: true });
+    await mod.rescheduleCalendarNotifications();
+    expect(h.pending).toEqual([]);
+    Object.assign(h.settings, { doNotDisturb: false });
+    await mod.rescheduleCalendarNotifications();
+    expect(pendingEvents()).toEqual(['app-1:a', 'app-2:b']);
+  });
+
+  it('takes no events for an account the client no longer serves', async () => {
+    await openAccount('app-1', [at('a', '2026-09-24T10:00:00Z')]);
+    // A switch is under way: the client serves the next login already.
+    Object.assign(h.client, { username: 'bob', serverUrl: 'https://other.example' });
+    await openAccount('app-1', [at('b', '2026-09-24T10:00:00Z')]);
+    expect(pendingEvents()).toEqual(['app-1:a']);
   });
 });
 

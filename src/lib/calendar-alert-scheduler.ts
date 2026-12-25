@@ -29,6 +29,8 @@ export interface ScheduledAlert {
   accountId?: string;
   recurrenceId?: string;
   startMs?: number;
+  /** The event's calendars, by their raw ids: whether the device's calendar app reminds of it. */
+  calendarIds?: Record<string, boolean>;
 }
 
 const DURATION_RE = /^(-?)P(?:(\d+)W)?(?:(\d+)D)?(?:T(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?)?$/;
@@ -154,6 +156,12 @@ function startsIn(fireTimeMs: number, startMs: number, t: AlertTranslate): strin
   return t('calendar.notifications.starts_in_days', '{count, plural, one {Starts in # day} other {Starts in # days}}', { count: Math.round(diffMin / (24 * 60)) });
 }
 
+/** What a reminder says under its title, in the language of `t`. */
+export function alertBody(alert: Pick<ScheduledAlert, 'kind' | 'fireTimeMs' | 'startMs'>, t: AlertTranslate = english): string {
+  if (alert.kind === 'task') return t('calendar.notifications.task_due', 'Task due');
+  return alert.startMs === undefined ? '' : startsIn(alert.fireTimeMs, alert.startMs, t);
+}
+
 /**
  * Every display alert of the given events/tasks that fires inside the
  * window, soonest first. Cancelled events, completed tasks and acknowledged
@@ -175,7 +183,8 @@ export function getUpcomingAlerts(
     if (event.status === 'cancelled') continue;
     const alerts = getEffectiveAlerts(event, calendars);
     if (!alerts) continue;
-    const startMs = event.utcStart ? new Date(event.utcStart).getTime() : parseISO(event.start).getTime();
+    const start = event.utcStart ? new Date(event.utcStart).getTime() : parseISO(event.start).getTime();
+    const startMs = Number.isNaN(start) ? undefined : start;
     for (const [alertId, alert] of Object.entries(alerts)) {
       if (!alert?.trigger) continue;
       if (alert.action && alert.action !== 'display') continue;
@@ -188,12 +197,13 @@ export function getUpcomingAlerts(
         alertId,
         fireTimeMs,
         title: event.title || t('calendar.events.no_title', '(No title)'),
-        body: Number.isNaN(startMs) ? '' : startsIn(fireTimeMs, startMs, t),
+        body: alertBody({ kind: 'event', fireTimeMs, startMs }, t),
         kind: 'event',
         serverId: seriesIdOf(event),
         accountId: event.accountId,
         recurrenceId: event.recurrenceId,
-        startMs: Number.isNaN(startMs) ? undefined : startMs,
+        startMs,
+        calendarIds: event.originalCalendarIds ?? event.calendarIds,
       });
     }
   }
@@ -213,7 +223,7 @@ export function getUpcomingAlerts(
         alertId,
         fireTimeMs,
         title: task.title || t('calendar.tasks.no_title', '(No title)'),
-        body: t('calendar.notifications.task_due', 'Task due'),
+        body: alertBody({ kind: 'task', fireTimeMs }, t),
         kind: 'task',
         serverId: task.originalId ?? task.id,
         accountId: task.accountId,

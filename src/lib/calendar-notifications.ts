@@ -2,13 +2,23 @@ import { AppState, Platform } from 'react-native';
 import * as Notifications from 'expo-notifications';
 import type { CalendarEvent } from '../api/types';
 import { jmapClient } from '../api/jmap-client';
+import { useAccountStore } from '../stores/account-store';
 import { useAuthStore } from '../stores/auth-store';
 import { loadEventsInRange, useCalendarStore } from '../stores/calendar-store';
 import { useSettingsStore } from '../stores/settings-store';
 import { useLocaleStore } from '../stores/locale-store';
 import { hasCalendarCapability } from './capabilities';
 import { onStateChangeType } from './state-change-bus';
-import { getUpcomingAlerts, type ScheduledAlert } from './calendar-alert-scheduler';
+import { alertBody, getUpcomingAlerts, type ScheduledAlert } from './calendar-alert-scheduler';
+import {
+  nextReminders,
+  planForLogins,
+  readReminderPlan,
+  writeReminderPlan,
+  type LoginReminders,
+  type ReminderPlan,
+} from './calendar-reminder-plan';
+import { composerLoginMoved, servedLoginOf } from './draft-login';
 import type { CalendarReminderTarget } from '../navigation/pending-calendar-open';
 import { onDeviceRemindersChange, remindedOnDevice } from '../device-sync/app/reminders';
 import { startCalendarEventNotificationSync } from './calendar-event-notifications';
@@ -22,6 +32,10 @@ import { exactAlarmsAllowed } from './exact-alarms';
 // the calendar happens to show, and the sync runs from launch, so reminders
 // don't depend on the Calendar tab being open. Honours the
 // `calendarNotificationsEnabled` setting.
+//
+// Only the active account's events can be read. The reminders of the others
+// keep firing from what was last read of them (calendar-reminder-plan) until
+// they are opened again or signed out.
 
 // Reminders play the webmail's default notification sound, Involved
 // (webmail lib/notification-sound.ts, stores/settings-store.ts
@@ -42,8 +56,11 @@ const HORIZON_MS = 7 * DAY_MS;
 const LOOKBEHIND_MS = DAY_MS;
 const LOOKAHEAD_MS = 7 * DAY_MS;
 // iOS keeps at most 64 pending local notifications per app; leave room for
-// the rest of the app.
+// the rest of the app. All accounts share it.
 const MAX_SCHEDULED = 48;
+// The reminders remembered per account, so one that stays inactive has more
+// to come when these fired.
+const MAX_REMEMBERED = 200;
 const DATA_TAG = 'bulwark-calendar-alert';
 
 let permissionGranted = false;
@@ -151,13 +168,21 @@ function isStaleInexact(request: Notifications.NotificationRequest, exact: boole
   return exact && data?.exact !== true;
 }
 
-/** Cancel every calendar reminder this app scheduled. */
-export async function cancelAllCalendarNotifications(): Promise<void> {
+// The login a pending reminder is from. Ones scheduled before reminders
+// recorded it are the active account's.
+function loginOf(request: Notifications.NotificationRequest): string {
+  const data = request.content.data as { appAccountId?: unknown } | undefined;
+  if (typeof data?.appAccountId === 'string') return data.appAccountId;
+  return useAuthStore.getState().activeAccountId ?? '';
+}
+
+/** Cancel the calendar reminders this app scheduled: every one, or those of the logins `of` picks. */
+export async function cancelAllCalendarNotifications(of: (login: string) => boolean = () => true): Promise<void> {
   try {
     const pending = await Notifications.getAllScheduledNotificationsAsync();
     await Promise.all(
       pending
-        .filter((r) => alertKeyOf(r) !== null)
+        .filter((r) => alertKeyOf(r) !== null && of(loginOf(r)))
         .map((r) => Notifications.cancelScheduledNotificationAsync(r.identifier)),
     );
   } catch {
@@ -165,7 +190,10 @@ export async function cancelAllCalendarNotifications(): Promise<void> {
   }
 }
 
-async function scheduleOne(alert: ScheduledAlert, locale: string, exact: boolean): Promise<void> {
+async function scheduleOne(login: string, alert: ScheduledAlert, exact: boolean): Promise<void> {
+  // Reminders fire while the app is closed, so they are worded now, in the
+  // app language.
+  const { locale, t } = useLocaleStore.getState();
   const data: Record<string, unknown> = {
     tag: DATA_TAG,
     key: alert.key,
@@ -183,13 +211,13 @@ async function scheduleOne(alert: ScheduledAlert, locale: string, exact: boolean
     accountId: alert.accountId,
     recurrenceId: alert.recurrenceId,
     startMs: alert.startMs,
-    appAccountId: useAuthStore.getState().activeAccountId ?? undefined,
+    appAccountId: login,
   };
   for (const k of Object.keys(data)) if (data[k] === undefined) delete data[k];
   await Notifications.scheduleNotificationAsync({
     content: {
       title: alert.title,
-      body: alert.body,
+      body: alertBody(alert, t),
       // iOS plays the bundled file, or the default sound without it. Android
       // takes the channel's sound.
       sound: Platform.OS === 'ios' ? IOS_SOUND : ANDROID_SOUND,
@@ -203,9 +231,10 @@ async function scheduleOne(alert: ScheduledAlert, locale: string, exact: boolean
   });
 }
 
-function isSignedOut(): boolean {
-  const { hasRestoredSession, isAuthenticated } = useAuthStore.getState();
-  return hasRestoredSession && !isAuthenticated;
+/** The logins of the accounts on this device; null until a start has read them. */
+function signedInLogins(): Set<string> | null {
+  if (!useAuthStore.getState().hasRestoredSession) return null;
+  return new Set(useAccountStore.getState().accounts.map((account) => account.id));
 }
 
 // The JMAP account the upcoming events are loaded from when they carry no
@@ -262,10 +291,88 @@ async function ensureTasksLoaded(): Promise<void> {
 }
 
 /**
- * Derive the reminders from the upcoming window and reconcile them with
- * what the OS has pending: cancel the reminders this code scheduled that are
- * no longer wanted (event deleted or moved, reminder removed, task
- * completed) and add the new ones. Concurrent calls coalesce.
+ * The coming reminders of the active account, from its server. `null` when
+ * they can't be known now, or an account switch overtook the read: the
+ * client serves one login at a time.
+ */
+async function loadReminders(login: string, now: number): Promise<LoginReminders | null> {
+  const moved = () => composerLoginMoved(login, {
+    activeAccountId: useAuthStore.getState().activeAccountId,
+    servedLogin: servedLoginOf(jmapClient),
+  });
+  if (moved()) return null;
+  const events = await loadUpcomingEvents(now);
+  if (!events) return null;
+  await ensureTasksLoaded();
+  if (moved()) return null;
+  const { tasks, calendars } = useCalendarStore.getState();
+  return {
+    jmapAccountId: primaryJmapAccountId(),
+    alerts: getUpcomingAlerts(events, tasks, calendars, {
+      now,
+      horizonMs: HORIZON_MS + LOOKAHEAD_MS,
+      limit: MAX_REMEMBERED,
+    }, useLocaleStore.getState().t),
+  };
+}
+
+/**
+ * The plan without what the device reminds of: events of calendars synced to
+ * it get their reminders from the device's calendar app when the user chose
+ * it to remind them (#34); tasks are not synced and keep theirs.
+ */
+function withoutRemindedOnDevice(plan: ReminderPlan): ReminderPlan {
+  return Object.fromEntries(Object.entries(plan).map(([login, entry]) => {
+    const onDevice = remindedOnDevice(login, entry.jmapAccountId);
+    if (!onDevice) return [login, entry];
+    const ours = ({ kind, eventId, accountId, calendarIds }: ScheduledAlert) =>
+      kind === 'task' || !onDevice({ id: eventId, accountId, calendarIds } as CalendarEvent);
+    return [login, { ...entry, alerts: entry.alerts.filter(ours) }];
+  }));
+}
+
+/**
+ * Bring what the OS has pending in line with the plan: cancel the reminders
+ * this code scheduled that are no longer wanted (event deleted or moved,
+ * reminder removed, task completed, later than the next ones due) and add
+ * the new ones. Those of a login nothing is known of yet are left alone.
+ */
+async function applyPlan(plan: ReminderPlan): Promise<void> {
+  const wanted = nextReminders(withoutRemindedOnDevice(plan), { now: Date.now(), horizonMs: HORIZON_MS, limit: MAX_SCHEDULED });
+  const idOf = (login: string, key: string) => JSON.stringify([login, key]);
+  const wantedIds = new Set(wanted.map(({ login, alert }) => idOf(login, alert.key)));
+  const { locale } = useLocaleStore.getState();
+  const exact = (await exactAlarmsAllowed()) === true;
+  const pending = await Notifications.getAllScheduledNotificationsAsync();
+  const present = new Set<string>();
+  for (const request of pending) {
+    const key = alertKeyOf(request);
+    const login = loginOf(request);
+    if (key === null || !plan[login]) continue;
+    const id = idOf(login, key);
+    if (
+      wantedIds.has(id) && !isStaleLanguage(request, locale) && !isStaleDelivery(request)
+      && !isStaleInexact(request, exact)
+    ) {
+      present.add(id);
+    } else {
+      await Notifications.cancelScheduledNotificationAsync(request.identifier);
+    }
+  }
+  for (const { login, alert } of wanted) {
+    if (present.has(idOf(login, alert.key))) continue;
+    try {
+      await scheduleOne(login, alert, exact);
+    } catch {
+      // A single bad trigger must not block the rest.
+    }
+  }
+}
+
+/**
+ * Read the active account's reminders again and reconcile those of all
+ * accounts with what the OS has pending. The reminders of an account that
+ * was signed out go. Concurrent calls coalesce.
  */
 export async function rescheduleCalendarNotifications(): Promise<void> {
   if (rescheduling) {
@@ -274,60 +381,34 @@ export async function rescheduleCalendarNotifications(): Promise<void> {
   }
   rescheduling = (async () => {
     try {
+      const signedIn = signedInLogins();
+      let plan = await readReminderPlan();
+      if (signedIn) {
+        const kept = planForLogins(plan, signedIn);
+        if (Object.keys(kept).length !== Object.keys(plan).length) await writeReminderPlan(kept);
+        plan = kept;
+        await cancelAllCalendarNotifications((login) => !signedIn.has(login));
+      }
       const settings = useSettingsStore.getState();
       // Until the settings load, the switch holds its default, not the
       // user's choice.
       if (!settings.hydrated) return;
-      if (!settings.calendarNotificationsEnabled || settings.doNotDisturb || isSignedOut()) {
+      if (!settings.calendarNotificationsEnabled || settings.doNotDisturb) {
         await cancelAllCalendarNotifications();
         return;
       }
       if (!(await ensurePermission())) return;
       await ensureChannel();
 
-      const now = Date.now();
-      const events = await loadUpcomingEvents(now);
-      if (!events) return;
-      await ensureTasksLoaded();
-      const { tasks, calendars } = useCalendarStore.getState();
-      // Events of calendars synced to this device get their reminders from
-      // the device's calendar app when the user chose it to remind them
-      // (#34); tasks are not synced and keep theirs.
-      const onDevice = remindedOnDevice(useAuthStore.getState().activeAccountId, primaryJmapAccountId());
-      const ownEvents = onDevice ? events.filter((event) => !onDevice(event)) : events;
-      // Reminders fire while the app is closed, so they are worded now, in
-      // the app language.
-      const { locale, t } = useLocaleStore.getState();
-      const wanted = getUpcomingAlerts(ownEvents, tasks, calendars, {
-        now,
-        horizonMs: HORIZON_MS,
-        limit: MAX_SCHEDULED,
-      }, t);
-      const wantedByKey = new Map(wanted.map((a) => [a.key, a]));
-
-      const exact = (await exactAlarmsAllowed()) === true;
-      const pending = await Notifications.getAllScheduledNotificationsAsync();
-      const present = new Set<string>();
-      for (const request of pending) {
-        const key = alertKeyOf(request);
-        if (key === null) continue;
-        if (
-          wantedByKey.has(key) && !isStaleLanguage(request, locale) && !isStaleDelivery(request)
-          && !isStaleInexact(request, exact)
-        ) {
-          present.add(key);
-        } else {
-          await Notifications.cancelScheduledNotificationAsync(request.identifier);
-        }
+      const login = useAuthStore.getState().activeAccountId;
+      const fresh = login && signedIn?.has(login) ? await loadReminders(login, Date.now()) : null;
+      if (login && fresh) {
+        plan = { ...plan, [login]: fresh };
+        await writeReminderPlan(plan);
       }
-      for (const alert of wanted) {
-        if (present.has(alert.key)) continue;
-        try {
-          await scheduleOne(alert, locale, exact);
-        } catch {
-          // A single bad trigger must not block the rest.
-        }
-      }
+      // Signed out during the read: the run that follows takes them out.
+      const still = signedInLogins();
+      await applyPlan(still ? planForLogins(plan, still) : plan);
     } catch {
       // Notifications are best-effort.
     } finally {
@@ -458,6 +539,11 @@ export function startCalendarNotificationSync(options?: { askPermission?: boolea
     if (state.session !== prev.session || state.isAuthenticated !== prev.isAuthenticated) {
       scheduleSoon();
     }
+  });
+  // An account signed out: its reminders go right away, also when it was not
+  // the active one.
+  useAccountStore.subscribe((state, prev) => {
+    if (state.accounts.length < prev.accounts.length) void rescheduleCalendarNotifications();
   });
   // Reword the pending reminders and rename the channel in the new language.
   useLocaleStore.subscribe((state, prev) => {
