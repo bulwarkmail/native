@@ -163,8 +163,23 @@ export function NotificationSettings() {
     return () => sub.remove();
   }, []);
 
+  // A setup, disable or revoke that ends after an account switch says nothing
+  // about the account shown now: its own state is read instead.
+  const settledForOther = (accountId: string | null) => {
+    if (useAuthStore.getState().activeAccountId === accountId) return false;
+    setPushStatus({ kind: 'idle' });
+    setRecheck((n) => n + 1);
+    return true;
+  };
+
   useEffect(() => {
     let cancelled = false;
+    // An error is never read over (shouldRecheckPushState), so one left here
+    // belongs to the account just left.
+    if (pushStatusKind.current === 'error') {
+      pushStatusKind.current = 'idle';
+      setPushStatus({ kind: 'idle' });
+    }
     void (async () => {
       const stored = await getStoredRelayBaseUrl();
       const enabled = activeAccountId ? await isPushActiveForAccount(activeAccountId) : false;
@@ -283,6 +298,7 @@ export function NotificationSettings() {
       forceRecreate,
     });
     setRelayUrl(outcome.relayBaseUrl);
+    if (settledForOther(activeAccountId)) return;
     setPushEnabled(outcome.enabled);
     setPushStatus(outcome.error
       ? { kind: 'error', message: describeError(outcome.error) }
@@ -341,9 +357,11 @@ export function NotificationSettings() {
         await setStoredRelayBaseUrl(null);
         setRelayUrl(DEFAULT_RELAY_BASE_URL);
       }
+      if (settledForOther(activeAccountId)) return;
       setPushEnabled(false);
       setPushStatus({ kind: 'idle' });
     } catch (error) {
+      if (settledForOther(activeAccountId)) return;
       setPushStatus({ kind: 'error', message: describeError(error) });
     } finally {
       void refreshDevices();
@@ -358,10 +376,12 @@ export function NotificationSettings() {
     try {
       await revokePushDevice({ accountId: activeAccountId, device, relayBaseUrl: trimmed });
       if (device.isThisDevice) {
+        if (settledForOther(activeAccountId)) return;
         setPushEnabled(false);
         setPushStatus({ kind: 'idle' });
       }
     } catch (error) {
+      if (settledForOther(activeAccountId)) return;
       setPushStatus({ kind: 'error', message: describeError(error) });
     } finally {
       setRevokingId(null);
