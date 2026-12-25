@@ -5,6 +5,7 @@ vi.mock('../jmap-client', () => ({
     accountId: 'acc-1',
     request: vi.fn(),
     getMaxObjectsInGet: () => 500,
+    getMaxObjectsInSet: () => 500,
     getMaxCallsInRequest: () => 16,
   },
 }));
@@ -840,6 +841,41 @@ describe('calendar operations', () => {
   });
 
   describe('clearCalendarEvents', () => {
+    it('removes more events than one set call takes', async () => {
+      const ids = Array.from({ length: 700 }, (_, i) => `ev${i}`);
+      const destroyed: number[] = [];
+      mockRequest.mockImplementation(async ([[name, args]]: [string, { ids?: string[]; destroy?: string[] }][]) => {
+        if (name === 'CalendarEvent/query') return { methodResponses: [[name, { ids, total: ids.length }, '0']] };
+        if (name === 'CalendarEvent/get') {
+          return { methodResponses: [[name, { list: args.ids!.map((id) => ({ id, calendarIds: { 'cal-1': true } })) }, '0']] };
+        }
+        destroyed.push(args.destroy!.length);
+        return { methodResponses: [[name, { destroyed: args.destroy }, '0']] };
+      });
+      try {
+        await expect(clearCalendarEvents('cal-1')).resolves.toBe(700);
+        expect(destroyed).toEqual([500, 200]);
+      } finally {
+        mockRequest.mockReset();
+      }
+    });
+
+    it('stops when another login takes the client over', async () => {
+      const client = jmapClient as unknown as Record<string, unknown>;
+      Object.assign(client, { isConnected: true, username: 'me@example.org', serverUrl: 'https://mail.example.org' });
+      mockRequest.mockImplementation(async ([[name]]: [string][]) => {
+        client.username = 'you@example.org';
+        return { methodResponses: [[name, { ids: ['ev1'], list: [{ id: 'ev1', calendarIds: { 'cal-1': true } }] }, '0']] };
+      });
+      try {
+        await expect(clearCalendarEvents('cal-1')).rejects.toThrow(/Another account/);
+        expect(mockRequest.mock.calls.flatMap(([calls]) => calls.map(([name]: [string]) => name))).not.toContain('CalendarEvent/set');
+      } finally {
+        mockRequest.mockReset();
+        for (const key of ['isConnected', 'username', 'serverUrl']) delete client[key];
+      }
+    });
+
     it('throws when the server refuses to destroy the events (B24)', async () => {
       mockRequest
         .mockResolvedValueOnce({ methodResponses: [['CalendarEvent/query', { ids: ['ev1'] }, '0']] })

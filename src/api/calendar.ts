@@ -4,6 +4,7 @@ import { CAPABILITIES } from './types';
 import type { Alert, Calendar, CalendarEvent, CalendarRights } from './types';
 import { JMAPSetError, assertSetResult, batched, jmapErrorType, requireMethodResult } from './jmap-result';
 import { formatWallClock, getEffectiveTimeZone, getTimeZoneOffsetMs } from '../lib/calendar-timezone';
+import { servedLoginOf } from '../lib/draft-login';
 import { SCAN_PROPERTIES, isTaskLikeObject, type ScannedCalendarObject } from '../lib/calendar-component-detection';
 import {
   RECURRENCE_BASE_PROPERTIES,
@@ -1449,22 +1450,30 @@ export async function clearCalendarEvents(
   targetAccountId?: string,
 ): Promise<number> {
   const accountId = targetAccountId || jmapClient.accountId;
+  // Account and calendar ids repeat across logins: the requests that follow
+  // a switch would empty a calendar of the other login.
+  const login = servedLoginOf(jmapClient);
+  const assertSameLogin = () => {
+    if (servedLoginOf(jmapClient) !== login) throw new Error('Another account took over before all events were removed');
+  };
+  const request = (call: [string, Record<string, unknown>, string]) => {
+    assertSameLogin();
+    return jmapClient.request([call], USING);
+  };
   let removed = 0;
   // Loop for accounts with more than one query page of objects.
   for (let pass = 0; pass < 20; pass++) {
+    assertSameLogin();
     const ids = await queryEvents([calendarId], '', '', accountId);
     if (ids.length === 0) break;
     const batchSize = jmapClient.getMaxObjectsInGet();
     const objects: Array<{ id: string; calendarIds?: Record<string, boolean> }> = [];
     for (let i = 0; i < ids.length; i += batchSize) {
-      const res = await jmapClient.request(
-        [['CalendarEvent/get', {
-          accountId,
-          ids: ids.slice(i, i + batchSize),
-          properties: ['id', 'calendarIds'],
-        }, '0']],
-        USING,
-      );
+      const res = await request(['CalendarEvent/get', {
+        accountId,
+        ids: ids.slice(i, i + batchSize),
+        properties: ['id', 'calendarIds'],
+      }, '0']);
       objects.push(...(methodResult<{ list: typeof objects }>(res).list ?? []));
     }
     const toDestroy: string[] = [];
@@ -1475,27 +1484,22 @@ export async function clearCalendarEvents(
       if (Object.keys(others).length === 0) toDestroy.push(obj.id);
       else toUnlink.push({ id: obj.id, calendarIds: others });
     }
-    if (toDestroy.length > 0) {
-      const res = await jmapClient.request(
-        [['CalendarEvent/set', { accountId, destroy: toDestroy }, '0']],
-        USING,
-      );
+    if (toDestroy.length === 0 && toUnlink.length === 0) break;
+    const setSize = jmapClient.getMaxObjectsInSet();
+    for (const destroy of batched(toDestroy, setSize)) {
+      const res = await request(['CalendarEvent/set', { accountId, destroy }, '0']);
       const result = methodResult<{ destroyed?: string[] }>(res);
-      assertSetResult(result, toDestroy, 'event');
+      assertSetResult(result, destroy, 'event');
       removed += (result.destroyed ?? []).length;
     }
-    if (toUnlink.length > 0) {
+    for (const batch of batched(toUnlink, setSize)) {
       const update: Record<string, unknown> = {};
-      for (const { id, calendarIds } of toUnlink) update[id] = { calendarIds };
-      const res = await jmapClient.request(
-        [['CalendarEvent/set', { accountId, update }, '0']],
-        USING,
-      );
+      for (const { id, calendarIds } of batch) update[id] = { calendarIds };
+      const res = await request(['CalendarEvent/set', { accountId, update }, '0']);
       const result = methodResult<{ updated?: Record<string, unknown> }>(res);
       assertSetResult(result, Object.keys(update), 'event');
       removed += Object.keys(result.updated ?? {}).length;
     }
-    if (toDestroy.length === 0 && toUnlink.length === 0) break;
     if (ids.length < 1000) break;
   }
   return removed;
