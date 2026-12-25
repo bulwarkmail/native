@@ -32,7 +32,7 @@ import { MODAL_ORIENTATIONS } from '../../lib/modal-orientations';
 import { useSheetInsets } from '../../lib/use-layout';
 import { useSheetBottomInset } from '../../lib/sheet-bottom-inset';
 import Badge from '../Badge';
-import { identityDraftChanged } from './identity-draft';
+import { changedIdentityFields, identityDraftChanged } from './identity-draft';
 import { SignatureEditor } from './SignatureEditor';
 
 type DraftIdentity = {
@@ -186,12 +186,16 @@ export function IdentitySettings() {
         // JMAP doesn't allow changing `email` on an existing identity, so we
         // only PATCH the editable fields. The server will reject email
         // changes; the form disables that input below to make this obvious.
-        await updateIdentity(editing.id, {
+        const values: Partial<Identity> = {
           ...patch,
           // Clearing a list needs an explicit null, not an omitted key.
           replyTo: patch.replyTo ?? (null as unknown as EmailAddress[]),
           bcc: patch.bcc ?? (null as unknown as EmailAddress[]),
-        });
+        };
+        const changed = changedIdentityFields(initialDraft ?? editing, editing);
+        if (changed.length > 0) {
+          await updateIdentity(editing.id, Object.fromEntries(changed.map((field) => [field, values[field]])));
+        }
       } else {
         await createIdentity({
           ...patch,
