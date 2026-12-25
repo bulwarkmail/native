@@ -2,34 +2,41 @@ import React from 'react';
 import { useAccountStore } from '../stores/account-store';
 import { useSettingsStore } from '../stores/settings-store';
 import { jmapClient } from '../api/jmap-client';
-import { fetchPrincipal } from '../api/account-security';
+import { AccountSecurityForbiddenError, fetchPrincipal } from '../api/account-security';
 import { collectUserCalendarAddresses } from './calendar-participants';
+import { servedLoginOf } from './draft-login';
 
 // Account aliases come from x:Account/get (Stalwart's principal object) and
 // only change when an admin edits the account, so they're fetched once per
-// JMAP account and remembered for the session, and only by a view that needs
-// them. Failure (older server, no permission: only admins may read it) simply
-// leaves the list at login address + identities.
+// login and JMAP account (its id repeats across servers) and remembered for
+// the session, and only by a view that needs them. A refusal (no permission:
+// only admins may read it) leaves the list at login address + identities;
+// after any other failure the next view asks again.
 const aliasCache = new Map<string, string[]>();
-const aliasInFlight = new Map<string, Promise<string[]>>();
+const aliasInFlight = new Map<string, Promise<void>>();
 const aliasListeners = new Set<() => void>();
 
-function fetchAliases(accountId: string): Promise<string[]> {
-  const cached = aliasCache.get(accountId);
-  if (cached) return Promise.resolve(cached);
-  const pending = aliasInFlight.get(accountId);
-  if (pending) return pending;
-  const p = fetchPrincipal()
-    .then((info) => info.emails)
-    .catch(() => [] as string[])
+/** The login and account the client serves now, null while it serves none. */
+function aliasKey(): string | null {
+  return jmapClient.isConnected ? `${servedLoginOf(jmapClient) ?? ''}|${jmapClient.accountId}` : null;
+}
+
+function fetchAliases(key: string): void {
+  if (aliasCache.has(key) || aliasInFlight.has(key)) return;
+  const p: Promise<void> = fetchPrincipal()
+    .then(
+      (info): string[] | null => info.emails,
+      (err: unknown) => (err instanceof AccountSecurityForbiddenError || (err instanceof Error && err.message === 'forbidden') ? [] : null),
+    )
     .then((emails) => {
-      aliasCache.set(accountId, emails);
-      aliasInFlight.delete(accountId);
+      // Replaced by a newer lookup after a reset.
+      if (aliasInFlight.get(key) !== p) return;
+      aliasInFlight.delete(key);
+      if (!emails || aliasKey() !== key) return;
+      aliasCache.set(key, emails);
       for (const l of aliasListeners) l();
-      return emails;
     });
-  aliasInFlight.set(accountId, p);
-  return p;
+  aliasInFlight.set(key, p);
 }
 
 /** Test hook: forget cached aliases (also useful after re-login). */
@@ -51,16 +58,16 @@ export function useUserCalendarAddresses(loadAliases = true): string[] {
   const identities = useSettingsStore((s) => s.identities);
   const [, bump] = React.useReducer((n: number) => n + 1, 0);
 
-  const accountId = jmapClient.isConnected ? jmapClient.accountId : null;
+  const key = aliasKey();
   React.useEffect(() => {
-    if (!accountId || !loadAliases) return;
-    if (aliasCache.has(accountId)) return;
+    if (!key || !loadAliases) return;
+    if (aliasCache.has(key)) return;
     aliasListeners.add(bump);
-    void fetchAliases(accountId);
+    fetchAliases(key);
     return () => { aliasListeners.delete(bump); };
-  }, [accountId, loadAliases]);
+  }, [key, loadAliases]);
 
-  const aliases = accountId ? aliasCache.get(accountId) ?? [] : [];
+  const aliases = key ? aliasCache.get(key) ?? [] : [];
   return React.useMemo(
     () => collectUserCalendarAddresses(
       [activeEmail],
