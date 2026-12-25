@@ -329,6 +329,18 @@ interface KnownParticipant {
   roles: Record<string, boolean> | undefined;
   /** 'individual', 'location' (a room), 'resource', ... */
   kind: string | undefined;
+  /** What else the organizer set for it: whether a reply is expected, who sends its invitation, a note. */
+  settings: Pick<Participant, 'expectReply' | 'scheduleAgent' | 'description'>;
+}
+
+function attendeeSettings(p: Participant): KnownParticipant['settings'] {
+  // An organizer's entry expects no reply because it is the organizer's.
+  if (p.roles?.owner) return {};
+  return {
+    ...(typeof p.expectReply === 'boolean' ? { expectReply: p.expectReply } : {}),
+    ...(p.scheduleAgent ? { scheduleAgent: p.scheduleAgent } : {}),
+    ...(p.description ? { description: p.description } : {}),
+  };
 }
 
 function attendeeRoles(p: Participant): Record<string, boolean> | undefined {
@@ -351,12 +363,13 @@ function participantsByAddress(
     if (!key) continue;
     const seen = known.get(key);
     if (!seen) {
-      known.set(key, { id, status: p.participationStatus, roles: attendeeRoles(p), kind: p.kind });
+      known.set(key, { id, status: p.participationStatus, roles: attendeeRoles(p), kind: p.kind, settings: attendeeSettings(p) });
       continue;
     }
     if ((!seen.status || seen.status === 'needs-action') && p.participationStatus) seen.status = p.participationStatus;
     seen.roles ??= attendeeRoles(p);
     seen.kind ??= p.kind;
+    seen.settings = { ...attendeeSettings(p), ...seen.settings };
   }
   return known;
 }
@@ -364,7 +377,8 @@ function participantsByAddress(
 /**
  * The participants an editor save writes: the organizer, then each attendee
  * once. `existing` is the event's current map. An address already in it
- * keeps its participant id, its answer, its roles and its kind, so a save
+ * keeps its participant id, its answer, its roles, its kind and what else
+ * the organizer set for it, and one without an address stays, so a save
  * neither resets the attendees' answers - the user's own on an invitation
  * included - nor makes an optional attendee required or a room a person, nor
  * leaves a recurrence override pointing at a participant id that is gone. With
@@ -426,9 +440,15 @@ export function buildParticipantMap(
       participationStatus: (options.askAgain ? undefined : known.get(key)?.status) ?? 'needs-action',
       scheduleAgent: 'server',
       expectReply: true,
+      ...known.get(key)?.settings,
       kind: known.get(key)?.kind ?? 'individual',
     };
   });
+
+  // The editor lists attendees by address and can't show these.
+  for (const [id, p] of Object.entries(existing ?? {})) {
+    if (!getParticipantEmail(p).trim() && !p.roles?.owner && !(id in participants)) participants[id] = p;
+  }
 
   return participants;
 }

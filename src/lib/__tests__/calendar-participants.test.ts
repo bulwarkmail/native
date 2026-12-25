@@ -371,6 +371,25 @@ describe('answers on save (Stalwart 0.16 and 1.0)', () => {
     ]);
   });
 
+  it('keeps what else the organizer set for an attendee, and one without an address', () => {
+    const band = { '@type': 'Participant' as const, name: 'The band', roles: { informational: true }, kind: 'group' };
+    const map = buildParticipantMap({ name: 'Me', email: 'me@example.com' }, [
+      { name: 'Bob', email: 'bob@example.com' },
+      { name: 'New', email: 'new@example.com' },
+    ], {
+      o: { calendarAddress: 'mailto:me@example.com', roles: { owner: true }, expectReply: false },
+      b: {
+        calendarAddress: 'mailto:bob@example.com', roles: { attendee: true },
+        expectReply: false, scheduleAgent: 'client', description: 'Brings the keys',
+      },
+      x: band,
+    });
+    expect(map.b).toMatchObject({ expectReply: false, scheduleAgent: 'client', description: 'Brings the keys' });
+    expect(map.x).toEqual(band);
+    expect(Object.values(map).find((p) => p.email === 'new@example.com')).toMatchObject({ expectReply: true, scheduleAgent: 'server' });
+    expect(Object.keys(map)).toHaveLength(4);
+  });
+
   it('writes no blank names', () => {
     const map = buildParticipantMap({ name: '', email: 'me@example.com' }, [
       { name: '  ', email: 'bob@example.com' },
