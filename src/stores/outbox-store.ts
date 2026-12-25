@@ -687,6 +687,14 @@ export const useOutboxStore = create<OutboxState>((set, get) => ({
   },
 }));
 
+/** How much waits in an account's queue on the device, loaded or not. */
+export async function queuedIn(accountId: string): Promise<{ sends: number; changes: number }> {
+  const [entries, failed, sends] = await Promise.all([
+    load(accountId), load(accountId, FAILED_SUFFIX), loadSends(accountId),
+  ]);
+  return { sends: sends.length, changes: entries.length + failed.length };
+}
+
 // ── Internal helpers that mutate+persist the live list ──────────────────────
 
 /**

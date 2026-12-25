@@ -5,6 +5,7 @@ import { SafeAreaView, useHeaderBesideWindowControls } from '../lib/window-contr
 import { useKeyboardObstruction } from '../lib/use-keyboard-obstruction';
 import { useLayout } from '../lib/use-layout';
 import { confirmSignOut } from '../lib/sign-out-confirm';
+import { unsentWorkOf } from '../lib/unsent-work';
 import {
   Accessibility, ArrowLeft, LogOut, Search, X,
   Palette, User, Shield, Palmtree, Calendar,
@@ -603,7 +604,11 @@ export default function SettingsScreen({ onLogout, onBack, onTabSelect }: Settin
 
         <View style={styles.logoutSection}>
           <Pressable
-            onPress={() => { if (onLogout) confirmSignOut(t, {}, onLogout); }}
+            onPress={() => {
+              if (!onLogout) return;
+              void unsentWorkOf(activeAccountId ? [activeAccountId] : [])
+                .then((unsent) => confirmSignOut(t, { unsent }, onLogout));
+            }}
             accessibilityRole="button"
             style={({ pressed }) => [styles.logoutBtn, pressed && styles.logoutBtnPressed]}
           >

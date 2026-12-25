@@ -131,6 +131,7 @@ import { AuthenticationError, NetworkError, jmapClient } from '../../api/jmap-cl
 import { forgetRefreshRotations } from '../../lib/oauth';
 import { clearAppCookies } from '../../lib/app-cookies';
 import { rescueDraft, rescuedDrafts } from '../../lib/compose-rescue';
+import { unsentWorkOf } from '../../lib/unsent-work';
 import { releaseDeviceSyncBeforeSignOut } from '../../device-sync/app/lifecycle';
 import {
   forgetActivity,
@@ -480,6 +481,8 @@ describe('what was not sent yet when everyone signs out', () => {
   it('is dropped for every account when the user signs out', async () => {
     await signedIn(A, B);
     await leaveUnsent(A, B);
+    // What the sign-out dialog warns of.
+    expect(await unsentWorkOf([A, B])).toEqual({ messages: 2, changes: 2 });
 
     await useAuthStore.getState().logoutAll();
 
