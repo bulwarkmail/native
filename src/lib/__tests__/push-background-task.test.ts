@@ -1165,6 +1165,30 @@ describe('pushBackgroundTask DND, mutes and body-code fallback', () => {
     expect(showNotification).not.toHaveBeenCalled();
   });
 
+  it('shows no generic notification either while Do Not Disturb is active', async () => {
+    (secureFetch as ReturnType<typeof vi.fn>).mockImplementation(async () => ({ ok: false, status: 503 }));
+    const two = ['alice@one.example.com', 'alice@two.example.net'];
+    const eachWay = async () => {
+      // A lookup that fails, then a push that fits two logins.
+      await AsyncStorage.setItem('push:accountIds:v1', JSON.stringify([LOCAL]));
+      await AsyncStorage.setItem('push:jmapAccountIds:v1', JSON.stringify({ [LOCAL]: 'jmap-primary' }));
+      await push();
+      await AsyncStorage.setItem('push:accountIds:v1', JSON.stringify(two));
+      await AsyncStorage.setItem('push:jmapAccountIds:v1', JSON.stringify({ [two[0]]: 'jmap-primary', [two[1]]: 'jmap-primary' }));
+      await push();
+    };
+
+    await AsyncStorage.setItem('webmail:settings:v1', JSON.stringify({ doNotDisturb: true }));
+    await eachWay();
+    expect(showNotification).not.toHaveBeenCalled();
+    // Each login's server is still asked, to keep its subscription alive.
+    expect(secureFetch).toHaveBeenCalledTimes(3);
+
+    await AsyncStorage.removeItem('webmail:settings:v1');
+    await eachWay();
+    expect(showNotification).toHaveBeenCalledTimes(2);
+  });
+
   it('suppresses notifications for messages in muted folders', async () => {
     await AsyncStorage.setItem('webmail:settings:v1', JSON.stringify({
       notificationMutes: { accounts: [], mailboxes: { 'jmap-primary/news': true } },
