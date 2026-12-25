@@ -147,6 +147,7 @@ import { useAuthStore } from '../auth-store';
 import { useEmailStore } from '../email-store';
 import { useOutboxStore } from '../outbox-store';
 import { useOfflineCacheStore } from '../offline-cache-store';
+import { useVacationStore } from '../vacation-store';
 import { useSearchHistoryStore } from '../search-history-store';
 import { useCalendarSubscriptionsStore, type CalendarSubscription } from '../calendar-subscriptions-store';
 
@@ -395,6 +396,17 @@ describe('what a sign-out leaves behind', () => {
     expect(clearAccountSpy).toHaveBeenCalledWith(B);
     expect(useAccountStore.getState().accounts.map((a) => a.id)).toEqual([A]);
     clearAccountSpy.mockRestore();
+  });
+});
+
+describe('the out-of-office reply of an account that signs out', () => {
+  it.each(['logout', 'logoutAll'] as const)('is not shown after %s', async (signOut) => {
+    await signedIn(A);
+    useVacationStore.setState({ hasLoaded: true, isEnabled: true, subject: 'Away' });
+
+    await useAuthStore.getState()[signOut]();
+
+    expect(useVacationStore.getState()).toMatchObject({ hasLoaded: false, isEnabled: false, subject: '' });
   });
 });
 

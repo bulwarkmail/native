@@ -191,6 +191,7 @@ function clearAllFeatureStores(): void {
   useContactsStore.getState().reset();
   useCalendarStore.getState().reset();
   useFilterStore.getState().clearState();
+  useVacationStore.getState().reset();
   clearVerifiedBrandSenders();
   clearDeviceWideAccountData();
   // Cache writes are held back briefly; get the signed-out data off disk now.
@@ -277,6 +278,7 @@ function clearAccountFeatureStores(accountId: string | null): void {
   useContactsStore.getState().reset();
   useCalendarStore.getState().reset();
   useFilterStore.getState().clearState();
+  useVacationStore.getState().reset();
   void flushPersistedWrites();
 }
 
@@ -529,6 +531,10 @@ async function signIn(
         useContactsStore.getState().reset();
         useCalendarStore.getState().reset();
       }
+      // As on a switch: what the filters and the vacation card hold belongs
+      // to the login before this one.
+      useFilterStore.getState().clearState();
+      useVacationStore.getState().reset();
       await checkServerChange(signedIn.accountId, signedIn.session);
       if (!isCurrent()) throw new SessionSupersededError();
       throwIfCancelled(signal);
