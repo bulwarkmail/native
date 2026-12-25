@@ -962,14 +962,15 @@ function countdown(f: Fmt, e: EventItem, now: number, running: boolean): Countdo
     };
   }
   const hours = Math.round(minutes / 60);
-  if (hours < 24) {
+  const days = daysUntil(e.start, now);
+  // Late the same day it rounds up to 24 hours, which is no day away yet.
+  if (hours < 24 || days < 1) {
     return {
       value: String(hours),
       unit: f.t('widgets.calendar.unit_hours', '{count, plural, one {hour} other {hours}}', { count: hours }),
       fraction: 1,
     };
   }
-  const days = daysUntil(e.start, now);
   return {
     value: String(days),
     unit: f.t('widgets.calendar.unit_days', '{count, plural, one {day} other {days}}', { count: days }),
