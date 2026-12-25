@@ -71,7 +71,7 @@ interface Frame {
   start: number;
   href: string | null;
   /** What was written before a quote, whose lines are collected on their own. */
-  around?: { out: string[]; pendingBreaks: number; atLineStart: boolean };
+  around?: { out: string[]; pendingBreaks: number; atLineStart: boolean; afterBullet: boolean };
 }
 
 /** The written pieces as text: no blanks at line ends, at most one blank line in a row, none around it. */
@@ -104,6 +104,8 @@ export function htmlToReadableText(html: string): string {
   // Pending line breaks, so runs of empty blocks collapse to one blank line.
   let pendingBreaks = 0;
   let atLineStart = true;
+  // Only the bullet of a list item is written yet: its text goes beside it.
+  let afterBullet = false;
 
   const breakLine = (count: number) => {
     if (out.length === 0) return;
@@ -120,6 +122,7 @@ export function htmlToReadableText(html: string): string {
     if (!text) return;
     out.push(text);
     atLineStart = text.endsWith('\n');
+    afterBullet = false;
   };
 
   const stack: Frame[] = [];
@@ -134,12 +137,13 @@ export function htmlToReadableText(html: string): string {
     }
     if (frame.around) {
       const quoted = tidyLines(out);
-      ({ out, pendingBreaks, atLineStart } = frame.around);
+      ({ out, pendingBreaks, atLineStart, afterBullet } = frame.around);
       if (quoted) write(quoted.split('\n').map((line) => (line ? `> ${line}` : '>')).join('\n'));
     }
-    if (BLOCK.has(tag)) {
+    if (BLOCK.has(tag) && (tag === 'LI' || !afterBullet)) {
       const gap = PARAGRAPH.has(tag) && !(tag === 'UL' || tag === 'OL') ? 2 : 1;
       breakLine(tag === 'LI' ? 1 : gap);
+      afterBullet = false;
     }
   };
 
@@ -168,6 +172,7 @@ export function htmlToReadableText(html: string): string {
         out.push('\n');
         pendingBreaks = 0;
         atLineStart = true;
+        afterBullet = false;
       } else if (tag === 'IMG' || (tag === 'INPUT' && attrs.get('type') === 'image')) {
         const alt = normalize(attrs.get('alt') ?? '').trim();
         if (alt) write(`[${alt}]`);
@@ -182,18 +187,23 @@ export function htmlToReadableText(html: string): string {
     if (!skip) {
       const isBlock = BLOCK.has(tag);
       const gap = PARAGRAPH.has(tag) && !(tag === 'UL' || tag === 'OL') ? 2 : 1;
-      if (isBlock) breakLine(listDepth > 0 && (tag === 'UL' || tag === 'OL') ? 1 : gap);
-      if (tag === 'LI') write(`${'  '.repeat(Math.max(0, listDepth - 1))}• `);
+      const besideBullet = afterBullet && tag !== 'UL' && tag !== 'OL' && tag !== 'LI';
+      if (isBlock && !besideBullet) breakLine(listDepth > 0 && (tag === 'UL' || tag === 'OL') ? 1 : gap);
+      if (tag === 'LI') {
+        write(`${'  '.repeat(Math.max(0, listDepth - 1))}• `);
+        afterBullet = true;
+      }
       if (tag === 'TD' || tag === 'TH') {
-        if (!atLineStart && pendingBreaks === 0) write(' ');
+        if (!atLineStart && pendingBreaks === 0 && !besideBullet) write(' ');
       }
     }
     // A quote is written on its own first, so that each of its lines gets the mark.
-    const around = !skip && tag === 'BLOCKQUOTE' ? { out, pendingBreaks, atLineStart } : undefined;
+    const around = !skip && tag === 'BLOCKQUOTE' ? { out, pendingBreaks, atLineStart, afterBullet } : undefined;
     if (around) {
       out = [];
       pendingBreaks = 0;
       atLineStart = true;
+      afterBullet = false;
     }
     stack.push({
       tag,
@@ -217,6 +227,8 @@ export function htmlToReadableText(html: string): string {
     const frame = top();
     if (frame?.skip || !raw) return;
     const value = decodeCharacterReferences(raw);
+    // The source's own line breaks between blocks are no text (a &nbsp; is).
+    if (!frame?.pre && (pendingBreaks > 0 || atLineStart || afterBullet) && /^[ \t\f\v\r\n]*$/.test(value)) return;
     write(frame?.pre ? value : normalize(value));
   };
 

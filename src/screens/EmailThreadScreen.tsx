@@ -62,7 +62,7 @@ import {
   undoSpam as apiUndoSpam,
 } from '../api/email';
 import {
-  loadDetail, loadDetails, loadThread, patchDetail, peekDetail, peekRow, peekThread, subscribeEmailCache,
+  holdDetails, loadDetail, loadDetails, loadThread, patchDetail, peekDetail, peekRow, peekThread, subscribeEmailCache,
   EmailNotFoundError, type FlagsHint,
 } from '../lib/email-detail-cache';
 import { shareEmailEml } from '../lib/email-export';
@@ -1616,12 +1616,14 @@ function EmailPane({
     setExpanded(seed);
   }, [email, threadIds, threadId, expanded, freshThreadId, memberOf, id]);
 
-  // Bodies of the open cards, in one request.
+  // Bodies of the open cards, in one request, and kept while the cards are open.
   React.useEffect(() => {
-    if (bodyEnabled && expanded && threadIds && threadIds.length > 1) {
-      ensureDetails(threadIds.filter((mid) => expanded.has(mid)));
-    }
-  }, [bodyEnabled, expanded, threadIds, ensureDetails]);
+    if (!bodyEnabled || !expanded || !threadIds || threadIds.length < 2) return;
+    const open = threadIds.filter((mid) => expanded.has(mid));
+    const release = holdDetails(open, jmapAccountId);
+    ensureDetails(open);
+    return release;
+  }, [bodyEnabled, expanded, threadIds, ensureDetails, jmapAccountId]);
 
   React.useEffect(() => () => { readTimers.forEach((cancel) => cancel()); readTimers.clear(); }, [readTimers]);
 

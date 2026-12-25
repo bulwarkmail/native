@@ -13,11 +13,12 @@ vi.mock('../../api/email', () => ({
 }));
 
 import type { Email } from '../../api/types';
+import { jmapClient } from '../../api/jmap-client';
 import { getEmailFlags, getFullEmailsWithState, getThreadsHeaders } from '../../api/email';
 import { useOfflineCacheStore } from '../../stores/offline-cache-store';
 import { dispatchStateChange } from '../state-change-bus';
 import {
-  clearEmailDetailCache, EmailNotFoundError, loadDetail, loadDetails, loadThread, needsRevalidation, noteEmailState,
+  clearEmailDetailCache, EmailNotFoundError, holdDetails, loadDetail, loadDetails, loadThread, needsRevalidation, noteEmailState,
   patchDetail, peekDetail, peekRow, peekThread, prefetchMessage, rememberRows, subscribeEmailCache,
 } from '../email-detail-cache';
 
@@ -260,6 +261,19 @@ describe('loading a message', () => {
     expect(fullGet).toHaveBeenLastCalledWith(['c', 'd'], undefined);
   });
 
+  it('keeps every open message of a long conversation until its page lets go', async () => {
+    fullGet.mockImplementation(async (ids: string[]) => fullResponse(ids.map((id) => full(id)), 's1'));
+    const ids = Array.from({ length: 60 }, (_, i) => `m${i}`);
+    const release = holdDetails(ids);
+    await loadDetails(ids);
+    await loadDetail('e1');
+    expect(ids.filter((id) => !peekDetail(id))).toEqual([]);
+
+    release();
+    await loadDetail('e2');
+    expect(ids.filter((id) => peekDetail(id)).length).toBeLessThan(40);
+  });
+
   it('keeps messages of different accounts apart', async () => {
     fullGet.mockImplementation(async (ids: string[], accountId?: string) =>
       fullResponse(ids.map((id) => ({ ...full(id), subject: accountId ?? 'own' })), 's1'));
@@ -272,6 +286,29 @@ describe('loading a message', () => {
     expect(peekDetail('e1', 'group')?.subject).toBe('group');
     // Naming the own account explicitly is the same account.
     expect(peekDetail('e1', 'own')?.subject).toBe('own');
+  });
+
+  it('keeps an answer that arrives after an account switch with the account it was asked of', async () => {
+    const client = jmapClient as unknown as { accountId: string; username: string };
+    let release!: () => void;
+    fullGet.mockReturnValueOnce(new Promise((resolve) => {
+      release = () => resolve(fullResponse([full('e1')], 's1'));
+    }));
+    const loading = loadDetail('e1');
+    try {
+      Object.assign(client, { accountId: 'other', username: 'you' });
+      release();
+      await loading;
+      expect(peekDetail('e1')).toBeUndefined();
+
+      fullGet.mockResolvedValue(fullResponse([{ ...full('e1'), subject: 'yours' }], 's1'));
+      expect((await loadDetail('e1')).subject).toBe('yours');
+      expect(fullGet).toHaveBeenCalledTimes(2);
+    } finally {
+      Object.assign(client, { accountId: 'own', username: 'me' });
+    }
+    expect(peekDetail('e1')?.subject).toBeUndefined();
+    expect(peekDetail('e1')?.id).toBe('e1');
   });
 
   it('tells subscribers when a copy arrives or changes', async () => {

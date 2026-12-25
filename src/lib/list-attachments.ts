@@ -1,5 +1,5 @@
 import type { Attachment, Email } from '../api/types';
-import { isReportPart } from './attachment-display';
+import { isReportPart, isSameImage } from './attachment-display';
 
 /**
  * Attachment chips for message-list rows (webmail 0e1c34cd, #1089).
@@ -13,14 +13,21 @@ import { isReportPart } from './attachment-display';
  */
 
 /**
- * The parts the sender actually attached. Anything marked inline or
- * referenced by a Content-ID (signature logos, spacers, tracking pixels) is
- * dropped, as are parts without a filename, which can't be labelled or saved,
- * and the report parts of a bounce or a read receipt.
+ * The parts the sender actually attached. Anything marked inline or, without
+ * a disposition, carrying a Content-ID (signature logos, spacers, tracking
+ * pixels) is dropped, as are parts without a filename, which can't be labelled
+ * or saved, and the report parts of a bounce or a read receipt. A part
+ * declared an attachment stays with a Content-ID (Gmail gives every file one)
+ * unless it repeats an image the body embeds (Exchange's second copy).
  */
 export function realAttachments(attachments?: readonly Attachment[] | null): Attachment[] {
   if (!attachments?.length) return [];
-  return attachments.filter((a) => a.disposition !== 'inline' && !a.cid && !!a.name && !isReportPart(a.type));
+  return attachments.filter((a) => {
+    if (a.disposition === 'inline' || !a.name || isReportPart(a.type)) return false;
+    if (!a.cid) return true;
+    return a.disposition === 'attachment'
+      && !attachments.some((other) => other.disposition !== 'attachment' && isSameImage(a, other));
+  });
 }
 
 /**

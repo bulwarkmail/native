@@ -96,6 +96,8 @@ describe('server filters', () => {
       operator: 'AND', conditions: [{ text: 'invoice' }, { inMailbox: 'tr' }],
     });
     expect(mailFilterFor(parseSearchQuery('is:anything invoice'), mailboxes)).toEqual({ text: 'invoice' });
+    // An account without the folder has nothing to list.
+    expect(mailFilterFor(parseSearchQuery('in:junk invoice'), [])).toBeNull();
   });
 
   it('turns the mail operators into conditions', () => {

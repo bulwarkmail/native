@@ -25,6 +25,18 @@ describe('realAttachments', () => {
     ])).toEqual([kept]);
   });
 
+  it('keeps a declared attachment that has a Content-ID, but not the copy of an embedded image', () => {
+    const pdf = att({ name: 'invoice.pdf', disposition: 'attachment', cid: 'f_1' });
+    const logo = { name: 'logo.png', type: 'image/png', cid: 'logo@x' };
+    const photo = att({ blobId: 'b4', name: 'photo.png', type: 'image/png', disposition: 'attachment', cid: 'photo@x' });
+    expect(realAttachments([
+      pdf,
+      att({ ...logo, blobId: 'b2', disposition: 'inline' }),
+      att({ ...logo, blobId: 'b3', disposition: 'attachment' }),
+      photo,
+    ])).toEqual([pdf, photo]);
+  });
+
   it('drops parts with no filename', () => {
     expect(realAttachments([att({ name: undefined })])).toEqual([]);
   });

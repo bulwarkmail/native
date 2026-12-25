@@ -1,5 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import {
+  cidForms,
+  hasMeaningfulHtmlBody,
   plainTextToSafeHtml,
   stripDangerousTags,
   isExternalResourceUrl,
@@ -38,6 +40,14 @@ describe('stripDangerousTags', () => {
     expect(out).toContain('<style>.hero{color:#fff}</style>');
   });
 
+  it('keeps the rules of a sheet wrapped in comment marks, as Outlook writes it', () => {
+    expect(stripDangerousTags('<style><!-- .red{color:red} --></style><!-- note --><p>x</p>'))
+      .toBe('<style>  .red{color:red} --></style><p>x</p>');
+    const { html, blocked } = blockExternalResources(stripDangerousTags('<style><!-- a{background:url(https://t/x.png)} --></style>'));
+    expect(blocked).toBe(true);
+    expect(html).not.toContain('https://t');
+  });
+
   it('still removes scripts, iframes, svg, link and event handlers', () => {
     const out = stripDangerousTags(
       '<script>1</script><iframe src="x"></iframe><svg><script>2</script></svg>'
@@ -45,6 +55,12 @@ describe('stripDangerousTags', () => {
     );
     expect(out).not.toMatch(/<script|<iframe|<svg|<link|onclick/i);
     expect(out).toContain('href="https://x"');
+  });
+
+  it('keeps the text inside a form, a button or an object and drops only the controls', () => {
+    expect(stripDangerousTags('<form action="https://x"><p>Your order</p><input name="q"></form>')).toBe('<p>Your order</p>');
+    expect(stripDangerousTags('<a href="https://x"><button onclick="evil()">Confirm</button></a>')).toBe('<a href="https://x">Confirm</a>');
+    expect(stripDangerousTags('<object data="https://x"><embed src="https://x"><b>Hi</b></object>')).toBe('<b>Hi</b>');
   });
 
   it('drops contenteditable so links in the body stay tappable', () => {
@@ -138,6 +154,44 @@ describe('stripDangerousTags', () => {
     expect(stripDangerousTags('<title>a</SCRIPT/>b</title>')).toBe('<title>a&lt;/SCRIPT/>b</title>');
   });
 
+  it('reads a long message of unfinished or nested tags without going over it again and again', () => {
+    for (const unit of ['<svg>', '<svg><math><template>', '<script>', '<!--', '<!-- a -->', '<svg><!--</svg>', '<a ', '<style>image-set(', '<style>url( ']) {
+      const html = unit.repeat(Math.ceil(400_000 / unit.length));
+      const started = performance.now();
+      hasMeaningfulHtmlBody(html);
+      prepareEmailHtml(html, { blockRemoteImages: true });
+      expect(performance.now() - started, unit).toBeLessThan(2_000);
+    }
+  });
+
+  it('looks through a long run of unfinished links once', () => {
+    const run = '<a '.repeat(300_000);
+    const started = performance.now();
+    expect(hasMeaningfulHtmlBody(`${run}> href=`)).toBe(false);
+    expect(hasMeaningfulHtmlBody(`${run}href="https://x">`)).toBe(true);
+    expect(performance.now() - started).toBeLessThan(2_000);
+  });
+
+  it('drops forbidden elements nested in or cut into one another, and keeps the text after them', () => {
+    for (const input of [
+      '<svg><svg></svg><script>1</script></svg><p>text</p>',
+      '<svg><p>text</p>',
+      '<svg/><p>text</p>',
+      '<svg><!-- </svg> --><script>1</script></svg><p>text</p>',
+      '<scr<script></script>ipt>1</script><p>text</p>',
+      '<script/><img src=x onerror=alert(1)></script ><p>text</p>',
+    ]) {
+      const out = stripDangerousTags(input);
+      expect(out, input).toContain('<p>text</p>');
+      expect(out, input).not.toMatch(/<\/?(?:svg|script|scr)|onerror/i);
+    }
+  });
+
+  it('closes a sheet that is cut off, also inside its end tag', () => {
+    expect(stripDangerousTags('<p>a</p><style>.x{color:red}')).toBe('<p>a</p><style>.x{color:red}</style>');
+    expect(stripDangerousTags('<p>a</p><style>.x{color:red}</style class="')).toBe('<p>a</p><style>.x{color:red}</style>');
+  });
+
   it('ends comments where the browser does', () => {
     expect(stripDangerousTags('a<!-- x --!><img src=x onerror=alert(1)>')).not.toMatch(/onerror/i);
     expect(stripDangerousTags('<p>a</p><!--> <img src=x onerror=alert(1)>')).not.toMatch(/onerror/i);
@@ -179,6 +233,11 @@ describe('decodeCssEscapes / stripExternalStyleSheetCss', () => {
   it('catches escaped url( keywords', () => {
     const css = '.a{background:\\75\\72\\6C(https://t/x.png)}';
     expect(stripExternalStyleSheetCss(css)).not.toContain('https://t');
+  });
+
+  it('finds the strings of an image-set() that starts inside a string of another', () => {
+    const css = String.raw`a{b:image-set("\"")} c{d:image-set("https://t/x.png" 1x)}`;
+    expect(stripExternalStyleSheetCss(css)).toBe(String.raw`a{b:image-set("\"")} c{d:image-set("" 1x)}`);
   });
 
   it('returns the identical string when nothing is external', () => {
@@ -244,7 +303,7 @@ describe('blockExternalResources', () => {
     const input = String.raw`<a title="<style>x\22  href=\22 javascript:alert(1)\22  y=\22 url(https://e.example/)">click</a><p title="</style>">z</p>`;
     const { html } = prepareEmailHtml(input, { blockRemoteImages: true, isDark: false });
     expect(html).not.toMatch(/href="javascript:/i);
-    expect(html).toContain(String.raw`<a title="<style>x\22  href=\22 javascript:alert(1)\22  y=\22 url(https://e.example/)">click</a>`);
+    expect(html).toContain(String.raw`<a title="&lt;style>x\22  href=\22 javascript:alert(1)\22  y=\22 url(https://e.example/)">click</a>`);
   });
 
   it('cuts external URLs out of a sheet and leaves its escapes as written', () => {
@@ -351,6 +410,16 @@ describe('prepareEmailHtml', () => {
     const res = prepareEmailHtml('<img src="cid:a"><img src="cid:b">', { cidMap: { a: 'data:image/png;base64,AA' } });
     expect(res.html).toContain('src="data:image/png;base64,AA"');
     expect(res.html).toContain(`src="${TRANSPARENT_BLOCKED_PIXEL}"`);
+  });
+
+  it('finds the part of a cid reference written percent-encoded or with character references', () => {
+    const cidMap = { 'logo@example.com': 'data:image/png;base64,AA', '50%@x': 'data:image/png;base64,BB', 'a&b@x': 'data:image/png;base64,CC' };
+    const srcOf = (ref: string) => /<img src="([^"]*)"/.exec(prepareEmailHtml(`<img src="cid:${ref}">`, { cidMap }).html)?.[1];
+    expect(srcOf('logo%40example.com')).toBe(cidMap['logo@example.com']);
+    expect(srcOf('<logo@example.com>')).toBe(cidMap['logo@example.com']);
+    expect(srcOf('50%@x')).toBe(cidMap['50%@x']);
+    expect(srcOf('a&amp;b@x')).toBe(cidMap['a&b@x']);
+    expect(cidForms('logo%40example.com')).toEqual(['logo%40example.com', 'logo@example.com']);
   });
 
   // Stalwart (0.16 and 1.0) returns a part's Content-Type verbatim. A related

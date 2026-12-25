@@ -1,11 +1,12 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
-const { client, detached } = vi.hoisted(() => ({
+const { client, detached, mailStore } = vi.hoisted(() => ({
   // Another login: its session, and how its server answers a call.
   detached: {
     session: null as unknown,
     answer: (_call: [string, Record<string, any>, string]): unknown => undefined,
   },
+  mailStore: { emails: [] as unknown[], mailboxes: [] as unknown[] },
   client: {
     isConnected: true,
     username: 'me@example.org',
@@ -32,7 +33,7 @@ vi.mock('../unified-inbox', () => ({
 
 vi.mock('../../stores/auth-store', () => ({ useAuthStore: { getState: () => ({ activeAccountId: null }) } }));
 vi.mock('../../stores/account-store', () => ({ useAccountStore: { getState: () => ({ accounts: [] }) } }));
-vi.mock('../../stores/email-store', () => ({ useEmailStore: { getState: () => ({ emails: [], mailboxes: [] }) } }));
+vi.mock('../../stores/email-store', () => ({ useEmailStore: { getState: () => mailStore } }));
 vi.mock('../../stores/contacts-store', () => ({ useContactsStore: { getState: () => ({ contacts: [], addressBooks: [] }) } }));
 vi.mock('../../stores/calendar-store', () => ({ useCalendarStore: { getState: () => ({ events: [], calendars: [] }) } }));
 
@@ -97,6 +98,33 @@ describe('mail search of the signed-in login', () => {
       ['team-m1', 'team', true, 'Support · Inbox'],
     ]);
     expect(hits[0].kind === 'mail' && hits[0].snippet?.subject).toBe('<mark>Invoice</mark>');
+  });
+});
+
+describe('a mail search of one folder (in:trash)', () => {
+  it('lists loaded messages only when they lie in that folder of their own account', () => {
+    const mail = (id: string, folder: string, jmapAccountId?: string) => ({ id, subject: 'Invoice', mailboxIds: { [folder]: true }, jmapAccountId });
+    mailStore.mailboxes = [
+      { id: 'a', role: 'inbox', name: 'Inbox' },
+      { id: 'b', role: 'trash', name: 'Trash' },
+      { id: 'team:a', originalId: 'a', role: 'trash', name: 'Trash', isShared: true, accountId: 'team' },
+    ];
+    mailStore.emails = [mail('in', 'a'), mail('trashed', 'b'), mail('team-trashed', 'a', 'team')];
+    try {
+      const found = (query: string) => mailProvider.local(parseSearchQuery(query), [live], 10).map((h) => h.id);
+      expect(found('in:trash invoice')).toEqual(['trashed', 'team-trashed']);
+      expect(found('invoice')).toEqual(['in', 'trashed', 'team-trashed']);
+    } finally {
+      mailStore.emails = [];
+      mailStore.mailboxes = [];
+    }
+  });
+
+  it('asks no account that has no such folder', async () => {
+    client.request.mockResolvedValue({ methodResponses: [['Mailbox/get', { list: [{ id: 'in', role: 'inbox', name: 'Inbox' }] }, '0']] });
+    const { hits } = await mailProvider.remote(parseSearchQuery('in:trash invoice'), live, { limit: 10, signal: new AbortController().signal });
+    expect(hits).toEqual([]);
+    expect(client.request.mock.calls.every(([calls]) => calls[0][0] === 'Mailbox/get')).toBe(true);
   });
 });
 

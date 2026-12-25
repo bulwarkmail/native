@@ -5,7 +5,7 @@ import { useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { Image as ImageIcon, FishHook, UserCheck } from './icons';
 import type { Email } from '../api/types';
-import { extractCidRefs } from '../lib/email-html';
+import { cidForms, extractCidRefs } from '../lib/email-html';
 import { messageBodyNavigation, WEBVIEW_ORIGIN_WHITELIST, type WebViewNavigationDecision } from '../lib/webview-navigation';
 import { buildEmailDarkModeScript, emailDarkCanvas, emailDarkCanvasColor } from '../lib/email-dark-mode';
 import { hasTruncatedDisplayedBody, pickEmailBody, selectRenderableHtml } from '../lib/email-body';
@@ -677,7 +677,7 @@ export default function EmailBodyView({
       byCid.set(att.cid.replace(/^<|>$/g, ''), att);
     }
     const toFetch = refs
-      .map((ref) => ({ ref, att: byCid.get(ref) }))
+      .map((ref) => ({ ref, att: cidForms(ref).map((id) => byCid.get(id)).find(Boolean) }))
       .filter((x): x is { ref: string; att: NonNullable<ReturnType<typeof byCid.get>> } => !!x.att);
     if (toFetch.length === 0) return;
 

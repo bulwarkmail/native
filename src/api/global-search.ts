@@ -8,7 +8,7 @@
 // are searched too.
 
 import { jmapClient, rewriteSessionUrl, extractOrigin, type StoredCredentials } from './jmap-client';
-import { CAPABILITIES, type CalendarEvent, type ContactCard, type Email, type FileNode, type JMAPMethodCall, type JMAPSession } from './types';
+import { CAPABILITIES, type CalendarEvent, type ContactCard, type Email, type FileNode, type JMAPMethodCall, type JMAPSession, type Mailbox } from './types';
 import { detachedRequestSlots, fetchDetachedSession, fetchWithDeadline } from './unified-inbox';
 import { fetchAllFileNodes, fileNodeKind, fileNodeOfAccount, getAllFileNodesAcrossAccounts, type FileNodeSource } from './files';
 import { namespaceId } from './contacts';
@@ -24,7 +24,7 @@ import { subjectLine } from '../lib/single-line';
 import { snippetFilterFor, snippetHighlight, type SearchSnippetResult } from '../lib/search-snippet';
 import { matchesTerms, type ParsedQuery } from '../lib/global-search/query-parser';
 import {
-  calendarFilterFor, contactFields, emailFields, emailMatchesFilters, eventFields, isRecurringEvent,
+  calendarFilterFor, contactFields, emailFields, emailMatchesFilters, eventFields, hasMailboxRole, isRecurringEvent,
   mailFilterFor, pathOfNode, type MailboxRef,
 } from '../lib/global-search/filters';
 import type {
@@ -211,6 +211,7 @@ async function searchMailAccount(
   login: LoginSession, parsed: ParsedQuery, accountId: string, mailboxes: MailboxRef[], limit: number,
 ): Promise<{ emails: Email[]; hasMore: boolean }> {
   const filter = mailFilterFor(parsed, mailboxes);
+  if (!filter) return { emails: [], hasMore: false };
   const calls: JMAPMethodCall[] = [
     ['Email/query', { accountId, filter, sort: [{ property: 'receivedAt', isAscending: false }], limit: limit + 1, collapseThreads: false }, 'q'],
     ['Email/get', { accountId, '#ids': { resultOf: 'q', name: 'Email/query', path: '/ids' }, properties: MAIL_PROPERTIES }, 'g'],
@@ -246,8 +247,15 @@ export const mailProvider: SearchProvider = {
     for (const email of emails) {
       if (!matchesTerms(parsed.terms, emailFields(email))) continue;
       if (!emailMatchesFilters(email, parsed)) continue;
-      const mailbox = mailboxes.find((mb) => email.mailboxIds?.[mb.originalId ?? mb.id] || email.mailboxIds?.[mb.id]);
-      const jmapAccountId = email.jmapAccountId ?? (mailbox?.isShared && mailbox.accountId ? mailbox.accountId : primary);
+      const inFolder = (mb: Mailbox) => !!(email.mailboxIds?.[mb.originalId ?? mb.id] || email.mailboxIds?.[mb.id]);
+      const accountOf = (mb: Mailbox | undefined) => (mb?.isShared && mb.accountId ? mb.accountId : primary);
+      let mailbox = mailboxes.find(inFolder);
+      const jmapAccountId = email.jmapAccountId ?? accountOf(mailbox);
+      const { mailboxRole } = parsed;
+      if (mailboxRole) {
+        mailbox = mailboxes.find((mb) => hasMailboxRole(mb, mailboxRole) && accountOf(mb) === jmapAccountId && inFolder(mb));
+        if (!mailbox) continue;
+      }
       hits.push(mailHit(email, account, jmapAccountId, jmapAccountId !== primary, mailbox?.name ?? '', 'local'));
       if (hits.length >= limit) break;
     }

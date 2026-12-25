@@ -5,7 +5,7 @@
 
 import type { Attachment, Email } from '../api/types';
 import { pickEmailBody, selectRenderableHtml } from './email-body';
-import { extractCidRefs } from './email-html';
+import { cidForms, extractCidRefs } from './email-html';
 import { stripBidiControls } from './bidi';
 
 const MIME_TYPE_LABELS: Record<string, string> = {
@@ -106,8 +106,8 @@ const bareCid = (cid: string) => cid.replace(/^<|>$/g, '');
  *    name, which showed up as nameless "Attachment" chips. A referenced part
  *    with a real non-image type keeps its chip, its only download.
  *
- * `referencedCids` are the body's `cid:` references without angle brackets,
- * as {@link extractCidRefs} returns them. `parts` are all of the message's
+ * `referencedCids` are the Content-IDs the body's `cid:` references may mean
+ * ({@link extractCidRefs}, {@link cidForms}). `parts` are all of the message's
  * attachment parts, `att` among them.
  *
  * With `plainText` (an HTML message shown as plain text) the body draws no
@@ -153,7 +153,7 @@ function isCopyOfEmbeddedImage(att: PartLike, referencedCids: ReadonlySet<string
 }
 
 /** Two parts that are the same image: Content-ID, type and size alike. */
-function isSameImage(a: PartLike, b: PartLike): boolean {
+export function isSameImage(a: PartLike, b: PartLike): boolean {
   if (a === b || !a.cid || !b.cid || typeof a.size !== 'number' || a.size <= 0) return false;
   const type = baseType(a.type);
   return type.startsWith('image/')
@@ -211,7 +211,7 @@ export function visibleAttachments(
   const all = email.attachments ?? [];
   // Scan the HTML the body actually renders, and only when a part could hide.
   const bodyCids: ReadonlySet<string> = opts.hideInlineImageAttachments && all.some((att) => att.cid)
-    ? new Set(extractCidRefs(selectRenderableHtml(pickEmailBody(email)) ?? ''))
+    ? new Set(extractCidRefs(selectRenderableHtml(pickEmailBody(email)) ?? '').flatMap(cidForms))
     : new Set();
   return all.filter((att) => {
     if (isReportPart(att.type)) return false;

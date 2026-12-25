@@ -72,6 +72,12 @@ describe('the end of a URL', () => {
     expect(urls('https://example.org/?q=1&r=2')).toEqual(['https://example.org/?q=1&r=2']);
   });
 
+  it('cuts a very long run of closing brackets in one go', () => {
+    const started = performance.now();
+    expect(urls(`https://example.org/a${')'.repeat(100_000)}`)).toEqual(['https://example.org/a']);
+    expect(performance.now() - started).toBeLessThan(2_000);
+  });
+
   it('keeps the text it leaves out', () => {
     const text = '(see https://example.org/a).';
     expect(splitTextLinks(text).map((s) => s.text).join('')).toBe(text);
