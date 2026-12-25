@@ -178,9 +178,11 @@ const RAW_TEXT_TAGS = new Set([
  * embedded elsewhere: the composer seeds its editor with it inside an
  * inline script, where a `</script` in a quoted sheet ended the script. In
  * CSS `\/` is the same `/`; a title's text is RCDATA, where `&lt;` is `<`.
+ * The `<!--` Outlook and Word open their sheets with means nothing to CSS
+ * and goes, so nothing after the sheet can be taken for its comment.
  */
 function closeProofRawText(tag: string, text: string): string {
-  if (tag === 'style') return text.replace(/<\//g, '<\\/');
+  if (tag === 'style') return text.replace(/<!--/g, ' ').replace(/<\//g, '<\\/');
   if (tag === 'title') return text.replace(/</g, '&lt;');
   return text;
 }

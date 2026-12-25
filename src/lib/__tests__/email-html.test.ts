@@ -39,6 +39,14 @@ describe('stripDangerousTags', () => {
     expect(out).toContain('<style>.hero{color:#fff}</style>');
   });
 
+  it('keeps the rules of a sheet wrapped in comment marks, as Outlook writes it', () => {
+    expect(stripDangerousTags('<style><!-- .red{color:red} --></style><!-- note --><p>x</p>'))
+      .toBe('<style>  .red{color:red} --></style><p>x</p>');
+    const { html, blocked } = blockExternalResources(stripDangerousTags('<style><!-- a{background:url(https://t/x.png)} --></style>'));
+    expect(blocked).toBe(true);
+    expect(html).not.toContain('https://t');
+  });
+
   it('still removes scripts, iframes, svg, link and event handlers', () => {
     const out = stripDangerousTags(
       '<script>1</script><iframe src="x"></iframe><svg><script>2</script></svg>'
