@@ -124,12 +124,20 @@ describe('server filters', () => {
     }
   });
 
-  it('bounds the calendar search by whole days, one AND group for several parts', () => {
-    expect(calendarFilterFor(parseSearchQuery('standup after:2026-03-01'))).toEqual({ text: 'standup', after: '2026-03-01T00:00:00Z' });
-    expect(calendarFilterFor(parseSearchQuery('"team sync" weekly before:2026-03-31'))).toEqual({
-      operator: 'AND',
-      conditions: [{ before: '2026-03-31T23:59:59Z' }, { text: '"team sync"' }, { text: 'weekly' }],
-    });
+  it('bounds the calendar search by whole days of the device, one AND group for several parts', () => {
+    const tz = process.env.TZ;
+    process.env.TZ = 'America/New_York';
+    try {
+      // Five hours behind on the 1st, four on the 31st.
+      expect(calendarFilterFor(parseSearchQuery('standup after:2026-03-01'))).toEqual({ text: 'standup', after: '2026-03-01T05:00:00Z' });
+      expect(calendarFilterFor(parseSearchQuery('"team sync" weekly before:2026-03-31'))).toEqual({
+        operator: 'AND',
+        conditions: [{ before: '2026-04-01T03:59:59Z' }, { text: '"team sync"' }, { text: 'weekly' }],
+      });
+    } finally {
+      if (tz === undefined) delete process.env.TZ;
+      else process.env.TZ = tz;
+    }
   });
 
   it('finds the folder path of a file', () => {

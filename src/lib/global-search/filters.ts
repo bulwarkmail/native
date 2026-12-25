@@ -73,13 +73,14 @@ export function mailFilterFor(parsed: ParsedQuery, mailboxes: MailboxRef[]): Jma
 }
 
 /**
- * `after:`/`before:` are calendar days, compared against instants. Several
+ * `after:`/`before:` are days on the device, compared against instants. Several
  * text parts go out as an AND of single-key conditions: 1.0 takes one AND
  * group when it expands recurrences (webmail calendarFilterFor).
  */
 export function calendarFilterFor(parsed: ParsedQuery): JmapFilter {
-  const after = parsed.after ? `${parsed.after}T00:00:00Z` : undefined;
-  const before = parsed.before ? `${parsed.before}T23:59:59Z` : undefined;
+  const instant = (date: Date | null) => date?.toISOString().replace(/\.\d+Z$/, 'Z');
+  const after = parsed.after ? instant(dayStart(parsed.after)) : undefined;
+  const before = parsed.before ? instant(dayEnd(parsed.before)) : undefined;
   const texts = textConditions(parsed.text).map(({ text }): JmapFilter => ({ text }));
   if (texts.length === 1) {
     const filter = texts[0];
