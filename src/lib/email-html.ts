@@ -29,14 +29,20 @@ import { decodeCharacterReferences } from './structured-mail/html-parser';
 import { MEASURE_RELEASED_ATTR, READING_MEASURE, type ReadingColumn } from './mail-reading';
 import { splitTextLinks } from './linkify-text';
 
-// Dropped together with everything up to their end tag. `noscript` flips parsing modes when JS is enabled,
+// Dropped as tags only: what stands between them is part of the message (a
+// newsletter wrapped in a <form>, a <button> inside a link).
+const FORBIDDEN_TAGS = new Set([
+  'object', 'embed', 'form', 'input', 'button', 'select', 'option',
+  'meta', 'link', 'base', 'frame',
+]);
+
+// Dropped together with everything up to their end tag: scripts, foreign
+// content and frames. `noscript` flips parsing modes when JS is enabled,
 // `xmp`/`plaintext`/`listing` switch the parser into raw-text mode and can
 // stash code that re-emerges after later transforms.
 const FORBIDDEN_ELEMENTS = new Set([
-  'script', 'iframe', 'object', 'embed', 'form',
-  'input', 'button', 'textarea', 'select', 'option',
-  'meta', 'link', 'base', 'svg', 'math',
-  'frame', 'frameset', 'applet', 'portal',
+  'script', 'iframe', 'textarea', 'svg', 'math',
+  'frameset', 'applet', 'portal',
   'noscript', 'noembed', 'noframes', 'xmp', 'plaintext', 'listing',
   'template', 'slot', 'shadow',
 ]);
@@ -379,7 +385,7 @@ const URI_ATTRS = new Set(['href', 'src', 'action', 'xlink:href', 'formaction', 
 export function stripDangerousTags(html: string): string {
   return rewriteTags(html, (tag, attrs) => {
     if (FORBIDDEN_ELEMENTS.has(tag)) return 'element';
-    if (!SAFE_TAG_NAME.test(tag)) return false;
+    if (FORBIDDEN_TAGS.has(tag) || !SAFE_TAG_NAME.test(tag)) return false;
     const kept: ParsedAttr[] = [];
     for (const attr of attrs) {
       if (!SAFE_ATTR_NAME.test(attr.name)) continue;

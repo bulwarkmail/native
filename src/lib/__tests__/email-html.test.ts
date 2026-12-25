@@ -48,6 +48,12 @@ describe('stripDangerousTags', () => {
     expect(out).toContain('href="https://x"');
   });
 
+  it('keeps the text inside a form, a button or an object and drops only the controls', () => {
+    expect(stripDangerousTags('<form action="https://x"><p>Your order</p><input name="q"></form>')).toBe('<p>Your order</p>');
+    expect(stripDangerousTags('<a href="https://x"><button onclick="evil()">Confirm</button></a>')).toBe('<a href="https://x">Confirm</a>');
+    expect(stripDangerousTags('<object data="https://x"><embed src="https://x"><b>Hi</b></object>')).toBe('<b>Hi</b>');
+  });
+
   it('drops contenteditable so links in the body stay tappable', () => {
     const out = stripDangerousTags('<td align="left" contenteditable="true" valign="top"><a href="https://x">l</a></td>');
     expect(out).not.toMatch(/contenteditable/i);
