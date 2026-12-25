@@ -8,6 +8,9 @@ import path from 'node:path';
 const state = vi.hoisted(() => ({
   folders: {} as Record<string, string[]>,
   requests: [] as Array<Array<[string, Record<string, any>, string]>>,
+  /** The server's largest query page and Email/set. */
+  maxPage: Infinity,
+  maxSet: 500,
 }));
 
 vi.mock('../jmap-client', () => {
@@ -25,10 +28,14 @@ vi.mock('../jmap-client', () => {
         ] }, callId]);
       } else if (name === 'Email/query') {
         const box = args.filter.inMailbox as string;
-        lastIds = (state.folders[box] ?? []).slice(0, args.limit);
+        lastIds = (state.folders[box] ?? []).slice(0, Math.min(args.limit, state.maxPage));
         out.push(['Email/query', { ids: lastIds }, callId]);
       } else if (name === 'Email/set') {
         const ids = args['#destroy'] ? lastIds : (args.destroy ?? []);
+        if (ids.length > state.maxSet) {
+          out.push(['error', { type: 'requestTooLarge' }, callId]);
+          continue;
+        }
         for (const box of Object.keys(state.folders)) state.folders[box] = state.folders[box].filter((id) => !ids.includes(id));
         out.push(['Email/set', { destroyed: ids }, callId]);
       }
@@ -43,6 +50,7 @@ vi.mock('../jmap-client', () => {
       serverUrl: 'http://mail.example:8080',
       currentSession: { apiUrl: 'http://mail.example:8080/jmap/', accounts: {} },
       getSharedMailAccounts: () => [{ id: 'grp', name: 'Support' }],
+      getMaxObjectsInSet: () => state.maxSet,
       request,
       getStoredCredentials: vi.fn(async () => null),
     },
@@ -62,6 +70,8 @@ const ids = (prefix: string, n: number) => Array.from({ length: n }, (_, i) => `
 beforeEach(() => {
   resetUnifiedCache();
   state.requests.length = 0;
+  state.maxPage = Infinity;
+  state.maxSet = 500;
   state.folders = {
     'own-trash': ids('t', 1200),
     'own-in': ids('i', 3),
@@ -80,6 +90,16 @@ describe('emptying the unified Trash and Junk', () => {
     expect(state.folders['own-junk']).toHaveLength(2);
     // The group's Trash only when the view takes group mail in.
     expect(state.folders['grp-trash']).toHaveLength(4);
+  });
+
+  it('empties the folder on a server that takes or gives fewer at once', async () => {
+    state.maxSet = 100;
+    expect(await emptyUnifiedRole([LIVE], 'trash')).toEqual({ destroyed: 1200, failed: 0 });
+    resetUnifiedCache();
+    state.maxSet = 500;
+    state.maxPage = 50;
+    state.folders['own-trash'] = ids('t', 120);
+    expect(await emptyUnifiedRole([LIVE], 'trash')).toEqual({ destroyed: 120, failed: 0 });
   });
 
   it("takes the group accounts' folders in with includeGroup", async () => {

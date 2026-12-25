@@ -251,6 +251,8 @@ interface AccountEntry {
   live: boolean;
   /** Most messages the server takes in one Email/get. */
   maxObjectsInGet: number;
+  /** Most messages the server changes or destroys in one Email/set. */
+  maxObjectsInSet: number;
   discoveredAt: number;
   mailboxes: Map<string, { list: Mailbox[]; at: number }>;
 }
@@ -294,6 +296,7 @@ async function entryFor(accountId: string): Promise<AccountEntry> {
         },
       },
       maxObjectsInGet: jmapClient.getMaxObjectsInGet?.() ?? DEFAULT_MAX_OBJECTS,
+      maxObjectsInSet: jmapClient.getMaxObjectsInSet?.() ?? DEFAULT_MAX_OBJECTS,
       primaryJmapId: jmapClient.accountId,
       shared: jmapClient.getSharedMailAccounts(),
       discoveredAt: Date.now(),
@@ -317,7 +320,7 @@ async function entryFor(accountId: string): Promise<AccountEntry> {
   const primaryJmapId = resolveJmapAccountId(session);
   if (!primaryJmapId) throw new Error('No mail account in session');
   const slots = detachedRequestSlots(session);
-  const core = session.capabilities?.[CAPABILITIES.CORE] as { maxObjectsInGet?: number } | undefined;
+  const core = session.capabilities?.[CAPABILITIES.CORE] as { maxObjectsInGet?: number; maxObjectsInSet?: number } | undefined;
 
   const entry: AccountEntry = {
     accountId,
@@ -334,6 +337,7 @@ async function entryFor(accountId: string): Promise<AccountEntry> {
       },
     },
     maxObjectsInGet: core?.maxObjectsInGet || DEFAULT_MAX_OBJECTS,
+    maxObjectsInSet: core?.maxObjectsInSet || DEFAULT_MAX_OBJECTS,
     primaryJmapId,
     shared: sharedMailAccountsOf(session, primaryJmapId),
     discoveredAt: Date.now(),
@@ -766,7 +770,9 @@ export async function deleteUnifiedEmails(
 /**
  * Destroys every message of one folder through `post`: a query of up to
  * `chunk` ids and an Email/set destroying them, in one request, until the
- * folder is empty. Resolves to how many went.
+ * folder is empty or the server refuses what is left. A short page doesn't
+ * end it: a server may give fewer ids than asked for. Resolves to how many
+ * went.
  */
 export async function destroyFolderContents(
   post: (calls: [string, Record<string, unknown>, string][]) => Promise<MethodResponses>,
@@ -785,10 +791,9 @@ export async function destroyFolderContents(
     if (query?.[0] !== 'Email/query' || set?.[0] !== 'Email/set') {
       throw new Error(set?.[1]?.description || query?.[1]?.description || 'Emptying failed');
     }
-    const ids = (query[1].ids as string[] | undefined) ?? [];
     const gone = ((set[1].destroyed as string[] | undefined) ?? []).length;
     destroyed += gone;
-    if (ids.length < chunk || gone === 0) return destroyed;
+    if (gone === 0) return destroyed;
   }
 }
 
@@ -812,7 +817,9 @@ export async function emptyUnifiedRole(
       try {
         const box = findByRole(await mailboxesFor(entry, jmapAccountId, true), role);
         if (!box) continue;
-        destroyed += await destroyFolderContents((calls) => entry.transport.post(calls), jmapAccountId, box.id);
+        destroyed += await destroyFolderContents(
+          (calls) => entry.transport.post(calls), jmapAccountId, box.id, Math.min(500, entry.maxObjectsInSet),
+        );
       } catch {
         failed += 1;
       }

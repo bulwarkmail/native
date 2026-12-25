@@ -512,7 +512,8 @@ export async function deleteMailbox(
  * Destroy every message in a folder (Empty Trash / Empty Junk), in batches of
  * at most `maxObjectsInSet`. Never gates on `Email/query.total`: it is only
  * guaranteed with `calculateTotal`, and Stalwart omits it otherwise, which
- * used to stop after the first batch (#711). Returns the number destroyed.
+ * used to stop after the first batch (#711); nor on a short page, as a server
+ * may give fewer ids than asked for. Returns the number destroyed.
  */
 export async function emptyMailbox(mailboxId: string, accountIdOverride?: string): Promise<number> {
   const accountId = accountIdOverride ?? jmapClient.accountId;
@@ -532,7 +533,6 @@ export async function emptyMailbox(mailboxId: string, accountIdOverride?: string
     // Nothing left, or the server refused everything in this batch (missing
     // permission, immutable mail) - stop instead of looping on the same ids.
     if (found.length === 0 || destroyed === 0) break;
-    if (found.length < batchSize) break;
   }
   return totalDestroyed;
 }
@@ -562,7 +562,7 @@ export async function moveMailboxEmailsToTrash(
     const set = requireMethodResult(setRes, '0', 'Email/set');
     const moved = Object.keys((set.updated as Record<string, unknown> | undefined) ?? {}).length;
     totalMoved += moved;
-    if (moved === 0 || found.length < batchSize) break;
+    if (moved === 0) break;
   }
   return totalMoved;
 }
@@ -600,7 +600,7 @@ export async function markMailboxAsRead(mailboxId: string, accountIdOverride?: s
       refusal ??= err;
     }
     // Refused messages come back in every page; stop once only they are left.
-    if (marked === 0 || ids.length < pageSize) break;
+    if (marked === 0) break;
   }
   if (refusal) throw refusal;
   return total;
