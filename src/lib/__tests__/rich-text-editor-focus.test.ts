@@ -63,6 +63,14 @@ describe('rich text editor focus', () => {
     expect(src).toMatch(/if \(pendingFocus\) focusWithKeyboard\(pendingFocus\);/);
   });
 
+  it('puts the text into a new page once the system ended the web process', () => {
+    expect(src).toMatch(/onContentProcessDidTerminate=\{onWebProcessEnded\}\s+onRenderProcessGone=\{onWebProcessEnded\}/);
+    expect(src).toMatch(/key=\{pageGeneration\}/);
+    expect(src).toMatch(/initialHtml: lastHtmlRef\.current,/);
+    expect(src).toMatch(/case 'change':\s+lastHtmlRef\.current = /);
+    expect(src).toMatch(/lastHtmlRef\.current = next;\s+call\(`window\.__rne && window\.__rne\.setHtml/);
+  });
+
   it('renders the hidden field on Android', () => {
     expect(src).toMatch(/<TextInput\s+ref=\{handoffInputRef\}/);
     expect(src).toMatch(/focusHandoffInput: \(\) => handoffInputRef\.current\?\.focus\(\)/);
