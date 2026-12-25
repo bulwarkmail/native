@@ -1347,7 +1347,9 @@ export default function CalendarScreen() {
         onClose={() => setDetailEvent(null)}
         onEdit={handleEditFromDetail}
         onDelete={handleDeleteFromDetail}
-        onDuplicate={(ev) => { if (!isReadOnlyEvent(ev)) void handleDuplicateFromDetail(ev); }}
+        onDuplicate={detailEvent && isReadOnlyEvent(detailEvent)
+          ? undefined
+          : (ev) => { void handleDuplicateFromDetail(ev); }}
         onExport={handleExportFromDetail}
         onCopyLink={handleCopyLink}
         onSaveNote={handleSaveNoteFromDetail}
