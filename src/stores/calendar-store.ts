@@ -2,7 +2,7 @@ import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { createPersistStorage } from './persist-storage';
-import { useAccountStore } from './account-store';
+import { accountsLoaded, useAccountStore } from './account-store';
 import { t } from './locale-store';
 import { useNetworkStore } from './network-store';
 import { friendlyLoadError } from '../lib/friendly-error';
@@ -452,13 +452,14 @@ const stringsOf = (value: unknown): string[] =>
   (Array.isArray(value) ? value.filter((v): v is string => typeof v === 'string') : []);
 
 /** The stored lists. Earlier builds kept one for all accounts, which each account starts from. */
-function parseHidden(raw: string | null): Record<string, string[]> {
+function parseHidden(raw: string | null): { lists: Record<string, string[]>; shared: boolean } {
   const parsed: unknown = raw ? JSON.parse(raw) : null;
   if (Array.isArray(parsed)) {
-    return Object.fromEntries(useAccountStore.getState().accounts.map((a) => [a.id, stringsOf(parsed)]));
+    const { accounts } = useAccountStore.getState();
+    return { lists: Object.fromEntries(accounts.map((a) => [a.id, stringsOf(parsed)])), shared: true };
   }
-  if (!parsed || typeof parsed !== 'object') return {};
-  return Object.fromEntries(Object.entries(parsed).map(([login, ids]) => [login, stringsOf(ids)]));
+  if (!parsed || typeof parsed !== 'object') return { lists: {}, shared: false };
+  return { lists: Object.fromEntries(Object.entries(parsed).map(([login, ids]) => [login, stringsOf(ids)])), shared: false };
 }
 
 async function keepHidden(login: string | null, ids: string[]): Promise<void> {
@@ -918,11 +919,15 @@ export const useCalendarStore = create<CalendarState>()(
     if (get().hydrated) return;
     try {
       const raw = await AsyncStorage.getItem(HIDDEN_CALENDARS_STORAGE_KEY);
-      if (!useAccountStore.persist.hasHydrated()) await useAccountStore.persist.rehydrate();
+      await accountsLoaded();
+      const stored = parseHidden(raw);
       // What was hidden before the lists were read wins.
-      hiddenByLogin = { ...parseHidden(raw), ...hiddenByLogin };
+      hiddenByLogin = { ...stored.lists, ...hiddenByLogin };
       const login = useAccountStore.getState().activeAccountId;
       if (login) set({ hiddenCalendarIds: hiddenByLogin[login] ?? [] });
+      // Written back per account at once: an account added later must not
+      // start from the one list too.
+      if (stored.shared) await AsyncStorage.setItem(HIDDEN_CALENDARS_STORAGE_KEY, JSON.stringify(hiddenByLogin));
     } catch (err) {
       console.warn('[calendar-store] hydrate failed', err);
     }

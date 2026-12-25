@@ -2,7 +2,7 @@ import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { createPersistStorage, memoizeSlice } from './persist-storage';
-import { useAccountStore } from './account-store';
+import { accountsLoaded, useAccountStore } from './account-store';
 import { t } from './locale-store';
 import { useNetworkStore } from './network-store';
 import { friendlyLoadError } from '../lib/friendly-error';
@@ -507,7 +507,7 @@ export const useContactsStore = create<ContactsState>()(
           const { stale } = generationGuard();
           try {
             const raw = await AsyncStorage.getItem(SELECTED_CATEGORY_STORAGE_KEY);
-            if (!useAccountStore.persist.hasHydrated()) await useAccountStore.persist.rehydrate();
+            await accountsLoaded();
             if (stale()) return;
             if (raw) {
               const parsed = JSON.parse(raw) as ContactCategory & { login?: string | null };

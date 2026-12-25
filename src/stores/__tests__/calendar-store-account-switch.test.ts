@@ -331,6 +331,14 @@ describe('hidden calendars', () => {
     vi.mocked(AsyncStorage.getItem).mockResolvedValueOnce('["b"]');
     await useCalendarStore.getState().hydrate();
     expect(hidden()).toEqual(['b']);
+    // Per account from now on, so one added later starts with nothing hidden.
+    const [, stored] = vi.mocked(AsyncStorage.setItem).mock.calls
+      .filter(([key]) => key === 'webmail:calendar:hidden:v1').at(-1)!;
+    expect(JSON.parse(stored)).toMatchObject({ 'c@x': ['b'], 'd@x': ['b'] });
+    signedIn('c@x', 'd@x', 'e@x');
+    open('e@x');
+    expect(hidden()).toEqual([]);
+    open('c@x');
 
     useCalendarStore.getState().toggleCalendarVisibility('b');
     open('d@x');
