@@ -47,7 +47,7 @@ jobs:
           [ -n "$KEY_ALIAS" ] || missing="$missing ANDROID_KEY_ALIAS"
           [ -n "$KEY_PASSWORD" ] || missing="$missing ANDROID_KEY_PASSWORD"
           if [ -n "$missing" ]; then
-            echo "::error title=Release signing is not configured::Missing repository secrets:$missing. Release APKs are never signed with the public debug key; see docs/android-release.md."
+            echo "::error title=Release signing is not configured::Missing secrets in the release environment:$missing. Release APKs are never signed with the public debug key; see docs/android-release.md."
             exit 1
           fi
 
@@ -321,7 +321,7 @@ jobs:
           [ -n "$KEY_ALIAS" ] || missing="$missing ANDROID_KEY_ALIAS"
           [ -n "$KEY_PASSWORD" ] || missing="$missing ANDROID_KEY_PASSWORD"
           if [ -n "$missing" ]; then
-            echo "::error title=Release signing is not configured::Missing repository secrets:$missing. See docs/android-release.md."
+            echo "::error title=Release signing is not configured::Missing secrets in the release environment:$missing. See docs/android-release.md."
             exit 1
           fi
 
