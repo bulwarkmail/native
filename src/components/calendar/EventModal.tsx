@@ -33,9 +33,7 @@ import type {
   Alert,
   Calendar,
   CalendarEvent,
-  EventLocation,
   RecurrenceRule,
-  VirtualLocation,
 } from '../../api/types';
 import { radius, spacing, typography, type ThemePalette } from '../../theme/tokens';
 import { useColors, useCvdColor } from '../../theme/colors';
@@ -50,6 +48,7 @@ import {
 } from '../../lib/calendar-utils';
 import { displayNow } from '../../lib/calendar-timezone';
 import { editorTimesChanged, editorTimesFromEvent, endForMovedStart, eventTimeFieldsToSave } from '../../lib/event-editor-times';
+import { detectLocation, detectVideoUrl, locationFieldsToSave } from '../../lib/event-editor-locations';
 import { useSettingsStore } from '../../stores/settings-store';
 import { CalendarAccountChangedError } from '../../stores/calendar-store';
 import { canCreateEventsIn } from '../../lib/calendar-editability';
@@ -163,32 +162,6 @@ function detectRecurrence(event: CalendarEvent | null | undefined): RecurrenceOp
   // Anything the simple presets can't represent is edited via the custom
   // recurrence editor.
   return 'custom';
-}
-
-function detectLocation(event: CalendarEvent | null | undefined): string {
-  const locations = event?.locations;
-  if (!locations) return '';
-  const first = Object.values(locations)[0];
-  return first?.name || '';
-}
-
-function detectVideoUrl(event: CalendarEvent | null | undefined): string {
-  const v = event?.virtualLocations;
-  if (!v) return '';
-  const first = Object.values(v)[0];
-  return first?.uri || '';
-}
-
-function buildLocations(name: string): Record<string, EventLocation> | undefined {
-  const trimmed = name.trim();
-  if (!trimmed) return undefined;
-  return { 'loc-1': { '@type': 'Location', name: trimmed } };
-}
-
-function buildVirtualLocations(uri: string): Record<string, VirtualLocation> | undefined {
-  const trimmed = uri.trim();
-  if (!trimmed) return undefined;
-  return { 'vloc-1': { '@type': 'VirtualLocation', name: 'Video call', uri: trimmed } };
 }
 
 function recurrenceFromOption(opt: RecurrenceOption): CalendarEvent['recurrenceRules'] | undefined {
@@ -482,8 +455,9 @@ export function EventModal({
         ...(onDefaults
           ? { useDefaultAlerts: true }
           : reminderFieldsToSave(event, reminders, preserved, defaultAlertIds)),
-        locations: clearedOr(buildLocations(location), 'locations'),
-        virtualLocations: clearedOr(buildVirtualLocations(videoUrl), 'virtualLocations'),
+        // Only when their text changed: the event can hold more places and
+        // links than the two fields show.
+        ...locationFieldsToSave(event, location, videoUrl),
         freeBusyStatus,
         privacy,
         status: eventStatus,
