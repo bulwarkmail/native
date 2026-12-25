@@ -363,6 +363,45 @@ describe('the notification rule pushWithoutContent', () => {
     }
   });
 
+  it('follows the public answer for a password login, and keeps it on while an answer leaves the rule out', async () => {
+    const { pushWithoutContentFor } = await import('../../lib/push-notifications');
+    client.usesBearerAuth = false;
+    publicScope = true;
+    const base = policies[WEBMAIL] as object;
+    // What the push task reads: the cache as it is stored.
+    const after = async (answer: object | null) => {
+      policies[WEBMAIL] = answer;
+      await usePolicyStore.getState().refresh(ADA);
+      const { byAccount } = usePolicyStore.getState();
+      await vi.waitFor(async () => {
+        expect(JSON.parse((await AsyncStorage.getItem('org-policy-cache'))!).state.byAccount).toEqual(JSON.parse(JSON.stringify(byAccount)));
+      });
+      return pushWithoutContentFor(ADA, { a1: { name: 'ada@example.com', isPersonal: true } }, 'a1');
+    };
+    expect(await after(base)).toBe(false);
+    expect(await after(withRule(true))).toBe(true);
+    // Left out, twice, and no usable answer.
+    expect(await after({ ...base, organisation: { devices: { noInstallPrompt: true } } })).toBe(true);
+    expect(await after(base)).toBe(true);
+    expect(await after(null)).toBe(true);
+    // Said to be off.
+    expect(await after({ ...base, organisation: { devices: { pushWithoutContent: false } } })).toBe(false);
+    expect(await after(base)).toBe(false);
+  });
+
+  it('keeps the rule a full policy turned on when the public answer says it is off for everyone', async () => {
+    policies[WEBMAIL] = {
+      ...withRule(false),
+      scopes: [{ id: 'd', match: { domains: ['example.com'] }, policy: { organisation: { devices: { pushWithoutContent: true } } } }],
+    };
+    await usePolicyStore.getState().refresh(ADA);
+    publicScope = true;
+    policies[WEBMAIL] = { ...withRule(false), scopes: [] };
+    await usePolicyStore.getState().refresh(ADA);
+    await usePolicyStore.getState().refresh(ADA);
+    expect(usePolicyStore.getState().byAccount[ADA].pushWithoutContent).toBe(true);
+  });
+
   it('scopes by the address the session names when the registry holds only a user name', async () => {
     useAccountStore.getState().updateAccount(ADA, { email: 'ada' });
     client.currentSession = {

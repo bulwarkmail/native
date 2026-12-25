@@ -33,6 +33,9 @@ const h = vi.hoisted(() => ({
   legacyChannel: null as { id: string; importance: number } | null,
   // Whether Android lets the app set exact alarms (null: not Android / unknown).
   exact: null as boolean | null,
+  // The logins whose organisation wants notifications without content.
+  withoutContent: new Set<string>(),
+  policyListener: null as Listener | null,
 }));
 
 vi.mock('react-native', () => ({
@@ -76,6 +79,12 @@ vi.mock('../../stores/calendar-store', () => ({
   },
   loadEventsInRange: h.loadEventsInRange,
   calendarStoreGeneration: () => h.generation,
+}));
+vi.mock('../push-notifications', () => ({
+  pushWithoutContentFor: vi.fn(async (login: string) => h.withoutContent.has(login)),
+}));
+vi.mock('../../stores/policy-store', () => ({
+  usePolicyStore: { subscribe: vi.fn((listener: Listener) => { h.policyListener = listener; }) },
 }));
 vi.mock('../exact-alarms', () => ({ exactAlarmsAllowed: vi.fn(async () => h.exact) }));
 vi.mock('../capabilities', () => ({ hasCalendarCapability: () => true }));
@@ -136,6 +145,8 @@ beforeEach(async () => {
   h.reminderListener = null;
   h.legacyChannel = null;
   h.exact = null;
+  h.withoutContent.clear();
+  h.policyListener = null;
   h.loadEventsInRange.mockResolvedValue([upcoming]);
   await AsyncStorage.clear();
   mod = await import('../calendar-notifications');
@@ -596,6 +607,67 @@ describe('reminders of several accounts', () => {
     Object.assign(h.client, { username: 'bob', serverUrl: 'https://other.example' });
     await openAccount('app-1', [at('b', '2026-09-24T10:00:00Z')]);
     expect(pendingEvents()).toEqual(['app-1:a']);
+  });
+});
+
+describe('reminders under the rule for notifications without content', () => {
+  const scheduled = () => vi.mocked(N.scheduleNotificationAsync).mock.calls.map(([request]) => request.content);
+  const event = { ...upcoming, locations: { l1: { name: 'Room 4' } }, description: 'Bring the numbers' };
+
+  beforeEach(() => h.loadEventsInRange.mockResolvedValue([event]));
+
+  it('name nothing of the event and still open it', async () => {
+    h.withoutContent.add('app-1');
+    await mod.rescheduleCalendarNotifications();
+
+    const [content] = scheduled();
+    expect(content).toMatchObject({ title: 'Reminder', body: 'Starts in 15 minutes' });
+    expect(JSON.stringify(content)).not.toMatch(/Standup|Room 4|numbers/);
+    expect(mod.reminderTargetOf({ content } as never)).toMatchObject({ kind: 'event', eventId: 'ev1', appAccountId: 'app-1' });
+  });
+
+  it('are planned again when the rule is learned or changes', async () => {
+    mod.startCalendarNotificationSync();
+    await vi.advanceTimersByTimeAsync(1500);
+    expect(scheduled()[0].title).toBe('Standup');
+    h.pending = [{ identifier: 'named', content: { data: scheduled()[0].data! } }];
+
+    const policy = (on: boolean) => ({ byAccount: { 'app-1': { policy: { organisation: { devices: { pushWithoutContent: on } } } } } });
+    h.withoutContent.add('app-1');
+    h.policyListener!(policy(true), { byAccount: {} });
+    await vi.advanceTimersByTimeAsync(1500);
+    expect(N.cancelScheduledNotificationAsync).toHaveBeenCalledWith('named');
+    expect(scheduled()[1].title).toBe('Reminder');
+    h.pending = [{ identifier: 'plain', content: { data: scheduled()[1].data! } }];
+
+    // The same policy fetched again changes nothing.
+    h.policyListener!(policy(true), policy(true));
+    await vi.advanceTimersByTimeAsync(1500);
+    expect(h.loadEventsInRange).toHaveBeenCalledTimes(2);
+
+    h.withoutContent.clear();
+    h.policyListener!(policy(false), policy(true));
+    await vi.advanceTimersByTimeAsync(1500);
+    expect(N.cancelScheduledNotificationAsync).toHaveBeenCalledWith('plain');
+    expect(scheduled()[2].title).toBe('Standup');
+  });
+
+  it('follow the rule of their own login, by the session it was last read with', async () => {
+    const { pushWithoutContentFor } = await import('../push-notifications');
+    signIn('app-1', 'app-2');
+    const accounts = { 'acc-1': { name: 'ada@example.com', isPersonal: true }, g: { name: 'board@example.com', isPersonal: false } };
+    h.client.currentSession = { username: 'ada@example.com', accounts };
+    h.withoutContent.add('app-1');
+    await mod.rescheduleCalendarNotifications();
+
+    h.client.currentSession = undefined;
+    h.auth.activeAccountId = 'app-2';
+    h.loadEventsInRange.mockResolvedValue([{ ...event, id: 'ev2', title: 'Lunch' }]);
+    vi.mocked(N.scheduleNotificationAsync).mockClear();
+    await mod.rescheduleCalendarNotifications();
+    expect(scheduled().map(({ title }) => title).sort()).toEqual(['Lunch', 'Reminder']);
+    expect(pushWithoutContentFor).toHaveBeenLastCalledWith('app-2', undefined, 'acc-1', undefined);
+    expect(pushWithoutContentFor).toHaveBeenCalledWith('app-1', accounts, 'acc-1', 'ada@example.com');
   });
 });
 

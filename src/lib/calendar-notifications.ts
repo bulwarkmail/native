@@ -7,6 +7,7 @@ import { useAuthStore } from '../stores/auth-store';
 import { calendarStoreGeneration, loadEventsInRange, useCalendarStore } from '../stores/calendar-store';
 import { useSettingsStore } from '../stores/settings-store';
 import { useLocaleStore } from '../stores/locale-store';
+import { usePolicyStore, type CachedPolicy } from '../stores/policy-store';
 import { hasCalendarCapability } from './capabilities';
 import { onStateChangeType } from './state-change-bus';
 import { alertBody, getUpcomingAlerts, type ScheduledAlert } from './calendar-alert-scheduler';
@@ -27,6 +28,7 @@ import type { CalendarReminderTarget } from '../navigation/pending-calendar-open
 import { onDeviceRemindersChange, remindedOnDevice } from '../device-sync/app/reminders';
 import { startCalendarEventNotificationSync } from './calendar-event-notifications';
 import { exactAlarmsAllowed } from './exact-alarms';
+import { pushWithoutContentFor } from './push-notifications';
 
 // Local reminders for calendar events and tasks. The webmail polls
 // `getPendingAlerts` every minute while a tab is open; a phone is mostly
@@ -40,6 +42,9 @@ import { exactAlarmsAllowed } from './exact-alarms';
 // Only the active account's events can be read. The reminders of the others
 // keep firing from what was last read of them (calendar-reminder-plan) until
 // they are opened again or signed out.
+//
+// While a login's organisation wants notifications without content, its
+// reminders say only that there is one and when it starts, not of what.
 
 // Reminders play the webmail's default notification sound, Involved
 // (webmail lib/notification-sound.ts, stores/settings-store.ts
@@ -173,6 +178,13 @@ function isStaleInexact(request: Notifications.NotificationRequest, exact: boole
   return exact && data?.exact !== true;
 }
 
+// A reminder that names its event while the login's organisation hides it now
+// (`hidden`), or the other way round: scheduled again.
+function isStaleContent(request: Notifications.NotificationRequest, hidden: boolean): boolean {
+  const data = request.content.data as { withoutContent?: unknown } | undefined;
+  return (data?.withoutContent === true) !== hidden;
+}
+
 // The login a pending reminder is from. Ones scheduled before reminders
 // recorded it are the active account's.
 function loginOf(request: Notifications.NotificationRequest): string {
@@ -222,7 +234,7 @@ export async function cancelAllCalendarNotifications(of: (login: string) => bool
   }
 }
 
-async function scheduleOne(login: string, alert: ScheduledAlert, exact: boolean): Promise<void> {
+async function scheduleOne(login: string, alert: ScheduledAlert, exact: boolean, hidden: boolean): Promise<void> {
   // Reminders fire while the app is closed, so they are worded now, in the
   // app language.
   const { locale, t } = useLocaleStore.getState();
@@ -236,6 +248,8 @@ async function scheduleOne(login: string, alert: ScheduledAlert, exact: boolean)
     // Set as an exact alarm (Android). Without it, the reminder is scheduled
     // again once exact alarms are allowed.
     ...(exact ? { exact: true } : {}),
+    // Names nothing of the event, to reword it when the rule changes.
+    ...(hidden ? { withoutContent: true } : {}),
     eventId: alert.eventId,
     kind: alert.kind,
     // Enough to find the event again when the reminder is tapped.
@@ -248,7 +262,7 @@ async function scheduleOne(login: string, alert: ScheduledAlert, exact: boolean)
   for (const k of Object.keys(data)) if (data[k] === undefined) delete data[k];
   await Notifications.scheduleNotificationAsync({
     content: {
-      title: alert.title,
+      title: hidden ? t('desktopReminders.generic_title', 'Reminder') : alert.title,
       body: alertBody(alert, t),
       // iOS plays the bundled file, or the default sound without it. Android
       // takes the channel's sound.
@@ -356,7 +370,29 @@ async function loadReminders(
     limit: MAX_REMEMBERED,
   }, useLocaleStore.getState().t);
   if (!tasksKnown) alerts.push(...(known?.alerts ?? []).filter(({ kind }) => kind === 'task'));
-  return { jmapAccountId: primaryJmapAccountId(), far: upcoming.far, alerts };
+  return { jmapAccountId: primaryJmapAccountId(), session: sessionForRules(), far: upcoming.far, alerts };
+}
+
+/** What the live session says of who its login is (LoginReminders.session). */
+function sessionForRules(): LoginReminders['session'] {
+  const session = jmapClient.currentSession;
+  if (!session?.accounts) return undefined;
+  return {
+    username: session.username,
+    accounts: Object.fromEntries(Object.entries(session.accounts)
+      .map(([id, { name, isPersonal }]) => [id, { name, isPersonal }])),
+  };
+}
+
+/** The logins whose organisation wants notifications without content. */
+async function loginsWithoutContent(plan: ReminderPlan): Promise<Set<string>> {
+  const hidden = new Set<string>();
+  for (const [login, { session, jmapAccountId }] of Object.entries(plan)) {
+    if (await pushWithoutContentFor(login, session?.accounts, jmapAccountId, session?.username).catch(() => true)) {
+      hidden.add(login);
+    }
+  }
+  return hidden;
 }
 
 /**
@@ -393,6 +429,7 @@ async function applyPlan(plan: ReminderPlan): Promise<void> {
   const wantedIds = new Set(wanted.map(({ login, alert }) => idOf(login, alert.key)));
   const { locale } = useLocaleStore.getState();
   const exact = (await exactAlarmsAllowed()) === true;
+  const hidden = await loginsWithoutContent(plan);
   const pending = await Notifications.getAllScheduledNotificationsAsync();
   const present = new Set<string>();
   for (const request of pending) {
@@ -402,7 +439,7 @@ async function applyPlan(plan: ReminderPlan): Promise<void> {
     const id = idOf(login, key);
     if (
       wantedIds.has(id) && !present.has(id) && !isStaleLanguage(request, locale) && !isStaleDelivery(request)
-      && !isStaleInexact(request, exact)
+      && !isStaleInexact(request, exact) && !isStaleContent(request, hidden.has(login))
     ) {
       present.add(id);
     } else {
@@ -412,7 +449,7 @@ async function applyPlan(plan: ReminderPlan): Promise<void> {
   for (const { login, alert } of wanted) {
     if (present.has(idOf(login, alert.key))) continue;
     try {
-      await scheduleOne(login, alert, exact);
+      await scheduleOne(login, alert, exact, hidden.has(login));
     } catch {
       // A single bad trigger must not block the rest.
     }
@@ -487,6 +524,12 @@ function scheduleSoon(): void {
   }, 1500);
 }
 
+/** The parts of the cached policies that decide whether reminders name their event. */
+function contentRules(byAccount: Record<string, CachedPolicy>): string {
+  return JSON.stringify(Object.entries(byAccount).map(([login, { policy, webmailUrl, pushWithoutContent }]) =>
+    [login, webmailUrl, pushWithoutContent, policy?.organisation?.devices, policy?.scopes]));
+}
+
 // expo-notifications drops a notification that fires while the app is in
 // the foreground unless a handler asks for it. Only calendar reminders go
 // through expo-notifications (mail push is posted by the native messaging
@@ -558,8 +601,9 @@ export function startCalendarReminderTapHandling(
  * Keep local reminders in sync for the rest of the session: at launch,
  * sign-in and account switch, when calendar data changes on the server or
  * in the app, when the app comes back to the foreground, and when the
- * setting flips. Idempotent. `askPermission` lets the sync ask for
- * notification permission; the Calendar tab passes it.
+ * setting or the organisation's rule on notifications changes. Idempotent.
+ * `askPermission` lets the sync ask for notification permission; the Calendar
+ * tab passes it.
  */
 export function startCalendarNotificationSync(options?: { askPermission?: boolean }): void {
   if (options?.askPermission && !mayAskPermission) {
@@ -605,6 +649,10 @@ export function startCalendarNotificationSync(options?: { askPermission?: boolea
   // the active one.
   useAccountStore.subscribe((state, prev) => {
     if (state.accounts.length < prev.accounts.length) void rescheduleCalendarNotifications();
+  });
+  // An organisation's rule on what notifications say was learned or changed.
+  usePolicyStore.subscribe((state, prev) => {
+    if (state.byAccount !== prev.byAccount && contentRules(state.byAccount) !== contentRules(prev.byAccount)) scheduleSoon();
   });
   // Reword the pending reminders and rename the channel in the new language.
   useLocaleStore.subscribe((state, prev) => {

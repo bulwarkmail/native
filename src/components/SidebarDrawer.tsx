@@ -12,7 +12,7 @@ import {
   ArrowUp, ArrowDown, ChevronUp,
   TrashX, Mail, CalendarClock,
   Stack2,
-  CursorText, Share, MoreVertical,
+  CursorText, Share, MoreVertical, Globe,
   type AppIcon,
 } from './icons';
 import { moveSharedMailAccountBy, sharedMailOrderIds, sortSharedMailAccounts } from '../lib/shared-mail-order';
@@ -75,6 +75,7 @@ import { compactSharedTree, type CompactMailboxNode } from '../lib/compact-share
 import { useNetworkStore } from '../stores/network-store';
 import { unreadRowLabel } from '../lib/unread-row-label';
 import { DOCKED_WIDTH } from '../lib/use-layout';
+import { openSidebarApp, useMobileSidebarApps } from '../lib/sidebar-apps';
 
 const CHEVRON_SLOT = 20;
 const INDENT_STEP = 12;
@@ -85,6 +86,7 @@ const STORAGE_KEYS = {
   foldersExpanded: 'sidebar:foldersExpanded',
   tagsExpanded: 'sidebar:tagsExpanded',
   collapsedTags: 'sidebar:collapsedTags',
+  appsExpanded: 'sidebar:appsExpanded',
   unifiedExpanded: 'sidebar:unifiedExpanded',
 };
 // The shared accounts' order, per login (lib/shared-mail-order.ts).
@@ -388,6 +390,8 @@ export default function SidebarDrawer({ visible, onClose, docked = false, openAc
 
   const [foldersExpanded, setFoldersExpanded] = React.useState(true);
   const [tagsExpanded, setTagsExpanded] = React.useState(true);
+  const [appsExpanded, setAppsExpanded] = React.useState(true);
+  const sidebarApps = useMobileSidebarApps();
   const [unifiedExpanded, setUnifiedExpanded] = React.useState(false);
   const [expandedFolders, setExpandedFolders] = React.useState<Set<string>>(() => new Set());
   // Parent tags the user folded; every other parent shows its children, as
@@ -416,12 +420,13 @@ export default function SidebarDrawer({ visible, onClose, docked = false, openAc
   React.useEffect(() => {
     void (async () => {
       try {
-        const [rawExp, rawFld, rawTags, rawUnified, rawCollapsedTags] = await Promise.all([
+        const [rawExp, rawFld, rawTags, rawUnified, rawCollapsedTags, rawApps] = await Promise.all([
           AsyncStorage.getItem(STORAGE_KEYS.expanded),
           AsyncStorage.getItem(STORAGE_KEYS.foldersExpanded),
           AsyncStorage.getItem(STORAGE_KEYS.tagsExpanded),
           AsyncStorage.getItem(STORAGE_KEYS.unifiedExpanded),
           AsyncStorage.getItem(STORAGE_KEYS.collapsedTags),
+          AsyncStorage.getItem(STORAGE_KEYS.appsExpanded),
         ]);
         if (rawCollapsedTags) {
           try {
@@ -447,6 +452,7 @@ export default function SidebarDrawer({ visible, onClose, docked = false, openAc
         }
         if (rawFld != null) setFoldersExpanded(rawFld === 'true');
         if (rawTags != null) setTagsExpanded(rawTags === 'true');
+        if (rawApps != null) setAppsExpanded(rawApps === 'true');
         if (rawUnified != null) setUnifiedExpanded(rawUnified === 'true');
       } catch { /* ignore */ }
     })();
@@ -1497,6 +1503,36 @@ export default function SidebarDrawer({ visible, onClose, docked = false, openAc
                   onToggleExpand={() => {}}
                 />
               )}
+            </>
+          )}
+
+          {/* Sidebar apps with "Show on mobile" */}
+          {sidebarApps.length > 0 && (
+            <>
+              <Pressable style={styles.sectionHeader} onPress={() => toggleSection('appsExpanded', setAppsExpanded)}>
+                {appsExpanded ? (
+                  <ChevronDown size={14} color={c.textMuted} />
+                ) : (
+                  <ChevronRight size={14} color={c.textMuted} />
+                )}
+                <Text style={styles.sectionHeaderText}>{t('settings.tab_groups.apps', 'Apps')}</Text>
+              </Pressable>
+              {appsExpanded && sidebarApps.map((app) => (
+                <SidebarRow
+                  key={app.id}
+                  icon={<Globe size={16} color={c.textSecondary} />}
+                  label={app.name}
+                  depth={0}
+                  isSelected={false}
+                  unread={0}
+                  total={0}
+                  showTotal={false}
+                  hasChildren={false}
+                  isExpanded={false}
+                  onPress={() => { onClose(); void openSidebarApp(app); }}
+                  onToggleExpand={() => {}}
+                />
+              ))}
             </>
           )}
         </ScrollView>
