@@ -7,9 +7,10 @@
 
 import { AuthenticationError, JMAPClient, NetworkError } from '../api/jmap-client';
 import { CAPABILITIES, type Attachment, type CalendarEvent, type Email, type Mailbox } from '../api/types';
-import { seriesCompletionUpdates } from '../lib/calendar-tasks';
+import { seriesCompletionUpdates } from '../lib/calendar-tasks';
 import { normalizeRecurrenceProperties, normalizeTaskProgress } from '../api/calendar';
 import { realAttachments } from '../lib/list-attachments';
+import { archiveFromNotification, notificationActionSettings } from '../lib/notification-mail-actions';
 import { findArchiveMailbox, findJunkMailbox, findTrashMailbox } from '../lib/mailbox-tree';
 import { generateEmailAvatarColor, getEmailInitials } from '../lib/avatar-utils';
 import { normalizeHex } from './theme';
@@ -385,7 +386,9 @@ export async function markRead(client: JMAPClient, emailId: string, jmapAccountI
 }
 
 /**
- * Move a message out of its mailboxes into the archive (or trash). Reads the
+ * Move a message out of its mailboxes into the archive (or trash). The
+ * archive goes by the archive layout in the settings (one folder, or folders
+ * by year or month), as from a notification. For the trash, reads the
  * message's current mailboxes first so the patch only drops those.
  */
 export async function moveTo(
@@ -395,19 +398,24 @@ export async function moveTo(
   jmapAccountId?: string,
 ): Promise<boolean> {
   const accountId = emailAccount(client, jmapAccountId);
+  if (target === 'archive') {
+    const { archiveMode } = await notificationActionSettings();
+    const post = async (calls: Call[]) => (await client.request(calls)).methodResponses;
+    return (await archiveFromNotification(post, accountId, emailId, archiveMode)) === 'archived';
+  }
   const res = await client.request([
     ['Mailbox/get', { accountId, properties: MAILBOX_PROPERTIES }, 'm'],
     ['Email/get', { accountId, ids: [emailId], properties: ['id', 'mailboxIds'] }, 'e'],
   ]);
   const mailboxes = (responseOf(res, 'm')?.list ?? []) as Mailbox[];
   const email = (responseOf(res, 'e')?.list ?? [])[0] as Pick<Email, 'id' | 'mailboxIds'> | undefined;
-  const destination = target === 'archive' ? findArchiveMailbox(mailboxes) : findTrashMailbox(mailboxes);
+  const destination = findTrashMailbox(mailboxes);
   if (!email || !destination) return false;
   const patch: Record<string, unknown> = { [`mailboxIds/${destination.id}`]: true };
   for (const id of Object.keys(email.mailboxIds ?? {})) {
     if (id !== destination.id) patch[`mailboxIds/${id}`] = null;
   }
-  if (target === 'trash') patch['keywords/$seen'] = true;
+  patch['keywords/$seen'] = true;
   return setEmail(client, accountId, { [emailId]: patch });
 }
 
