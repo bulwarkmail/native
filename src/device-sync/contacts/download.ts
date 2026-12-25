@@ -23,7 +23,7 @@ import { deletionsInferred, inPlaceEvidence, matchKind, reconcileKeys, type Kind
 import { editableGroups, planMemberships, remoteMemberships, shadowMemberOf, withMemberOf, withoutMemberOf } from './members';
 import { assertContact, deleteData, insertUnit, updateData, updateRawContact, updateUnit } from './ops';
 import { isPhotoAbsent, shadowOf, withPhotoAbsent } from './photo';
-import { KIND_ORDER, projectCard, rowMatchesUnit, SPECS, type Unit } from './project';
+import { isUnreadableDate, KIND_ORDER, projectCard, rowMatchesUnit, SPECS, type Unit } from './project';
 
 const ENTRY_KINDS = KIND_ORDER.filter((k) => k !== MimeType.GROUP_MEMBERSHIP);
 
@@ -124,6 +124,14 @@ function cleanRows(local: LocalContact, remote: Unit[], keyMap: Map<string, stri
           ops.push(updateData(m.row.id, { [Data.DATA_SYNC1]: unit.key }));
         }
         continue;
+      }
+      if (isUnreadableDate(unit.mimetype, m.row.cells)) {
+        // Typed on the device over a date the server still holds: it stays there until that date changes.
+        const before = base.find((u) => keyMap.get(u.key) === unit.key);
+        if (before && sameCell(before.cells[Data.DATA1], unit.cells[Data.DATA1])) {
+          if (m.how === 'key' && original.key !== unit.key) ops.push(updateData(m.row.id, { [Data.DATA_SYNC1]: unit.key }));
+          continue;
+        }
       }
       if (!rowMatchesUnit(unit, m.row.cells, sameCell)) ops.push(updateUnit(m.row.id, unit, true));
       else if (original.key !== unit.key || !original.baseline || changedFromBaseline(m.row.cells, original.baseline, columns).length) {
@@ -345,7 +353,8 @@ export function planContactDownload(card: ContactCardWire, local: LocalContact |
   const uidChanged = typeof local.shadow?.uid === 'string' && typeof server.uid === 'string' && local.shadow!.uid !== server.uid;
   if (!local.dirty || uidChanged) {
     // A different object behind the same id is replaced, never merged into.
-    const target = uidChanged ? { ...local, shadow: null, rows: local.rows.map((r) => ({ ...r, key: null })) } : local;
+    const rows = local.rows.map((r) => ({ ...r, key: isUnreadableDate(r.mimetype, r.cells) ? '~gone' : null }));
+    const target = uidChanged ? { ...local, shadow: null, rows } : local;
     const write = cleanWrite(target, server, ctx, { assertDirty: local.dirty, clearDirty: uidChanged });
     return {
       ops: { ref: identity, ops: write.ops },

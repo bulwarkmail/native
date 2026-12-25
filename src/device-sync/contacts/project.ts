@@ -16,7 +16,7 @@ import type {
   ContactRelation,
   ContactTitle,
 } from '../../api/types';
-import { partialDateToString } from '../../lib/contact-utils';
+import { partialDateToString, stringToPartialDate } from '../../lib/contact-utils';
 import {
   CommonKind,
   Data,
@@ -316,6 +316,13 @@ export function rowMatchesUnit(u: Pick<Unit, 'mimetype' | 'cells'>, stored: Row,
   }
   if (u.mimetype === MimeType.PHOTO) return true;
   return spec.columns.every((c) => same(u.cells[c], stored[c], c));
+}
+
+/** A date an app wrote in a form no card can hold (`1990/05/05`): it stays on the device as it is. */
+export function isUnreadableDate(mimetype: string, cells: Row): boolean {
+  if (mimetype !== MimeType.EVENT) return false;
+  const date = text(cells[Data.DATA1]);
+  return date !== null && stringToPartialDate(date) === null;
 }
 
 /**

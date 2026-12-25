@@ -5,7 +5,7 @@ import { applyPatch, assertPatchWellFormed, type PatchObject } from '../../commo
 import type { ContactCardWire } from '../../planner';
 import type { Row } from '../../types';
 import { appleCard, googleCard, probeCard } from './fixtures';
-import { Harness } from './harness';
+import { Harness, JMAP } from './harness';
 
 /** Card data Android has no column for: every patch must leave it as it was. */
 const UNMAPPED = [
@@ -105,6 +105,30 @@ describe('contacts upload: one edited field, one pointer', () => {
     const { rawId } = await h.seed(probeCard());
     h.device.user.updateData(h.rowsByKey(rawId)['anniversaries:bday']._id as number, { data1: 'next spring' });
     expect(h.planner.planUpload(await h.contact(rawId), h.ctx).kind).toBe('clean');
+  });
+
+  it('leaves a date written in another form on the device, through uploads and downloads', async () => {
+    const h = new Harness();
+    const { id, rawId } = await h.seed(probeCard());
+    const dates = () => h.device.rows('data', 'raw_contact_id = ? AND mimetype = ?', [rawId, MimeType.EVENT]).map((r) => r.data1).sort();
+    const [wedding] = dates().filter((d) => d !== h.rowsByKey(rawId)['anniversaries:bday'].data1);
+    h.device.user.updateData(h.rowsByKey(rawId)['anniversaries:bday']._id as number, { data1: 'next spring' });
+    h.device.user.insertData(rawId, { [Data.MIMETYPE]: MimeType.EVENT, data1: '2001/05/05', data2: 2 });
+    const anniversaries = h.card(id).anniversaries;
+    const kept = [wedding, 'next spring', '2001/05/05'].sort();
+
+    await h.upload(rawId);
+    expect(dates()).toEqual(kept);
+    expect(h.dirty(rawId)).toBe(false);
+    h.server.serverUpdate('ContactCard', JMAP, id, { 'nicknames/nk/name': 'Probster' });
+    await h.download(id);
+    expect(dates()).toEqual(kept);
+    expect(h.card(id).anniversaries).toEqual(anniversaries);
+
+    // A new date from the server takes the place of the one typed over the old.
+    h.server.serverUpdate('ContactCard', JMAP, id, { 'anniversaries/bday/date': { '@type': 'PartialDate', year: 1991, month: 2, day: 3 } });
+    await h.download(id);
+    expect(dates()).toEqual([wedding, '1991-02-03', '2001/05/05'].sort());
   });
 });
 

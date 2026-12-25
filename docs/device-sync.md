@@ -688,6 +688,9 @@ per data kind:
    the kind's primary value (email address case-insensitively, phone digits,
    URL, date + type, …); then, only when the numbers of unmatched rows and
    entries are equal, pairwise in order.
+   A date in a form no card can hold (`1990/05/05`) takes the place of the
+   unmatched entry of its type; without one the row is the device's alone: it
+   is never uploaded, never deleted and matched to nothing.
 4. Rows still unmatched are new entries and get fresh keys: `b` + 8 random
    base36 characters (Stalwart parses numeric keys as array indexes and
    generates `k<n>` itself, so neither is used).
