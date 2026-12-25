@@ -95,6 +95,12 @@ export interface StoredCredentials {
 }
 
 /**
+ * The login a request belongs to. It is taken together with the request's
+ * address and gives the request its Authorization header (authHeaderFor).
+ */
+export type RequestLogin = Pick<StoredCredentials, 'serverUrl' | 'username'>;
+
+/**
  * RFC 8620 §3.6.1 limit error naming the server's parallel-request ceiling.
  * Stalwart refuses the surplus of a burst with 400 jmap:error:limit /
  * maxConcurrentRequests BEFORE any method runs, so the request is safe to
@@ -322,9 +328,38 @@ export class JMAPClient {
 
   // ── Authentication ────────────────────────────────────
 
+  /** The login the client holds now, for a request that starts here. */
+  get login(): RequestLogin | null {
+    if (!this.credentials) return null;
+    const { serverUrl, username } = this.credentials;
+    return { serverUrl, username };
+  }
+
+  /** Whether the client still holds `login`; renewed tokens don't change that. */
+  private holds(login: RequestLogin | null): boolean {
+    const now = this.credentials;
+    if (!login || !now) return !login && !now;
+    return now.serverUrl === login.serverUrl && now.username === login.username;
+  }
+
+  /** Throw SessionSupersededError when the client went on to another login. */
+  private assertLogin(login: RequestLogin | null): void {
+    if (!this.holds(login)) throw new SessionSupersededError();
+  }
+
+  /**
+   * The Authorization header for a request started in `login`. Throws
+   * SessionSupersededError when the client holds another login.
+   */
+  authHeaderFor(login: RequestLogin | null): string {
+    this.assertLogin(login);
+    return this.authHeader;
+  }
+
   // Public so blob upload/download helpers (which can't go through the JMAP
   // request body) can fetch the same Authorization header the rest of the
-  // client uses. The value is recomputed each access and never cached.
+  // client uses. The value is recomputed each access and never cached. For an
+  // address read from the session in the same step, otherwise authHeaderFor.
   get authHeader(): string {
     if (!this.credentials) throw new Error('No credentials');
     if (this.credentials.accessToken) {
@@ -634,7 +669,7 @@ export class JMAPClient {
       // spent. Stalwart revokes the whole sign-in when a refresh token two
       // rotations old comes back.
       const current = this.currentOAuthTokens();
-      if (!current || current.tokens.expiresAt == null) return;
+      if (!current || !this.holds(initial.credentials) || current.tokens.expiresAt == null) return;
       if (current.tokens.expiresAt - Date.now() > TOKEN_REFRESH_LEEWAY_MS) return;
       try {
         const next = await refreshOAuthAccessToken(current.tokens);
@@ -650,8 +685,11 @@ export class JMAPClient {
   // so the caller can retry the original request. A transient token-endpoint
   // failure (offline, 5xx, 429) is rethrown as a NetworkError so callers keep
   // the account instead of evicting it (webmail 1.7.6 "keep the session when
-  // the auth server is briefly unreachable").
-  async forceRefreshToken(): Promise<boolean> {
+  // the auth server is briefly unreachable"). `login` is the one the refused
+  // request was sent for: when the client holds another one, nothing is
+  // refreshed and this throws SessionSupersededError.
+  async forceRefreshToken(login: RequestLogin | null = this.login): Promise<boolean> {
+    this.assertLogin(login);
     const refused = this.currentOAuthTokens();
     if (!refused) return false;
     const lockKey = credentialsKey(generateAccountId(refused.credentials.username, refused.credentials.serverUrl));
@@ -659,6 +697,7 @@ export class JMAPClient {
       // A newer token in storage (refreshed by the iOS notification extension
       // or Android native push) is worth a retry before refreshing again.
       if (await this.adoptStoredTokens()) return true;
+      this.assertLogin(login);
       const current = this.currentOAuthTokens();
       if (!current) return false;
       // Another caller took newer tokens while this one waited: retry with them.
@@ -675,6 +714,7 @@ export class JMAPClient {
         // a server that rotates them. Its tokens are about to be stored; take
         // them rather than end the session.
         await new Promise((r) => setTimeout(r, STORED_TOKENS_GRACE_MS));
+        this.assertLogin(login);
         return this.adoptStoredTokens();
       }
     });
@@ -1031,22 +1071,25 @@ export class JMAPClient {
    * reactive refresh on 401, rate-limit bookkeeping on 429. Returns the
    * response for the caller to interpret; throws `NetworkError` /
    * `RequestTimeoutError` / `RateLimitError`.
+   *
+   * `login` is the one `url` belongs to; without it, the one held now. Once
+   * the client holds another login the request ends in SessionSupersededError.
+   * An answer that is already there still reaches the caller, except a 401.
    */
   async authenticatedFetch(
     url: string,
     init?: RequestInit,
-    opts?: { timeoutMs?: number; idempotent?: boolean },
+    opts?: { timeoutMs?: number; idempotent?: boolean; login?: RequestLogin | null },
   ): Promise<Response> {
+    const login = opts?.login === undefined ? this.login : opts.login;
+    this.assertLogin(login);
     if (this.isRateLimited()) {
       throw new RateLimitError(this.rateLimitRemainingMs());
     }
-    // The account the request was sent for: a switch while it is out
-    // replaces the credentials.
-    const creds = this.credentials;
-    const accountId = creds ? generateAccountId(creds.username, creds.serverUrl) : null;
+    const accountId = login ? generateAccountId(login.username, login.serverUrl) : null;
     let response: Response;
     try {
-      response = await this.sendAuthenticated(url, init, opts);
+      response = await this.sendAuthenticated(url, login, init, opts);
     } catch (err) {
       // A request the caller cancelled says nothing about the server, nor
       // does a download that outran its own longer timeout.
@@ -1067,6 +1110,7 @@ export class JMAPClient {
 
   private async sendAuthenticated(
     url: string,
+    login: RequestLogin | null,
     init?: RequestInit,
     opts?: { timeoutMs?: number; idempotent?: boolean },
   ): Promise<Response> {
@@ -1074,14 +1118,17 @@ export class JMAPClient {
     const idempotent = opts?.idempotent ?? true;
 
     await this.ensureFreshToken();
+    // Called outside the try blocks: a login that is gone is not a dropped
+    // connection to try again after.
     const withAuth = (): RequestInit => ({
       ...init,
-      headers: { ...(init?.headers as Record<string, string> | undefined), Authorization: this.authHeader },
+      headers: { ...(init?.headers as Record<string, string> | undefined), Authorization: this.authHeaderFor(login) },
     });
 
     let response: Response;
+    const first = withAuth();
     try {
-      response = await this.timedFetch(url, withAuth(), timeoutMs);
+      response = await this.timedFetch(url, first, timeoutMs);
     } catch (error) {
       if (error instanceof RequestTimeoutError) throw error;
       if (!idempotent || (error as Error)?.name === 'AbortError') {
@@ -1089,22 +1136,26 @@ export class JMAPClient {
       }
       // Transient proxy/connection blip: one retry after a short pause.
       await new Promise((r) => setTimeout(r, TRANSIENT_RETRY_DELAY_MS));
+      const again = withAuth();
       try {
-        response = await this.timedFetch(url, withAuth(), timeoutMs);
+        response = await this.timedFetch(url, again, timeoutMs);
       } catch (retryError) {
         if (retryError instanceof RequestTimeoutError) throw retryError;
         throw toNetworkError(retryError);
       }
     }
 
-    if (response.status === 401 && (await this.forceRefreshToken())) {
+    if (response.status === 401 && (await this.forceRefreshToken(login))) {
+      const renewed = withAuth();
       try {
-        response = await this.timedFetch(url, withAuth(), timeoutMs);
+        response = await this.timedFetch(url, renewed, timeoutMs);
       } catch (error) {
         if (error instanceof RequestTimeoutError) throw error;
         throw toNetworkError(error);
       }
     }
+
+    if (response.status === 401) this.assertLogin(login);
 
     if (response.status === 429) {
       const retryAfterMs = parseRetryAfter(response.headers.get('Retry-After'));
@@ -1118,6 +1169,7 @@ export class JMAPClient {
   // ── Session Discovery ─────────────────────────────────
 
   private async fetchSession(baseUrl: string): Promise<JMAPSession> {
+    const login = this.login;
     // Stalwart's discovery endpoint /.well-known/jmap 307-redirects to
     // /jmap/session. On iOS, NSURLSession drops the Authorization header when
     // it auto-follows that redirect, so the app receives an unauthenticated,
@@ -1134,7 +1186,7 @@ export class JMAPClient {
     const getSessionDoc = async (url: string): Promise<Response> => {
       for (let attempt = 0; ; attempt++) {
         const r = await this.requestSlots.run(() =>
-          this.authenticatedFetch(url, { headers: { Accept: 'application/json' } }));
+          this.authenticatedFetch(url, { headers: { Accept: 'application/json' } }, { login }));
         if (r.status !== 400 || attempt >= CONCURRENT_REQUEST_RETRY_DELAYS_MS.length) return r;
         // Only the status of another 400 is read below, so its body may be spent here.
         if (!isConcurrentRequestRefusal(r.status, await readBodyText(r))) return r;
@@ -1149,9 +1201,7 @@ export class JMAPClient {
     };
     let response = await fetchSessionDoc();
 
-    const statusAccountId = this.credentials
-      ? generateAccountId(this.credentials.username, this.credentials.serverUrl)
-      : null;
+    const statusAccountId = login ? generateAccountId(login.username, login.serverUrl) : null;
     try {
       // A redirect the platform followed may have dropped the Authorization
       // header (iOS NSURLSession does; OkHttp does for another scheme, host or
@@ -1232,7 +1282,11 @@ export class JMAPClient {
     } catch (err) {
       // A 200 HTML sign-in page or invalid session payload cleared serverStatus
       // inside authenticatedFetch; restore unreachable so the banner appears (#172).
-      if (!(err instanceof AuthenticationError) && !(err instanceof TotpRequiredError)) {
+      if (
+        !(err instanceof AuthenticationError)
+        && !(err instanceof TotpRequiredError)
+        && !(err instanceof SessionSupersededError)
+      ) {
         this.notifyServerStatus(statusAccountId, 'unreachable');
       }
       throw err;
@@ -1315,6 +1369,7 @@ export class JMAPClient {
     };
     const serialized = JSON.stringify(body);
     const apiUrl = this.session.apiUrl;
+    const login = this.login;
     const idempotent = !hasNonIdempotentMethod(methodCalls);
 
     for (let attempt = 0; ; attempt++) {
@@ -1330,7 +1385,7 @@ export class JMAPClient {
               headers: { 'Content-Type': 'application/json' },
               body: serialized,
             },
-            { idempotent },
+            { idempotent, login },
           );
           return { response: r, responseText: r.status === 401 ? '' : await readBodyText(r) };
         }),
@@ -1729,6 +1784,9 @@ export class TotpRequiredError extends AuthenticationError {
 // A load or sign-in whose session arrived after a newer account change took
 // the client over (see JMAPClient.assertCurrentSession). Its session was not
 // installed; the caller leaves the client and the stores to the newer change.
+// Also a request whose login the client no longer holds (see authHeaderFor).
+// The server took nothing from it, so lib/network-error counts it like a lost
+// connection and what it was to change waits for its own login.
 export class SessionSupersededError extends Error {
   constructor() {
     super('Another account was opened before this one finished loading');

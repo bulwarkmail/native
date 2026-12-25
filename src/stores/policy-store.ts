@@ -254,9 +254,10 @@ export async function fetchWebmailLinks(webmailUrl: string): Promise<WebmailLink
 /** The account's Authorization header when the live client serves it with a token. */
 async function bearerFor(account: AccountEntry): Promise<{ authorization: string; serverUrl: string } | null> {
   if (!sameClientAccount(account) || !jmapClient.usesBearerAuth) return null;
+  const { login } = jmapClient;
   try {
     await jmapClient.ensureFreshToken();
-    return { authorization: jmapClient.authHeader, serverUrl: account.serverUrl };
+    return { authorization: jmapClient.authHeaderFor(login), serverUrl: account.serverUrl };
   } catch {
     return null;
   }

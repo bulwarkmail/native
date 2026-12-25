@@ -100,7 +100,8 @@ vi.mock('../client-cert', () => ({
 
 const { jmapClientMock } = vi.hoisted(() => ({
   jmapClientMock: {
-    authHeader: 'Bearer token',
+    login: { serverUrl: 'https://mail.example.com', username: 'user' },
+    authHeaderFor: () => 'Bearer token',
     ensureFreshToken: vi.fn(async () => undefined),
     forceRefreshToken: vi.fn(async () => false),
   },
