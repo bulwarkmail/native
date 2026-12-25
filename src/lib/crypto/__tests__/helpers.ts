@@ -43,7 +43,7 @@ export interface TestCert {
 const engine = () => new pkijs.CryptoEngine({ name: 'test', crypto: globalThis.crypto });
 
 /** An RSA-2048 (or, with `curve`, ECDSA) S/MIME certificate for `email`, signed with its own key; `issuer` puts another name into the issuer field. */
-export async function makeSmimeCert(email: string, opts: { notAfter?: Date; extraEmails?: string[]; issuer?: string; serial?: number; curve?: 'P-256' | 'P-384' } = {}): Promise<TestCert> {
+export async function makeSmimeCert(email: string, opts: { notAfter?: Date; extraEmails?: string[]; issuer?: string; serial?: number; curve?: 'P-256' | 'P-384'; keyId?: Uint8Array } = {}): Promise<TestCert> {
   const subtle = globalThis.crypto.subtle;
   const keys = await subtle.generateKey(
     opts.curve
@@ -73,6 +73,7 @@ export async function makeSmimeCert(email: string, opts: { notAfter?: Date; extr
         names: [email, ...(opts.extraEmails ?? [])].map((value) => new pkijs.GeneralName({ type: 1, value })),
       }).toSchema().toBER(false),
     }),
+    ...(opts.keyId ? [new pkijs.Extension({ extnID: '2.5.29.14', extnValue: new asn1js.OctetString({ valueHex: opts.keyId.slice().buffer }).toBER(false) })] : []),
   ];
   await cert.subjectPublicKeyInfo.importKey(keys.publicKey, engine());
   await cert.sign(keys.privateKey, 'SHA-256', engine());

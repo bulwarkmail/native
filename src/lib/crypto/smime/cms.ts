@@ -163,6 +163,13 @@ function recipientsOf(env: Envelope): Recipient[] {
   });
 }
 
+/** The certificate's subjectKeyIdentifier extension, or null. */
+function subjectKeyIdOf(cert: pkijs.Certificate): Uint8Array | null {
+  const ski = cert.extensions?.find((e) => e.extnID === '2.5.29.14');
+  const v = ski ? asn1js.fromBER(ski.extnValue.valueBlock.valueHexView) : undefined;
+  return v && v.offset !== -1 && v.result instanceof asn1js.OctetString ? new Uint8Array(v.result.valueBlock.valueHexView) : null;
+}
+
 function matchesRecipient({ rid }: Recipient, certificate: Uint8Array): boolean {
   try {
     const cert = parseCertificateDer(certificate);
@@ -171,11 +178,8 @@ function matchesRecipient({ rid }: Recipient, certificate: Uint8Array): boolean 
       return bytesEqual(new Uint8Array(rid.issuer.toSchema().toBER(false)), new Uint8Array(cert.issuer.toSchema().toBER(false)));
     }
     if (rid instanceof asn1js.OctetString) {
-      const ski = cert.extensions?.find((e) => e.extnID === '2.5.29.14');
-      if (!ski) return false;
-      const v = asn1js.fromBER(ski.extnValue.valueBlock.valueHexView);
-      if (v.offset === -1) return false;
-      return bytesEqual(new Uint8Array((v.result as asn1js.OctetString).valueBlock.valueHexView), new Uint8Array(rid.valueBlock.valueHexView));
+      const ski = subjectKeyIdOf(cert);
+      return !!ski && bytesEqual(ski, new Uint8Array(rid.valueBlock.valueHexView));
     }
   } catch {
     // unparsable certificate: no match
@@ -348,11 +352,8 @@ function extractSignedData(ci: pkijs.ContentInfo): pkijs.SignedData {
 function extractInnerContent(sd: pkijs.SignedData): Uint8Array {
   const eContent = sd.encapContentInfo?.eContent;
   if (!eContent) throw new Error('No encapsulated content in SignedData');
-  if (eContent instanceof asn1js.OctetString) {
-    const children = eContent.valueBlock.value as asn1js.OctetString[] | undefined;
-    if (children?.length) return concatBytes(...children.map((c) => new Uint8Array(c.valueBlock.valueHexView)));
-    return new Uint8Array(eContent.valueBlock.valueHexView);
-  }
+  // The same bytes pkijs checks the signature over.
+  if (eContent instanceof asn1js.OctetString) return new Uint8Array(eContent.getValue());
   throw new Error('Unable to extract content from SignedData');
 }
 
@@ -366,8 +367,8 @@ function subjectKeyIdentifier(sid: unknown): Uint8Array | null {
 
 /**
  * The certificate the first SignerInfo names: by issuer and serial number, or
- * by subject key identifier (RFC 5652 §5.3), matched as pkijs does when it
- * checks the signature, as the SHA-1 of the certificate's public key.
+ * by subject key identifier (RFC 5652 §5.3): the SHA-1 of the certificate's
+ * public key, or what the certificate's own extension says.
  */
 async function extractSignerCertificate(sd: pkijs.SignedData): Promise<pkijs.Certificate | null> {
   if (!sd.signerInfos?.length || !sd.certificates?.length) return null;
@@ -384,6 +385,14 @@ async function extractSignerCertificate(sd: pkijs.SignedData): Promise<pkijs.Cer
       if (!(c instanceof pkijs.Certificate)) continue;
       const digest = await webCrypto().subtle.digest('SHA-1', toArrayBuffer(c.subjectPublicKeyInfo.subjectPublicKey.valueBlock.valueHexView));
       if (keyId && bytesEqual(new Uint8Array(digest), keyId)) return c;
+    }
+    for (const c of keyId ? sd.certificates : []) {
+      if (!(c instanceof pkijs.Certificate)) continue;
+      const ski = subjectKeyIdOf(c);
+      if (!keyId || !ski || !bytesEqual(ski, keyId)) continue;
+      // pkijs knows a key id only as that SHA-1, so it gets the other name.
+      sd.signerInfos[0].sid = new pkijs.IssuerAndSerialNumber({ issuer: c.issuer, serialNumber: c.serialNumber });
+      return c;
     }
   }
   if (sd.certificates.length === 1 && sd.certificates[0] instanceof pkijs.Certificate) return sd.certificates[0];

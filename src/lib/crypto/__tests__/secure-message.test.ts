@@ -390,6 +390,22 @@ describe('S/MIME', () => {
     sd.signerInfos[0].sid = new asn1js.Primitive({ idBlock: { tagClass: 3, tagNumber: 0 }, valueHex: keyId });
     const cms = new Uint8Array(new pkijs.ContentInfo({ contentType: '1.2.840.113549.1.7.2', content: sd.toSchema(true) }).toSchema().toBER(false));
     expect((await smimeVerifyOpaque(cms, alice.email)).status).toMatchObject({ signatureValid: true, signerEmail: alice.email });
+
+    // A key id the certificate says itself, made another way.
+    const own = await makeSmimeCert('erin@example.org', { keyId: new Uint8Array([1, 2, 3, 4]) });
+    const signed = await smimeSignOpaque(encode('Content-Type: text/plain\r\n\r\nhello'), { ...signer(own), chain: [bob.certificate] });
+    const other = new pkijs.SignedData({ schema: new pkijs.ContentInfo({ schema: asn1js.fromBER(signed.slice().buffer).result }).content });
+    other.signerInfos[0].sid = new asn1js.Primitive({ idBlock: { tagClass: 3, tagNumber: 0 }, valueHex: new Uint8Array([1, 2, 3, 4]).buffer });
+    const named = new Uint8Array(new pkijs.ContentInfo({ contentType: '1.2.840.113549.1.7.2', content: other.toSchema(true) }).toSchema().toBER(false));
+    expect((await smimeVerifyOpaque(named, own.email)).status).toMatchObject({ signatureValid: true, signerEmail: own.email });
+  }, 30_000);
+
+  it('shows all of the signed content, also when it reads as ASN.1', async () => {
+    const { smimeSignOpaque, smimeVerifyOpaque } = await import('../smime/cms');
+    const content = new Uint8Array([0x04, 0x03, 0x61, 0x62, 0x63]);
+    const opened = await smimeVerifyOpaque(await smimeSignOpaque(content, signer(alice)), alice.email);
+    expect(opened.status.signatureValid).toBe(true);
+    expect(Array.from(opened.mimeBytes)).toEqual(Array.from(content));
   }, 30_000);
 
   it('a signed and encrypted message decrypts for the recipient and verifies the inner signature', async () => {
