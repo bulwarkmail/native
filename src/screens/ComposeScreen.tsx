@@ -650,9 +650,31 @@ export default function ComposeScreen({ route, navigation }: Props) {
       !!a.cid && seedCidSet.has(stripMessageIdBrackets(a.cid)),
     [seedCidSet],
   );
+  // The parts behind the pictures in the text, known before their bytes are:
+  // a save or send in the meantime carries them.
+  const [seedPictures] = React.useState<AttachmentEntry[]>(() => {
+    // A message that starts in plain text shows no pictures.
+    if (plainTextMode) return [];
+    return seedHtml.cids.flatMap((cid) => {
+      const part = seedAttachments?.find((a) => a.cid && stripMessageIdBrackets(a.cid) === cid && a.blobId);
+      if (!part) return [];
+      return [{
+        localId: `seed-cid-${cid}`,
+        name: part.name || 'image',
+        type: inlineImageType(part.type, null),
+        size: part.size ?? 0,
+        uri: '',
+        inline: true,
+        cid,
+        // One of another account has to be copied first.
+        blobId: seedOwnerAccountId ? undefined : part.blobId,
+        uploading: !!seedOwnerAccountId,
+      }];
+    });
+  });
   const initialAttachments = React.useMemo<AttachmentEntry[]>(() => {
     if (!seedAttachments?.length) return [];
-    return seedAttachments
+    const files = seedAttachments
       .filter((a) => !!a.blobId && !isSeedInline(a))
       .map((a) => ({
         localId: `seed-${a.blobId}`,
@@ -664,6 +686,9 @@ export default function ComposeScreen({ route, navigation }: Props) {
         blobId: seedOwnerAccountId ? undefined : a.blobId,
         uploading: !!seedOwnerAccountId,
       }));
+    // Pictures being copied are listed until they are there: the message
+    // can't be saved or sent whole before that.
+    return [...seedPictures.filter((p) => p.uploading), ...files];
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -967,39 +992,61 @@ export default function ComposeScreen({ route, navigation }: Props) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Hydrate the quoted original's inline images: fetch each cid's blob, show
-  // it as a data URL and register the part so it is re-attached inline on
-  // send (#163/#543). Cross-account blobs are re-uploaded into our account.
+  // Hydrate the quoted original's inline images: register each part so it is
+  // re-attached inline on send (#163/#543), then fetch its blob and show it
+  // as a data URL. Cross-account blobs are re-uploaded into our account.
   React.useEffect(() => {
-    if (seedHtml.cids.length === 0 || !seedAttachments?.length) return;
+    if (seedPictures.length === 0 || !seedAttachments?.length) return;
     let cancelled = false;
+    for (const picture of seedPictures) inlineRegistryRef.current.set(picture.cid!, picture);
+    // A save in between replaces the draft the parts were opened from: they
+    // are read from the version that holds them now.
+    const readPart = async (blobId: string, name?: string | null, type?: string): Promise<Uint8Array> => {
+      for (;;) {
+        const live = liveBlobId(draftPartBlobsRef.current, blobId);
+        try {
+          const account = live === blobId ? seedOwnerAccountId : draftAccountRef.current;
+          return new Uint8Array(await jmapClient.fetchBlobArrayBuffer(live, name ?? undefined, type, account));
+        } catch (err) {
+          if (liveBlobId(draftPartBlobsRef.current, blobId) === live) throw err;
+        }
+      }
+    };
     void (async () => {
       const map = new Map<string, string>();
-      for (const cid of seedHtml.cids) {
+      for (const { cid: pictureCid, localId } of seedPictures) {
+        const cid = pictureCid!;
         const att = seedAttachments.find((a) => a.cid && stripMessageIdBrackets(a.cid) === cid && a.blobId);
         if (!att?.blobId) continue;
         try {
-          const buf = await jmapClient.fetchBlobArrayBuffer(att.blobId, att.name, att.type, seedOwnerAccountId);
-          const bytes = new Uint8Array(buf);
+          const bytes = await readPart(att.blobId, att.name, att.type);
           // Never the part's type as it came: it goes into the data URI and
           // into the part sent with the reply.
           const mime = inlineImageType(att.type, sniffImageMime(bytes));
-          map.set(cid, `data:${mime};base64,${bytesToBase64(bytes)}`);
           let blobId = att.blobId;
           if (seedOwnerAccountId) blobId = (await uploadBytesForLogin(ownerLoginRef.current, bytes, mime)).blobId;
-          inlineRegistryRef.current.set(cid, {
-            localId: `cid-${cid}`,
-            name: att.name || 'image',
-            type: mime,
-            size: att.size ?? bytes.byteLength,
-            uri: '',
-            inline: true,
-            cid,
-            blobId,
-            uploading: false,
-          });
+          const entry = inlineRegistryRef.current.get(cid);
+          // Taken out of the message meanwhile.
+          if (!entry) continue;
+          map.set(cid, `data:${mime};base64,${bytesToBase64(bytes)}`);
+          const ready = { type: mime, size: att.size ?? bytes.byteLength, blobId, uploading: false };
+          inlineRegistryRef.current.set(cid, { ...entry, ...ready });
+          // Copied: a picture in the text leaves the list, one that became a
+          // file with a switch to plain text stays.
+          if (seedOwnerAccountId && !cancelled) {
+            setAttachments((prev) => prev.flatMap((a) => {
+              if (a.localId !== localId) return [a];
+              return a.inline ? [] : [{ ...a, ...ready }];
+            }));
+          }
         } catch (err) {
           console.warn('[compose] inline image hydration failed', err);
+          if (seedOwnerAccountId && !cancelled) {
+            updateAttachment(localId, {
+              uploading: false,
+              error: err instanceof Error ? err.message : t('email_composer.upload_failed_short', 'Upload failed'),
+            });
+          }
         }
       }
       if (cancelled || map.size === 0) return;
@@ -1308,6 +1355,9 @@ export default function ComposeScreen({ route, navigation }: Props) {
   }, [chipMenu, chipMenuRecipient, t]);
 
   const hasUploadInFlight = attachments.some((a) => a.uploading);
+  // The opened draft's own parts are still being copied from its account:
+  // the autosave waits, since a save replaces the draft that holds them.
+  const copyingDraftParts = !!draft && attachments.some((a) => a.uploading && a.localId.startsWith('seed-'));
   const hasUploadError = attachments.some((a) => !!a.error);
   const allChipsValid = [...finalTo, ...finalCc, ...finalBcc].every(chipIsValid);
   const hasValidRecipients = finalTo.length > 0 && allChipsValid && invalidTyped.length === 0;
@@ -1802,6 +1852,11 @@ export default function ComposeScreen({ route, navigation }: Props) {
     });
     if (snapshot === lastSavedRef.current) return draftIdRef.current;
     if (snapshot === baselineRef.current && !draftIdRef.current) return null;
+    // A part of the opened draft that couldn't be copied exists nowhere else:
+    // that draft stays, and this one is saved next to it.
+    if (draft && draftIdRef.current === draft.id && attachments.some((a) => !a.blobId && a.localId.startsWith('seed-'))) {
+      draftIdRef.current = null;
+    }
     setDraftStatus('saving');
     let outgoing: OutgoingEmail | null = null;
     let saveIn: { accountId: string | undefined; draftsMailboxId: string } = { accountId: undefined, draftsMailboxId: draftsMailbox.id };
@@ -1908,7 +1963,7 @@ export default function ComposeScreen({ route, navigation }: Props) {
       clearTimeout(saveTimerRef.current);
       saveTimerRef.current = null;
     }
-    if (!isDirty || !needsSave || !draftsMailbox || !primaryIdentity) return;
+    if (!isDirty || !needsSave || copyingDraftParts || !draftsMailbox || !primaryIdentity) return;
     const sinceLast = Date.now() - lastSaveAtRef.current;
     const wait = Math.max(2000, autoSaveDraftInterval - sinceLast);
     saveTimerRef.current = setTimeout(() => {
@@ -1925,7 +1980,7 @@ export default function ComposeScreen({ route, navigation }: Props) {
     // The end of an upload is one more reason: a picture in the text changes
     // nothing in the snapshot.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [currentSnapshot, draftsMailbox?.id, primaryIdentity?.id, hasUploadInFlight]);
+  }, [currentSnapshot, draftsMailbox?.id, primaryIdentity?.id, hasUploadInFlight, copyingDraftParts]);
 
   // A draft that couldn't reach the server while the composer stayed open
   // goes there once the session (or the connection) is back.

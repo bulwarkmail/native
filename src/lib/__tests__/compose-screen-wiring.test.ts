@@ -47,6 +47,22 @@ describe('ComposeScreen wiring', () => {
     expect(autosave).toMatch(/\}, \[currentSnapshot, draftsMailbox\?\.id, primaryIdentity\?\.id, hasUploadInFlight/);
   });
 
+  it("knows the parts behind a draft's pictures before their bytes have loaded", () => {
+    const hydrate = source.slice(source.indexOf("// Hydrate the quoted original's inline images"), source.indexOf('const composeFromAccountEmail'));
+    const registered = hydrate.indexOf('inlineRegistryRef.current.set(picture.cid!, picture)');
+    expect(registered).toBeGreaterThan(-1);
+    expect(registered).toBeLessThan(hydrate.indexOf('fetchBlobArrayBuffer('));
+    expect(hydrate).toMatch(/const live = liveBlobId\(draftPartBlobsRef\.current, blobId\);/);
+  });
+
+  it('never replaces a draft whose parts could not be copied from its account', () => {
+    const save = source.slice(source.indexOf('const saveDraftOnce'), source.indexOf('const saveDraft = ('));
+    const kept = save.search(/draftIdRef\.current === draft\.id && attachments\.some\(\(a\) => !a\.blobId && a\.localId\.startsWith\('seed-'\)\)\) \{\s+draftIdRef\.current = null;/);
+    expect(kept).toBeGreaterThan(-1);
+    expect(kept).toBeLessThan(save.indexOf('await saveDraftVersion('));
+    expect(source).toMatch(/if \(!isDirty \|\| !needsSave \|\| copyingDraftParts \|\|/);
+  });
+
   it('offers Discard, which deletes a re-opened draft too', () => {
     const discard = source.slice(source.indexOf('const discardAndClose'), source.indexOf('const showCloseDialog'));
     expect(discard).toMatch(/if \(autosaved && !loginMoved\(\)\) \{/);
