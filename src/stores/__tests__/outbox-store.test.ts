@@ -259,6 +259,24 @@ describe('flush', () => {
     expect(useOutboxStore.getState().entries).toHaveLength(0);
   });
 
+  it('tries an op the server refused for the moment again shortly after', async () => {
+    useNetworkStore.setState({ online: false });
+    useOutboxStore.getState().enqueue({ kind: 'keywords', emailId: 'e1', patch: { $flagged: true } });
+    useNetworkStore.setState({ online: true });
+    patchKeywordsForEmails.mockResolvedValue(undefined);
+    patchKeywordsForEmails.mockRejectedValueOnce(new Error('JMAP request failed: 503'));
+    vi.useFakeTimers();
+    try {
+      await useOutboxStore.getState().flush();
+      expect(useOutboxStore.getState().entries).toHaveLength(1);
+      await vi.advanceTimersByTimeAsync(5 * 60_000);
+    } finally {
+      vi.useRealTimers();
+    }
+    expect(patchKeywordsForEmails).toHaveBeenCalledTimes(2);
+    expect(useOutboxStore.getState().entries).toEqual([]);
+  });
+
   it('drops an op on a message deleted elsewhere meanwhile, without counting it as failed', async () => {
     useNetworkStore.setState({ online: false });
     useOutboxStore.getState().enqueue({ kind: 'keywords', emailId: 'e1', patch: { $seen: true } });

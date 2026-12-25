@@ -54,7 +54,7 @@ const SENDS_SUFFIX = ':sends';
 // after this many attempts so one poison entry can't wedge the whole queue.
 const MAX_ATTEMPTS = 5;
 // Back-off after a transient break (a blip NetInfo never reports, a server
-// hiccup): 5 s, 15 s, 45 s, … capped at 5 minutes.
+// hiccup) or a refusal: 5 s, 15 s, 45 s, … capped at 5 minutes.
 const RETRY_BASE_MS = 5_000;
 const RETRY_MAX_MS = 5 * 60_000;
 
@@ -538,6 +538,9 @@ export const useOutboxStore = create<OutboxState>((set, get) => ({
     set({ flushing: true });
     flushAgain = false;
     let brokeTransient = false;
+    // The server refused an op it gets asked again: it may only have been
+    // unable to for the moment.
+    let refused = false;
     let dropped = false;
     // An entry that took on a later edit while its op was out runs again.
     let changedInFlight = false;
@@ -594,6 +597,7 @@ export const useOutboxStore = create<OutboxState>((set, get) => ({
             dropped = true;
           } else {
             recordError(accountId, entry.id, err, true);
+            refused = true;
           }
         }
       }
@@ -608,6 +612,7 @@ export const useOutboxStore = create<OutboxState>((set, get) => ({
     }
     if (brokeTransient && (get().entries.length > 0 || hasWaitingSends())) scheduleRetry();
     else if (changedInFlight || flushAgain) void get().flush();
+    else if (refused && get().activeAccountId === accountId && !get().paused) scheduleRetry();
     if (dropped) void refreshAfterDrop();
   },
 
