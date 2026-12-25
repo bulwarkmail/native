@@ -515,8 +515,9 @@ const CSS_CLOSER: Record<string, string> = { '(': ')', '[': ']', '{': '}' };
  * change by identity. (#457)
  */
 export function stripExternalStyleSheetCss(css: string): string {
-  // Nothing else loads anything; a backslash may spell one of them.
-  if (!css || !/@import|url|image|src|\\/i.test(css)) return css;
+  // Nothing else loads anything; a backslash may spell one of them. A custom
+  // property counts by itself: another sheet or a style attribute may use it.
+  if (!css || !/@import|url|image|src|--|\\/i.test(css)) return css;
   const cuts: Array<{ start: number; end: number; with: string }> = [];
   /** The open brackets and functions: what closes each, and where a `url("…")` with an external address starts. */
   const open: Array<{ closer: string; image: boolean; url: number | null; external: boolean }> = [];
@@ -553,7 +554,8 @@ export function stripExternalStyleSheetCss(css: string): string {
     }
     if (customProperty >= 0 && ends(customProperty)) customProperty = -1;
     if (afterCustomName && type === 'char' && value === ':' && customProperty < 0) customProperty = open.length;
-    afterCustomName = type === 'ident' && value.startsWith('--');
+    // `initial-value` is what `@property` gives one to begin with.
+    afterCustomName = type === 'ident' && (value.startsWith('--') || value.toLowerCase() === 'initial-value');
 
     if (type === 'at-keyword') {
       if (value.toLowerCase() === 'import' && !importRule) importRule = { start: token.start, depth: open.length, external: false };

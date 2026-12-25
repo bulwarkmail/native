@@ -259,6 +259,9 @@ describe('stripExternalStyleSheetCss', () => {
     ['@media print{@import url("//t/a.css")}', '@media print{ }'],
     [`a{b:image-set(/*'*/"//t/x.png" 1x)}`, `a{b:image-set(/*'*/"" 1x)}`],
     ['a{--x:"//t/x.png";b:image-set(var(--x) 1x)}', 'a{--x:"";b:image-set(var(--x) 1x)}'],
+    // Used in an image-set() of another sheet or of a style attribute.
+    [':root{--x:"//t/x.png"}', ':root{--x:""}'],
+    ['@property --x{syntax:"*";inherits:true;initial-value:"//t/x.png"}', '@property --x{syntax:"*";inherits:true;initial-value:""}'],
     // What is left on both sides doesn't become one word.
     ['a{b:u@import "//t/a";rl(//t/x.png)}', 'a{b:u rl(//t/x.png)}'],
   ])('reads a sheet the way the browser does: %s', (css, expected) => {
