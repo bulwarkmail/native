@@ -273,6 +273,7 @@ function PasswordChangeSection({ otpEnabled }: { otpEnabled: boolean }) {
     if (newPwd !== confirmPwd) { setError(t('settings.security.password.mismatch', "Passwords do not match.")); return; }
     setSaving(true);
     const tokenSignIn = jmapClient.usesBearerAuth;
+    const accountId = useAuthStore.getState().activeAccountId;
     let failure: unknown = null;
     try {
       await changePassword(currentPwd, newPwd, otpEnabled ? otpCode : undefined);
@@ -297,7 +298,6 @@ function PasswordChangeSection({ otpEnabled }: { otpEnabled: boolean }) {
     // The change ended the session (see password-change): say so, then open
     // the sign-in to this account, filled in, instead of letting the next
     // request fail with a generic error.
-    const accountId = useAuthStore.getState().activeAccountId;
     Alert.alert(
       outcome.changed
         ? t('settings.security.password.changed_title', "Password changed")
