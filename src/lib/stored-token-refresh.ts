@@ -15,7 +15,7 @@
 //   when the account signed out meanwhile, and not over a newer bundle
 //   someone else wrote.
 
-import { credentialsKey, jmapClient, type StoredCredentials } from '../api/jmap-client';
+import { jmapClient, storedCredentialsKey, type StoredCredentials } from '../api/jmap-client';
 import { forgetRefreshRotations, refreshOAuthAccessToken } from './oauth';
 import { withNativeRefreshLock } from './oauth-refresh-lock';
 
@@ -23,12 +23,6 @@ const TOKEN_REFRESH_LEEWAY_MS = 60_000;
 
 function expiresSoon(expiresAt: number | undefined): boolean {
   return expiresAt != null && expiresAt - Date.now() <= TOKEN_REFRESH_LEEWAY_MS;
-}
-
-function lockKeyForAccount(accountId: string): string {
-  return typeof credentialsKey === 'function'
-    ? credentialsKey(accountId)
-    : `jmap_credentials__${accountId.replace(/[^a-zA-Z0-9._-]/g, '_')}`;
 }
 
 /**
@@ -51,7 +45,7 @@ export async function freshStoredCredentials(
   }
   if (!expiresSoon(creds.expiresAt)) return creds;
 
-  return withNativeRefreshLock(lockKeyForAccount(accountId), async () => {
+  return withNativeRefreshLock(await storedCredentialsKey(accountId), async () => {
     const stored = await jmapClient.getStoredCredentials(accountId).catch(() => null);
     if (!stored?.accessToken || !stored.refreshToken) return creds;
     let base = creds;

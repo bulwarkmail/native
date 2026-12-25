@@ -57,8 +57,54 @@ const LEGACY_CREDENTIALS_KEY = 'jmap_credentials';
 const CREDENTIALS_PREFIX = 'jmap_credentials__';
 
 // SecureStore keys: letters, digits, ".", "-", "_" only - no "@" or "/".
+// Ids that differ only in other characters share this key, so the key an
+// account's sign-in is under comes from storedCredentialsKey.
 export function credentialsKey(accountId: string): string {
   return CREDENTIALS_PREFIX + accountId.replace(/[^a-zA-Z0-9._-]/g, '_');
+}
+
+/** A key no other id has: each other character as its code point. */
+function distinctCredentialsKey(accountId: string): string {
+  const id = accountId.replace(/[^a-zA-Z0-9.-]/gu, (c) => `_${c.codePointAt(0)!.toString(16)}_`);
+  return `${CREDENTIALS_PREFIX}id-${id}`;
+}
+
+/** Whether `stored`, found under `accountId`'s credentialsKey, is the sign-in of another id with that key. */
+function isOfAnotherAccount(stored: string, accountId: string): boolean {
+  try {
+    const { username, serverUrl } = JSON.parse(stored) as Partial<StoredCredentials>;
+    if (!username || !serverUrl) return false;
+    const id = generateAccountId(username, serverUrl);
+    return id !== accountId && credentialsKey(id) === credentialsKey(accountId);
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * The stored sign-in of an account and the key it is under, or would be
+ * stored under. That is its credentialsKey, except for an account that
+ * signed in while another one had that key: it gets a key of its own and
+ * stays there.
+ */
+async function findStoredSignIn(accountId: string): Promise<{ key: string; stored: string | null }> {
+  const usual = credentialsKey(accountId);
+  const stored = await SecureStore.getItemAsync(usual);
+  if (stored && !isOfAnotherAccount(stored, accountId)) return { key: usual, stored };
+  const distinct = distinctCredentialsKey(accountId);
+  const own = await SecureStore.getItemAsync(distinct);
+  if (own || stored) return { key: distinct, stored: own || null };
+  return { key: usual, stored: null };
+}
+
+/** The SecureStore key the sign-in of `accountId` is under. */
+export async function storedCredentialsKey(accountId: string): Promise<string> {
+  return (await findStoredSignIn(accountId)).key;
+}
+
+async function writeCredentials(accountId: string, credentials: StoredCredentials): Promise<void> {
+  const value = JSON.stringify(credentials);
+  await writeSharedSecret(await storedCredentialsKey(accountId), value);
 }
 
 // The session document from the account's last connect (URLs, account ids,
@@ -411,7 +457,7 @@ export class JMAPClient {
 
     const accountId = generateAccountId(username, baseUrl);
     this.sessionCacheId = accountId;
-    await writeSharedSecret(credentialsKey(accountId), JSON.stringify(credentials));
+    await writeCredentials(accountId, credentials);
 
     return session;
   }
@@ -491,7 +537,7 @@ export class JMAPClient {
 
     const accountId = generateAccountId(username, baseUrl);
     this.sessionCacheId = accountId;
-    await writeSharedSecret(credentialsKey(accountId), JSON.stringify(credentials));
+    await writeCredentials(accountId, credentials);
 
     return { session, username, accountId };
   }
@@ -540,7 +586,7 @@ export class JMAPClient {
 
     const accountId = generateAccountId(username, baseUrl);
     this.sessionCacheId = accountId;
-    await writeSharedSecret(credentialsKey(accountId), JSON.stringify(credentials));
+    await writeCredentials(accountId, credentials);
 
     return { session, username, accountId };
   }
@@ -580,7 +626,7 @@ export class JMAPClient {
       idToken: next.idToken ?? base.idToken,
     };
     if (inUse) this.credentials = updated;
-    await writeSharedSecret(credentialsKey(accountId), JSON.stringify(updated));
+    await writeCredentials(accountId, updated);
     if (!inUse) return;
     for (const l of this.tokenRefreshListeners) {
       try { l(); } catch { /* ignore */ }
@@ -668,7 +714,7 @@ export class JMAPClient {
     const { expiresAt } = initial.tokens;
     if (expiresAt == null) return;
     if (expiresAt - Date.now() > TOKEN_REFRESH_LEEWAY_MS) return;
-    const lockKey = credentialsKey(generateAccountId(initial.credentials.username, initial.credentials.serverUrl));
+    const lockKey = await storedCredentialsKey(generateAccountId(initial.credentials.username, initial.credentials.serverUrl));
     await withNativeRefreshLock(lockKey, async () => {
       // Another process may have refreshed already (the iOS notification
       // extension, the Android push handler); use its tokens rather than spend
@@ -702,7 +748,7 @@ export class JMAPClient {
     this.assertLogin(login);
     const refused = this.currentOAuthTokens();
     if (!refused) return false;
-    const lockKey = credentialsKey(generateAccountId(refused.credentials.username, refused.credentials.serverUrl));
+    const lockKey = await storedCredentialsKey(generateAccountId(refused.credentials.username, refused.credentials.serverUrl));
     return withNativeRefreshLock(lockKey, async () => {
       // A newer token in storage (refreshed by the iOS notification extension
       // or Android native push) is worth a retry before refreshing again.
@@ -751,7 +797,7 @@ export class JMAPClient {
       this.credentials.username,
       this.credentials.serverUrl,
     );
-    await writeSharedSecret(credentialsKey(accountId), JSON.stringify(this.credentials));
+    await writeCredentials(accountId, this.credentials);
   }
 
   // Legacy single-slot restore - kept for backward-compat tests. New code
@@ -778,13 +824,13 @@ export class JMAPClient {
 
   async loadAccount(accountId: string): Promise<boolean> {
     const epoch = this.detachSession();
-    const stored = await SecureStore.getItemAsync(credentialsKey(accountId));
+    const { key, stored } = await findStoredSignIn(accountId);
     // A newer load may have put its credentials in by now.
     this.assertCurrentSession(epoch);
     if (!stored) return false;
     // iOS: credentials saved before the notification extension existed move
     // to the keychain group it can read (a no-op elsewhere and afterwards).
-    void moveToSharedGroup(credentialsKey(accountId)).catch(() => undefined);
+    void moveToSharedGroup(key).catch(() => undefined);
 
     let creds: StoredCredentials;
     try {
@@ -865,8 +911,8 @@ export class JMAPClient {
    */
   async loadAccountFromCache(accountId: string): Promise<boolean> {
     const epoch = this.detachSession();
-    const [stored, cachedRaw] = await Promise.all([
-      SecureStore.getItemAsync(credentialsKey(accountId)),
+    const [{ key, stored }, cachedRaw] = await Promise.all([
+      findStoredSignIn(accountId),
       AsyncStorage.getItem(sessionCacheKey(accountId)).catch(() => null),
     ]);
     this.assertCurrentSession(epoch);
@@ -888,7 +934,7 @@ export class JMAPClient {
     }
     // As in loadAccount: iOS credentials saved before the notification
     // extension existed move to the keychain group it can read.
-    void moveToSharedGroup(credentialsKey(accountId)).catch(() => undefined);
+    void moveToSharedGroup(key).catch(() => undefined);
     this.credentials = creds;
     this.firstTouchGate.reset();
     this.session = cached.session;
@@ -964,14 +1010,14 @@ export class JMAPClient {
   }
 
   async clearAccountCredentials(accountId: string): Promise<void> {
-    await SecureStore.deleteItemAsync(credentialsKey(accountId));
+    await SecureStore.deleteItemAsync(await storedCredentialsKey(accountId));
     await AsyncStorage.removeItem(sessionCacheKey(accountId)).catch(() => undefined);
   }
 
   async clearAllCredentials(accountIds: string[]): Promise<void> {
     await Promise.all([
       SecureStore.deleteItemAsync(LEGACY_CREDENTIALS_KEY),
-      ...accountIds.map((id) => SecureStore.deleteItemAsync(credentialsKey(id))),
+      ...accountIds.map(async (id) => SecureStore.deleteItemAsync(await storedCredentialsKey(id))),
       ...accountIds.map((id) => AsyncStorage.removeItem(sessionCacheKey(id)).catch(() => undefined)),
     ]);
   }
@@ -985,7 +1031,7 @@ export class JMAPClient {
       const creds: StoredCredentials = JSON.parse(stored);
       // Re-save under the per-account key before dropping the legacy entry
       const accountId = generateAccountId(creds.username, creds.serverUrl);
-      await writeSharedSecret(credentialsKey(accountId), stored);
+      await writeSharedSecret(await storedCredentialsKey(accountId), stored);
       await SecureStore.deleteItemAsync(LEGACY_CREDENTIALS_KEY);
       return creds;
     } catch {
@@ -1046,7 +1092,7 @@ export class JMAPClient {
     this.reset();
     await SecureStore.deleteItemAsync(LEGACY_CREDENTIALS_KEY);
     if (currentAccountId) {
-      await SecureStore.deleteItemAsync(credentialsKey(currentAccountId));
+      await SecureStore.deleteItemAsync(await storedCredentialsKey(currentAccountId));
       await AsyncStorage.removeItem(sessionCacheKey(currentAccountId)).catch(() => undefined);
     }
   }
@@ -1694,7 +1740,7 @@ export class JMAPClient {
   // refreshed OAuth token back to secure storage.
 
   async getStoredCredentials(accountId: string): Promise<StoredCredentials | null> {
-    const stored = await SecureStore.getItemAsync(credentialsKey(accountId));
+    const { stored } = await findStoredSignIn(accountId);
     if (!stored) return null;
     try {
       return JSON.parse(stored) as StoredCredentials;
@@ -1704,7 +1750,7 @@ export class JMAPClient {
   }
 
   async setStoredCredentials(accountId: string, creds: StoredCredentials): Promise<void> {
-    await writeSharedSecret(credentialsKey(accountId), JSON.stringify(creds));
+    await writeCredentials(accountId, creds);
   }
 
   // ── Blob Download ─────────────────────────────────────

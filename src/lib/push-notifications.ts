@@ -32,7 +32,7 @@ import {
 import { CALENDAR_AUTHORITY, CONTACTS_AUTHORITY, type Authority } from '../device-sync/types';
 import * as Clipboard from 'expo-clipboard';
 import * as Notifications from 'expo-notifications';
-import { credentialsKey } from '../api/jmap-client';
+import { storedCredentialsKey } from '../api/jmap-client';
 import { apnsEnvironment, removeIosPushAccount, writeIosPushAccount } from './ios-push-shared';
 import { readArchiveEnabledFor } from './archive-gate';
 import { policySubjectFromSession, pushRuleEmails, pushWithoutContent, sanitizePolicy } from './org-policy';
@@ -1253,7 +1253,7 @@ export async function shareAccountWithExtension(
     if (!apiUrl) return;
     const withoutContent = await pushWithoutContentFor(accountId, session?.accounts, jmapAccountId, session?.username);
     await writeIosPushAccount(jmapAccountId, {
-      credentialsKey: credentialsKey(accountId),
+      credentialsKey: await storedCredentialsKey(accountId),
       apiUrl,
       ...(username ? { label: username } : {}),
       ...(withoutContent ? { withoutContent: true } : {}),
@@ -1281,7 +1281,7 @@ export async function shareAccountWithExtension(
     native.savePushAccount(
       jmapAccountId,
       JSON.stringify({
-        credentialsKey: credentialsKey(accountId),
+        credentialsKey: await storedCredentialsKey(accountId),
         accountId,
         apiUrl,
         ...(username ? { label: username } : {}),

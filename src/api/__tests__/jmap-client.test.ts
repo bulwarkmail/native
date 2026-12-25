@@ -8,7 +8,7 @@ vi.mock('expo-secure-store', () => ({
 }));
 
 import * as SecureStore from 'expo-secure-store';
-import { JMAPClient, AuthenticationError, InvalidTokenError, RateLimitError, SessionSupersededError, parseHoldLimit } from '../jmap-client';
+import { JMAPClient, credentialsKey, storedCredentialsKey, AuthenticationError, InvalidTokenError, RateLimitError, SessionSupersededError, parseHoldLimit } from '../jmap-client';
 import type { JMAPSession } from '../types';
 
 const MOCK_SESSION: JMAPSession = {
@@ -189,6 +189,48 @@ describe('JMAPClient', () => {
       serverTaking(basic('Schl\u00fcssel1', 'utf8'));
       await expect(client.connect(URL_, 'user', 'Schl\u00fcssel2')).rejects.toThrow(AuthenticationError);
       expect(stored).toEqual({});
+    });
+  });
+
+  describe('accounts whose names differ in special characters only', () => {
+    const URL_ = 'https://mail.example.com';
+    const UE = 'm\u00fcller@example.org';
+    const OE = 'm\u00f6ller@example.org';
+    const idOf = (username: string) => `${username}@mail.example.com`;
+    let stored: Record<string, string>;
+
+    beforeEach(() => {
+      stored = {};
+      vi.mocked(SecureStore.getItemAsync).mockImplementation(async (key: string) => stored[key] ?? null);
+      vi.mocked(SecureStore.setItemAsync).mockImplementation(async (key: string, value: string) => { stored[key] = value; });
+      vi.mocked(SecureStore.deleteItemAsync).mockImplementation(async (key: string) => { delete stored[key]; });
+      global.fetch = mockFetch([{ status: 200, json: MOCK_SESSION }]) as any;
+    });
+    afterEach(() => {
+      vi.mocked(SecureStore.getItemAsync).mockReset();
+      vi.mocked(SecureStore.setItemAsync).mockReset();
+      vi.mocked(SecureStore.deleteItemAsync).mockReset();
+    });
+
+    it('keep a sign-in each', async () => {
+      await client.connect(URL_, UE, 'one');
+      await client.connect(URL_, OE, 'two');
+      expect((await client.getStoredCredentials(idOf(UE)))?.password).toBe('one');
+      expect((await client.getStoredCredentials(idOf(OE)))?.password).toBe('two');
+      // The first one stays where it was, for what already refers to it.
+      expect(await storedCredentialsKey(idOf(UE))).toBe(credentialsKey(idOf(UE)));
+
+      await client.clearAccountCredentials(idOf(UE));
+      expect(await client.getStoredCredentials(idOf(UE))).toBeNull();
+      expect((await client.getStoredCredentials(idOf(OE)))?.password).toBe('two');
+    });
+
+    it('do not open with the sign-in of the other', async () => {
+      stored[credentialsKey(idOf(OE))] = JSON.stringify({ serverUrl: URL_, username: OE, password: 'two' });
+      expect(await client.loadAccount(idOf(UE))).toBe(false);
+      await client.clearAccountCredentials(idOf(UE));
+      expect(await client.loadAccount(idOf(OE))).toBe(true);
+      expect(client.username).toBe(OE);
     });
   });
 
