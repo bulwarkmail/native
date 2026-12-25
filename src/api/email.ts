@@ -1545,6 +1545,9 @@ function assertEmailsDestroyed(body: Record<string, any>): void {
 // Archive one or more emails into the archive mailbox, optionally auto-sorting
 // into year or year/month subfolders. Mirrors the webmail implementation in
 // lib/jmap/client.ts so behavior stays in sync between platforms.
+// `existingMailboxes` may lack a folder made a moment ago (the archive before
+// this one, another device): when the server refuses to make a folder that is
+// there by now, the folders are read again and the messages go into it.
 export async function archiveEmails(
   emails: Array<{ id: string; receivedAt: string }>,
   archiveMailboxId: string,
@@ -1552,9 +1555,21 @@ export async function archiveEmails(
   existingMailboxes: Mailbox[],
   accountIdOverride?: string,
 ): Promise<void> {
+  await archiveInto(emails, archiveMailboxId, mode, existingMailboxes, accountIdOverride, true);
+}
+
+async function archiveInto(
+  emails: Array<{ id: string; receivedAt: string }>,
+  archiveMailboxId: string,
+  mode: 'single' | 'year' | 'month',
+  existingMailboxes: Mailbox[],
+  accountIdOverride: string | undefined,
+  mayReadFolders: boolean,
+): Promise<void> {
   if (emails.length === 0) return;
   const accountId = accountIdOverride ?? jmapClient.accountId;
   const request = requestInLogin();
+  const stay = stayInLogin(jmapClient);
 
   if (mode === 'single') {
     const updates = Object.fromEntries(
@@ -1654,6 +1669,26 @@ export async function archiveEmails(
         | undefined;
       const failures = notCreated ? Object.entries(notCreated) : [];
       if (failures.length > 0) {
+        if (mayReadFolders) {
+          stay();
+          // Raw ids, as `existingMailboxes` has them for a shared account too.
+          const folders = (await getMailboxes(accountId)).map((m) => ({
+            ...m,
+            id: m.originalId ?? m.id,
+            parentId: m.parentId ? unprefixMailboxId(m.parentId, accountId) : m.parentId,
+          }));
+          stay();
+          const existsNow = failures.some(([cid]) => {
+            const { name, parentId } = createEntries[cid] ?? {};
+            return folders.some((m) => m.name === name && m.parentId === parentId);
+          });
+          if (existsNow) {
+            // The folders come with the first batch, so nothing after it went
+            // out, and filing a message a second time changes nothing.
+            await archiveInto(emails, archiveMailboxId, mode, folders, accountId, false);
+            return;
+          }
+        }
         const [cid, err] = failures[0];
         const parts = [err.type || 'unknown'];
         if (err.properties?.length) parts.push(`properties=[${err.properties.join(', ')}]`);

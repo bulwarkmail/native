@@ -37,6 +37,7 @@ import {
   deleteEmail,
   searchEmails,
   sendEmail,
+  archiveEmails,
   emptyMailbox,
   moveMailboxEmailsToTrash,
   markMailboxesAsRead,
@@ -740,6 +741,67 @@ describe('email operations', () => {
       serve(() => { if (sent.length === 2) client.username = 'other@example.com'; });
       await expect(markMailboxesAsRead([{ id: 'a' }, { id: 'b' }])).rejects.toMatchObject({ name: 'LoginSwitchedError' });
       expect(sent).toHaveLength(2);
+    });
+  });
+
+  describe('archiving into year and month folders', () => {
+    type Call = [string, Record<string, any>, string];
+    const message = { id: 'm1', receivedAt: '2026-05-15T12:00:00Z' };
+    const taken = { type: 'invalidProperties', description: 'A mailbox with this name already exists.' };
+    let folders: Array<{ id: string; name: string; parentId: string | null }>;
+    let filed: Record<string, string>;
+
+    // Refuses a second folder of the same name, and a message for a folder that wasn't made.
+    beforeEach(() => {
+      folders = [{ id: 'arc', name: 'Archive', parentId: null }];
+      filed = {};
+      mockRequest.mockImplementation(async (calls: Call[]) => {
+        const made: Record<string, string> = {};
+        const real = (id: string) => (id.startsWith('#') ? made[id.slice(1)] : id);
+        return {
+          methodResponses: calls.map(([name, args, id]) => {
+            if (name === 'Mailbox/get') return [name, { list: folders, state: 's' }, id];
+            if (name === 'Mailbox/set') {
+              const out = { created: {} as Record<string, unknown>, notCreated: {} as Record<string, unknown> };
+              for (const [cid, props] of Object.entries(args.create as Record<string, any>)) {
+                const parentId = real(props.parentId);
+                if (!parentId || folders.some((f) => f.name === props.name && f.parentId === parentId)) {
+                  out.notCreated[cid] = taken;
+                  continue;
+                }
+                made[cid] = `f-${props.name}`;
+                folders.push({ id: made[cid], name: props.name, parentId });
+                out.created[cid] = { id: made[cid] };
+              }
+              return [name, out, id];
+            }
+            const notUpdated: Record<string, unknown> = {};
+            for (const [mail, patch] of Object.entries(args.update as Record<string, any>)) {
+              const to = real(Object.keys(patch.mailboxIds)[0]);
+              if (to) filed[mail] = to;
+              else notUpdated[mail] = { type: 'invalidProperties' };
+            }
+            return [name, { notUpdated }, id];
+          }),
+        };
+      });
+    });
+
+    it('uses the folders the archive before made, though the list at hand lacks them', async () => {
+      const listed = folders.map((f) => ({ ...f })) as any[];
+      await archiveEmails([message], 'arc', 'month', listed);
+      await archiveEmails([{ ...message, id: 'm2' }], 'arc', 'month', listed);
+      expect(filed).toEqual({ m1: 'f-05', m2: 'f-05' });
+      expect(folders).toHaveLength(3);
+    });
+
+    it('still fails when the server refuses a folder that is not there', async () => {
+      const answer = mockRequest.getMockImplementation() as (calls: Call[]) => Promise<unknown>;
+      mockRequest.mockImplementation(async (calls: Call[]) => (calls[0][0] === 'Mailbox/set'
+        ? { methodResponses: [['Mailbox/set', { notCreated: { 'year-2026': { type: 'forbidden' } } }, '0'], ['Email/set', {}, '1']] }
+        : answer(calls)));
+      await expect(archiveEmails([message], 'arc', 'year', folders as any[])).rejects.toThrow('forbidden');
+      expect(filed).toEqual({});
     });
   });
 
