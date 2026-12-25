@@ -85,6 +85,13 @@ describe('ComposeScreen wiring', () => {
     expect(source).toMatch(/if \(needsSave \|\| draftStatus !== 'failed'\) return;\s+setDraftStatus\(lastSavedRef\.current \? 'saved' : 'idle'\);\s+if \(keptOnDeviceRef\.current && ownerLoginRef\.current\) \{\s+keptOnDeviceRef\.current = false;/);
   });
 
+  it('counts text typed before the signature goes in as unsaved', () => {
+    const embed = source.slice(source.indexOf('const signatureEmbeddedRef'), source.indexOf('// Identity switch or fresh'));
+    expect(embed).toMatch(/const untouched = !latestRef\.current\.isDirty;/);
+    expect(embed.match(/baselineRef\.current = /g)).toHaveLength(2);
+    expect(embed.match(/if \(untouched\) baselineRef\.current = withSnapshotBody\(/g)).toHaveLength(2);
+  });
+
   it('forwards the pictures of a message as files in plain text', () => {
     expect(source).toMatch(/const \[picturesAsFiles\] = React\.useState\(\(\) => plainTextMode && isReplyLike && mode === 'forward'\);/);
     expect(source).toMatch(/!picturesAsFiles && !!a\.cid && seedCidSet\.has\(/);

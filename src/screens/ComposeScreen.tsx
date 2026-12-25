@@ -1562,11 +1562,13 @@ export default function ComposeScreen({ route, navigation }: Props) {
         if (plainTextMode) plainSignatureAtEndRef.current = false;
         return;
       }
+      // Text typed before the identities were known stays an unsaved change.
+      const untouched = !latestRef.current.isDirty;
       if (plainTextMode) {
         const next = placeSignaturePlain(latestRef.current.plainBody, null, signatureIdentity);
         plainSignatureAtEndRef.current = !isReplyLike || signaturePosition !== 'above_quote';
         setPlainBody(next);
-        baselineRef.current = withSnapshotBody(baselineRef.current, next);
+        if (untouched) baselineRef.current = withSnapshotBody(baselineRef.current, next);
         // After the new text has rendered.
         setTimeout(focusReplyBody, 0);
       } else {
@@ -1589,7 +1591,7 @@ export default function ComposeScreen({ route, navigation }: Props) {
             settled = (await editorRef.current?.getHtml()) ?? settled;
           } catch { /* keep the built string */ }
           if (latestRef.current.bodyHtml === next) setBodyHtml(settled);
-          baselineRef.current = withSnapshotBody(baselineRef.current, settled);
+          if (untouched) baselineRef.current = withSnapshotBody(baselineRef.current, settled);
           // The baseline is a ref: re-render so "edited" is worked out again.
           bumpBaseline();
           focusReplyBody();
