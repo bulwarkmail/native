@@ -19,8 +19,8 @@
 // replayed by flush() once connectivity returns, and not before the auth store
 // has resumed the account (see `resumed`). Storage is keyed per account,
 // mirroring offline-cache-store, so queues never leak between logins: an op
-// whose request breaks after the app went to another account waits in the
-// stored queue of the account it was made in (enqueueFor).
+// belongs to the login it was made in, and one that breaks after the app went
+// to another account waits in its own login's stored queue (enqueueFor).
 //
 // Messages sent while offline wait here too (`sends`, see lib/send-queue.ts):
 // the same flush sends them after the mutation ops, once each, looking for
@@ -31,6 +31,7 @@ import { create } from 'zustand';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { generateUUID } from '../lib/uuid';
 import { generateAccountId } from '../lib/account-utils';
+import { stayInLogin } from '../lib/login-guard';
 import { isTransientNetworkError, isAuthError } from '../lib/network-error';
 import { isJMAPSetError } from '../api/jmap-result';
 import { useNetworkStore } from './network-store';
@@ -233,7 +234,9 @@ async function runOp(op: OutboxOp): Promise<void> {
     case 'archive': {
       // The foldering needs the account's current folder list; read it from
       // the email store lazily (it imports this module, so no static import).
+      const stay = stayInLogin(jmapClient);
       const { useEmailStore } = await import('./email-store');
+      stay();
       const all = useEmailStore.getState().mailboxes;
       const scoped = all
         .filter((m) => (op.accountId ? m.isShared && m.accountId === op.accountId : !m.isShared))
@@ -343,26 +346,61 @@ const noteDrop = (accountId: string) => { drops.set(accountId, dropsOf(accountId
 // another so none overwrites the one before.
 let storedChanges: Promise<void> = Promise.resolve();
 
-/** Queue ops for the account they were made in, also when another one is attached now. */
-function enqueueFor(accountId: string, ops: OutboxOp[]): Promise<void> {
+/**
+ * Adds to the queue of `accountId` whether it is attached or not. `attached`
+ * runs when it is; otherwise `stored` reads and writes its stored queue. The
+ * read comes first, so the account can still be attached during it.
+ */
+function changeQueueOf<T>(
+  accountId: string,
+  read: () => Promise<T>,
+  attached: () => void,
+  stored: (queue: T) => Promise<void>,
+): Promise<void> {
   const before = dropsOf(accountId);
-  const enqueueAttached = (): boolean => {
-    const store = useOutboxStore.getState();
-    if (store.activeAccountId !== accountId) return false;
-    for (const op of ops) store.enqueue(op);
-    void store.flush();
-    return true;
-  };
-  if (enqueueAttached()) return Promise.resolve();
+  const isAttached = () => useOutboxStore.getState().activeAccountId === accountId;
+  if (isAttached()) {
+    attached();
+    return Promise.resolve();
+  }
   storedChanges = storedChanges.then(async () => {
-    const queue = await load(accountId);
-    // Attached again while its queue was read, or dropped.
-    if (dropsOf(accountId) !== before || enqueueAttached()) return;
-    await AsyncStorage.setItem(storageKey(accountId), JSON.stringify(ops.reduce(withOp, queue)));
+    const queue = await read();
+    if (dropsOf(accountId) !== before) return;
+    if (isAttached()) attached();
+    else await stored(queue);
   }).catch((err) => {
     console.warn('[outbox] could not keep an action for its account', err);
   });
   return storedChanges;
+}
+
+/** Queue ops for the login they were made in, also when another one is attached now. */
+function enqueueFor(accountId: string, ops: OutboxOp[]): Promise<void> {
+  return changeQueueOf(
+    accountId,
+    () => load(accountId),
+    () => {
+      const store = useOutboxStore.getState();
+      for (const op of ops) store.enqueue(op);
+      void store.flush();
+    },
+    (queue) => AsyncStorage.setItem(storageKey(accountId), JSON.stringify(ops.reduce(withOp, queue))),
+  );
+}
+
+/** Put a message taken out of the queue back into the queue it came from. */
+function putSendBack(accountId: string, send: QueuedSend): Promise<void> {
+  const withSend = (sends: QueuedSend[]) => [...sends, send].sort((a, b) => a.createdAt - b.createdAt);
+  return changeQueueOf(
+    accountId,
+    () => loadSends(accountId),
+    () => {
+      const sends = withSend(useOutboxStore.getState().sends);
+      useOutboxStore.setState({ sends });
+      persistSends(accountId, sends);
+    },
+    (queue) => AsyncStorage.setItem(storageKey(accountId) + SENDS_SUFFIX, JSON.stringify(withSend(queue))),
+  );
 }
 
 // Revert the optimistic edit the dropped op stood for: re-read the list.
@@ -622,6 +660,9 @@ export const useOutboxStore = create<OutboxState>((set, get) => ({
     // Nothing reached the server: a discard needs no lookup.
     if (!opts?.keepAsDraft && !send.maybeSent) return true;
     const p = send.payload;
+    // Each step only in the login whose Outbox the message is in.
+    const stay = stayInLogin(jmapClient, accountId);
+    const before = dropsOf(accountId);
     try {
       // An attempt that may have reached the server is looked for first, as
       // before a resend: a message that went out must not come back as a
@@ -633,6 +674,7 @@ export const useOutboxStore = create<OutboxState>((set, get) => ({
           import('./email-store'),
         ]);
         const mailboxes = useEmailStore.getState().mailboxes;
+        stay();
         const found = await takeBackQueuedSend(send, mailboxes);
         let released = found.kind === 'released';
         if (found.kind === 'held') {
@@ -641,6 +683,7 @@ export const useOutboxStore = create<OutboxState>((set, get) => ({
             import('../api/email'),
             import('../api/jmap-result'),
           ]);
+          stay();
           try {
             if (opts?.keepAsDraft) {
               const { inDrafts } = await cancelScheduledToDrafts(found, mailboxes, jmapClient.accountId);
@@ -657,13 +700,7 @@ export const useOutboxStore = create<OutboxState>((set, get) => ({
           }
         }
         if (released) {
-          if (p.original) {
-            patchKeywordsForEmails(
-              [p.original.emailId],
-              replyKeywordPatch(p.original.keyword, useSettingsStore.getState().markReadOnReply !== false),
-              p.original.accountId,
-            ).catch(() => undefined);
-          }
+          flagOriginal(accountId, send);
           void notifyAlreadySent(send);
           return true;
         }
@@ -671,16 +708,12 @@ export const useOutboxStore = create<OutboxState>((set, get) => ({
       if (!opts?.keepAsDraft) return true;
       if (!p.draftsMailboxId) throw new Error('No Drafts folder');
       const { saveDraftVersion } = await import('../api/email');
+      stay();
       await saveDraftVersion(p.outgoing, p.draftsMailboxId, p.draftId, undefined, p.draftAccountId);
       return true;
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
-      if (get().activeAccountId === accountId) {
-        const sends = [...get().sends, { ...send, status: 'failed' as const, lastError: message }]
-          .sort((a, b) => a.createdAt - b.createdAt);
-        set({ sends });
-        persistSends(accountId, sends);
-      }
+      if (dropsOf(accountId) === before) await putSendBack(accountId, { ...send, status: 'failed', lastError: message });
       return false;
     }
   },
@@ -811,7 +844,7 @@ async function flushSends(accountId: string): Promise<'done' | 'transient'> {
       const outcome = await runQueuedSend(started, useEmailStore.getState().mailboxes);
       removeSend(accountId, current.id);
       retryAttempt = 0;
-      void afterQueuedSend(started, outcome);
+      void afterQueuedSend(accountId, started, outcome);
     } catch (err) {
       const kind = classifySendFailure(err, isTransientNetworkError);
       const message = err instanceof Error ? err.message : String(err);
@@ -833,17 +866,23 @@ async function flushSends(accountId: string): Promise<'done' | 'transient'> {
 
 type QueuedSendOutcomeLike = { kind: 'sent'; result: { refusedRecipients?: Array<{ email: string }> } } | { kind: 'alreadySent' };
 
+// Flag the message a sent one replied to or forwarded, in the login it was
+// sent from: the app can be on another one by now.
+function flagOriginal(login: string, send: QueuedSend): void {
+  const original = send.payload.original;
+  if (!original) return;
+  applyOrQueue({
+    kind: 'keywords',
+    emailId: original.emailId,
+    accountId: original.accountId,
+    patch: replyKeywordPatch(original.keyword, useSettingsStore.getState().markReadOnReply !== false),
+  }, undefined, login).catch(() => undefined);
+}
+
 // Flag the original and say the message went. Lazy imports: these pull in
 // the UI stores, which the queue itself doesn't need.
-async function afterQueuedSend(send: QueuedSend, outcome: QueuedSendOutcomeLike): Promise<void> {
-  const original = send.payload.original;
-  if (original) {
-    patchKeywordsForEmails(
-      [original.emailId],
-      replyKeywordPatch(original.keyword, useSettingsStore.getState().markReadOnReply !== false),
-      original.accountId,
-    ).catch(() => undefined);
-  }
+async function afterQueuedSend(login: string, send: QueuedSend, outcome: QueuedSendOutcomeLike): Promise<void> {
+  flagOriginal(login, send);
   try {
     const [{ toast }, { useLocaleStore }, { partlyRefusedWarning }] = await Promise.all([
       import('./toast-store'), import('./locale-store'), import('../lib/send-failure-message'),
@@ -985,26 +1024,32 @@ export interface ApplyResult {
 // optional `onlineRun` lets callers keep a richer single-round-trip online
 // path (e.g. batch move) while still degrading to the idempotent primitives
 // offline — which replay with the same semantics (an `archive` op re-applies
-// the year/month foldering on replay). They wait in the queue of the account
-// they were made in, also when the app went to another one meanwhile.
+// the year/month foldering on replay).
+//
+// `madeIn` is the login the ops were made in (the attached one unless given):
+// an action with several steps passes it to each, since the app can go to
+// another account in between. They only ever run in that login and wait in
+// its queue.
 export async function applyOrQueueBatch(
   ops: OutboxOp[],
   onlineRun?: () => Promise<void>,
+  madeIn?: string | null,
 ): Promise<ApplyResult> {
   if (ops.length === 0) return { queued: false };
   const store = useOutboxStore.getState();
-  const madeIn = store.activeAccountId;
+  const login = madeIn ?? store.activeAccountId;
   // Until the auth store resumes the queue, the client may still serve the
   // account being left, or a server not yet checked: queue, replay later.
   // And only through the account whose messages these are.
   const online = useNetworkStore.getState().online
-    && clientServes(store.activeAccountId)
+    && login === store.activeAccountId
+    && clientServes(login)
     && !store.paused
     && store.resumed;
   const hasQueued = ops.some((op) =>
     store.entries.some((e) => e.op.emailId === op.emailId),
   );
-  const before = madeIn ? dropsOf(madeIn) : 0;
+  const before = login ? dropsOf(login) : 0;
 
   if (online && !hasQueued) {
     try {
@@ -1018,14 +1063,18 @@ export async function applyOrQueueBatch(
   }
 
   // Nobody to queue for, or signed out while the request was out.
-  if (!madeIn || dropsOf(madeIn) !== before) {
+  if (!login || dropsOf(login) !== before) {
     console.warn('[outbox] no account to queue for; dropping', ops.length, 'op(s)');
     return { queued: true };
   }
-  await enqueueFor(madeIn, ops);
+  await enqueueFor(login, ops);
   return { queued: true };
 }
 
-export function applyOrQueue(op: OutboxOp, onlineRun?: () => Promise<void>): Promise<ApplyResult> {
-  return applyOrQueueBatch([op], onlineRun);
+export function applyOrQueue(
+  op: OutboxOp,
+  onlineRun?: () => Promise<void>,
+  madeIn?: string | null,
+): Promise<ApplyResult> {
+  return applyOrQueueBatch([op], onlineRun, madeIn);
 }

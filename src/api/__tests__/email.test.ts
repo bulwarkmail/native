@@ -568,6 +568,22 @@ describe('email operations', () => {
       }, '0']]);
     });
 
+    it('sends the rest of a long selection only while the same login is served', async () => {
+      const served = jmapClient as unknown as Record<string, unknown>;
+      Object.assign(served, { isConnected: true, username: 'me', serverUrl: 'https://a.example.com' });
+      (jmapClient.getMaxObjectsInSet as ReturnType<typeof vi.fn>).mockReturnValueOnce(1);
+      mockRequest.mockImplementationOnce(async () => {
+        served.serverUrl = 'https://b.example.com';
+        return { methodResponses: [['Email/set', { updated: { e1: null } }, '0']] };
+      });
+      try {
+        await expect(patchKeywordsForEmails(['e1', 'e2'], { $seen: true })).rejects.toMatchObject({ name: 'LoginMovedError' });
+        expect(mockRequest).toHaveBeenCalledTimes(1);
+      } finally {
+        for (const key of ['isConnected', 'username', 'serverUrl']) delete served[key];
+      }
+    });
+
     it('applies a separate patch to each message in one Email/set', async () => {
       mockRequest.mockResolvedValue({ methodResponses: [['Email/set', { updated: { e1: null, e2: null } }, '0']] });
 

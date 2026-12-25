@@ -20,6 +20,7 @@ import { hasTruncatedDisplayedBody } from '../lib/email-body';
 import { withInlineBodyParts } from '../lib/email-inline-parts';
 import { stalwartStateWentBack } from './stalwart-state';
 import { isTransientNetworkError } from '../lib/network-error';
+import { stayInLogin } from '../lib/login-guard';
 import { LIST_AUTH_RESULTS_PROPERTY, LIST_RECEIVED_PROPERTY } from '../lib/email-headers';
 import { messagePriorityHeaders, type MessagePriority } from '../lib/message-priority';
 import { submissionEnvelopeParameters } from '../lib/submission-options';
@@ -109,6 +110,16 @@ function maxInSet(): number {
   return typeof jmapClient.getMaxObjectsInSet === 'function' ? jmapClient.getMaxObjectsInSet() : 500;
 }
 
+// `jmapClient.request` for a write that takes several requests: each one goes
+// out only while the client serves the login the write started in.
+function requestInLogin(): typeof jmapClient.request {
+  const stay = stayInLogin(jmapClient);
+  return (...args) => {
+    stay();
+    return jmapClient.request(...args);
+  };
+}
+
 // A /changes or /queryChanges answer whose state went back below the one it
 // was asked from (see stalwartStateWentBack). The server then skipped every
 // change since, so the caller takes it like cannotCalculateChanges and reads
@@ -136,6 +147,7 @@ async function emailSetBatched(
   args: { update?: Record<string, Record<string, unknown>>; destroy?: string[] },
   what = 'email',
 ): Promise<{ updated: string[]; destroyed: string[] }> {
+  const request = requestInLogin();
   const out = { updated: [] as string[], destroyed: [] as string[] };
   const size = maxInSet();
   let refusal: unknown = null;
@@ -151,7 +163,7 @@ async function emailSetBatched(
   };
   const updateEntries = Object.entries(args.update ?? {});
   for (const slice of batched(updateEntries, size)) {
-    const res = await jmapClient.request([
+    const res = await request([
       ['Email/set', { accountId, update: Object.fromEntries(slice) }, '0'],
     ]);
     const body = requireMethodResult(res, '0', 'Email/set');
@@ -159,7 +171,7 @@ async function emailSetBatched(
     out.updated.push(...Object.keys(body.updated ?? {}));
   }
   for (const slice of batched(args.destroy ?? [], size)) {
-    const res = await jmapClient.request([['Email/set', { accountId, destroy: slice }, '0']]);
+    const res = await request([['Email/set', { accountId, destroy: slice }, '0']]);
     const body = requireMethodResult(res, '0', 'Email/set');
     check(body, slice);
     out.destroyed.push(...((body.destroyed as string[] | undefined) ?? []));
@@ -499,10 +511,11 @@ export async function deleteMailbox(
  */
 export async function emptyMailbox(mailboxId: string, accountIdOverride?: string): Promise<number> {
   const accountId = accountIdOverride ?? jmapClient.accountId;
+  const request = requestInLogin();
   const batchSize = Math.min(500, maxInSet());
   let totalDestroyed = 0;
   for (;;) {
-    const res = await jmapClient.request([
+    const res = await request([
       ['Email/query', { accountId, filter: { inMailbox: mailboxId }, limit: batchSize }, '0'],
       ['Email/set', { accountId, '#destroy': { resultOf: '0', name: 'Email/query', path: '/ids' } }, '1'],
     ]);
@@ -530,16 +543,17 @@ export async function moveMailboxEmailsToTrash(
   accountIdOverride?: string,
 ): Promise<number> {
   const accountId = accountIdOverride ?? jmapClient.accountId;
+  const request = requestInLogin();
   const batchSize = Math.min(500, maxInSet());
   let totalMoved = 0;
   for (;;) {
-    const queryRes = await jmapClient.request([
+    const queryRes = await request([
       ['Email/query', { accountId, filter: { inMailbox: mailboxId }, limit: batchSize }, '0'],
     ]);
     const found: string[] = (requireMethodResult(queryRes, '0', 'Email/query').ids as string[]) ?? [];
     if (found.length === 0) break;
     const update = Object.fromEntries(found.map((id) => [id, { mailboxIds: { [trashMailboxId]: true } }]));
-    const setRes = await jmapClient.request([['Email/set', { accountId, update }, '0']]);
+    const setRes = await request([['Email/set', { accountId, update }, '0']]);
     const set = requireMethodResult(setRes, '0', 'Email/set');
     const moved = Object.keys((set.updated as Record<string, unknown> | undefined) ?? {}).length;
     totalMoved += moved;
@@ -556,11 +570,12 @@ export async function moveMailboxEmailsToTrash(
  */
 export async function markMailboxAsRead(mailboxId: string, accountIdOverride?: string): Promise<number> {
   const accountId = accountIdOverride ?? jmapClient.accountId;
+  const request = requestInLogin();
   const pageSize = Math.min(500, maxInSet());
   let total = 0;
   let refusal: unknown = null;
   for (;;) {
-    const res = await jmapClient.request([
+    const res = await request([
       ['Email/query', {
         accountId,
         filter: { operator: 'AND', conditions: [{ inMailbox: mailboxId }, { notKeyword: '$seen' }] },
@@ -570,7 +585,7 @@ export async function markMailboxAsRead(mailboxId: string, accountIdOverride?: s
     const ids = (requireMethodResult(res, '0', 'Email/query').ids as string[]) ?? [];
     if (ids.length === 0) break;
     const update = Object.fromEntries(ids.map((id) => [id, { [keywordPointer('$seen')]: true }]));
-    const setRes = await jmapClient.request([['Email/set', { accountId, update }, '0']]);
+    const setRes = await request([['Email/set', { accountId, update }, '0']]);
     const body = requireMethodResult(setRes, '0', 'Email/set');
     const marked = Object.keys(body.updated ?? {}).length;
     total += marked;
@@ -596,8 +611,10 @@ export async function markMailboxAsRead(mailboxId: string, accountIdOverride?: s
 export async function markMailboxesAsRead(mailboxes: Array<{ id: string; accountId?: string }>): Promise<number> {
   let total = 0;
   let refusal: unknown = null;
+  const stay = stayInLogin(jmapClient);
   for (const { id, accountId } of mailboxes) {
     try {
+      stay();
       total += await markMailboxAsRead(id, accountId);
     } catch (err) {
       if (isTransientNetworkError(err)) throw err;
@@ -1467,6 +1484,7 @@ export async function setEmailMailboxes(
 export async function destroyEmails(ids: string[], accountIdOverride?: string): Promise<void> {
   if (ids.length === 0) return;
   const accountId = accountIdOverride ?? jmapClient.accountId;
+  const request = requestInLogin();
   // Every slice goes out before a refusal is thrown, and the error names the
   // ids that are still there (failedIds): the server destroyed the rest, and
   // the list must drop those rather than keep them until the next refresh
@@ -1474,7 +1492,7 @@ export async function destroyEmails(ids: string[], accountIdOverride?: string): 
   let refusal: JMAPSetError | null = null;
   const failed: string[] = [];
   for (const slice of batched(ids, maxInSet())) {
-    const res = await jmapClient.request([['Email/set', { accountId, destroy: slice }, '0']]);
+    const res = await request([['Email/set', { accountId, destroy: slice }, '0']]);
     try {
       assertEmailsDestroyed(requireMethodResult(res, '0', 'Email/set'));
     } catch (err) {
@@ -1516,6 +1534,7 @@ export async function archiveEmails(
 ): Promise<void> {
   if (emails.length === 0) return;
   const accountId = accountIdOverride ?? jmapClient.accountId;
+  const request = requestInLogin();
 
   if (mode === 'single') {
     const updates = Object.fromEntries(
@@ -1606,7 +1625,7 @@ export async function archiveEmails(
     }
     methodCalls.push(['Email/set', { accountId, update: Object.fromEntries(batch) }, String(methodCalls.length)]);
 
-    const response = await jmapClient.request(methodCalls);
+    const response = await request(methodCalls);
 
     if (withCreates) {
       const mailboxResult = requireMethodResult(response, '0', 'Mailbox/set');
@@ -2234,6 +2253,7 @@ export async function saveDraftVersion(
   previousDraftAccountId?: string,
 ): Promise<SavedDraftVersion> {
   const accountId = accountIdOverride ?? jmapClient.accountId;
+  const stay = stayInLogin(jmapClient);
   const emailCreate = buildEmailCreate(email);
   Object.assign(emailCreate, draftSignatureProperty(email.signatureAtEnd));
   emailCreate.mailboxIds = { [draftsMailboxId]: true };
@@ -2268,6 +2288,7 @@ export async function saveDraftVersion(
   const previousAccountId = previousDraftAccountId ?? accountId;
   if (previousDraftId && (previousDraftId !== id || previousAccountId !== accountId)) {
     try {
+      stay();
       await destroyEmails([previousDraftId], previousAccountId);
     } catch (err) {
       console.warn('[email] failed to destroy previous draft version:', err);

@@ -42,6 +42,7 @@ import { provideLoadedMailboxes } from '../lib/mailbox-source';
 import { useNetworkStore } from './network-store';
 import { JMAPMethodError, failedIdsOf } from '../api/jmap-result';
 import { isTransientNetworkError } from '../lib/network-error';
+import { LoginMovedError, stayInLogin } from '../lib/login-guard';
 import {
   mailboxesForSiblingOf, mailboxesOfAccount, findJunkMailbox, findArchiveMailbox, findTrashMailbox, ownMailboxes,
 } from '../lib/mailbox-tree';
@@ -1155,6 +1156,23 @@ function applyEmailDiff(
 
 let undoReachedServer: Promise<void> = Promise.resolve();
 
+/**
+ * Whether the view still shows the login `state` was read in. The app can go
+ * to another account while an action's request is out: the rows and folders on
+ * screen are then another login's, where the same ids name other mail.
+ */
+function sameLogin(state: Pick<EmailState, 'activeAccountId'>): boolean {
+  return useEmailStore.getState().activeAccountId === state.activeAccountId;
+}
+
+/** What an action works on: the view once every undo still out reached the server. */
+async function afterUndo(): Promise<EmailState> {
+  const tapped = useEmailStore.getState();
+  await undoReachedServer;
+  if (!sameLogin(tapped)) throw new LoginMovedError();
+  return useEmailStore.getState();
+}
+
 export const useEmailStore = create<EmailState>()(
   persist(
     (set, get) => ({
@@ -1751,8 +1769,7 @@ export const useEmailStore = create<EmailState>()(
   },
 
   markSpam: async (emailIds, viewed, opts) => {
-    await undoReachedServer;
-    const state = get();
+    const state = await afterUndo();
     // A list spanning accounts files each row in its own account (#1082);
     // the viewer names its message's account itself.
     const spanning = viewed ? [] : spanningRows(state, emailIds);
@@ -1805,8 +1822,7 @@ export const useEmailStore = create<EmailState>()(
   },
 
   unmarkSpam: async (emailIds, viewed) => {
-    await undoReachedServer;
-    const state = get();
+    const state = await afterUndo();
     // A list spanning accounts files each row in its own account (#1082);
     // the viewer names its message's account itself.
     const spanning = viewed ? [] : spanningRows(state, emailIds);
@@ -1851,8 +1867,7 @@ export const useEmailStore = create<EmailState>()(
   },
 
   moveToMailbox: async (emailId, fromMailboxId, toMailboxId, viewed) => {
-    await undoReachedServer;
-    const state = get();
+    const state = await afterUndo();
     // A list spanning accounts files each row in its own account (#1082);
     // the viewer names its message's account itself.
     const spanning = viewed ? [] : spanningRows(state, [emailId]);
@@ -1906,8 +1921,7 @@ export const useEmailStore = create<EmailState>()(
   },
 
   archiveEmail: async (emailId, viewed) => {
-    await undoReachedServer;
-    const state = get();
+    const state = await afterUndo();
     // A list spanning accounts files each row in its own account (#1082);
     // the viewer names its message's account itself.
     const spanning = viewed ? [] : spanningRows(state, [emailId]);
@@ -1921,6 +1935,7 @@ export const useEmailStore = create<EmailState>()(
     // Archive into the *same account's* Archive folder — a shared mailbox's
     // messages can't be filed into the user's own.
     const archiveMailbox = await ensureArchiveMailbox(() => actionMailboxes(get(), viewed));
+    if (!sameLogin(state)) throw new LoginMovedError();
     if (!archiveMailbox) return;
     const scoped = actionMailboxes(get(), viewed);
     const archive = refFor(get().mailboxes, archiveMailbox.id);
@@ -1971,8 +1986,7 @@ export const useEmailStore = create<EmailState>()(
   },
 
   deleteEmail: async (emailId, trashMailboxId, currentMailboxId, viewed) => {
-    await undoReachedServer;
-    const state = get();
+    const state = await afterUndo();
     // A list spanning accounts files each row in its own account (#1082);
     // the viewer names its message's account itself.
     const spanning = viewed ? [] : spanningRows(state, [emailId]);
@@ -2040,7 +2054,7 @@ export const useEmailStore = create<EmailState>()(
             emailId,
             accountId: source.accountId,
             patch,
-          });
+          }, undefined, state.activeAccountId);
         } catch (err) {
           console.warn('[email-store] delete: marking read failed', err);
           markedRead = false;
@@ -2074,12 +2088,12 @@ export const useEmailStore = create<EmailState>()(
   // so a multi-select archive/move/delete is reversed with one snackbar tap.
 
   archiveEmailsBatch: async (emailIds) => {
-    await undoReachedServer;
-    const state = get();
+    const state = await afterUndo();
     // A list spanning accounts files each row in its own account (#1082).
     const spanning = spanningRows(state, emailIds);
     if (spanning.length > 0) return fileAcrossAccounts('archive', spanning);
     const archiveMailbox = await ensureArchiveMailbox(() => mailboxesForSiblingOf(get().mailboxes, get().currentMailboxId));
+    if (!sameLogin(state)) throw new LoginMovedError();
     if (!archiveMailbox) return;
     const scoped = mailboxesForSiblingOf(get().mailboxes, get().currentMailboxId);
     const archive = refFor(get().mailboxes, archiveMailbox.id);
@@ -2127,15 +2141,15 @@ export const useEmailStore = create<EmailState>()(
   },
 
   moveEmailsToMailbox: async (emailIds, toMailboxId) => {
-    await undoReachedServer;
-    const { currentMailboxId, mailboxes } = get();
+    const state = await afterUndo();
+    const { currentMailboxId, mailboxes } = state;
     // A list spanning accounts files each row in its own account (#1082).
-    const spanning = spanningRows(get(), emailIds);
+    const spanning = spanningRows(state, emailIds);
     if (spanning.length > 0) return fileAcrossAccounts('move', spanning, toMailboxId);
     if (!currentMailboxId || toMailboxId === currentMailboxId) return;
     const source = refFor(mailboxes, currentMailboxId);
     const to = refFor(mailboxes, toMailboxId);
-    const targets = rowsByKey(get(), emailIds);
+    const targets = rowsByKey(state, emailIds);
     if (targets.length === 0) return;
     // See moveToMailbox: one Email/set can't span two accounts — copy+delete.
     if (source.accountId !== to.accountId) {
@@ -2187,8 +2201,7 @@ export const useEmailStore = create<EmailState>()(
   },
 
   deleteEmailsBatch: async (emailIds, trashMailboxId, currentMailboxId) => {
-    await undoReachedServer;
-    const state = get();
+    const state = await afterUndo();
     const { mailboxes } = state;
     // A list spanning accounts files each row in its own account (#1082).
     const spanning = spanningRows(state, emailIds);
@@ -2284,8 +2297,10 @@ export const useEmailStore = create<EmailState>()(
     // message kept every row of the selection, the deleted ones included.
     let refusal: unknown = null;
     const kept = new Set<string>();
+    let stay: () => void = () => undefined;
     const step = async (run: () => Promise<void>) => {
       try {
+        stay();
         await run();
       } catch (err) {
         const failed = failedIdsOf(err);
@@ -2298,6 +2313,7 @@ export const useEmailStore = create<EmailState>()(
     // the delete did what was asked, so a refused read flag is no failure.
     const leftUnread = new Set<string>();
     await applyOrQueueBatch(ops, async () => {
+      stay = stayInLogin(jmapClient);
       if (toDestroy.length > 0) {
         await step(() => apiDeleteEmails(toDestroy.map((e) => e.id), trash.id, trash.id, trash.accountId));
       }
@@ -2313,6 +2329,7 @@ export const useEmailStore = create<EmailState>()(
       const markRead = [...markReadIds].filter((id) => !kept.has(id));
       if (markRead.length > 0) {
         try {
+          stay();
           await patchKeywordsForEmails(markRead, markReadPatch, source.accountId);
         } catch (err) {
           // A lost connection queues the whole batch instead.
@@ -2396,9 +2413,11 @@ export const useEmailStore = create<EmailState>()(
       async () => {
         // Every account the selection spans gets its write: one that refuses
         // (a read-only share) leaves the others done.
+        const stay = stayInLogin(jmapClient);
         for (const { accountId, emails } of groups) {
           const ids = emails.map((e) => e.id);
           try {
+            stay();
             await patchKeywordsForEmails(ids, patch, accountId);
           } catch (err) {
             // A lost connection queues the whole batch instead.
@@ -2466,7 +2485,8 @@ export const useEmailStore = create<EmailState>()(
   },
 
   undoLast: async () => {
-    const entry = get().pendingUndo;
+    const state = get();
+    const entry = state.pendingUndo;
     if (!entry) return;
     set({ pendingUndo: null });
 
@@ -2486,7 +2506,9 @@ export const useEmailStore = create<EmailState>()(
         await applyOrQueueBatch(
           undo.map((u): OutboxOp => ({ kind: 'keywords', emailId: u.id, accountId: u.accountId, patch: u.patch })),
           async () => {
+            const stay = stayInLogin(jmapClient);
             for (const account of accounts) {
+              stay();
               await patchKeywordsPerEmail(
                 undo.filter((u) => (u.accountId ?? '') === account).map(({ id, patch }) => ({ id, patch })),
                 account || undefined,
@@ -2562,7 +2584,9 @@ export const useEmailStore = create<EmailState>()(
           mailboxIds: it.originalMailboxIds,
         })),
         async () => {
+          const stay = stayInLogin(jmapClient);
           for (const { accountId, items } of byAccount.values()) {
+            stay();
             await restoreEmailMailboxes(
               items.map((it) => ({ id: it.email.id, mailboxIds: it.originalMailboxIds })),
               accountId,
@@ -2589,13 +2613,16 @@ export const useEmailStore = create<EmailState>()(
             patch: u.patch,
           })),
           async () => {
+            const stay = stayInLogin(jmapClient);
             for (const { accountId } of byAccount.values()) {
+              stay();
               await patchKeywordsPerEmail(
                 keywordUndo.filter((u) => u.accountId === accountId).map(({ id, patch }) => ({ id, patch })),
                 accountId,
               );
             }
           },
+          state.activeAccountId,
         );
       }
       const undoById = new Map(keywordUndo.map((u) => [`${u.accountId ?? ''}:${u.id}`, u.patch]));
@@ -2950,8 +2977,10 @@ async function fileAcrossAccounts(action: SpanningAction, targets: Email[], toMa
   let refusal: unknown = null;
   if (ops.length > 0) {
     const { queued } = await applyOrQueueBatch(ops, async () => {
+      const stay = stayInLogin(jmapClient);
       for (const { run, accountId, ids, keeps } of runs) {
         try {
+          stay();
           await run();
         } catch (err) {
           // A lost connection queues the whole batch instead.

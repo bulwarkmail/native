@@ -169,6 +169,16 @@ describe('switching accounts while an action is on its way', () => {
     await vi.waitFor(() => expect(setEmailMailboxes.mock.calls).toEqual([['e1', { trash: true }, undefined]]));
   });
 
+  it('keeps a later step of an action for the account it was made in', async () => {
+    await switchTo(OTHER);
+    await applyOrQueue({ kind: 'keywords', emailId: 'e1', patch: { $seen: true } }, undefined, ACCOUNT);
+    await applyOrQueue({ kind: 'keywords', emailId: 'e1', patch: { $flagged: true } }, undefined, ACCOUNT);
+    expect(patchKeywordsForEmails).not.toHaveBeenCalled();
+
+    await switchTo(ACCOUNT);
+    expect(patchKeywordsForEmails.mock.calls).toEqual([[['e1'], { $seen: true, $flagged: true }, undefined]]);
+  });
+
   it('leaves nothing behind for an account signed out meanwhile', async () => {
     const { action, fail } = underWay({ kind: 'destroy', emailId: 'e1' });
     await switchTo(OTHER);
