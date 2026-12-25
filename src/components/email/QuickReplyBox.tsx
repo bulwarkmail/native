@@ -10,12 +10,13 @@ import { useEmailStore } from '../../stores/email-store';
 import { toast } from '../../stores/toast-store';
 import { currentSendLogin, useSendUndoStore } from '../../stores/send-undo-store';
 import { useAccountStore } from '../../stores/account-store';
+import { useNetworkStore } from '../../stores/network-store';
 import { loginMovedFrom } from '../../lib/compose-login';
 import { sendEmail, patchKeywordsForEmails, SendUnconfirmedError } from '../../api/email';
 import { jmapClient } from '../../api/jmap-client';
 import { pruneEmailSubmissions } from '../../api/submissions';
 import { buildReplyRecipients } from '../../lib/reply-recipients';
-import { composerSendFailureMessage, partlyRefusedWarning } from '../../lib/send-failure-message';
+import { composerSendFailureMessage, mayHaveGoneOut, partlyRefusedWarning } from '../../lib/send-failure-message';
 import { buildReplySubject } from '../../lib/subject-prefix';
 import { computeReplyThreadingHeaders } from '../../lib/email-threading';
 import { deliveryAddresses, resolveReplyIdentity } from '../../lib/reply-identity';
@@ -241,6 +242,8 @@ export function QuickReplyBox({
     if (!protectionOk) return;
     if (refuseAfterSwitch()) return;
     markSending();
+    // Whether the device was online when the reply went off; false before that.
+    let sentOnline = false;
     try {
       // The account, identity and folders the reply goes out through, as the
       // composer picks them (#1090): a group address sends from the group's
@@ -281,6 +284,7 @@ export function QuickReplyBox({
       // Where the reply goes, read before it goes: Undo must reach that login
       // and account whatever the app switches to meanwhile.
       const sentThrough = { login: currentSendLogin(), accountId: target.accountId ?? jmapClient.connectedAccountId ?? undefined };
+      sentOnline = useNetworkStore.getState().online;
       const result = await sendEmail(
         {
           from: [{ name: identity.name, email: identity.email }],
@@ -338,7 +342,7 @@ export function QuickReplyBox({
         toast.success(t('notifications.email_sent', 'Email sent successfully'));
       }
     } catch (err) {
-      if (err instanceof SendUnconfirmedError) {
+      if (err instanceof SendUnconfirmedError || mayHaveGoneOut(err, sentOnline)) {
         // It may have gone out: the text stays, and Sent tells (#1019).
         Alert.alert(
           t('email_composer.send_unconfirmed_title', 'Send not confirmed'),
