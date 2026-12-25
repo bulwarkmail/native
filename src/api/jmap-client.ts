@@ -104,6 +104,10 @@ export interface StoredCredentials {
  */
 export type RequestLogin = Pick<StoredCredentials, 'serverUrl' | 'username'>;
 
+function rateLimitKey(login: RequestLogin | null): string {
+  return login ? `${login.serverUrl} ${login.username}` : '';
+}
+
 /**
  * RFC 8620 §3.6.1 limit error naming the server's parallel-request ceiling.
  * Stalwart refuses the surplus of a burst with 400 jmap:error:limit /
@@ -213,7 +217,8 @@ export class JMAPClient {
     return this.concurrencyLimit;
   });
   private concurrencyLimit: number | undefined;
-  private rateLimitedUntil = 0;
+  /** When the rate limit of a login on its server ends (rateLimitKey). */
+  private rateLimits = new Map<string, number>();
   private authFailureListeners = new Set<(err: AuthenticationError) => void>();
   private rateLimitListeners = new Set<(retryAfterMs: number) => void>();
   private tokenRefreshListeners = new Set<() => void>();
@@ -315,16 +320,17 @@ export class JMAPClient {
     }
   }
 
-  isRateLimited(): boolean {
-    return this.rateLimitedUntil > Date.now();
+  /** Whether the server limits `login` right now; the one held now by default. */
+  isRateLimited(login: RequestLogin | null = this.login): boolean {
+    return this.rateLimitRemainingMs(login) > 0;
   }
 
-  rateLimitRemainingMs(): number {
-    return Math.max(0, this.rateLimitedUntil - Date.now());
+  rateLimitRemainingMs(login: RequestLogin | null = this.login): number {
+    return Math.max(0, (this.rateLimits.get(rateLimitKey(login)) ?? 0) - Date.now());
   }
 
-  private setRateLimited(retryAfterMs: number): void {
-    this.rateLimitedUntil = Date.now() + retryAfterMs;
+  private setRateLimited(login: RequestLogin | null, retryAfterMs: number): void {
+    this.rateLimits.set(rateLimitKey(login), Date.now() + retryAfterMs);
     for (const l of this.rateLimitListeners) {
       try { l(retryAfterMs); } catch { /* ignore */ }
     }
@@ -1030,7 +1036,7 @@ export class JMAPClient {
     this._accountId = null;
     this.sessionCacheId = null;
     this.firstTouchGate.reset();
-    this.rateLimitedUntil = 0;
+    this.rateLimits.clear();
   }
 
   async logout(): Promise<void> {
@@ -1096,8 +1102,8 @@ export class JMAPClient {
   ): Promise<Response> {
     const login = opts?.login === undefined ? this.login : opts.login;
     this.assertLogin(login);
-    if (this.isRateLimited()) {
-      throw new RateLimitError(this.rateLimitRemainingMs());
+    if (this.isRateLimited(login)) {
+      throw new RateLimitError(this.rateLimitRemainingMs(login));
     }
     const accountId = login ? generateAccountId(login.username, login.serverUrl) : null;
     let response: Response;
@@ -1192,7 +1198,7 @@ export class JMAPClient {
 
     if (response.status === 429) {
       const retryAfterMs = parseRetryAfter(response.headers.get('Retry-After'));
-      this.setRateLimited(retryAfterMs);
+      this.setRateLimited(login, retryAfterMs);
       throw new RateLimitError(retryAfterMs);
     }
 
