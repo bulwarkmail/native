@@ -1891,7 +1891,7 @@ export const useEmailStore = create<EmailState>()(
     if (from.accountId !== to.accountId) {
       if (!email) return;
       try {
-        await crossAccountMove([email], from, to);
+        await crossAccountMove([email], from, to, state.activeAccountId);
       } catch (err) {
         if (!sameLogin(state)) throw err;
         set({ error: err instanceof Error ? err.message : t('notifications.move_failed', 'Move failed') });
@@ -2169,7 +2169,7 @@ export const useEmailStore = create<EmailState>()(
     // See moveToMailbox: one Email/set can't span two accounts — copy+delete.
     if (source.accountId !== to.accountId) {
       try {
-        await crossAccountMove(targets, source, to);
+        await crossAccountMove(targets, source, to, state.activeAccountId);
       } catch (err) {
         if (!sameLogin(state)) throw err;
         set({ error: err instanceof Error ? err.message : t('notifications.move_failed', 'Move failed') });
@@ -2813,19 +2813,27 @@ provideLoadedMailboxes(async (accountId) => {
 // download each message's blob from the source account, upload it to the
 // target account, Email/import it into the target folder with its keywords,
 // then destroy the original. Online only — there is no idempotent replay.
-async function crossAccountMove(targets: Email[], from: MailboxRef, to: MailboxRef): Promise<void> {
+// `login` is the one the move was made in: it stops when the app goes to
+// another, where the own account and the folder ids are different ones.
+async function crossAccountMove(targets: Email[], from: MailboxRef, to: MailboxRef, login: string | null): Promise<void> {
   if (!useNetworkStore.getState().online || !jmapClient.isConnected) {
     throw new Error(t('email_list.cross_account_move_offline', 'Moving between accounts needs a connection'));
   }
+  const stay = stayInLogin(jmapClient, login);
   const { uploadBytes } = await import('../api/blob');
   for (const e of targets) {
+    stay();
     const full = e.blobId ? e : await getFullEmail(e.id, from.accountId);
     if (!full.blobId) throw new Error('Message has no blob');
+    stay();
     const bytes = await jmapClient.fetchBlobArrayBuffer(full.blobId, undefined, 'message/rfc822', from.accountId);
+    stay();
     const { blobId } = await uploadBytes(new Uint8Array(bytes), 'message/rfc822', to.accountId);
     const keywords: Record<string, boolean> = {};
     for (const [k, v] of Object.entries(e.keywords ?? {})) if (v) keywords[k] = true;
+    stay();
     await importEmailBlob(blobId, to.id, keywords, to.accountId);
+    stay();
     await apiDestroyEmails([e.id], from.accountId);
   }
 }
@@ -3029,7 +3037,7 @@ async function fileAcrossAccounts(action: SpanningAction, targets: Email[], toMa
   }
   for (const copy of copies) {
     try {
-      await crossAccountMove(copy.emails, { accountId: copy.accountId, id: '' }, to!);
+      await crossAccountMove(copy.emails, { accountId: copy.accountId, id: '' }, to!, state.activeAccountId);
       gone.push(...copy.emails.map((email) => ({ email, key: keyOf(copy.accountId, email.id) })));
       if (sameLogin(state)) dropFromCache(copy.emails.map((e) => e.id), copy.accountId);
     } catch (err) {

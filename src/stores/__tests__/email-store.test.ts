@@ -154,6 +154,7 @@ import { generateAccountId } from '../../lib/account-utils';
 const TEST_ACCOUNT_ID = generateAccountId('test@example.com', 'https://mail.example.com');
 
 import * as emailApi from '../../api/email';
+import { jmapClient } from '../../api/jmap-client';
 import { useEmailStore, pagingTotal } from '../email-store';
 import { useSettingsStore } from '../settings-store';
 
@@ -1863,6 +1864,30 @@ describe('email-store', () => {
       const state = useEmailStore.getState();
       expect(state.error).toBeNull();
       expect(state.emails).toHaveLength(0);
+    });
+
+    it('stops a move between accounts once another login is served', async () => {
+      const mockImport = emailApi.importEmailBlob as ReturnType<typeof vi.fn>;
+      const mockDestroy = emailApi.destroyEmails as ReturnType<typeof vi.fn>;
+      const message = (id: string) => ({ id, blobId: `blob-${id}`, keywords: {}, mailboxIds: { 'mb-1': true } }) as any;
+      useEmailStore.setState({
+        mailboxes: [ownInbox, sharedInbox],
+        currentMailboxId: 'mb-1',
+        emails: [message('e1'), message('e2')],
+      });
+      const client = jmapClient as unknown as { username: string };
+      mockImport.mockImplementationOnce(async () => {
+        client.username = 'other@example.com';
+        useEmailStore.getState().setActiveAccount('other@mail.example.com');
+        return 'imported-1';
+      });
+      try {
+        await expect(useEmailStore.getState().moveEmailsToMailbox(['e1', 'e2'], 'grp-1:s-inbox')).rejects.toThrow();
+        expect(mockImport).toHaveBeenCalledTimes(1);
+        expect(mockDestroy).not.toHaveBeenCalled();
+      } finally {
+        client.username = 'test@example.com';
+      }
     });
   });
 });
