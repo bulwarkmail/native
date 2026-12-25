@@ -478,7 +478,11 @@ export default function CalendarScreen() {
   // (pull, push, reconnect) or when calendars arrive after sign-in. A
   // covered window costs nothing (extendRange returns at once).
   React.useEffect(() => {
-    if (coversRange(useCalendarStore.getState().loadedRange, loadRange) && !rangeLoader.isBusy()) return;
+    if (coversRange(useCalendarStore.getState().loadedRange, loadRange) && !rangeLoader.isBusy()) {
+      // The wider window is in already: the next extension may start.
+      setLoadingEdge(null);
+      return;
+    }
     void rangeLoader.request(loadRange);
   }, [rangeLoader, loadRange, loadedRange, storeCalendars]);
 
