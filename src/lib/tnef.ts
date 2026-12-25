@@ -8,6 +8,8 @@
  * Reference: MS-OXTNEF / MS-TNEF specification.
  */
 
+import { decodeSingleByte, decodeWindows1252, singleByteEncoding } from './single-byte-text-decoder';
+
 const TNEF_SIGNATURE = 0x223e9f78;
 
 const LVL_MESSAGE = 0x01;
@@ -16,6 +18,7 @@ const LVL_ATTACHMENT = 0x02;
 // Message-level attribute IDs
 const attBody = 0x0002800c;
 const attMAPIProps = 0x00069003;
+const attOemCodepage = 0x00069007;
 
 // Attachment-level attribute IDs
 const attAttachRenddata = 0x00069002;
@@ -43,6 +46,7 @@ const MV_FLAG = 0x1000;
 // MAPI property IDs
 const PR_BODY = 0x1000;
 const PR_BODY_HTML = 0x1013;
+const PR_INTERNET_CPID = 0x3fde;
 const PR_ATTACH_LONG_FILENAME = 0x3707;
 const PR_ATTACH_MIME_TAG = 0x370e;
 const PR_ATTACH_DATA_BIN = 0x3701;
@@ -107,8 +111,55 @@ function pad4(len: number): number {
   return (4 - (len % 4)) % 4;
 }
 
-function decodeUtf8(bytes: Uint8Array): string {
-  return new TextDecoder('utf-8').decode(bytes);
+/** Windows code pages by the name TextDecoder knows them under. 1250 to 1258 and ISO 8859 are worked out. */
+const CODE_PAGE_ENCODINGS: Record<number, string> = {
+  874: 'windows-874',
+  932: 'shift_jis',
+  936: 'gbk',
+  949: 'euc-kr',
+  950: 'big5',
+  20866: 'koi8-r',
+  20932: 'euc-jp',
+  21866: 'koi8-u',
+  50220: 'iso-2022-jp',
+  50221: 'iso-2022-jp',
+  50222: 'iso-2022-jp',
+  51932: 'euc-jp',
+  51949: 'euc-kr',
+  54936: 'gb18030',
+};
+
+function encodingOf(codePage: number | null): string {
+  if (codePage === null) return 'windows-1252';
+  if (codePage >= 1250 && codePage <= 1258) return `windows-${codePage}`;
+  if (codePage >= 28592 && codePage <= 28606) return `iso-8859-${codePage - 28590}`;
+  return CODE_PAGE_ENCODINGS[codePage] ?? 'windows-1252';
+}
+
+/**
+ * 8-bit text. Writers other than Outlook put UTF-8 in whatever code page they
+ * name, and text in another code page with letters beyond ASCII is next to
+ * never valid UTF-8, so that is tried first. The phone's TextDecoder may not
+ * know the East Asian code pages; such text is read as UTF-8.
+ */
+function decodeText(bytes: Uint8Array, codePage: number | null): string {
+  const encoding = encodingOf(codePage);
+  // Its bytes are all ASCII, so they always pass for UTF-8.
+  if (encoding !== 'iso-2022-jp') {
+    try {
+      return new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+    } catch {
+      // Not UTF-8.
+    }
+  }
+  if (encoding === 'windows-1252') return decodeWindows1252(bytes);
+  const singleByte = singleByteEncoding(encoding);
+  if (singleByte) return decodeSingleByte(bytes, singleByte);
+  try {
+    return new TextDecoder(encoding).decode(bytes);
+  } catch {
+    return new TextDecoder('utf-8').decode(bytes);
+  }
 }
 
 function decodeUtf16le(bytes: Uint8Array): string {
@@ -161,7 +212,7 @@ function isVarLengthType(baseType: number): boolean {
   return baseType === PT_STRING8 || baseType === PT_UNICODE || baseType === PT_BINARY || baseType === PT_OBJECT;
 }
 
-function decodeMAPIString(data: Uint8Array, propType: number): string {
+function decodeMAPIString(data: Uint8Array, propType: number, codePage: number | null): string {
   if (propType === PT_UNICODE) {
     let len = data.byteLength;
     if (len >= 2 && data[len - 1] === 0 && data[len - 2] === 0) len -= 2;
@@ -169,7 +220,7 @@ function decodeMAPIString(data: Uint8Array, propType: number): string {
   }
   let len = data.byteLength;
   if (len >= 1 && data[len - 1] === 0) len -= 1;
-  return decodeUtf8(data.subarray(0, len));
+  return decodeText(data.subarray(0, len), codePage);
 }
 
 /**
@@ -256,6 +307,8 @@ export function parseTnef(data: Uint8Array): TnefResult {
   r.skip(2); // legacy key
 
   let curAttach: { name: string; mimeType: string; data: Uint8Array | null } | null = null;
+  // Of the 8-bit text in the file; written ahead of it.
+  let codePage: number | null = null;
 
   while (r.remaining >= 11) {
     const level = r.readUint8();
@@ -268,23 +321,26 @@ export function parseTnef(data: Uint8Array): TnefResult {
     r.skip(2); // checksum
 
     if (level === LVL_MESSAGE) {
-      if (attrID === attBody) {
-        result.body = decodeUtf8(attrData);
+      if (attrID === attOemCodepage && attrData.byteLength >= 4) {
+        codePage = new BinaryReader(attrData).readUint32LE();
+      } else if (attrID === attBody) {
+        result.body = decodeText(attrData, codePage);
       } else if (attrID === attMAPIProps) {
         const props = parseMAPIProps(attrData);
 
         const htmlProp = props.get(PR_BODY_HTML);
         if (htmlProp?.value instanceof Uint8Array) {
           const baseType = htmlProp.type & 0x0fff;
+          const htmlCodePage = props.get(PR_INTERNET_CPID)?.value;
           result.htmlBody = baseType === PT_STRING8 || baseType === PT_UNICODE
-            ? decodeMAPIString(htmlProp.value, baseType)
-            : decodeUtf8(htmlProp.value);
+            ? decodeMAPIString(htmlProp.value, baseType, codePage)
+            : decodeText(htmlProp.value, typeof htmlCodePage === 'number' ? htmlCodePage : codePage);
         }
 
         if (!result.body) {
           const bodyProp = props.get(PR_BODY);
           if (bodyProp?.value instanceof Uint8Array) {
-            result.body = decodeMAPIString(bodyProp.value, bodyProp.type & 0x0fff);
+            result.body = decodeMAPIString(bodyProp.value, bodyProp.type & 0x0fff, codePage);
           }
         }
       }
@@ -297,7 +353,7 @@ export function parseTnef(data: Uint8Array): TnefResult {
       } else if (attrID === attAttachTitle && curAttach) {
         let len = attrData.byteLength;
         if (len > 0 && attrData[len - 1] === 0) len--;
-        curAttach.name = decodeUtf8(attrData.subarray(0, len));
+        curAttach.name = decodeText(attrData.subarray(0, len), codePage);
       } else if (attrID === attAttachData && curAttach) {
         curAttach.data = attrData;
       } else if (attrID === attAttachment && curAttach) {
@@ -305,12 +361,12 @@ export function parseTnef(data: Uint8Array): TnefResult {
 
         const longName = props.get(PR_ATTACH_LONG_FILENAME);
         if (longName?.value instanceof Uint8Array) {
-          curAttach.name = decodeMAPIString(longName.value, longName.type & 0x0fff);
+          curAttach.name = decodeMAPIString(longName.value, longName.type & 0x0fff, codePage);
         }
 
         const mimeTag = props.get(PR_ATTACH_MIME_TAG);
         if (mimeTag?.value instanceof Uint8Array) {
-          curAttach.mimeType = decodeMAPIString(mimeTag.value, mimeTag.type & 0x0fff);
+          curAttach.mimeType = decodeMAPIString(mimeTag.value, mimeTag.type & 0x0fff, codePage);
         }
 
         const attachData = props.get(PR_ATTACH_DATA_BIN);
