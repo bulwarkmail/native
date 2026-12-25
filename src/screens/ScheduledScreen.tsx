@@ -319,19 +319,30 @@ export default function ScheduledScreen({ navigation }: Props) {
   const onEdit = (item: ScheduledEmail) => {
     void runAction(item, async () => {
       // A message held in a shared account goes back to that account's Drafts.
-      const { moveError } = await cancelScheduledToDrafts(item, mailboxes, jmapClient.accountId);
+      const { inDrafts, moveError } = await cancelScheduledToDrafts(item, mailboxes, jmapClient.accountId);
       clearUndoFor(item);
+      // It is not sent any more, whether or not it opens below.
+      removeItem(item);
       if (moveError) {
         // Opening it in the composer would edit the copy in Sent.
-        removeItem(item);
         toast.warning(
           t('scheduled.cancelled_not_moved', 'Send cancelled, but not moved to Drafts'),
           { message: t('scheduled.cancelled_not_moved_body', 'The message will not be sent. It is still in Sent.') },
         );
         return;
       }
-      const email = await getFullEmail(item.emailId, item.accountId);
-      removeItem(item);
+      let email: Email;
+      try {
+        email = await getFullEmail(item.emailId, item.accountId);
+      } catch {
+        toast.warning(t('scheduled.edit_failed', 'Could not open the message for editing'), {
+          message: inDrafts
+            ? t('scheduled.cancel_to_drafts_body', 'The message will not be sent. It goes back to your Drafts.')
+            : t('scheduled.cancelled_not_moved_body', 'The message will not be sent. It is still in Sent.'),
+          duration: 10_000,
+        });
+        return;
+      }
       navigation.replace('Compose', { draft: draftContextFromEmail(email, scheduledAccountOverride(item, jmapClient.accountId)) });
     }, t('scheduled.edit_failed', 'Could not open the message for editing'));
   };

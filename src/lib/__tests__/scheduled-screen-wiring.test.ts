@@ -24,6 +24,12 @@ describe('Scheduled screen', () => {
     }
   });
 
+  it('drops the row of a cancelled send before it opens the message for editing', () => {
+    const handler = body('onEdit');
+    expect(handler.indexOf('removeItem(item);')).toBeGreaterThan(handler.indexOf('cancelScheduledToDrafts('));
+    expect(handler.indexOf('removeItem(item);')).toBeLessThan(handler.indexOf('getFullEmail('));
+  });
+
   // The list loaded once, on mount: after a deep-link switch of logins it
   // still showed the first login's rows, and Cancel or Send now acted on the
   // new login's submissions with the same ids.
