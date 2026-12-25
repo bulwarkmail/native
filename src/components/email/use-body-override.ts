@@ -5,7 +5,7 @@ import { pickEmailBody } from '../../lib/email-body';
 import { fetchBlobBytes, bytesToBase64 } from '../../lib/email-export';
 import { isRfc822Attachment, isTnefAttachment } from '../../lib/attachment-display';
 import { parseTnef } from '../../lib/tnef';
-import { sniffImageMime } from '../../lib/email-html';
+import { isEmptyHtmlBody, sniffImageMime } from '../../lib/email-html';
 import { shownName } from '../../lib/bidi';
 import { installWindows1252Decoder } from '../../lib/single-byte-text-decoder';
 
@@ -112,15 +112,21 @@ export function useBodyOverride(email: Email, jmapAccountId?: string): BodyOverr
   const [state, setState] = React.useState<BodyOverrideState>(EMPTY);
 
   const picked = React.useMemo(() => pickEmailBody(email), [email]);
-  const bodyEmpty = !picked.html && !(picked.text && picked.text.trim());
-  const rfc822 = React.useMemo(
-    () => (bodyEmpty ? (email.attachments ?? []).find((a): a is Attachment => isRfc822Attachment(a)) : undefined),
-    [email.attachments, bodyEmpty],
+  const embedded = React.useMemo(
+    () => (email.attachments ?? []).find((a): a is Attachment => isRfc822Attachment(a)),
+    [email.attachments],
   );
   const tnef = React.useMemo(
     () => (email.attachments ?? []).find((a) => isTnefAttachment(a.name, a.type)),
     [email.attachments],
   );
+  const wrapped = !!(embedded || tnef);
+  // Only a message with something to unwrap is looked through.
+  const bodyEmpty = React.useMemo(
+    () => wrapped && !picked.text?.trim() && (!picked.html || isEmptyHtmlBody(picked.html)),
+    [wrapped, picked],
+  );
+  const rfc822 = bodyEmpty ? embedded : undefined;
 
   React.useEffect(() => {
     let cancelled = false;

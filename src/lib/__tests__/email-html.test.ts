@@ -14,7 +14,23 @@ import {
   sniffImageMime,
   TRANSPARENT_BLOCKED_PIXEL,
   isUserLinkNavigation,
+  isEmptyHtmlBody,
 } from '../email-html';
+
+describe('isEmptyHtmlBody', () => {
+  const word = (body: string) => '<html><head><title>Mail</title><!--[if gte mso 9]><xml><o:PixelsPerInch>96</o:PixelsPerInch></xml><![endif]-->'
+    + `<style><!-- p.MsoNormal {margin:0cm} --></style></head><body lang="DE"><div class="WordSection1">${body}</div></body></html>`;
+
+  it('takes Outlook boilerplate around nothing for empty', () => {
+    expect(isEmptyHtmlBody(word('<p class="MsoNormal"><o:p>&nbsp;</o:p></p>'))).toBe(true);
+    expect(isEmptyHtmlBody('')).toBe(true);
+  });
+
+  it('keeps a body with text or a picture', () => {
+    expect(isEmptyHtmlBody(word('<p class="MsoNormal">Hi&nbsp;</p>'))).toBe(false);
+    expect(isEmptyHtmlBody(word('<p><img src="cid:image001.png"></p>'))).toBe(false);
+  });
+});
 
 describe('stripDangerousTags', () => {
   it('keeps <style> blocks (the WebView is an isolated document)', () => {
