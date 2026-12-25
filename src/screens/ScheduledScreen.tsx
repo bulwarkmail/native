@@ -266,7 +266,7 @@ export default function ScheduledScreen({ navigation }: Props) {
   const remakeCopies = async (item: ScheduledEmail, recipients: string[]): Promise<BccCopy[]> => {
     const email = await getFullEmail(item.emailId, item.accountId);
     const own = ownKeyFor(secureKindHint(email) ?? 'smime', email.from?.[0]?.email ?? '');
-    if (own && !(await unlockIfUnprotected(own)) && !(await unlocking.ask(own))) throw new UnlockCancelledError();
+    if (own && !(await unlockIfUnprotected(own)) && !(await unlocking.ask(own, t('encryption.unlock_read_reason', 'The message is encrypted to this key.')))) throw new UnlockCancelledError();
     const raw = await fetchBlobBytes(email.blobId!, 'message.eml', 'message/rfc822', item.accountId);
     return rebuildBccCopies(raw, email.from?.[0]?.email ?? '', recipients, {
       contacts: useContactsStore.getState().contacts,
