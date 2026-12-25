@@ -190,6 +190,27 @@ class NotificationMailActionsTest {
         )
     }
 
+    // ─── Which login an action goes to ───────────────────────────────────
+
+    @Test
+    fun `an action goes to the login its notification names`() {
+        fun entry(accountId: String, apiUrl: String) =
+            JSONObject().put("accountId", accountId).put("apiUrl", apiUrl).toString()
+        // Ada's group account has the id "c", which is Bea's own on her server.
+        val entries = mapOf(
+            "c" to entry("bea@two.example.net", "https://two.example.net/jmap/"),
+            "a" to entry("ada@one.example.org", "https://one.example.org/jmap/"),
+        )
+        val group = BulwarkNativePushFetcher.loginEntry(entries, "c", "ada@one.example.org")
+        assertEquals("c", group?.first)
+        assertEquals("https://one.example.org/jmap/", group?.second?.getString("apiUrl"))
+        val own = BulwarkNativePushFetcher.loginEntry(entries, "c", "bea@two.example.net")
+        assertEquals("https://two.example.net/jmap/", own?.second?.getString("apiUrl"))
+        // A notification without a JMAP account is about the login's own mail.
+        assertEquals("a", BulwarkNativePushFetcher.loginEntry(entries, null, "ada@one.example.org")?.first)
+        assertNull(BulwarkNativePushFetcher.loginEntry(entries, "c", "carl@one.example.org"))
+    }
+
     // ─── Client certificate on the native lookup (#3) ────────────────────
 
     private fun systemSsl(): Pair<javax.net.ssl.SSLSocketFactory, X509TrustManager> {

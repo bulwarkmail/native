@@ -1603,7 +1603,7 @@ object BulwarkNativePushFetcher {
         if (!supportedOnThisDevice()) return false
         val deadlineMs = System.currentTimeMillis() + ACTION_BUDGET_MS
         return try {
-            val (targetJmapAccountId, account) = findPushAccount(context, jmapAccountId, accountId) ?: return false
+            val (targetJmapAccountId, account) = loginEntry(getPrefs(context).all, jmapAccountId, accountId) ?: return false
             val apiUrl = account.optString("apiUrl").takeIf { it.isNotBlank() } ?: return false
             val credentialsKey = account.optString("credentialsKey")
                 .takeIf { it.isNotBlank() }
@@ -1644,59 +1644,30 @@ object BulwarkNativePushFetcher {
     }
 
     /**
-     * The shared account entry for a message's JMAP account, or failing that
-     * (a shared mailbox's account has no entry of its own) the login's entry,
-     * with the JMAP account id to use.
+     * The shared account entry, out of [entries] (getPrefs), of the login
+     * [accountId] for the JMAP account [jmapAccountId], or that login's own
+     * entry (a shared mailbox's account has none), with the JMAP account id
+     * to use. Never another login's: the entries are keyed by JMAP account id
+     * alone, and those repeat across servers.
      */
-    private fun findPushAccount(
-        context: Context,
-        jmapAccountId: String?,
-        accountId: String,
-    ): Pair<String, JSONObject>? {
-        val prefs = getPrefs(context)
-        var accountObj: JSONObject? = null
-        var resolvedJmapAccountId: String? = jmapAccountId?.takeIf { it.isNotBlank() }
-
-        if (resolvedJmapAccountId != null) {
-            val raw = prefs.getString(resolvedJmapAccountId, null)
-            if (raw != null) accountObj = JSONObject(raw)
+    fun loginEntry(entries: Map<String, *>, jmapAccountId: String?, accountId: String): Pair<String, JSONObject>? {
+        val wanted = jmapAccountId?.takeIf { it.isNotBlank() }
+        fun ofLogin(value: Any?): JSONObject? {
+            val raw = value as? String ?: return null
+            val entry = try { JSONObject(raw) } catch (_: Exception) { return null }
+            return entry.takeIf { it.optString("accountId") == accountId }
         }
-        if (accountObj == null) {
-            for ((key, value) in prefs.all) {
-                val raw = value as? String ?: continue
-                val obj = try { JSONObject(raw) } catch (_: Exception) { continue }
-                if (obj.optString("accountId") == accountId) {
-                    accountObj = obj
-                    if (resolvedJmapAccountId == null) resolvedJmapAccountId = key
-                    break
-                }
-            }
+        if (wanted != null) ofLogin(entries[wanted])?.let { return wanted to it }
+        for ((key, value) in entries) {
+            ofLogin(value)?.let { return (wanted ?: key) to it }
         }
-        val account = accountObj ?: return null
-        val targetJmapAccountId = resolvedJmapAccountId ?: return null
-        return targetJmapAccountId to account
+        return null
     }
 
     // ─── Stale Notification Removal (#96) ───────────────────────────────────
 
-    /**
-     * The shared account entry for [jmapAccountId] of the login [accountId],
-     * or that login's own entry (a shared mailbox's account has none), never
-     * another login's: the entries are keyed by JMAP account id alone.
-     */
-    private fun findLoginAccount(context: Context, jmapAccountId: String, accountId: String): JSONObject? {
-        val prefs = getPrefs(context)
-        prefs.getString(jmapAccountId, null)?.let { raw ->
-            val obj = try { JSONObject(raw) } catch (_: Exception) { null }
-            if (obj?.optString("accountId") == accountId) return obj
-        }
-        for ((_, value) in prefs.all) {
-            val raw = value as? String ?: continue
-            val obj = try { JSONObject(raw) } catch (_: Exception) { continue }
-            if (obj.optString("accountId") == accountId) return obj
-        }
-        return null
-    }
+    private fun findLoginAccount(context: Context, jmapAccountId: String, accountId: String): JSONObject? =
+        loginEntry(getPrefs(context).all, jmapAccountId, accountId)?.second
 
     /** A mail notification on screen, from the extras BulwarkFcmModule gives it. */
     data class ShownMail(
