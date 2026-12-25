@@ -103,42 +103,64 @@ function isValidRule(rule: unknown): rule is FilterRule {
   return r.conditions.every(isValidCondition) && r.actions.every(isValidAction);
 }
 
+/** Requires, one auto-reply with nothing but a subject and a text, and at most a `keep`. */
+const VACATION_ONLY_RE =
+  /^\s*(?:require\s*(?:""|\[[^\]]*\])\s*;\s*)*vacation((?:\s+:mime\b|\s+:subject\s*"")*)\s*""\s*;\s*(?:keep\s*;\s*)?$/;
+
+/** The headers of a reply that says no more than its text. */
+const PLAIN_PART_HEADER_RE =
+  /^(?:MIME-Version:\s*1\.0|Content-Type:\s*text\/plain\s*(?:;.*)?|Content-Transfer-Encoding:\s*(?:7bit|8bit))\s*$/i;
+
 /**
- * Detect Stalwart-generated vacation-only scripts (no metadata).
+ * A script that is nothing but an auto-reply (Stalwart writes one), read as
+ * its subject and text. Anything those two don't hold (another statement or
+ * argument, a comment, a reply that isn't plain text) would be lost on the
+ * next save, so such a script is not read this way and stays as written.
  */
 function detectVacationOnlyScript(content: string): ParseResult | null {
-  if (!/\bvacation\b/.test(content)) return null;
+  const code = withBlankStrings(content);
+  const args = code === null ? null : VACATION_ONLY_RE.exec(code);
+  if (!args) return null;
 
-  const stripped = content
-    .replace(/^\s*require\s+\[[^\]]*\]\s*;/gm, '')
-    .replace(/#[^\n]*/g, '')
-    .replace(/\/\*[\s\S]*?\*\//g, '')
-    .trim();
-
-  const structural = stripped.replace(/"(?:[^"\\]|\\.)*"/g, '""');
-
-  if (/\b(?:if|elsif|else)\b/.test(structural)) return null;
-  if (!/\bvacation\b/.test(structural)) return null;
-
-  const subjectMatch = stripped.match(/:subject\s+"((?:[^"\\]|\\.)*)"/);
-  const subject = subjectMatch ? unescapeSieveString(subjectMatch[1]) : '';
-
-  let textBody = '';
-  const mimeBodyMatch = stripped.match(/Content-Transfer-Encoding:[^\r\n]*\r?\n\r?\n([\s\S]*?)"[\s\S]*?;/);
-  if (mimeBodyMatch) {
-    textBody = mimeBodyMatch[1].trim();
-  } else {
-    const allQuoted = [...stripped.matchAll(/"((?:[^"\\]|\\.)*)"/g)];
-    const last = allQuoted[allQuoted.length - 1];
-    if (last) textBody = unescapeSieveString(last[1]);
+  // The text comes last, the subject before it.
+  const strings = [...content.matchAll(/"((?:[^"\\]|\\[\s\S])*)"/g)].map((m) => unescapeSieveString(m[1]));
+  const subject = args[1].includes(':subject') ? strings[strings.length - 2] : '';
+  let textBody = strings[strings.length - 1];
+  if (args[1].includes(':mime')) {
+    // With :mime the text is a whole MIME part.
+    const part = /^((?:[^\r\n]+\r?\n)*)\r?\n([\s\S]*)$/.exec(textBody);
+    const headers = part?.[1].split(/\r?\n/).filter(Boolean) ?? [];
+    if (!part || !headers.every((line) => PLAIN_PART_HEADER_RE.test(line))) return null;
+    textBody = part[2].trim();
   }
 
   return {
     rules: [],
     isOpaque: false,
     vacation: { isEnabled: true, subject, textBody },
-    externalRequires: [],
+    // The generator adds "vacation" on its own.
+    externalRequires: scanTopLevel(content)
+      .filter((block) => block.kind === 'require')
+      .flatMap((block) => extractRequireTokens(block.statement))
+      .filter((token) => token !== 'vacation'),
   };
+}
+
+/** `s` with every quoted string empty; null when it has a comment or a `text:` string. */
+function withBlankStrings(s: string): string | null {
+  let code = '';
+  let i = 0;
+  while (i < s.length) {
+    if (s[i] === '#' || (s[i] === '/' && s[i + 1] === '*') || startsMultiLineString(s, i)) return null;
+    if (s[i] === '"') {
+      i = skipStringLit(s, i);
+      code += '""';
+      continue;
+    }
+    code += s[i];
+    i++;
+  }
+  return code;
 }
 
 function unescapeSieveString(s: string): string {
@@ -285,9 +307,9 @@ function scanTopLevel(content: string): TopBlock[] {
 }
 
 function extractRequireTokens(stmt: string): string[] {
-  const mList = /require\s+\[([\s\S]*?)\]\s*;/.exec(stmt);
+  const mList = /require\s*\[([\s\S]*?)\]\s*;/.exec(stmt);
   if (mList) return [...mList[1].matchAll(/"([^"]+)"/g)].map(x => x[1]);
-  const mSingle = /require\s+"([^"]+)"\s*;/.exec(stmt);
+  const mSingle = /require\s*"([^"]+)"\s*;/.exec(stmt);
   return mSingle ? [mSingle[1]] : [];
 }
 
@@ -956,7 +978,9 @@ export function parseScript(content: string): ParseResult {
           const name = oneLine(match[1]);
           if (bulwarkRules.some(b => oneLine(b.name) === name)) return false;
         }
-        if (/#\s*Vacation auto-reply/i.test(line)) return false;
+        // Bulwark writes the auto-reply again only when it is in the metadata.
+        const writesVacation = metadata.includeVacation === true || !!metadata.vacation?.isEnabled;
+        if (writesVacation && /#\s*Vacation auto-reply/i.test(line)) return false;
         // The generator writes the forwarding block from the metadata again.
         // Only written while switched on, so only then is such a block Bulwark's.
         if (metadata.vacationForward?.enabled && VACATION_FORWARD_MARKER_RE.test(line)) return false;

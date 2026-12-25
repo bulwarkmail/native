@@ -224,6 +224,41 @@ describe('parseScript', () => {
     });
   });
 
+  describe('a hand-written script with an auto-reply', () => {
+    const save = (script: string) => {
+      const parsed = parseScript(script);
+      expect(parsed.isOpaque).toBe(false);
+      return generateScript([makeRule(), ...parsed.rules.filter((r) => r.id !== 'rule-1')], parsed.vacation, {
+        externalRequires: parsed.externalRequires,
+      });
+    };
+
+    it.each([
+      ['a forward next to it', 'redirect :copy "me@example.org";\nvacation "Away";', ['redirect :copy "me@example.org";', 'vacation "Away";']],
+      ['its other arguments', 'vacation :days 3 :addresses ["a@example.org"] :from "b@example.org" :handle "h" :subject "S" "Away";', [
+        'vacation :days 3 :addresses ["a@example.org"] :from "b@example.org" :handle "h" :subject "S" "Away";',
+      ]],
+      ['a text over several lines', 'vacation text:\nAway; back soon\n.\n;', ['vacation text:\nAway; back soon\n.\n;']],
+      ['its comments', '# Vacation auto-reply\nvacation :days 3 "Away";', ['# Vacation auto-reply\nvacation :days 3 "Away";']],
+      ['a reply that is not plain text', 'vacation :mime "Content-Type: text/html\n\n<b>Away</b>";', ['<b>Away</b>']],
+    ])('keeps %s on every save', (_name, body, kept) => {
+      const once = save(`require ["vacation", "copy"];\n${body}\n`);
+      const twice = save(once);
+      for (const text of kept) {
+        expect(once).toContain(text);
+        expect(twice).toContain(text);
+      }
+      expect(twice).toMatch(/^require \[.*"vacation".*\];$/m);
+    });
+
+    it('still reads one that is only a subject and a text', () => {
+      const mime = 'Content-Type: text/plain; charset=\\"utf-8\\"\r\nContent-Transfer-Encoding: 7bit\r\n\r\nBack \\"soon\\"\r\n';
+      expect(parseScript(`require ["vacation"];\n\nvacation :mime :subject "Away" "${mime}";\nkeep;\n`)).toMatchObject({
+        rules: [], isOpaque: false, vacation: { isEnabled: true, subject: 'Away', textBody: 'Back "soon"' },
+      });
+    });
+  });
+
   describe('validation edge cases', () => {
     it('returns isOpaque when rule has non-string id', () => {
       const script = `/* @metadata:begin\n${JSON.stringify({ version: 1, rules: [{ id: 123, name: 'x', enabled: true, matchType: 'all', conditions: [{ field: 'from', comparator: 'contains', value: 'a' }], actions: [{ type: 'keep' }], stopProcessing: false }] })}\n@metadata:end */`;
