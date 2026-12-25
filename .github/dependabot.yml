@@ -9,3 +9,15 @@ updates:
       interval: weekly
     allow:
       - dependency-name: "org.conscrypt:*"
+
+  # Workflows name actions by commit with the version as a comment;
+  # Dependabot keeps both current, all of them in one pull request.
+  - package-ecosystem: github-actions
+    directories:
+      - /
+      - /.github/actions/*
+    schedule:
+      interval: weekly
+    groups:
+      actions:
+        patterns: ["*"]
