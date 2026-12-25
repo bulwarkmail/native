@@ -1,6 +1,6 @@
 import React, { useCallback, useMemo, useState } from 'react';
 import {
-  View, Text, StyleSheet, ScrollView, Pressable, TextInput,
+  Alert, View, Text, StyleSheet, ScrollView, Pressable, TextInput,
   KeyboardAvoidingView, Platform, ActivityIndicator,
 } from 'react-native';
 import { SafeAreaView } from '../../lib/window-controls';
@@ -31,6 +31,8 @@ export function SieveEditorSheet({ visible, content, onSave, onClose, onValidate
   const keyboardPadding = useModalKeyboardPadding(visible);
 
   const [script, setScript] = useState(content);
+  // The text the editor was opened with.
+  const [opened, setOpened] = useState(content);
   const [isValidating, setIsValidating] = useState(false);
   const [validationResult, setValidationResult] = useState<{ isValid: boolean; errors?: string[] } | null>(null);
   const [showSaveWarning, setShowSaveWarning] = useState(false);
@@ -43,11 +45,28 @@ export function SieveEditorSheet({ visible, content, onSave, onClose, onValidate
   React.useEffect(() => {
     if (seedsOnRender(wasVisible.current, visible)) {
       setScript(content);
+      setOpened(content);
       setValidationResult(null);
       setShowSaveWarning(false);
     }
     wasVisible.current = visible;
   }, [visible, content]);
+
+  const requestClose = () => {
+    if (script === opened) {
+      onClose();
+      return;
+    }
+    Alert.alert(
+      t('settings.discard_changes', 'Discard changes?'),
+      undefined,
+      [
+        { text: t('settings.keep_editing', 'Keep editing'), style: 'cancel' },
+        { text: t('settings.discard', 'Discard'), style: 'destructive', onPress: onClose },
+      ],
+      { cancelable: true },
+    );
+  };
 
   const lineCount = script.split('\n').length;
 
@@ -78,11 +97,11 @@ export function SieveEditorSheet({ visible, content, onSave, onClose, onValidate
   }, [script, showSaveWarning, onSave]);
 
   return (
-    <SafeAreaModal supportedOrientations={MODAL_ORIENTATIONS} visible={visible} animationType="slide" onRequestClose={onClose} statusBarTranslucent>
+    <SafeAreaModal supportedOrientations={MODAL_ORIENTATIONS} visible={visible} animationType="slide" onRequestClose={requestClose} statusBarTranslucent>
       <SafeAreaView style={styles.container} edges={['top', 'bottom']}>
         <View style={styles.header}>
           <Pressable
-            onPress={onClose}
+            onPress={requestClose}
             hitSlop={8}
             style={styles.headerClose}
             accessibilityRole="button"
@@ -179,7 +198,7 @@ export function SieveEditorSheet({ visible, content, onSave, onClose, onValidate
               : t('settings.filters.sieve_editor.validate', 'Validate')}
           </Button>
           <View style={styles.footerRight}>
-            <Button variant="outline" onPress={onClose}>
+            <Button variant="outline" onPress={requestClose}>
               {t('settings.filters.sieve_editor.cancel', 'Cancel')}
             </Button>
             <Button onPress={() => { void handleSave(); }} disabled={!script.trim()} loading={isSaving}>
