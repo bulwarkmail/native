@@ -164,6 +164,8 @@ export default function ContactsScreen({ onOpenContact, activeContactId = null }
   // The company directory shows in place of the list (#1253). Not a stored
   // category: it is the server's list, not the user's contacts.
   const [showDirectory, setShowDirectory] = React.useState(false);
+  // A pick in the drawer, also of the category it had, shows that list.
+  React.useEffect(() => setShowDirectory(false), [selectedCategory]);
   // Users and admins can turn the Directory entry off (#1457).
   const showContactsDirectory = useSettingsStore((s) => s.showContactsDirectory);
   const directoryAvailable = supportsSharing() && showContactsDirectory;
