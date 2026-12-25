@@ -872,12 +872,18 @@ export const useContactsStore = create<ContactsState>()(
             } else {
               // Cross-account: create in the target account, then delete the source.
               const { id: _id, addressBookIds: _ab, uid: _uid, created: _c, updated: _u, ...data } = stripClientFields(contact);
+              // The list may come from the cache, which keeps no media: read
+              // it, and move nothing when that fails.
+              const current = await apiGetContactMedia(source.originalId, source.accountId);
+              check();
+              if (current === undefined) throw new Error('The contact no longer exists');
+              delete data.media;
               // A blobId names a photo in the source account and need not
               // resolve for the target one; send the bytes. If a download
               // fails the entry goes as it is: the create then either resolves
               // it or fails, and the source card is only deleted after a
               // successful create.
-              const media = await inlineContactMedia(contact, 'keep');
+              const media = await inlineContactMedia({ ...contact, media: current ?? undefined }, 'keep');
               if (media) data.media = media;
               check();
               const created = tagCreated(await apiCreateContact(data, target.originalId, target.accountId), target.book);

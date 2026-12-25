@@ -405,6 +405,7 @@ describe('contacts-store', () => {
         ],
         contacts: [card('c1', { media: { photo: { blobId: 'b-photo', kind: 'photo', mediaType: 'image/jpeg' } } })],
       });
+      mockGetMedia.mockResolvedValueOnce({ photo: { blobId: 'b-photo', kind: 'photo', mediaType: 'image/jpeg' } });
       mockFetchBlob.mockResolvedValue(new Uint8Array([0xff, 0xd8]).buffer);
       mockCreateContact.mockResolvedValue({ id: 'c9', addressBookIds: { ab: true } });
       mockDeleteContacts.mockResolvedValue(['c1']);
@@ -416,6 +417,27 @@ describe('contacts-store', () => {
         photo: { kind: 'photo', mediaType: 'image/jpeg', uri: 'data:image/jpeg;base64,/9g=' },
       });
       expect(mockDeleteContacts).toHaveBeenCalledWith(['c1'], undefined);
+    });
+
+    it('moves a card listed from the cache with its photo, and not at all when the photo cannot be read', async () => {
+      useContactsStore.setState({
+        addressBooks: [
+          { id: 'acc-team:ab', originalId: 'ab', name: 'Team', accountId: 'acc-team', accountName: 'Team', isShared: true },
+        ],
+        contacts: [card('c1')],
+      });
+      mockCreateContact.mockResolvedValue({ id: 'c9', addressBookIds: { ab: true } });
+      mockDeleteContacts.mockResolvedValue(['c1']);
+
+      mockGetMedia.mockRejectedValueOnce(new Error('offline'));
+      await expect(useContactsStore.getState().moveContactsToAddressBook(['c1'], 'acc-team:ab')).rejects.toThrow('offline');
+      expect(mockCreateContact).not.toHaveBeenCalled();
+      expect(mockDeleteContacts).not.toHaveBeenCalled();
+
+      const photo = { kind: 'photo', uri: 'data:image/jpeg;base64,/9g=' };
+      mockGetMedia.mockResolvedValueOnce({ photo });
+      await useContactsStore.getState().moveContactsToAddressBook(['c1'], 'acc-team:ab');
+      expect(mockCreateContact.mock.calls[0][0].media).toEqual({ photo });
     });
   });
 
