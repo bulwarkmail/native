@@ -23,6 +23,7 @@ import { cardReplyActions } from '../lib/thread-card-actions';
 import { NewTagRow } from '../components/NewTagRow';
 import { QuickRuleSheet } from '../components/filters/QuickRuleSheet';
 import { isSieveSupported } from '../api/sieve';
+import { assertSignedIn, signedInLogin, type SignedInLogin } from '../api/signed-in-login';
 import { spacing, radius, typography, typography as tokenTypography, componentSizes, type ThemePalette } from '../theme/tokens';
 import { useTypography } from '../theme/dynamic';
 // The user's text size (Settings > Accessibility), as the list has it.
@@ -644,9 +645,15 @@ function EmailViewer({ route, navigation, embedded = false, onActiveChange }: Pr
     patchDetail(patched.id, ownerAccountId, { keywords: patched.keywords });
   }, [ownerAccountId]);
 
-  const performDelete = () => {
+  // `login`: the one the delete was asked for in; a switch of accounts leaves
+  // the question open.
+  const performDelete = (login: SignedInLogin) => {
     if (!email || !sourceMailbox || !trashMailbox) return;
-    deleteEmail(email.id, trashMailbox.id, sourceMailbox.id, { email, accountId: ownerAccountId })
+    const work = async () => {
+      assertSignedIn(login);
+      await deleteEmail(email.id, trashMailbox.id, sourceMailbox.id, { email, accountId: ownerAccountId });
+    };
+    work()
       .catch((err) => toastFailure(t('notifications.error_deleting', 'Failed to delete email'), err));
     navigation.goBack();
   };
@@ -660,6 +667,7 @@ function EmailViewer({ route, navigation, embedded = false, onActiveChange }: Pr
       );
       return;
     }
+    const login = signedInLogin();
     // The store destroys (instead of moving) in trash, for junk when the user
     // opted to skip the trash, and when the delete action is "permanent" -
     // none of those can be undone, so confirm first.
@@ -674,13 +682,13 @@ function EmailViewer({ route, navigation, embedded = false, onActiveChange }: Pr
         t('email_viewer.delete_permanently_message', 'This message will be deleted permanently and cannot be recovered.'),
         [
           { text: t('common.cancel', 'Cancel'), style: 'cancel' },
-          { text: t('common.delete', 'Delete'), style: 'destructive', onPress: performDelete },
+          { text: t('common.delete', 'Delete'), style: 'destructive', onPress: () => performDelete(login) },
         ],
       );
       return;
     }
     // "Confirm before deleting" (webmail lib/mail-removal-confirm.ts).
-    void confirmMailRemoval('delete', 1, t).then((ok) => { if (ok) performDelete(); });
+    void confirmMailRemoval('delete', 1, t).then((ok) => { if (ok) performDelete(login); });
   };
 
   const onArchive = () => {
@@ -876,7 +884,10 @@ function EmailViewer({ route, navigation, embedded = false, onActiveChange }: Pr
     });
     const plan = partitionDelete(targets, policy);
     const trashRawId = trashMailbox.originalId ?? trashMailbox.id;
+    // A switch of accounts leaves the question open.
+    const login = signedInLogin();
     const run = async () => {
+      assertSignedIn(login);
       if (plan.forever.length > 0) {
         await apiDestroyEmails(plan.forever.map((m) => m.id), ownerAccountId);
       }
@@ -889,7 +900,9 @@ function EmailViewer({ route, navigation, embedded = false, onActiveChange }: Pr
         }),
       ];
       if (toMove.length > 0) {
+        assertSignedIn(login);
         await restoreEmailMailboxes(toMove, ownerAccountId);
+        assertSignedIn(login);
         if (deleteAction === 'trash-and-read' && plan.trash.length > 0) {
           await patchKeywordsForEmails(plan.trash.map((m) => m.id), { $seen: true }, ownerAccountId).catch(() => undefined);
         }

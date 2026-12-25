@@ -406,6 +406,18 @@ describe('undoMoveToTrash', () => {
     expect(calls.some((c) => c.update)).toBe(false);
     expect(byId('a')!.parentId).toBe('docs');
   });
+
+  it('does not offer to delete for good when the trash fails because the account changed', async () => {
+    const nodes = listed();
+    // Refused, and the drive read again is the other account's.
+    (jmapClient.request as ReturnType<typeof vi.fn>).mockImplementation(async (methodCalls: any[]) => {
+      signIn('other@example.org');
+      return { methodResponses: [methodCalls[0][0] === 'FileNode/get'
+        ? ['FileNode/get', { list: [] }, '0']
+        : ['FileNode/set', { notCreated: { 'new-dir': { type: 'forbidden' } } }, '0']] };
+    });
+    await expect(moveToTrash(nodes, nodes.filter((n) => n.id === 'a'))).rejects.toMatchObject({ name: 'TrashDriveChangedError' });
+  });
 });
 
 describe('purgeFromTrash and emptyTrash', () => {

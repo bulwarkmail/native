@@ -103,6 +103,7 @@ import {
 import { useKeyboardObstruction } from '../lib/use-keyboard-obstruction';
 import { draftContextFromEmail, isDraftEmail } from '../lib/draft-context';
 import { getFullEmail, emptyMailbox as apiEmptyMailbox } from '../api/email';
+import { assertSignedIn, signedInLogin } from '../api/signed-in-login';
 import type { RootStackParamList } from '../navigation/types';
 import { usePendingMailSearch } from '../navigation/pending-mail-search';
 import { listSenderMatches, mergePersonSuggestions } from '../lib/search-suggestions';
@@ -1009,11 +1010,14 @@ export default function EmailListScreen({
     // Partition by each message's own folders (#2175) so mixed search hits
     // only count irreversible destroys in the confirmation prompt.
     const foreverCount = permanentDeleteCount(ids, rowScope === 'current' ? currentMailboxId : null);
+    // A switch of accounts leaves the question open.
+    const login = signedInLogin();
     if (foreverCount > 0) {
       if (!(await confirmPermanentDelete(foreverCount, t))) return;
     } else if (!(await confirmMailRemoval('delete', ids.length, t))) {
       return;
     }
+    assertSignedIn(login);
     if (ids.length === 1) await deleteEmailAction(ids[0], trashMailboxId, currentMailboxId);
     else await deleteEmailsBatch(ids, trashMailboxId, currentMailboxId);
   }, [currentMailboxId, trashMailboxId, rowScope, deleteEmailAction, deleteEmailsBatch, t]);
@@ -1278,11 +1282,14 @@ export default function EmailListScreen({
       return;
     }
     const foreverCount = permanentDeleteCount(ids, rowScope === 'current' ? currentMailboxId : null);
+    // A switch of accounts leaves the question open.
+    const login = signedInLogin();
     if (foreverCount > 0) {
       if (!(await confirmPermanentDelete(foreverCount, t))) return;
     } else if (!(await confirmMailRemoval('delete', ids.length, t))) {
       return;
     }
+    assertSignedIn(login);
     await deleteEmailsBatch(ids, trash.id, currentMailboxId);
     clearSelection();
   };
@@ -1637,6 +1644,12 @@ export default function EmailListScreen({
   const handleEmptyFolder = () => {
     if (!currentMailbox || emptying) return;
     const prompt = emptyFolderPrompt(currentMailbox, false, headerTitle);
+    // A switch of accounts leaves the alert open.
+    const login = signedInLogin();
+    const empty = async () => {
+      assertSignedIn(login);
+      await apiEmptyMailbox(currentMailbox.originalId ?? currentMailbox.id, currentOwnerAccountId);
+    };
     Alert.alert(
       t(prompt.titleKey, prompt.titleDefault, prompt.values),
       t(prompt.messageKey, prompt.messageDefault, prompt.values),
@@ -1647,7 +1660,7 @@ export default function EmailListScreen({
           style: 'destructive',
           onPress: () => {
             setEmptying(true);
-            void apiEmptyMailbox(currentMailbox.originalId ?? currentMailbox.id, currentOwnerAccountId)
+            void empty()
               // Also after a refusal: the rest of the folder is gone.
               .finally(async () => {
                 clearSelection();

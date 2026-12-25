@@ -416,6 +416,9 @@ export default function FilesScreen() {
       setActionsTarget(null);
       setShareTarget(null);
       setMoveTarget(null);
+      // Confirming would delete in the drive signed in now.
+      setConfirmDelete(null);
+      setConfirmEmptyTrash(false);
       setPreviewTarget(null);
       setSearchQuery('');
     }

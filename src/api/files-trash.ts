@@ -120,7 +120,11 @@ export async function moveToTrash(
     groups.set(parentId, [...(groups.get(parentId) ?? []), node]);
   }
 
-  let trash = await ensureTrashFolder(nodes);
+  let trash = await ensureTrashFolder(nodes).catch((err) => {
+    // TrashUnavailableError has the caller offer to delete the items for good.
+    assertDrive(drive);
+    throw err;
+  });
   const createBatch = async (parentId: string | null): Promise<FileNode> => {
     const name = trashBatchName(parentId, deletedAt);
     try {
@@ -144,6 +148,7 @@ export async function moveToTrash(
     try {
       batch = await createBatch(parentId);
     } catch (err) {
+      if (result.done.length === 0) assertDrive(drive);
       // What went already stays in the trash; the rest is reported.
       if (!(err instanceof TrashUnavailableError) || result.done.length === 0) throw err;
       result.refused.push(new JMAPSetError('setError', err.message));
