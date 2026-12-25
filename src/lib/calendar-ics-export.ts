@@ -222,7 +222,8 @@ function pushEvent(lines: string[], event: CalendarEvent, replaces?: { series: C
   if (event.title) lines.push(`SUMMARY:${escapeText(event.title)}`);
   if (event.description) lines.push(`DESCRIPTION:${escapeText(event.description)}`);
   if (event.status) lines.push(`STATUS:${event.status.toUpperCase()}`);
-  if (event.privacy) lines.push(`CLASS:${event.privacy.toUpperCase()}`);
+  // iCalendar's word for secret (RFC 5545 §3.8.1.3); others are not known to every app.
+  if (event.privacy) lines.push(`CLASS:${event.privacy === 'secret' ? 'CONFIDENTIAL' : event.privacy.toUpperCase()}`);
   if (event.freeBusyStatus) {
     lines.push(`TRANSP:${event.freeBusyStatus === 'free' ? 'TRANSPARENT' : 'OPAQUE'}`);
   }

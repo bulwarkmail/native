@@ -144,6 +144,12 @@ describe('hydrateRecurrenceInstances', () => {
     });
   });
 
+  it('gives an occurrence that comes without the privacy that of its series', () => {
+    const secret = new Map([['base', { ...base, privacy: 'private' }]]);
+    const [hydrated] = hydrateRecurrenceInstances([ev({ id: 's1', baseEventId: 'base', recurrenceId: '2026-03-02T09:00:00' })], secret);
+    expect(hydrated.privacy).toBe('private');
+  });
+
   it('leaves events without a known base alone', () => {
     const lone = ev({ id: 's9', baseEventId: 'unknown', recurrenceId: '2026-03-02T09:00:00' });
     expect(hydrateRecurrenceInstances([lone], bases)[0]).toBe(lone);

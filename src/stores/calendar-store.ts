@@ -161,6 +161,9 @@ export function prepareImportedEvent(event: Partial<CalendarEvent>): Partial<Cal
     showWithoutTime: src.showWithoutTime,
     status: src.status,
     freeBusyStatus: src.freeBusyStatus,
+    // Public is what an event is without it, and only the owner of a calendar
+    // may set it.
+    privacy: src.privacy === 'public' ? undefined : src.privacy,
     color: src.color,
     keywords: src.keywords,
     // Stalwart derives the iCalendar ORGANIZER solely from

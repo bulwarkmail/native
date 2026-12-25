@@ -814,8 +814,9 @@ const DUPLICATED_KEYS = [
 /**
  * The copy "Duplicate" makes of `event`: a day later at the same wall clock
  * in the event's own zone, confirmed, without the attendees. It is as private
- * as the original, but in a calendar someone else shares, where only the
- * owner may set that. An event on its calendar's default reminders gives a
+ * as the original. In a calendar someone else shares, only the owner may set
+ * that: a private event is still sent as one there, so that the server refuses
+ * the copy rather than show it to everyone. An event on its calendar's default reminders gives a
  * copy on them: the server fills them in, and sending them as alerts too
  * would double them.
  */
@@ -827,7 +828,7 @@ export function duplicateEventData(event: CalendarEvent): Partial<CalendarEvent>
   // An all-day event has no zone, said with null.
   if (event.timeZone === null) data.timeZone = null;
   if (event.recurrenceRules?.length) data.recurrenceRules = JSON.parse(JSON.stringify(event.recurrenceRules));
-  if (event.privacy && !event.isShared) data.privacy = event.privacy;
+  if (event.privacy && (event.privacy !== 'public' || !event.isShared)) data.privacy = event.privacy;
   if (event.useDefaultAlerts) data.useDefaultAlerts = true;
   else if (event.alerts) data.alerts = JSON.parse(JSON.stringify(event.alerts));
   return data as Partial<CalendarEvent>;

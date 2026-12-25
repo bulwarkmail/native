@@ -537,8 +537,9 @@ describe('duplicateEventData', () => {
     expect(copy).not.toHaveProperty('alerts');
   });
 
-  it('leaves the privacy to the owner in a calendar shared with the user', () => {
-    expect(duplicateEventData({ ...event, isShared: true })).not.toHaveProperty('privacy');
+  it('never makes a public copy of a private event in a calendar shared with the user', () => {
+    expect(duplicateEventData({ ...event, isShared: true }).privacy).toBe('private');
+    expect(duplicateEventData({ ...event, isShared: true, privacy: 'public' })).not.toHaveProperty('privacy');
   });
 });
 
