@@ -52,20 +52,25 @@ export interface MailboxRef {
   name: string;
 }
 
+export function hasMailboxRole(mailbox: { role?: string | null }, role: 'trash' | 'junk'): boolean {
+  return mailbox.role === role || (role === 'junk' && mailbox.role === 'spam');
+}
+
 function findRole(mailboxes: MailboxRef[], role: 'trash' | 'junk'): MailboxRef | undefined {
-  return mailboxes.find((m) => m.role === role || (role === 'junk' && m.role === 'spam'));
+  return mailboxes.find((m) => hasMailboxRole(m, role));
 }
 
 /**
  * The default scope is everything but Trash and Junk; `in:trash` and
  * `in:junk` search that folder alone and `is:anything` lifts the exclusion
- * (webmail mailFilterFor). Without those folders, everything.
+ * (webmail mailFilterFor). Null when the account has no such folder: nothing
+ * in it can match.
  */
-export function mailFilterFor(parsed: ParsedQuery, mailboxes: MailboxRef[]): JmapFilter {
+export function mailFilterFor(parsed: ParsedQuery, mailboxes: MailboxRef[]): JmapFilter | null {
   const base = buildMailFilter(parsed.text, parsed.mail);
   if (parsed.mailboxRole) {
     const mailbox = findRole(mailboxes, parsed.mailboxRole);
-    return mailbox ? andFilters(base, { inMailbox: mailbox.id }) : base;
+    return mailbox ? andFilters(base, { inMailbox: mailbox.id }) : null;
   }
   if (parsed.includeTrashAndJunk) return base;
   const excluded = (['trash', 'junk'] as const).map((role) => findRole(mailboxes, role)?.id).filter((id): id is string => !!id);
