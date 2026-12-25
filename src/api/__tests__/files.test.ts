@@ -717,6 +717,24 @@ describe('copyFileTree', () => {
     await expect(copyFileTree(tree[0], tree, null, 'Docs (1)')).rejects.toThrow();
     expect(destroys).toEqual([['new-3'], ['new-2'], ['new-1']]);
   });
+
+  it('stays in the account it began in', async () => {
+    const served = jmapClient as unknown as { username?: string };
+    const { creates } = serve();
+    const answer = mockRequest.getMockImplementation() as (calls: unknown) => Promise<unknown>;
+    mockRequest.mockImplementationOnce(async (calls: unknown) => {
+      const response = await answer(calls);
+      served.username = 'someone-else';
+      return response;
+    });
+    try {
+      await expect(copyFileTree(tree[0], tree, null, 'Docs (1)')).rejects.toMatchObject({ name: 'LoginSwitchedError' });
+      expect(creates).toHaveLength(1);
+      expect(mockRequest).toHaveBeenCalledTimes(1);
+    } finally {
+      delete served.username;
+    }
+  });
 });
 
 describe('fileNodeKind', () => {

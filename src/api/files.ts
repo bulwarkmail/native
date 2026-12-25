@@ -585,10 +585,10 @@ export async function updateFileNodes(
  * Remove folders that hold nothing, without onDestroyRemoveChildren: the
  * server refuses one that still holds anything (`nodeHasChildren`), so what
  * another client has just put there stays. Refusals are not errors here;
- * returns the ids that went.
+ * returns the ids that went. Stops with LoginSwitchedError once another login
+ * than `login` is active.
  */
-export async function destroyEmptyFolders(ids: string[]): Promise<string[]> {
-  const login = signedInLogin();
+export async function destroyEmptyFolders(ids: string[], login = signedInLogin()): Promise<string[]> {
   const gone: string[] = [];
   const byAccount = new Map<string, Map<string, string>>();
   for (const id of ids) {
@@ -821,7 +821,8 @@ export async function copyFileNode(
  * `parentId` come from; the files in it point at the same blobs. A copy that
  * fails part-way is taken back, the deepest level first, without
  * onDestroyRemoveChildren: whatever someone else put into its folders
- * meanwhile stays.
+ * meanwhile stays. Stops with LoginSwitchedError once another login is
+ * active, and leaves what it made by then.
  */
 export async function copyFileTree(
   node: FileNode,
@@ -842,8 +843,10 @@ export async function copyFileTree(
   }
   // The ids this copy creates, by level below the copy (0 is the copy itself).
   const made: string[][] = [];
+  const login = signedInLogin();
   const seen = new Set<string>([node.id]);
   const create = async (source: FileNode, name: string, parent: string | null, level: number): Promise<FileNode> => {
+    assertSignedIn(login);
     const created = fileNodeKind(source) === 'directory'
       ? await createFolder(name, parent)
       : await createFileNodeFromBlob(name, source.blobId!, source.type, parent);
@@ -867,7 +870,7 @@ export async function copyFileTree(
     await copyChildren(node.id, root.id, 1);
   } catch (err) {
     for (let level = made.length - 1; level >= 0; level--) {
-      await destroyEmptyFolders(made[level] ?? []).catch(() => []);
+      await destroyEmptyFolders(made[level] ?? [], login).catch(() => []);
     }
     throw err;
   }
