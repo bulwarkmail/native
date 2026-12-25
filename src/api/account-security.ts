@@ -585,6 +585,7 @@ function otpCodePatch(otpCode: string | undefined): Record<string, string> {
 /** `otpCode` is required once TOTP is on. */
 export async function changePassword(currentPassword: string, newPassword: string, otpCode?: string): Promise<void> {
   const accountId = jmapClient.accountId;
+  const { login } = jmapClient;
   const responses = await send([
     [
       'x:AccountPassword/set',
@@ -600,7 +601,7 @@ export async function changePassword(currentPassword: string, newPassword: strin
   if (failure) throw new Error(failure.description || failure.type || 'Failed to change password');
   // The stored credential must follow, otherwise the next request 401s and
   // the next launch evicts the account.
-  await jmapClient.updatePassword(newPassword);
+  await jmapClient.updatePassword(newPassword, login);
 }
 
 export async function updateDisplayName(displayName: string): Promise<void> {

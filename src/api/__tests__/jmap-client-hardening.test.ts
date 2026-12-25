@@ -970,6 +970,21 @@ describe('requests and account changes', () => {
     expect(sent.slice(-3)).toEqual(Array(3).fill(`${A_URL} Bearer a-2`));
   });
 
+  it('stores a changed password with the account it was changed for', async () => {
+    const client = await serving(A_ID);
+    const { login } = client;
+    expect(await client.loadAccount(B_ID)).toBe(true);
+    await client.updatePassword('new', login);
+
+    expect(JSON.parse(stored[keyOf(A_ID)])).toEqual({ serverUrl: A_URL, username: 'ann', password: 'new' });
+    expect(JSON.parse(stored[keyOf(B_ID)])).toEqual({ serverUrl: B_URL, username: 'bob', password: 'pw' });
+    expect(client.authHeader).toBe(basic('bob'));
+    // Signed out meanwhile: nothing comes back.
+    delete stored[keyOf(A_ID)];
+    await client.updatePassword('newer', login);
+    expect(stored[keyOf(A_ID)]).toBeUndefined();
+  });
+
   it('serves two accounts on one server each with its own sign-in', async () => {
     const CY = 'cy@a.example.com';
     stored[keyOf(CY)] = JSON.stringify({ serverUrl: A_URL, username: 'cy', password: 'pw' });

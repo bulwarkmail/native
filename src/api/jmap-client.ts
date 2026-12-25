@@ -719,9 +719,18 @@ export class JMAPClient {
   /**
    * After a successful password change the stored credential must follow,
    * otherwise the next request gets a 401 and the next launch evicts the
-   * account. No-op for bearer sessions.
+   * account. No-op for bearer sessions. `login` is the one whose password was
+   * changed; when the client holds another one, only the stored credential of
+   * `login` changes.
    */
-  async updatePassword(newPassword: string): Promise<void> {
+  async updatePassword(newPassword: string, login: RequestLogin | null = this.login): Promise<void> {
+    if (login && !this.holds(login)) {
+      const id = generateAccountId(login.username, login.serverUrl);
+      const stored = await this.getStoredCredentials(id);
+      if (!stored || stored.accessToken) return;
+      await this.setStoredCredentials(id, { ...stored, password: newPassword });
+      return;
+    }
     if (!this.credentials || this.credentials.accessToken) return;
     this.credentials = { ...this.credentials, password: newPassword };
     const accountId = generateAccountId(
