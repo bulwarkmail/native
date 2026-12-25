@@ -30,6 +30,9 @@ vi.mock('../../api/email', () => ({
   destroyEmails: vi.fn(async () => undefined),
 }));
 
+import { makePgpKey } from '../../lib/crypto/__tests__/helpers';
+import { sealedText } from '../../lib/crypto/sealed-draft';
+import { useCryptoKeysStore } from '../crypto-keys-store';
 import { useOutboxStore } from '../outbox-store';
 import { useNetworkStore } from '../network-store';
 import { useToastStore } from '../toast-store';
@@ -92,6 +95,26 @@ describe('drafts kept on the device', () => {
       expect.objectContaining({ subject: 'Plans' }), 'new-drafts', undefined, undefined, undefined,
     );
   });
+
+  it('go to Drafts encrypted when the message was marked for it, and stay without a key', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    await rescueDraft(ACCOUNT, kept('c1', { encrypt: 'pgp' }));
+    await forgetServerIdsOfDrafts(ACCOUNT);
+    await useOutboxStore.getState().flush();
+    await vi.waitFor(() => expect(warn).toHaveBeenCalledWith('[compose-rescue] save failed', expect.anything()), 15_000);
+    expect(saveDraftVersion).not.toHaveBeenCalled();
+    expect(await rescuedDrafts(ACCOUNT)).toHaveLength(1);
+    warn.mockRestore();
+
+    const { publicKey } = await makePgpKey('user1@example.org');
+    useCryptoKeysStore.setState({ keys: [{ kind: 'pgp', id: 'k', emails: ['user1@example.org'], publicKeyArmored: publicKey, hasPrivate: true, expiration: null } as never] });
+    await flushed();
+    const [saved] = saveDraftVersion.mock.calls[0];
+    expect(saved.subject).toBe('Plans');
+    expect(saved.htmlBody).toBeUndefined();
+    expect(sealedText(saved.textBody)?.mode).toBe('pgp');
+    useCryptoKeysStore.setState({ keys: [] });
+  }, 20_000);
 
   it('tell open composers of the account that their ids no longer count', async () => {
     const here = sameServerCheck(ACCOUNT);

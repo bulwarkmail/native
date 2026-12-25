@@ -434,6 +434,7 @@
     "bcc_not_sent": "次の Bcc の宛先には送信されていません: {recipients}",
     "bcc_unconfirmed": "次の Bcc の宛先への送信は確認できていません。すでに届いている可能性があります: {recipients}",
     "bcc_not_cancelled": "次の Bcc の宛先にはそのままメッセージが届きます: {recipients}",
+    "draft_encrypted_note": "暗号化された下書きです。鍵のロックを解除して Bulwark で開いてください。",
     "secure_unlock_reason": "このメッセージにはあなたの鍵で署名します。",
     "send_unconfirmed_body": "サーバーから送信の確認がありませんでした。再送信する前に送信済みフォルダーを確認してください。下書きは保存してあります。",
     "send_unconfirmed_title": "送信を確認できません",

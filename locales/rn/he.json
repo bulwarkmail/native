@@ -432,6 +432,7 @@
     "bcc_not_sent": "לא נשלח לנמעני העותק המוסתר האלה: {recipients}",
     "bcc_unconfirmed": "לא אושר עבור נמעני העותק המוסתר האלה, וייתכן שההודעה כבר אצלם: {recipients}",
     "bcc_not_cancelled": "נמעני העותק המוסתר האלה יקבלו את ההודעה בכל זאת: {recipients}",
+    "draft_encrypted_note": "טיוטה מוצפנת. פתח אותה ב-Bulwark כשהמפתח שלך פתוח.",
     "secure_unlock_reason": "המפתח שלך חותם על ההודעה הזו.",
     "send_unconfirmed_body": "השרת לא אישר את השליחה. בדוק את תיקיית \"נשלח\" לפני שתשלח שוב. הטיוטה שלך נשמרה.",
     "send_unconfirmed_title": "השליחה לא אושרה",

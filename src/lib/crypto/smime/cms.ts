@@ -606,3 +606,70 @@ export async function smimeEncrypt(mime: Uint8Array, recipientCerts: Uint8Array[
   await env.encrypt({ name: 'AES-CBC', length: 256 } as AesKeyAlgorithm, toArrayBuffer(mime), engine);
   return new Uint8Array(new pkijs.ContentInfo({ contentType: OID_ENVELOPED_DATA, content: env.toSchema() }).toSchema().toBER(false));
 }
+
+const OID_AES_256_GCM = '2.16.840.1.101.3.4.1.46';
+const GCM_TAG_BYTES = 16;
+
+/** Whether the CMS is AuthEnvelopedData, which doesn't open once anyone changed it. */
+export function isAuthEnvelopedData(cms: Uint8Array): boolean {
+  try {
+    return parseContentInfo(cms).contentType === OID_AUTH_ENVELOPED_DATA;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * AuthEnvelopedData (RFC 5083) with AES-256-GCM (RFC 5084) to one
+ * certificate: what the user keeps for themselves (drafts), as the webmail's
+ * S/MIME plugin writes it. pkijs has no class for it, but the recipients are
+ * EnvelopedData's: that wraps the content key made here, around an empty
+ * content which is dropped.
+ */
+export async function smimeAuthEncrypt(content: Uint8Array, certificate: Uint8Array): Promise<Uint8Array> {
+  const engine = smimeEngine();
+  const { subtle } = webCrypto();
+  const algorithm = { name: 'AES-GCM', length: 256 };
+  const contentKey = await subtle.generateKey(algorithm, true, ['encrypt']) as CryptoKey;
+  const nonce = webCrypto().getRandomValues(new Uint8Array(12));
+  const sealed = new Uint8Array(await subtle.encrypt({ name: 'AES-GCM', iv: nonce, tagLength: GCM_TAG_BYTES * 8 }, contentKey, toArrayBuffer(content)));
+
+  // The key agreement for a curve makes its own key through the same call.
+  const keyEngine = Object.create(engine, {
+    generateKey: {
+      value: (alg: { name?: string }, ...args: [boolean, KeyUsage[]]) => (alg?.name === 'AES-GCM'
+        ? Promise.resolve(contentKey)
+        : engine.generateKey(alg as RsaHashedKeyGenParams, ...args)),
+    },
+  }) as pkijs.CryptoEngine;
+  const env = new pkijs.EnvelopedData();
+  env.addRecipientByCertificate(parseCertificateDer(certificate), { oaepHashAlgorithm: 'SHA-256' }, undefined, engine);
+  await env.encrypt(algorithm as AesKeyAlgorithm, new ArrayBuffer(0), keyEngine);
+  // pkijs leaves the key empty when wrapping it failed: nobody could open it.
+  const [info] = env.recipientInfos;
+  const wrapped = info?.value instanceof pkijs.KeyTransRecipientInfo
+    ? info.value.encryptedKey
+    : (info?.value as pkijs.KeyAgreeRecipientInfo | undefined)?.recipientEncryptedKeys.encryptedKeys[0]?.encryptedKey;
+  if (!wrapped?.valueBlock.valueHexView.byteLength) throw new Error('Could not encrypt to the certificate');
+
+  const contentInfo = new pkijs.EncryptedContentInfo({
+    contentType: OID_DATA,
+    contentEncryptionAlgorithm: new pkijs.AlgorithmIdentifier({
+      algorithmId: OID_AES_256_GCM,
+      algorithmParams: new asn1js.Sequence({
+        value: [new asn1js.OctetString({ valueHex: toArrayBuffer(nonce) }), new asn1js.Integer({ value: GCM_TAG_BYTES })],
+      }),
+    }),
+    encryptedContent: new asn1js.OctetString({ valueHex: toArrayBuffer(sealed.subarray(0, sealed.byteLength - GCM_TAG_BYTES)) }),
+    disableSplit: true,
+  });
+  const authEnveloped = new asn1js.Sequence({
+    value: [
+      new asn1js.Integer({ value: 0 }),
+      new asn1js.Set({ value: env.recipientInfos.map((r) => r.toSchema()) }),
+      contentInfo.toSchema(),
+      new asn1js.OctetString({ valueHex: toArrayBuffer(sealed.subarray(sealed.byteLength - GCM_TAG_BYTES)) }),
+    ],
+  });
+  return new Uint8Array(new pkijs.ContentInfo({ contentType: OID_AUTH_ENVELOPED_DATA, content: authEnveloped }).toSchema().toBER(false));
+}

@@ -1303,6 +1303,7 @@
     "bcc_not_sent": "Ei saadetud neile Bcc saajatele: {recipients}",
     "bcc_unconfirmed": "Kinnitamata neile Bcc saajatele, kellel võib kiri juba olla: {recipients}",
     "bcc_not_cancelled": "Need Bcc saajad saavad kirja ikkagi: {recipients}",
+    "draft_encrypted_note": "Krüpteeritud mustand. Ava see Bulwarkis, kui su võti on lukust lahti.",
     "secure_unlock_reason": "Sinu võti allkirjastab selle kirja.",
     "send_now": "Saada kohe",
     "send_timeout_body": "Kiri võib olla juba välja läinud. Enne uuesti saatmist kontrolli kausta Saadetud.",

@@ -441,6 +441,7 @@
     "bcc_not_sent": "Ikke sendt til disse blindkopimottakerne: {recipients}",
     "bcc_unconfirmed": "Ikke bekreftet for disse blindkopimottakerne, som kanskje allerede har meldingen: {recipients}",
     "bcc_not_cancelled": "Disse blindkopimottakerne får meldingen likevel: {recipients}",
+    "draft_encrypted_note": "Kryptert utkast. Åpne det i Bulwark med nøkkelen din låst opp.",
     "secure_unlock_reason": "Nøkkelen din signerer denne meldingen.",
     "send_unconfirmed_body": "Serveren bekreftet ikke sendingen. Sjekk Sendt-mappen før du sender på nytt. Utkastet ditt er beholdt.",
     "send_unconfirmed_title": "Sendingen er ikke bekreftet",

@@ -484,6 +484,7 @@
     "bcc_not_sent": "Not sent to these Bcc recipients: {recipients}",
     "bcc_unconfirmed": "Not confirmed for these Bcc recipients, who may have the message already: {recipients}",
     "bcc_not_cancelled": "These Bcc recipients get the message all the same: {recipients}",
+    "draft_encrypted_note": "Encrypted draft. Open it in Bulwark with your key unlocked.",
     "secure_unlock_reason": "Your key signs this message.",
     "send_confirm": {
       "message": "It goes to {count, plural, one {# recipient} other {# recipients}}.",

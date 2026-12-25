@@ -434,6 +434,7 @@
     "bcc_not_sent": "Neodesláno těmto příjemcům ve skryté kopii: {recipients}",
     "bcc_unconfirmed": "Nepotvrzeno pro tyto příjemce ve skryté kopii, kteří už zprávu možná mají: {recipients}",
     "bcc_not_cancelled": "Tito příjemci ve skryté kopii zprávu přesto dostanou: {recipients}",
+    "draft_encrypted_note": "Zašifrovaný koncept. Otevřete ho v Bulwarku s odemčeným klíčem.",
     "secure_unlock_reason": "Tuto zprávu podepisuje váš klíč.",
     "send_unconfirmed_body": "Server odeslání nepotvrdil. Než zprávu odešlete znovu, zkontrolujte složku Odeslané. Koncept zůstal zachován.",
     "send_unconfirmed_title": "Odeslání nepotvrzeno",

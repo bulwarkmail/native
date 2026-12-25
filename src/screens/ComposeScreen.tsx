@@ -110,7 +110,9 @@ import { addPickedRecipients } from '../lib/compose-recipient-picker';
 import type { DirectoryEntry } from '../lib/contact-directory';
 import Dialog from '../components/Dialog';
 import { UnlockKeyDialog } from '../components/crypto/UnlockKeyDialog';
-import { ownKeyFor, isUnlocked, needsPassphrase, unlock } from '../lib/crypto/keyring';
+import { draftKeyFor, ownKeyFor, isUnlocked, needsPassphrase, unlock, unlockIfUnprotected } from '../lib/crypto/keyring';
+import { DraftSealer, type SealDeps } from '../lib/crypto/sealed-draft';
+import { keyringAccess } from '../components/email/use-secure-message';
 import { prepareSecureSend, resolveRecipientKeys, SecureSendError, type SecureChoice, type SecureSend } from '../lib/crypto/compose-secure';
 import { missedBccNotice } from '../lib/bcc-copy-actions';
 import type { SecureMode } from '../lib/crypto/secure-send';
@@ -138,7 +140,7 @@ import {
   assertComposerLogin, assertServerChecked, ComposerLoginMovedError, loginMovedFrom, uploadBytesForLogin, uploadFileForLogin,
 } from '../lib/compose-login';
 import {
-  initialDraftPartBlobState, liveBlobId, rebaseDraftPartBlobs, withSnapshotAttachment, withSnapshotBody,
+  initialDraftPartBlobState, liveBlobId, moveDraftPartBlobs, rebaseDraftPartBlobs, withSnapshotAttachment, withSnapshotBody,
 } from '../lib/draft-part-blobs';
 import {
   signatureIdentityFor, buildEmbeddedSignatureHtml, containsEmbeddedSignature, spliceSignature,
@@ -644,7 +646,7 @@ export default function ComposeScreen({ route, navigation }: Props) {
   // Inline images referenced from the quoted body are hydrated separately
   // and never shown as file chips.
   const seedAttachments = replyTo?.attachments ?? draft?.attachments;
-  const seedOwnerAccountId = replyTo?.jmapAccountId ?? draft?.jmapAccountId;
+  const seedOwnerAccountId = replyTo?.jmapAccountId ?? (draft?.secured ? undefined : draft?.jmapAccountId);
   const seedCidSet = React.useMemo(() => new Set(seedHtml.cids), [seedHtml.cids]);
   // A forward that starts in plain text has no place for them in the text:
   // there they go along as files. A reply leaves them out, as it does files.
@@ -731,10 +733,11 @@ export default function ComposeScreen({ route, navigation }: Props) {
   const tagKeywordDefs = useAccountKeywordDefs(replyTo?.jmapAccountId);
   const tagSheetEmails = React.useMemo(() => [{ keywords: tagTokensAsKeywords(tagTokens) } as unknown as Email], [tagTokens]);
   // Sign / encrypt with OpenPGP or S/MIME (#58), per message.
-  const [secureMode, setSecureMode] = React.useState<SecureMode>('pgp');
-  const [secureSign, setSecureSign] = React.useState(false);
-  const [secureEncrypt, setSecureEncrypt] = React.useState(false);
+  const [secureMode, setSecureMode] = React.useState<SecureMode>(draft?.secured?.mode ?? 'pgp');
+  const [secureSign, setSecureSign] = React.useState(!!draft?.secured?.sign);
+  const [secureEncrypt, setSecureEncrypt] = React.useState(!!draft?.secured?.encrypt);
   const [unlockRecord, setUnlockRecord] = React.useState<CryptoKeyRecord | null>(null);
+  const [unlockReason, setUnlockReason] = React.useState<'sign' | 'read'>('sign');
   const unlockResolveRef = React.useRef<((ok: boolean) => void) | null>(null);
   const composerOptions = React.useMemo<ComposerOptions>(
     () => ({ requestReadReceipt, requestDsn, requireTls, priority, secureMode, sign: secureSign, encrypt: secureEncrypt }),
@@ -1524,7 +1527,15 @@ export default function ComposeScreen({ route, navigation }: Props) {
   if (draft && savedFromRef.current === null) savedFromRef.current = fromKey;
   /** Another From than the saved draft holds. In a message never saved, picking a From is no change to keep. */
   const fromUnsaved = () => !!draftIdRef.current && !!fromKey && !!savedFromRef.current && fromKey !== savedFromRef.current;
-  const fromChanged = fromUnsaved();
+  // With Encrypt on, the draft is saved encrypted to the own key, else
+  // readable (lib/crypto/sealed-draft); switching saves it again.
+  const seal: SecureMode | null = secureEncrypt ? secureMode : null;
+  const savedSealRef = React.useRef<SecureMode | null>(draft?.secured?.encrypt ? draft.secured.mode : null);
+  const sealerRef = React.useRef(new DraftSealer());
+  const latestSealRef = React.useRef(seal);
+  latestSealRef.current = seal;
+  const sealUnsaved = () => !!draftIdRef.current && savedSealRef.current !== seal;
+  const fromChanged = fromUnsaved() || sealUnsaved();
   const isDirty = currentSnapshot !== baselineRef.current || fromChanged;
   const needsSave = currentSnapshot !== (lastSavedRef.current ?? baselineRef.current) || fromChanged;
 
@@ -1829,8 +1840,9 @@ export default function ComposeScreen({ route, navigation }: Props) {
   }, [optionsSheetOpen, secureEncrypt, secureMode, finalTo, finalCc, finalBcc, cryptoKeys, t]);
 
   // Unlock the own key for a signed send; resolves false when cancelled.
-  const askUnlock = (record: CryptoKeyRecord): Promise<boolean> => new Promise((resolve) => {
+  const askUnlock = (record: CryptoKeyRecord, reason: 'sign' | 'read' = 'sign'): Promise<boolean> => new Promise((resolve) => {
     unlockResolveRef.current = resolve;
+    setUnlockReason(reason);
     setUnlockRecord(record);
   });
   const finishUnlock = (ok: boolean) => {
@@ -1875,6 +1887,49 @@ export default function ComposeScreen({ route, navigation }: Props) {
     }
   };
 
+  // The key drafts are encrypted to while Encrypt is on. Without one nothing
+  // is saved, rather than a readable draft nobody asked for.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const sealKey = React.useMemo(() => (seal ? draftKeyFor(seal, secureFromEmail) : undefined), [seal, secureFromEmail, cryptoKeys]);
+  const noSealKey = !!seal && !!primaryIdentity && !sealKey
+    ? t('email_composer.secure_no_key', 'There is no key for {email} on this device. Import one under Settings → Encryption.', { email: secureFromEmail })
+    : null;
+  React.useEffect(() => {
+    if (noSealKey) toast.error(t('email_composer.save_failed', 'Failed to save'), { message: noSealKey, duration: 10_000 });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [noSealKey]);
+  const sealDeps: SealDeps = {
+    fetchBlob: async (blobId, name, type, accountId) => {
+      try {
+        return await fetchBlobBytes(blobId, name, type, accountId);
+      } catch (err) {
+        // A part of the readable version saved before, in a group's account.
+        if (accountId || !draftAccountRef.current) throw err;
+        return fetchBlobBytes(blobId, name, type, draftAccountRef.current);
+      }
+    },
+    upload: (bytes, type, accountId) => uploadBytesForLogin(ownerLoginRef.current, bytes, type, accountId),
+  };
+  const askedToReadRef = React.useRef(false);
+  /**
+   * No saved draft keeps the files of an encrypted one readable: upload those
+   * again that the server is about to forget. `ask`: for the passphrase, when
+   * only the encrypted copy is left.
+   */
+  const keepFiles = async (outgoing: OutgoingEmail, ask: boolean): Promise<OutgoingEmail> => {
+    const moved = await sealerRef.current.keepUploads(outgoing, sealDeps, async (sealedWith) => {
+      const record = ask ? draftKeyFor(sealedWith, secureFromEmail) : undefined;
+      if (record && !(await unlockIfUnprotected(record))) {
+        askedToReadRef.current = true;
+        await askUnlock(record, 'read');
+      }
+      return keyringAccess();
+    });
+    if (moved.size === 0) return outgoing;
+    draftPartBlobsRef.current = moveDraftPartBlobs(draftPartBlobsRef.current, moved);
+    return { ...outgoing, attachments: outgoing.attachments?.map((a) => ({ ...a, blobId: moved.get(a.blobId) ?? a.blobId })) };
+  };
+
   // Save one draft version (create, then destroy the previous one - #849).
   const saveDraftOnce = async (opts: { live: boolean }): Promise<string | null> => {
     const identity = primaryIdentity;
@@ -1894,12 +1949,16 @@ export default function ComposeScreen({ route, navigation }: Props) {
       to: finalTo, cc: finalCc, bcc: finalBcc, subject,
       body: plainTextMode ? plainBody : html, attachments, priority, tags: tagTokens, label: labelChoice,
     });
-    if (snapshot === lastSavedRef.current && !fromUnsaved()) return draftIdRef.current;
+    if (snapshot === lastSavedRef.current && !fromUnsaved() && !sealUnsaved()) return draftIdRef.current;
     if (snapshot === baselineRef.current && !draftIdRef.current) return null;
     // A part of the opened draft that couldn't be copied exists nowhere else:
     // that draft stays, and this one is saved next to it.
     if (draft && draftIdRef.current === draft.id && attachments.some((a) => !a.blobId && a.localId.startsWith('seed-'))) {
       draftIdRef.current = null;
+    }
+    if (noSealKey) {
+      setDraftStatus('failed');
+      throw new Error(noSealKey);
     }
     setDraftStatus('saving');
     let outgoing: OutgoingEmail | null = null;
@@ -1920,8 +1979,36 @@ export default function ComposeScreen({ route, navigation }: Props) {
         saveIn = { accountId: target.accountId, draftsMailboxId: target.draftsMailboxId };
       }
       assertSameServer();
+      let version = outgoing;
+      if (seal && sealKey) {
+        const files = await keepFiles(outgoing, false).catch(() => outgoing!);
+        const { sealed, moved } = await sealerRef.current.seal(files, {
+          key: sealKey,
+          accountId: saveIn.accountId,
+          note: t('email_composer.draft_encrypted_note', 'Encrypted draft. Open it in Bulwark with your key unlocked.'),
+          replacesPlain: !!draftIdRef.current && !savedSealRef.current,
+        }, sealDeps);
+        draftPartBlobsRef.current = moveDraftPartBlobs(draftPartBlobsRef.current, moved);
+        version = sealed;
+        // Encrypting the files gave a switch time to land.
+        if (loginMoved()) {
+          setDraftStatus('idle');
+          return draftIdRef.current;
+        }
+      } else {
+        // An autosave asks for the passphrase once, not with every change.
+        const ask = !askedToReadRef.current;
+        outgoing = await keepFiles(outgoing, ask);
+        version = outgoing;
+      }
+      // Encrypt was switched meanwhile: this version is not what was asked for.
+      if (latestSealRef.current !== seal) {
+        sealerRef.current.failed();
+        return await saveDraftOnceRef.current(opts);
+      }
+      assertSameServer();
       const saved = await saveDraftVersion(
-        outgoing,
+        version,
         saveIn.draftsMailboxId,
         draftIdRef.current ?? undefined,
         saveIn.accountId,
@@ -1934,9 +2021,14 @@ export default function ComposeScreen({ route, navigation }: Props) {
       draftAccountRef.current = saveIn.accountId;
       // The previous version and its part blobs are gone: point every
       // attachment at the parts of the version just created.
-      draftPartBlobsRef.current = rebaseDraftPartBlobs(
-        draftPartBlobsRef.current, outgoing.attachments ?? [], saved.attachments,
-      );
+      if (seal) sealerRef.current.saved(saved.attachments);
+      else {
+        sealerRef.current.clear();
+        draftPartBlobsRef.current = rebaseDraftPartBlobs(
+          draftPartBlobsRef.current, outgoing.attachments ?? [], saved.attachments,
+        );
+      }
+      savedSealRef.current = seal;
       // Not the state on screen while a picture is missing: it is saved again
       // once its upload is through.
       lastSavedRef.current = lacksPicture ? `${snapshot}\0incomplete` : snapshot;
@@ -1954,6 +2046,7 @@ export default function ComposeScreen({ route, navigation }: Props) {
       return id;
     } catch (err) {
       setDraftStatus('failed');
+      sealerRef.current.failed();
       // The server can't be reached or no longer takes the sign-in: keep
       // the draft on the device instead (lib/compose-rescue).
       if (outgoing && ownerLoginRef.current && !loginMoved() && (isAuthError(err) || isTransientNetworkError(err))) {
@@ -1963,6 +2056,7 @@ export default function ComposeScreen({ route, navigation }: Props) {
             id: composeIdRef.current,
             savedAt: Date.now(),
             outgoing,
+            ...(seal ? { encrypt: seal } : {}),
             draftsMailboxId: sameServer() ? saveIn.draftsMailboxId : undefined,
             jmapAccountId: sameServer() ? saveIn.accountId : undefined,
             previousDraftId: draftIdRef.current ?? undefined,
@@ -1980,6 +2074,9 @@ export default function ComposeScreen({ route, navigation }: Props) {
       throw err;
     }
   };
+
+  const saveDraftOnceRef = React.useRef(saveDraftOnce);
+  saveDraftOnceRef.current = saveDraftOnce;
 
   // Serialize saves: a save that starts while another is in flight waits
   // for it, so two versions can never race (#303).
@@ -2012,6 +2109,10 @@ export default function ComposeScreen({ route, navigation }: Props) {
       saveTimerRef.current = null;
     }
     if (!isDirty || !needsSave || copyingDraftParts || !draftsMailbox || !primaryIdentity) return;
+    if (noSealKey) {
+      setDraftStatus('failed');
+      return;
+    }
     const sinceLast = Date.now() - lastSaveAtRef.current;
     const wait = Math.max(2000, autoSaveDraftInterval - sinceLast);
     saveTimerRef.current = setTimeout(() => {
@@ -2028,7 +2129,7 @@ export default function ComposeScreen({ route, navigation }: Props) {
     // The end of an upload is one more reason: a picture in the text changes
     // nothing in the snapshot.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [currentSnapshot, draftsMailbox?.id, primaryIdentity?.id, hasUploadInFlight, copyingDraftParts, fromKey, fromChanged, unsentRuns]);
+  }, [currentSnapshot, draftsMailbox?.id, primaryIdentity?.id, hasUploadInFlight, copyingDraftParts, fromKey, fromChanged, unsentRuns, seal, noSealKey]);
 
   // A draft that couldn't reach the server while the composer stayed open
   // goes there once the session (or the connection) is back.
@@ -2058,7 +2159,7 @@ export default function ComposeScreen({ route, navigation }: Props) {
     ? t('email_composer.save_failed_no_identity', 'Your sender identities could not be loaded, so this draft cannot be saved. Check your connection, or copy your text before closing.')
     : !draftsMailbox
       ? t('email_composer.save_failed_no_drafts', 'There is no Drafts folder to save this draft to.')
-      : null;
+      : noSealKey;
 
   // Settles once no attachment is uploading any more: uploaded, failed or
   // removed.
@@ -2243,7 +2344,7 @@ export default function ComposeScreen({ route, navigation }: Props) {
   // whose change messages can lag the last keystrokes.
   const savedAlready = async (): Promise<boolean> => {
     if (!draftIdRef.current || !lastSavedRef.current || draftStatus === 'failed' || sendingRef.current) return false;
-    if (fromUnsaved()) return false;
+    if (fromUnsaved() || sealUnsaved()) return false;
     // The saved draft lacks a file that is still uploading or failed to.
     if (latestRef.current.attachments.some((a) => a.uploading || !!a.error)) return false;
     let html = latestRef.current.bodyHtml;
@@ -3316,6 +3417,8 @@ export default function ComposeScreen({ route, navigation }: Props) {
         assertSendable(target, fromEmail);
       }
       if (discardedRef.current || refuseSendAfterSwitch()) return;
+      outgoing.attachments = (await keepFiles(outgoing, true)).attachments;
+      if (discardedRef.current || refuseSendAfterSwitch()) return;
       // Warn before replying from another account than the message arrived in (#1666).
       if (replyTo?.originalEmailId && mode !== 'forward') {
         const originAccount = replyTo.jmapAccountId ?? jmapClient.accountId;
@@ -3353,11 +3456,11 @@ export default function ComposeScreen({ route, navigation }: Props) {
         toast.error(t('classification.encryption_required', 'This label requires encryption. Enable S/MIME or OpenPGP encryption in the composer.'));
         return;
       }
+      submitted = secureSend;
       assertSameServer();
       // The server counts a hold from now: the questions above took time.
       const holdFor = scheduledAt ? resolveHoldForScheduledAt(scheduledAt) : holdForSeconds;
       if (holdFor === null) return;
-      submitted = secureSend;
       const result = await sendEmail(
         outgoing,
         target.identityId,
@@ -4562,7 +4665,9 @@ export default function ComposeScreen({ route, navigation }: Props) {
 
       <UnlockKeyDialog
         record={unlockRecord}
-        reason={t('email_composer.secure_unlock_reason', 'Your key signs this message.')}
+        reason={unlockReason === 'sign'
+          ? t('email_composer.secure_unlock_reason', 'Your key signs this message.')
+          : t('encryption.unlock_read_reason', 'The message is encrypted to this key.')}
         onUnlocked={() => finishUnlock(true)}
         onCancel={() => finishUnlock(false)}
       />

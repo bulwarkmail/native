@@ -1,5 +1,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import type { OutgoingEmail, SavedDraftVersion } from '../api/email';
+import type { SecureMode } from './crypto/secure-send';
 import { makeKeyedLane } from './lane';
 
 // A composer whose draft can't reach the server (the session expired, or the
@@ -17,6 +18,8 @@ export interface RescuedDraft {
   savedAt: number;
   /** The message as the composer built it for a draft. */
   outgoing: OutgoingEmail;
+  /** Marked for encryption: it goes to Drafts encrypted to the own key, or stays here. */
+  encrypt?: SecureMode;
   /** The Drafts folder it belongs in; looked up when the draft is saved if absent. */
   draftsMailboxId?: string;
   /** JMAP account of a group's Drafts; absent for the login's own. */
@@ -107,7 +110,7 @@ export function forgetServerIdsOfDrafts(accountId: string): Promise<void> {
   return serial(accountId, async () => {
     const drafts = await read(accountId);
     if (drafts.length === 0) return;
-    await write(accountId, drafts.map(({ id, savedAt, outgoing }) => ({ id, savedAt, outgoing })));
+    await write(accountId, drafts.map(({ id, savedAt, outgoing, encrypt }) => ({ id, savedAt, outgoing, ...(encrypt ? { encrypt } : {}) })));
   });
 }
 

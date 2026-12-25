@@ -442,6 +442,7 @@
     "bcc_not_sent": "Nicht an diese Bcc-Empfänger gesendet: {recipients}",
     "bcc_unconfirmed": "Nicht bestätigt für diese Bcc-Empfänger, die die Nachricht vielleicht schon haben: {recipients}",
     "bcc_not_cancelled": "Diese Bcc-Empfänger erhalten die Nachricht trotzdem: {recipients}",
+    "draft_encrypted_note": "Verschlüsselter Entwurf. Öffnen Sie ihn in Bulwark mit entsperrtem Schlüssel.",
     "secure_unlock_reason": "Ihr Schlüssel signiert diese Nachricht.",
     "send_now": "Jetzt senden",
     "send_timeout_body": "Die Nachricht wurde möglicherweise bereits versendet. Prüfen Sie Ihren Gesendet-Ordner, bevor Sie sie erneut senden.",

@@ -7,6 +7,7 @@ import { messagePriorityFromHeaders } from './message-priority';
 import { labelSourceHeaders } from './classification-labels';
 import { draftSignatureAtEnd } from './draft-signature';
 import { pickEmailBody } from './email-body';
+import { sealedText } from './crypto/sealed-draft';
 
 /**
  * The draft's bodies, by MIME type. A plain-text-only message lists its
@@ -19,8 +20,19 @@ export function draftBodies(email: Pick<Email, 'textBody' | 'htmlBody' | 'bodyVa
   return { htmlBody: html || undefined, textBody: text || undefined };
 }
 
+/** Whether the composer has to decrypt it first: a draft saved encrypted, or an encrypted message back from Sent. */
+function encryptedDraft(email: Email, bodies: { htmlBody?: string; textBody?: string }): ComposeDraftContext['encrypted'] {
+  const sealed = bodies.htmlBody ? null : sealedText(bodies.textBody);
+  if (sealed) return { kind: 'draft', mode: sealed.mode };
+  const type = email.bodyStructure?.type?.toLowerCase();
+  if (type === 'multipart/encrypted') return { kind: 'message', mode: 'pgp', blobId: email.blobId };
+  if (type === 'application/pkcs7-mime' || type === 'application/x-pkcs7-mime') return { kind: 'message', mode: 'smime', blobId: email.blobId };
+  return undefined;
+}
+
 export function draftContextFromEmail(email: Email, jmapAccountId?: string): ComposeDraftContext {
   const { htmlBody, textBody } = draftBodies(email);
+  const encrypted = encryptedDraft(email, { htmlBody, textBody });
   return {
     id: email.id,
     jmapAccountId,
@@ -43,6 +55,7 @@ export function draftContextFromEmail(email: Email, jmapAccountId?: string): Com
     // And its classification label.
     labelHeaders: labelSourceHeaders(email.headers),
     signatureAtEnd: draftSignatureAtEnd(email.headers),
+    ...(encrypted ? { encrypted } : {}),
   };
 }
 

@@ -217,6 +217,18 @@ export function ownKeyFor(kind: CryptoKeyRecord['kind'], email: string): CryptoK
   return mine[0];
 }
 
+/**
+ * Your own key to encrypt a draft from this address to; the newest
+ * certificate after a renewal. The public half does, so it may be locked.
+ */
+export function draftKeyFor(kind: CryptoKeyRecord['kind'], email: string): CryptoKeyRecord | undefined {
+  if (kind === 'pgp') return ownKeyFor(kind, email);
+  const mine = keysForEmail(records(), email)
+    .filter((k): k is SmimeCertRecord => k.kind === 'smime' && k.hasPrivate && isRecordCurrent(k))
+    .sort((a, b) => Date.parse(b.notBefore) - Date.parse(a.notBefore));
+  return mine.find((k) => k.canEncrypt) ?? mine[0];
+}
+
 export function ownKeys(kind?: CryptoKeyRecord['kind']): CryptoKeyRecord[] {
   return records().filter((k) => k.hasPrivate && (!kind || k.kind === kind));
 }

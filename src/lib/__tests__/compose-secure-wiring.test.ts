@@ -26,6 +26,30 @@ describe('ComposeScreen sign / encrypt wiring', () => {
   });
 });
 
+describe('drafts of a message marked for encryption', () => {
+  const save = source.slice(source.indexOf('const saveDraftOnce'), source.indexOf('const saveDraft = ('));
+
+  it('saves the encrypted version, never the readable one, and nothing without a key', () => {
+    expect(save.indexOf('if (noSealKey) {')).toBeLessThan(save.indexOf('saveDraftVersion('));
+    expect(save).toMatch(/if \(seal && sealKey\) \{[\s\S]*?version = sealed;/);
+    expect(save).toMatch(/await saveDraftVersion\(\s*version,/);
+    expect(save).toMatch(/\.\.\.\(seal \? \{ encrypt: seal \} : \{\}\),/);
+  });
+
+  it('saves again when Encrypt is switched on or off', () => {
+    expect(source).toMatch(/const sealUnsaved = \(\) => !!draftIdRef\.current && savedSealRef\.current !== seal;/);
+    expect(source).toMatch(/const fromChanged = fromUnsaved\(\) \|\| sealUnsaved\(\);/);
+    expect(source).toMatch(/\bunsentRuns, seal, noSealKey\]\);/);
+  });
+
+  it('decrypts an encrypted draft before the composer opens', () => {
+    const app = fs.readFileSync(path.resolve(__dirname, '../../../App.tsx'), 'utf8');
+    const route = fs.readFileSync(path.resolve(__dirname, '../../screens/ComposeRoute.tsx'), 'utf8');
+    expect(app).toMatch(/screens\/ComposeRoute'\)\.default/);
+    expect(route).toMatch(/if \(!draft\?\.encrypted \|\| opened\) return <ComposeScreen /);
+  });
+});
+
 describe('reader wiring', () => {
   it('shows the decrypted body and the banner', () => {
     expect(reader).toMatch(/const secure = useSecureMessage\(email, jmapAccountId\);/);

@@ -438,6 +438,7 @@
     "bcc_not_sent": "Non envoyé à ces destinataires en CCI : {recipients}",
     "bcc_unconfirmed": "Non confirmé pour ces destinataires en CCI, qui ont peut-être déjà le message : {recipients}",
     "bcc_not_cancelled": "Ces destinataires en CCI reçoivent tout de même le message : {recipients}",
+    "draft_encrypted_note": "Brouillon chiffré. Ouvrez-le dans Bulwark avec votre clé déverrouillée.",
     "secure_unlock_reason": "Votre clé signe ce message.",
     "send_unconfirmed_body": "Le serveur n'a pas confirmé l'envoi. Vérifiez votre dossier Envoyés avant de renvoyer le message. Votre brouillon a été conservé.",
     "send_unconfirmed_title": "Envoi non confirmé",

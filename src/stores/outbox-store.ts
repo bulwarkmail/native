@@ -39,6 +39,8 @@ import { jmapClient } from '../api/jmap-client';
 import {
   patchKeywordsForEmails, setEmailMailboxes, destroyEmails, archiveEmails, unprefixMailboxId,
 } from '../api/email';
+import type { OutgoingEmail } from '../api/email';
+import type { SecureMode } from '../lib/crypto/secure-send';
 import type { KeywordPatch } from '../lib/keyword-patch';
 import { useSettingsStore, type ArchiveMode } from './settings-store';
 import { replyKeywordPatch } from '../lib/reply-mark-read';
@@ -992,6 +994,25 @@ async function afterQueuedSend(login: string, send: QueuedSend, outcome: QueuedS
   }
 }
 
+/** A draft kept on the device, encrypted to the own key for the server. Rejects without a key: the draft stays. */
+async function sealKeptDraft(login: string, outgoing: OutgoingEmail, mode: SecureMode, jmapAccountId?: string): Promise<OutgoingEmail> {
+  const [{ DraftSealer }, { draftKeyFor }, { useLocaleStore }] = await Promise.all([
+    import('../lib/crypto/sealed-draft'), import('../lib/crypto/keyring'), import('./locale-store'),
+  ]);
+  const inLogin = async <T>(work: () => Promise<T>): Promise<T> => {
+    if (!clientServes(login)) throw new Error('Account switched');
+    return work();
+  };
+  const key = draftKeyFor(mode, outgoing.from[0]?.email ?? '');
+  if (!key) throw new Error('No key to encrypt the draft to');
+  const note = useLocaleStore.getState().t('email_composer.draft_encrypted_note', 'Encrypted draft. Open it in Bulwark with your key unlocked.');
+  const { sealed } = await new DraftSealer().seal(outgoing, { key, accountId: jmapAccountId, note }, {
+    fetchBlob: (...args) => inLogin(async () => (await import('../lib/email-export')).fetchBlobBytes(...args)),
+    upload: (...args) => inLogin(async () => (await import('../api/blob')).uploadBytes(...args)),
+  });
+  return sealed;
+}
+
 /** Save the drafts composers kept on the device (lib/compose-rescue) and say where they went. */
 async function saveRescuedDrafts(accountId: string): Promise<void> {
   try {
@@ -1007,8 +1028,10 @@ async function saveRescuedDrafts(accountId: string): Promise<void> {
         if (!clientServes(accountId)) throw new Error('Account switched');
         // Read with the ids of a server that may be gone: the next flush reads it again.
         if (dropsOf(accountId) !== before) throw new Error('The mail server changed');
+        const outgoing = draft.encrypt ? await sealKeptDraft(accountId, draft.outgoing, draft.encrypt, draft.jmapAccountId) : draft.outgoing;
+        if (!clientServes(accountId)) throw new Error('Account switched');
         return saveDraftVersion(
-          draft.outgoing,
+          outgoing,
           draftsMailboxId,
           draft.previousDraftId,
           draft.jmapAccountId,

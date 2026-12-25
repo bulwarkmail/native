@@ -436,6 +436,7 @@
     "bcc_not_sent": "Non inviato a questi destinatari in CCN: {recipients}",
     "bcc_unconfirmed": "Non confermato per questi destinatari in CCN, che potrebbero avere già il messaggio: {recipients}",
     "bcc_not_cancelled": "Questi destinatari in CCN ricevono comunque il messaggio: {recipients}",
+    "draft_encrypted_note": "Bozza cifrata. Aprila in Bulwark con la tua chiave sbloccata.",
     "secure_unlock_reason": "La tua chiave firma questo messaggio.",
     "send_unconfirmed_body": "Il server non ha confermato l'invio. Controlla la cartella Inviati prima di inviare di nuovo. La bozza è stata conservata.",
     "send_unconfirmed_title": "Invio non confermato",

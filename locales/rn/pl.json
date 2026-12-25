@@ -434,6 +434,7 @@
     "bcc_not_sent": "Nie wysłano do tych odbiorców UDW: {recipients}",
     "bcc_unconfirmed": "Brak potwierdzenia dla tych odbiorców UDW, którzy mogą już mieć wiadomość: {recipients}",
     "bcc_not_cancelled": "Ci odbiorcy UDW i tak otrzymają wiadomość: {recipients}",
+    "draft_encrypted_note": "Zaszyfrowana wersja robocza. Otwórz ją w Bulwark z odblokowanym kluczem.",
     "secure_unlock_reason": "Twój klucz podpisuje tę wiadomość.",
     "send_unconfirmed_body": "Serwer nie potwierdził wysłania. Sprawdź folder Wysłane, zanim wyślesz ponownie. Szkic został zachowany.",
     "send_unconfirmed_title": "Wysłanie niepotwierdzone",
