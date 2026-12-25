@@ -4,6 +4,8 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 vi.mock('../jmap-client', () => ({
   jmapClient: {
     accountId: 'acc-1',
+    serverUrl: 'https://mail.example.com',
+    username: 'me@example.com',
     request: vi.fn(),
     getAccountName: vi.fn(() => 'me@example.com'),
     getSharedMailAccounts: vi.fn(() => []),
@@ -35,6 +37,9 @@ import {
   deleteEmail,
   searchEmails,
   sendEmail,
+  emptyMailbox,
+  moveMailboxEmailsToTrash,
+  markMailboxesAsRead,
   MAILBOX_PROPERTIES,
 } from '../email';
 
@@ -672,6 +677,69 @@ describe('email operations', () => {
 
       const call = mockRequest.mock.calls[0][0][0];
       expect(call[1].destroy).toEqual(['e1']);
+    });
+  });
+
+  describe('work on a whole folder', () => {
+    type Call = [string, Record<string, any>, string];
+    const client = jmapClient as unknown as { username: string };
+    const mockMaxInSet = jmapClient.getMaxObjectsInSet as ReturnType<typeof vi.fn>;
+    let folder: string[];
+    let sent: Call[];
+
+    // Two messages a batch; `after` runs once the server has answered a request.
+    const serve = (after: () => void = () => undefined) => {
+      mockRequest.mockImplementation(async (calls: Call[]) => {
+        sent.push(...calls);
+        let ids: string[] = [];
+        const methodResponses = calls.map(([name, args, id]) => {
+          if (name === 'Email/query') {
+            ids = folder.slice(0, args.limit);
+            return [name, { ids }, id];
+          }
+          const done = args.update ? Object.keys(args.update) : ids;
+          folder = folder.filter((m) => !done.includes(m));
+          return [name, args.update ? { updated: Object.fromEntries(done.map((m) => [m, null])) } : { destroyed: done }, id];
+        });
+        after();
+        return { methodResponses };
+      });
+    };
+
+    beforeEach(() => {
+      folder = ['m1', 'm2', 'm3', 'm4', 'm5'];
+      sent = [];
+      client.username = 'me@example.com';
+      mockMaxInSet.mockReturnValue(2);
+    });
+    afterEach(() => {
+      client.username = 'me@example.com';
+      mockMaxInSet.mockReturnValue(500);
+    });
+
+    it('goes on batch by batch while the login stays', async () => {
+      serve();
+      await expect(emptyMailbox('trash')).resolves.toBe(5);
+      expect(folder).toEqual([]);
+    });
+
+    it('stops emptying once another login is active', async () => {
+      serve(() => { client.username = 'other@example.com'; });
+      await expect(emptyMailbox('trash')).rejects.toMatchObject({ name: 'LoginSwitchedError' });
+      expect(folder).toEqual(['m3', 'm4', 'm5']);
+    });
+
+    it('moves nothing to the trash of another login', async () => {
+      serve(() => { client.username = 'other@example.com'; });
+      await expect(moveMailboxEmailsToTrash('box', 'trash')).rejects.toMatchObject({ name: 'LoginSwitchedError' });
+      expect(sent.map(([name]) => name)).toEqual(['Email/query']);
+    });
+
+    it('marks no further folder as read in another login', async () => {
+      folder = ['m1'];
+      serve(() => { if (sent.length === 2) client.username = 'other@example.com'; });
+      await expect(markMailboxesAsRead([{ id: 'a' }, { id: 'b' }])).rejects.toMatchObject({ name: 'LoginSwitchedError' });
+      expect(sent).toHaveLength(2);
     });
   });
 
