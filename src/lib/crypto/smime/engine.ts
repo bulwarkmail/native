@@ -63,11 +63,14 @@ async function pkcs12KDF(password: Uint8Array, salt: Uint8Array, iterations: num
   return result.slice(0, needed);
 }
 
-/** BMPString password with the trailing NUL pair (RFC 7292 §B.1). */
+/** BMPString (UTF-16BE) of a UTF-8 password, with the trailing NUL pair (RFC 7292 §B.1). */
 function passwordToBMP(password: ArrayBuffer): Uint8Array {
-  const p = new Uint8Array(password);
-  const bmp = new Uint8Array(p.length * 2 + 2);
-  for (let i = 0; i < p.length; i++) bmp[i * 2 + 1] = p[i];
+  const text = new TextDecoder().decode(password);
+  const bmp = new Uint8Array(text.length * 2 + 2);
+  for (let i = 0; i < text.length; i++) {
+    bmp[i * 2] = text.charCodeAt(i) >> 8;
+    bmp[i * 2 + 1] = text.charCodeAt(i) & 0xff;
+  }
   return bmp;
 }
 

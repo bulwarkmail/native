@@ -100,6 +100,13 @@ describe.skipIf(!HAVE)('opening .p12 files', () => {
     expect(opened.pkcs8.byteLength).toBeGreaterThan(1000);
   }, 30_000);
 
+  it('reads a SHA-1 + 3DES export whose password has an umlaut', async () => {
+    const p12 = openssl(['pkcs12', '-export', '-in', 'cert.pem', '-inkey', 'key.pem', '-out', 'out.p12', '-passout', 'file:pass.txt',
+      '-keypbe', 'PBE-SHA1-3DES', '-certpbe', 'PBE-SHA1-3DES', '-macalg', 'sha1'], { ...files(), 'pass.txt': 'Schlüssel1' }, 'out.p12');
+    const [opened] = await openPkcs12(p12, 'Schlüssel1');
+    expect(Buffer.from(opened.pkcs8).equals(Buffer.from(cert.pkcs8))).toBe(true);
+  }, 30_000);
+
   it('refuses a wrong password', async () => {
     const p12 = openssl(['pkcs12', '-export', '-in', 'cert.pem', '-inkey', 'key.pem', '-out', 'out.p12', '-passout', 'pass:fixture'], files(), 'out.p12');
     await expect(openPkcs12(p12, 'wrong')).rejects.toBeInstanceOf(Pkcs12PasswordError);
