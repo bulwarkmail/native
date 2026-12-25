@@ -114,7 +114,7 @@ const LATIN1_NAMES = (
 const LEGACY_ENTITIES: Record<string, number> = { amp: 38, lt: 60, gt: 62, quot: 34, AMP: 38, LT: 60, GT: 62, QUOT: 34 };
 LATIN1_NAMES.forEach((name, i) => { LEGACY_ENTITIES[name] = 160 + i; });
 
-/** Named references that need their `;`: the ones mail commonly carries beyond Latin-1. */
+/** Named references that need their `;`: all of HTML 4 beyond Latin-1, and the punctuation ones of HTML 5. */
 const NAMED_ENTITIES: Record<string, number> = {
   ...LEGACY_ENTITIES,
   apos: 39, euro: 0x20ac, ndash: 0x2013, mdash: 0x2014, lsquo: 0x2018, rsquo: 0x2019, sbquo: 0x201a,
@@ -123,9 +123,23 @@ const NAMED_ENTITIES: Record<string, number> = {
   larr: 0x2190, uarr: 0x2191, rarr: 0x2192, darr: 0x2193, harr: 0x2194, rArr: 0x21d2, lArr: 0x21d0,
   minus: 0x2212, ensp: 0x2002, emsp: 0x2003, thinsp: 0x2009, zwnj: 0x200c, zwj: 0x200d, lrm: 0x200e,
   rlm: 0x200f, OElig: 0x152, oelig: 0x153, Scaron: 0x160, scaron: 0x161, Yuml: 0x178, fnof: 0x192,
-  circ: 0x2c6, tilde: 0x2dc, Alpha: 0x391, alpha: 0x3b1, Beta: 0x392, beta: 0x3b2, mu: 0x3bc, pi: 0x3c0,
-  Omega: 0x3a9, omega: 0x3c9, infin: 0x221e, ne: 0x2260, le: 0x2264, ge: 0x2265, asymp: 0x2248,
-  check: 0x2713, star: 0x2606, starf: 0x2605, hearts: 0x2665, loz: 0x25ca, NewLine: 10, Tab: 9,
+  circ: 0x2c6, tilde: 0x2dc,
+  Alpha: 0x391, Beta: 0x392, Gamma: 0x393, Delta: 0x394, Epsilon: 0x395, Zeta: 0x396, Eta: 0x397, Theta: 0x398,
+  Iota: 0x399, Kappa: 0x39a, Lambda: 0x39b, Mu: 0x39c, Nu: 0x39d, Xi: 0x39e, Omicron: 0x39f, Pi: 0x3a0,
+  Rho: 0x3a1, Sigma: 0x3a3, Tau: 0x3a4, Upsilon: 0x3a5, Phi: 0x3a6, Chi: 0x3a7, Psi: 0x3a8, Omega: 0x3a9,
+  alpha: 0x3b1, beta: 0x3b2, gamma: 0x3b3, delta: 0x3b4, epsilon: 0x3b5, zeta: 0x3b6, eta: 0x3b7, theta: 0x3b8,
+  iota: 0x3b9, kappa: 0x3ba, lambda: 0x3bb, mu: 0x3bc, nu: 0x3bd, xi: 0x3be, omicron: 0x3bf, pi: 0x3c0,
+  rho: 0x3c1, sigmaf: 0x3c2, sigma: 0x3c3, tau: 0x3c4, upsilon: 0x3c5, phi: 0x3c6, chi: 0x3c7, psi: 0x3c8,
+  omega: 0x3c9, thetasym: 0x3d1, upsih: 0x3d2, piv: 0x3d6,
+  oline: 0x203e, frasl: 0x2044, image: 0x2111, weierp: 0x2118, real: 0x211c, alefsym: 0x2135, crarr: 0x21b5,
+  uArr: 0x21d1, dArr: 0x21d3, hArr: 0x21d4, forall: 0x2200, part: 0x2202, exist: 0x2203, empty: 0x2205,
+  nabla: 0x2207, isin: 0x2208, notin: 0x2209, ni: 0x220b, prod: 0x220f, sum: 0x2211, lowast: 0x2217,
+  radic: 0x221a, prop: 0x221d, infin: 0x221e, ang: 0x2220, and: 0x2227, or: 0x2228, cap: 0x2229, cup: 0x222a,
+  int: 0x222b, there4: 0x2234, sim: 0x223c, cong: 0x2245, asymp: 0x2248, ne: 0x2260, equiv: 0x2261,
+  le: 0x2264, ge: 0x2265, sub: 0x2282, sup: 0x2283, nsub: 0x2284, sube: 0x2286, supe: 0x2287, oplus: 0x2295,
+  otimes: 0x2297, perp: 0x22a5, sdot: 0x22c5, lceil: 0x2308, rceil: 0x2309, lfloor: 0x230a, rfloor: 0x230b,
+  lang: 0x27e8, rang: 0x27e9, spades: 0x2660, clubs: 0x2663, hearts: 0x2665, diams: 0x2666, loz: 0x25ca,
+  check: 0x2713, star: 0x2606, starf: 0x2605, NewLine: 10, Tab: 9,
   colon: 58, comma: 44, period: 46, sol: 47, bsol: 92, num: 35, dollar: 36, percnt: 37, lpar: 40,
   rpar: 41, ast: 42, plus: 43, equals: 61, quest: 63, commat: 64, lsqb: 91, rsqb: 93, lowbar: 95,
   grave: 96, lcub: 123, rcub: 125, verbar: 124, excl: 33,
@@ -153,7 +167,7 @@ export function decodeCharacterReferences(text: string, attribute = false): stri
     if (hex !== undefined) return codePointText(parseInt(hex, 16));
     if (dec !== undefined) return codePointText(parseInt(dec, 10));
     const withSemicolon = match.endsWith(';');
-    if (withSemicolon && name && NAMED_ENTITIES[name] !== undefined) return String.fromCodePoint(NAMED_ENTITIES[name]);
+    if (withSemicolon && name && Object.prototype.hasOwnProperty.call(NAMED_ENTITIES, name)) return String.fromCodePoint(NAMED_ENTITIES[name]);
     // Without `;` only a legacy name counts, read as the longest one that
     // prefixes the run ("&copy2026" is "©2026"); in a value not when an
     // alphanumeric or `=` follows it ("?a=1&copy=2" stays a query string).

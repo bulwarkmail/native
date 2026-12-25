@@ -11,8 +11,12 @@ const src = fs.readFileSync(path.resolve(__dirname, '..', 'ComposeScreen.tsx'), 
 
 describe('composer draft kept on the device', () => {
   it('keeps a draft the server could not take because of the session or the connection', () => {
-    expect(src).toMatch(/\(isAuthError\(err\) \|\| isTransientNetworkError\(err\)\)\) \{\s+keptOnDeviceRef\.current = true;\s+await rescueDraft\(ownerLoginRef\.current, \{/);
+    expect(src).toMatch(/\(isAuthError\(err\) \|\| isTransientNetworkError\(err\)\)\) \{\s+keptOnDeviceRef\.current = true;\s+try \{\s+await rescueDraft\(ownerLoginRef\.current, \{/);
     expect(src).toMatch(/throw new DraftKeptOnDeviceError\(err\);/);
+  });
+
+  it('reports the failed save when the device did not keep the draft either, and still saves it once the session is back', () => {
+    expect(src).toMatch(/\} catch \(keepErr\) \{(?:(?!keptOnDeviceRef)[^}])*throw err;\s+\}\s+throw new DraftKeptOnDeviceError\(err\);/);
   });
 
   it('closes on Save Draft once the draft is kept, and says where it goes', () => {

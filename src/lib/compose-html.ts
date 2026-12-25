@@ -4,6 +4,7 @@
 
 import { escapeHtml, isInlineImageDataUri, stripDangerousTags } from './email-html';
 import { buildQuoteHeader, type QuoteHeaderLabels } from './quote-header';
+import { decodeCharacterReferences } from './structured-mail/html-parser';
 import type { TimeFormat } from '../stores/settings-store';
 
 export interface ReplyMeta {
@@ -104,7 +105,7 @@ const QUOTE_TOKEN_RE = /\u0003(\d+)\u0004/g;
 const INNERMOST_BLOCKQUOTE_RE = /<blockquote\b[^>]*>((?:(?!<blockquote\b)[\s\S])*?)<\/blockquote>/i;
 
 /**
- * Strip HTML tags and decode common entities for a plain-text fallback body.
+ * Strip HTML tags and decode entities for a plain-text fallback body.
  * Mirrors the webmail's `htmlToPlainText` (DOMParser-based) since we don't
  * have DOMParser in the RN runtime. Links keep their target as `text <href>`
  * so a pasted link survives the text/plain alternative.
@@ -133,8 +134,7 @@ function writeImageAlt(html: string, imageAlt: (alt: string) => string): string 
   // Quoted attribute values may hold a raw `>`.
   return html.replace(/<img\b(?:[^>"']|"[^"]*"|'[^']*')*>/gi, (tag) => {
     const m = tag.match(/\salt\s*=\s*("([^"]*)"|'([^']*)'|([^\s>]+))/i);
-    const alt = (m?.[2] ?? m?.[3] ?? m?.[4] ?? '')
-      .replace(/&quot;/gi, '"').replace(/&#39;/gi, "'").replace(/&lt;/gi, '<').replace(/&gt;/gi, '>').replace(/&amp;/gi, '&')
+    const alt = decodeCharacterReferences(m?.[2] ?? m?.[3] ?? m?.[4] ?? '', true)
       .replace(/\s+/g, ' ')
       .trim();
     if (!alt) return '';
@@ -144,8 +144,9 @@ function writeImageAlt(html: string, imageAlt: (alt: string) => string): string 
 
 function blocksToPlainText(html: string, mailMarkup: boolean): string {
   let s = html;
-  // Drop non-content blocks entirely.
-  s = s.replace(/<(script|style|head|title)\b[^>]*>[\s\S]*?<\/\1>/gi, '');
+  // Drop comments (Outlook's conditional ones hold settings) and non-content
+  // blocks entirely. "<!-->" is a whole comment to the browser.
+  s = s.replace(/<!--(?:-?>|[\s\S]*?-->)|<(script|style|head|title)\b[^>]*>[\s\S]*?<\/\1>/gi, '');
   // Links: "text <href>" unless the text already is the URL (or mailto target).
   s = s.replace(/<a\b([^>]*)>([\s\S]*?)<\/a>/gi, (_full, attrs: string, inner: string) => {
     const hrefMatch = attrs.match(/\shref\s*=\s*("([^"]*)"|'([^']*)'|([^\s>]+))/i);
@@ -153,12 +154,16 @@ function blocksToPlainText(html: string, mailMarkup: boolean): string {
     const text = inner.replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim();
     if (!href) return inner;
     const normalizedHref = href.replace(/^mailto:/i, '');
-    if (!text || text === href || text === normalizedHref) return text || href;
+    // Decoded as an attribute value, where "&copy=2" is a parameter, and
+    // escaped so the passes over tags and text below leave it unchanged.
+    const target = escapeHtml(decodeCharacterReferences(href, true));
+    if (!text || text === href) return target;
+    if (text === normalizedHref) return text;
     // A mention: a mailto: link reading "@Name" is "@Name" in the text part,
     // as the webmail's mention chip writes it (renderText, #1134).
     if (/^mailto:/i.test(href) && text.startsWith('@') && text.length > 1) return text;
     // Angle brackets are restored after the tag strip below.
-    return `${text} \u0001${href}\u0002`;
+    return `${text} \u0001${target}\u0002`;
   });
   // Treat block-level boundaries and <br> as newlines before stripping tags.
   s = s.replace(/<br\s*\/?>/gi, '\n');
@@ -193,15 +198,7 @@ function blocksToPlainText(html: string, mailMarkup: boolean): string {
   }
   s = s.replace(/<[^>]+>/g, '');
   s = s.replace(/\u0001/g, '<').replace(/\u0002/g, '>');
-  // Decode the most common entities; leave the rest as-is.
-  s = s
-    .replace(/&nbsp;/gi, ' ')
-    .replace(/&lt;/gi, '<')
-    .replace(/&gt;/gi, '>')
-    .replace(/&quot;/gi, '"')
-    .replace(/&#39;/gi, "'")
-    .replace(/&#x27;/gi, "'")
-    .replace(/&amp;/gi, '&');
+  s = decodeCharacterReferences(s.replace(/&(?:nbsp|#160|#xa0);/gi, ' '));
   // Collapse runs of >2 newlines and trim trailing whitespace per line, but
   // keep the space that makes "-- " the RFC 3676 signature delimiter, so the
   // text part still marks the signature (webmail lib/html-to-text.ts).

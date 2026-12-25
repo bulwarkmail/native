@@ -40,6 +40,12 @@ describe('htmlToReadableText', () => {
     expect(htmlToReadableText(html)).toBe('Fish & chips €5\n\nNext deal (https://ex.com/?a=1&b=2)\n\n• one\n• two');
   });
 
+  it('keeps currency signs, quotes, dashes and other characters written as entities', () => {
+    expect(htmlToReadableText('<p>Don&rsquo;t pay &euro;5 &ndash; 3&times;4 &ldquo;ok&rdquo; &copy; 20&deg;&hellip; &sigma;&Delta;</p>'))
+      .toBe('Don’t pay €5 – 3×4 “ok” © 20°… σΔ');
+    expect(htmlToReadableText('<img src="x.png" alt="Tom&rsquo;s caf&eacute;">')).toBe('[Tom’s café]');
+  });
+
   it('keeps preformatted text and marks quotes', () => {
     expect(htmlToReadableText('<pre>a  b\n  c</pre>')).toBe('a  b\n  c');
     expect(htmlToReadableText('<p>On Monday Bob wrote:</p><blockquote>hi</blockquote>')).toBe('On Monday Bob wrote:\n\n> hi');

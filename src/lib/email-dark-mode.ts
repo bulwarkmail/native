@@ -86,6 +86,12 @@ export interface EmailDarkModeOptions {
    */
   remoteContentAllowed?: boolean;
   canvas?: Rgba;
+  /**
+   * The mail has dark styles of its own and they are on. Dark fills right on
+   * its page are then its dark page, and stay one colour with the dark tables
+   * inside them.
+   */
+  ownDarkStyles?: boolean;
 }
 
 /** What EMAIL_DARK_MODE_LIB evaluates to. */
@@ -1128,16 +1134,35 @@ export function buildEmailDarkModeScript(options: EmailDarkModeOptions = {}): st
   const opts = JSON.stringify({
     remoteContentAllowed: !!options.remoteContentAllowed,
     canvas: options.canvas ?? emailDarkCanvas(),
+    ownDarkStyles: !!options.ownDarkStyles,
   });
   return `
 (function () {
   ${PAGE_DOM_SOURCE}
   if (!pagePart(document, 'body') || !pageOnce(document, 'darkRecolor')) return;
+  var engine = null;
   try {
-    (${EMAIL_DARK_MODE_LIB})().apply(document, ${opts});
+    engine = (${EMAIL_DARK_MODE_LIB})();
+    engine.apply(document, ${opts});
   } catch (e) {
     pagePart(document, 'documentElement').classList.remove('${DARK_PENDING_CLASS}');
   }
+  // Copied text takes the mail's own colours, not the dark ones, or a paste
+  // into a reply is light grey for a reader in light mode. The WebView copies
+  // right after the listener returns; the dark colours come back before the
+  // next paint, not in a microtask, which would run before the copy.
+  var copying = false;
+  try {
+    pageCall(document, 'addEventListener', ['copy', function () {
+      if (!engine || copying) return;
+      copying = true;
+      var restore = engine.showAsSent(document);
+      requestAnimationFrame(function () {
+        copying = false;
+        restore();
+      });
+    }, true]);
+  } catch (e) {}
   var report = pageGlobal(window, '__rnReport');
   if (typeof report === 'function') setTimeout(report, 0);
 })();

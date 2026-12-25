@@ -41,6 +41,7 @@ describe('parseHtmlDocument', () => {
     expect(link.getAttribute('title')).toBe('"Müller"');
     expect(link.textContent).toBe('Café €5 \u{1F600} ©2026 &unknown;');
     expect(decodeCharacterReferences('&#128;&#0;')).toBe('€�');
+    expect(decodeCharacterReferences('&constructor; &toString; &nosuch;')).toBe('&constructor; &toString; &nosuch;');
   });
 
   it('keeps the first of repeated attributes and matches names case-insensitively', () => {

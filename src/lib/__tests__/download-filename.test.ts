@@ -56,6 +56,15 @@ describe('attachmentDownloadFilename', () => {
     expect(name).toContain('2026-05-22');
   });
 
+  it('keeps the extension of a name that has to be shortened', () => {
+    const long = { name: `${'Quarterly report '.repeat(15)}final.docx` };
+    for (const email of [SAMPLE, null]) {
+      const name = attachmentDownloadFilename(email, long);
+      expect(name.length).toBeLessThanOrEqual(200);
+      expect(name).toMatch(/^Quarterly report .*\.docx$/);
+    }
+  });
+
   it('falls back to the raw name when no email is provided', () => {
     const name = attachmentDownloadFilename(null, attachment);
     expect(name).toBe('Rechnung 2026.pdf');

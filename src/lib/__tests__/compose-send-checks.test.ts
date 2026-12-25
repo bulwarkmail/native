@@ -17,7 +17,16 @@ describe('findAttachmentKeyword', () => {
   it('matches whole words only, ignoring case and blanks', () => {
     expect(findAttachmentKeyword('See the ATTACHED file', ['', 'attached'])).toBe('attached');
     expect(findAttachmentKeyword('The detached house', ['attach', 'tached'])).toBeUndefined();
-    expect(findAttachmentKeyword('price (c++)', ['c++'])).toBeUndefined();
+    expect(findAttachmentKeyword('price (c++)', ['c++'])).toBe('c++');
+  });
+
+  it('finds keywords in other scripts and with accented ends', () => {
+    expect(findAttachmentKeyword('Документ во вложении.', ['во вложении'])).toBe('во вложении');
+    expect(findAttachmentKeyword('Skatiet pielikumā, lūdzu', ['pielikumā'])).toBe('pielikumā');
+    expect(findAttachmentKeyword('資料を添付します', ['添付'])).toBe('添付');
+    expect(findAttachmentKeyword('请查看附件。', ['附件'])).toBe('附件');
+    expect(findAttachmentKeyword('파일을 첨부합니다', ['첨부'])).toBe('첨부');
+    expect(findAttachmentKeyword('Das ist unverhältnismäßig', ['mäßig'])).toBeUndefined();
   });
 });
 

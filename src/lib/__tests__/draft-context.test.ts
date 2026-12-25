@@ -34,6 +34,21 @@ describe('draft-context', () => {
     expect(draftBodies(both)).toEqual({ htmlBody: '<p>hello</p>', textBody: 'hello' });
   });
 
+  it('keeps the text after a picture or file in the draft', () => {
+    const text = [{ partId: '1', type: 'text/plain' }, { partId: '2', type: 'image/png' }, { partId: '3', type: 'text/plain' }];
+    expect(draftBodies({
+      textBody: text,
+      htmlBody: text,
+      bodyValues: { '1': { value: 'above\n' }, '3': { value: 'below' } },
+    })).toEqual({ htmlBody: undefined, textBody: 'above\nbelow' });
+    const html = [{ partId: '1', type: 'text/html' }, { partId: '2', type: 'application/pdf' }, { partId: '3', type: 'text/html' }];
+    expect(draftBodies({
+      textBody: html,
+      htmlBody: html,
+      bodyValues: { '1': { value: '<p>above</p>' }, '3': { value: '<p>below</p>' } },
+    })).toEqual({ htmlBody: '<p>above</p><p>below</p>', textBody: undefined });
+  });
+
   it('carries recipients, threading headers and attachments into the route param', () => {
     const ctx = draftContextFromEmail({ ...base, attachments: [{ blobId: 'b', name: 'f', type: 'text/plain', size: 1 }] } as Email, 'acc');
     expect(ctx).toMatchObject({

@@ -3,7 +3,7 @@
 import type {
   ContactCard, ContactEmail, ContactPhone, ContactAddress, ContactOrganization,
   ContactAnniversary, ContactNote, ContactOnlineService, ContactPersonalInfo, ContactNickname,
-  AddressComponent,
+  AddressComponent, NameComponent,
 } from '../api/types';
 import {
   partialDateToString, stringToPartialDate, deriveFullName, getCustomFullName,
@@ -354,6 +354,15 @@ const ADDRESS_FIELDS: Array<{ field: 'street' | 'locality' | 'region' | 'postcod
 ];
 
 /**
+ * A removed part leaves its separator behind: keep one between two parts and
+ * none at either end.
+ */
+function withoutStraySeparators<C extends { kind: string }>(components: C[]): C[] {
+  return components.filter((c, i) => c.kind !== 'separator'
+    || (i > 0 && i < components.length - 1 && components[i + 1].kind !== 'separator'));
+}
+
+/**
  * An edited address's components. A field the user left alone keeps the
  * card's components for it, and so do the parts the form has no field for
  * (apartment, floor, PO box); a changed field replaces its own, in place.
@@ -377,10 +386,50 @@ function addressComponentsToSave(
     }
     out.splice(at < 0 ? out.length : at, 0, { kind, value: row[field].trim() });
   });
-  // A removed part leaves its separator behind: keep one between two parts
-  // and none at either end.
-  return out.filter((c, i) => c.kind !== 'separator'
-    || (i > 0 && i < out.length - 1 && out[i + 1].kind !== 'separator'));
+  return withoutStraySeparators(out);
+}
+
+// The name fields of the form, in display order, each with the component kinds
+// it reads and the kind it writes. The kinds without a field are listed where
+// they stand in the name.
+const NAME_PARTS: Array<{ field?: 'prefix' | 'given' | 'middle' | 'surname' | 'suffix'; shows: string[]; kind: string }> = [
+  { field: 'prefix', shows: ['title', 'prefix'], kind: 'title' },
+  { field: 'given', shows: ['given'], kind: 'given' },
+  { field: 'middle', shows: ['given2', 'additional', 'middle'], kind: 'given2' },
+  { field: 'surname', shows: ['surname'], kind: 'surname' },
+  { shows: ['surname2'], kind: 'surname2' },
+  { field: 'suffix', shows: ['generation', 'suffix'], kind: 'generation' },
+  { shows: ['credential'], kind: 'credential' },
+];
+
+/**
+ * An edited name's components. A field shows the first component of its kind,
+ * so a changed field replaces, adds or removes only that one; a second middle
+ * name or surname and the credentials stay.
+ */
+function nameComponentsToSave(
+  form: FormState,
+  before: FormState | undefined,
+  previous: NameComponent[] | undefined,
+): NameComponent[] {
+  const kept = before && previous && previous.length > 0;
+  const out: NameComponent[] = kept ? [...previous] : [];
+  NAME_PARTS.forEach(({ field, shows, kind }, i) => {
+    if (!field || (kept && before[field] === form[field])) return;
+    const value = form[field].trim();
+    const at = out.findIndex((c) => shows.includes(c.kind));
+    if (at >= 0) {
+      out.splice(at, 1, ...(value ? [{ kind: out[at].kind, value }] : []));
+      return;
+    }
+    if (!value) return;
+    // A part the name didn't have goes after the last part that precedes it.
+    const earlier = NAME_PARTS.slice(0, i).flatMap((p) => p.shows);
+    let after = out.length - 1;
+    while (after >= 0 && !earlier.includes(out[after].kind)) after--;
+    out.splice(after + 1, 0, { kind, value });
+  });
+  return withoutStraySeparators(out);
 }
 
 /**
@@ -407,14 +456,12 @@ export function formToPatch(
 
   // Organization cards carry no personal name components; the org name goes
   // into `name.full` below. A group name lives in `given`.
-  const components: Array<{ kind: string; value: string }> = [];
-  if (!form.isOrg) {
-    if (form.prefix.trim()) components.push({ kind: 'title', value: form.prefix.trim() });
-    if (form.given.trim()) components.push({ kind: 'given', value: form.given.trim() });
-    if (form.middle.trim()) components.push({ kind: 'given2', value: form.middle.trim() });
-    if (form.surname.trim()) components.push({ kind: 'surname', value: form.surname.trim() });
-    if (form.suffix.trim()) components.push({ kind: 'generation', value: form.suffix.trim() });
-  }
+  const storedName = form.isOrg ? undefined : existing?.name;
+  const components = form.isOrg ? [] : nameComponentsToSave(form, initial, storedName?.components);
+  // Stored components keep their order, so also what the card says about it.
+  const ordering = storedName?.components?.length
+    ? compact({ isOrdered: storedName.isOrdered, defaultSeparator: storedName.defaultSeparator })
+    : { isOrdered: true };
 
   // Always send `name.full`: the vCard FN is built from it and is mandatory
   // (#430). Without personal name components, carry the organization name
@@ -428,7 +475,7 @@ export function formToPatch(
     initial && existing?.name && same(nameFields(form), nameFields(initial))
       ? { ...existing.name, ...(full ? { full } : {}) }
       : components.length > 0 || full
-        ? { ...(components.length > 0 ? { components, isOrdered: true } : {}), ...(full ? { full } : {}) }
+        ? { ...(components.length > 0 ? { components, ...ordering } : {}), ...(full ? { full } : {}) }
         : undefined;
 
   const nicknames = entriesToSave<NicknameDraft, ContactNickname>(

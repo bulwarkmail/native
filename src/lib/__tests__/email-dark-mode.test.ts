@@ -501,6 +501,38 @@ describe('buildEmailDarkModeScript', () => {
     expect(greyOn(mocha)).not.toBe(greyOn(SURFACE));
   });
 
+  it("keeps the dark page of a mail with its own dark styles as sent", () => {
+    const canvas = c('rgb(20, 20, 20)');
+    const page = (ownDarkStyles: boolean) => {
+      const doc = makeDoc([el('TABLE', { backgroundColor: 'rgb(30, 30, 30)' }, 'page')], { htmlBg: 'rgba(0, 0, 0, 0)', bodyBg: 'rgba(0, 0, 0, 0)' });
+      inject(buildEmailDarkModeScript({ canvas, ownDarkStyles }), doc);
+      return doc.byId('page').style.getPropertyValue('background-color') || 'as sent';
+    };
+    expect(page(true)).toBe('as sent');
+    expect(page(false)).not.toBe('as sent');
+  });
+
+  it("shows the mail's own colours while text is copied, then the dark ones again", () => {
+    const doc = makeDoc([el('P', { color: hex('#222') }, 'p')]);
+    const listeners: Array<() => void> = [];
+    const frames: Array<() => void> = [];
+    Object.assign(doc, { addEventListener: (type: string, fn: () => void) => { if (type === 'copy') listeners.push(fn); } });
+    vi.stubGlobal('requestAnimationFrame', (fn: () => void) => frames.push(fn));
+    try {
+      inject(buildEmailDarkModeScript({ canvas: SURFACE }), doc);
+      const color = () => doc.byId('p').style.getPropertyValue('color');
+      const dark = color();
+      expect(dark).not.toBe('');
+      expect(listeners).toHaveLength(1);
+      listeners[0]();
+      expect(color()).toBe('');
+      frames.forEach((fn) => fn());
+      expect(color()).toBe(dark);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it('runs the pass on the page once, however often the view injects it', () => {
     const doc = makeDoc([el('TD', { backgroundColor: GREY_PAGE }, 'a')]);
     const script = buildEmailDarkModeScript({ remoteContentAllowed: false, canvas: SURFACE });
@@ -605,7 +637,7 @@ describe('the mail canvas in every dark theme', () => {
     expect(view).toMatch(/isDark: renderAsDark,\r?\n\s*darkCanvas,\r?\n/);
     expect(view).toMatch(/shouldBlock, cidMap, renderAsDark, darkCanvas,\r?\n\s*messageSpacing,/);
     expect(view).toMatch(/\[prepared\.isHtml, prepared\.recolorDark, shouldBlock, darkCanvas, quoteLabels,/);
-    expect(view).toMatch(/buildEmailDarkModeScript\(\{ remoteContentAllowed: !shouldBlock, canvas: emailDarkCanvas\(darkCanvas\) \}\)/);
+    expect(view).toMatch(/buildEmailDarkModeScript\(\{ remoteContentAllowed: !shouldBlock, canvas: emailDarkCanvas\(darkCanvas\), ownDarkStyles: prepared\.hasNativeDark \}\)/);
     expect(view).toMatch(/const darkSurface = prepared\.recolorDark \? \{ backgroundColor: emailDarkCanvasColor\(darkCanvas\) \} : undefined;/);
     expect(view).toMatch(/<View style=\{\[styles\.webContainer, containerSize, darkSurface\]\}>/);
   });

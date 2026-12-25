@@ -11,7 +11,7 @@
  */
 
 import type { Email } from '../api/types';
-import { decodeEntities } from './verification-code';
+import { decodeCharacterReferences } from './structured-mail/html-parser';
 
 export interface SnippetSegment {
   text: string;
@@ -38,13 +38,13 @@ export function parseSearchSnippet(snippet: string): SnippetSegment[] {
   let match: RegExpExecArray | null;
   while ((match = re.exec(snippet)) !== null) {
     if (match.index > last) {
-      segments.push({ text: decodeEntities(snippet.slice(last, match.index)), marked });
+      segments.push({ text: decodeCharacterReferences(snippet.slice(last, match.index)), marked });
     }
     marked = match[0] === '<mark>';
     last = match.index + match[0].length;
   }
   if (last < snippet.length) {
-    segments.push({ text: decodeEntities(snippet.slice(last)), marked });
+    segments.push({ text: decodeCharacterReferences(snippet.slice(last)), marked });
   }
   return segments;
 }
