@@ -464,6 +464,27 @@ describe('email-store', () => {
       useEmailStore.setState({ searchQuery: '' });
     });
 
+    it('drops a page that no longer follows the list a refresh has cut back', async () => {
+      useEmailStore.setState({
+        currentMailboxId: 'mb-1',
+        filters: { isUnread: true },
+        emails: [{ id: 'e1' } as any, { id: 'e2' } as any],
+        totalEmails: 3,
+        loading: false,
+      });
+      let answer!: (page: unknown) => void;
+      mockQueryEmailPage.mockReturnValueOnce(new Promise((resolve) => { answer = resolve; }));
+      const more = useEmailStore.getState().loadMoreEmails();
+      await vi.waitFor(() => expect(mockQueryEmailPage).toHaveBeenCalledTimes(1));
+      mockQueryEmailPage.mockResolvedValueOnce({ ids: ['new'], total: 4, list: [{ id: 'new' }], threads: [] });
+      await useEmailStore.getState().refreshEmails();
+      answer({ ids: ['e3'], total: 4, list: [{ id: 'e3' }], threads: [] });
+      await more;
+
+      expect(useEmailStore.getState().emails.map((e) => e.id)).toEqual(['new']);
+      expect(useEmailStore.getState().loading).toBe(false);
+    });
+
     it("leaves the loading flag to a list load that took it over", async () => {
       useEmailStore.setState({ currentMailboxId: 'mb-1', emails: [{ id: 'e1' } as any], totalEmails: 2, loading: false });
       let answer!: (page: unknown) => void;

@@ -1466,12 +1466,17 @@ export const useEmailStore = create<EmailState>()(
     loadMoreOwner = mine;
     set({ loading: true });
     // The answer belongs to another list now (account, folder, search or
-    // filters changed meanwhile): drop it, and give `loading` back unless a
-    // list load took it over (webmail fa7c58ca0, c1d4edb80).
+    // filters changed, or a refresh cut the list back meanwhile): drop it, and
+    // give `loading` back unless a list load took it over (webmail fa7c58ca0,
+    // c1d4edb80).
     const stale = () => {
       const now = get();
       return now.activeAccountId !== activeAccountId || now.currentMailboxId !== currentMailboxId
-        || now.searchQuery !== searchQuery || now.filters !== filters;
+        || now.searchQuery !== searchQuery || now.filters !== filters
+        // A refresh answered first and left fewer rows than this page starts
+        // after: added now, the page would leave a gap before it.
+        || (loadMoreOwner !== mine
+          && now.emails.filter((e) => !now.retainedIds.includes(rowKeyOf(e))).length < position);
     };
     const release = () => {
       if (loadMoreOwner !== mine) return;
