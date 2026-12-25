@@ -435,6 +435,7 @@
     "bcc_unconfirmed": "Neconfirmat pentru acești destinatari Bcc, care poate au deja mesajul: {recipients}",
     "bcc_not_cancelled": "Acești destinatari Bcc primesc totuși mesajul: {recipients}",
     "draft_encrypted_note": "Ciornă criptată. Deschideți-o în Bulwark cu cheia deblocată.",
+    "readable_draft_left": "O versiune anterioară a acestei ciorne este încă în Ciorne, necriptată. Ștergeți-o de acolo.",
     "secure_unlock_reason": "Cheia dvs. semnează acest mesaj.",
     "send_unconfirmed_body": "Serverul nu a confirmat trimiterea. Verificați folderul Trimise înainte de a trimite din nou. Ciorna dvs. a fost păstrată.",
     "send_unconfirmed_title": "Trimitere neconfirmată",

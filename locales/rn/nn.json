@@ -410,6 +410,7 @@
     "bcc_unconfirmed": "Ikkje stadfesta for desse blindkopimottakarane, som kanskje alt har meldinga: {recipients}",
     "bcc_not_cancelled": "Desse blindkopimottakarane får meldinga likevel: {recipients}",
     "draft_encrypted_note": "Kryptert utkast. Opne det i Bulwark med nøkkelen din låst opp.",
+    "readable_draft_left": "Ein tidlegare versjon av dette utkastet ligg framleis i Utkast, ukryptert. Slett han der.",
     "secure_unlock_reason": "Nøkkelen din signerer denne meldinga.",
     "send_now": "Send no",
     "send_timeout_body": "Meldinga kan allereie vere send. Sjekk Sendt-mappa før du sender ho på nytt.",

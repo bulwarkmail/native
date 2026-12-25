@@ -2366,6 +2366,8 @@ export interface SavedDraftVersion {
    * Empty when the server did not answer the read-back.
    */
   attachments: Attachment[];
+  /** The version before could not be deleted and is still in Drafts. */
+  previousLeft?: true;
 }
 
 const DRAFT_PART_BODY_PROPERTIES = ['partId', 'blobId', 'size', 'name', 'type', 'cid', 'disposition'];
@@ -2430,6 +2432,7 @@ export async function saveDraftVersion(
       await destroyEmails([previousDraftId], previousAccountId);
     } catch (err) {
       console.warn('[email] failed to destroy previous draft version:', err);
+      return { id, attachments, previousLeft: true };
     }
   }
   return { id, attachments };

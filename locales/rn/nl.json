@@ -435,6 +435,7 @@
     "bcc_unconfirmed": "Niet bevestigd voor deze Bcc-ontvangers, die het bericht misschien al hebben: {recipients}",
     "bcc_not_cancelled": "Deze Bcc-ontvangers krijgen het bericht toch: {recipients}",
     "draft_encrypted_note": "Versleuteld concept. Open het in Bulwark met je sleutel ontgrendeld.",
+    "readable_draft_left": "Een eerdere versie van dit concept staat nog onversleuteld in Concepten. Verwijder die daar.",
     "secure_unlock_reason": "Je sleutel ondertekent dit bericht.",
     "send_unconfirmed_body": "De server heeft het verzenden niet bevestigd. Controleer je map Verzonden voordat je opnieuw verzendt. Je concept is bewaard.",
     "send_unconfirmed_title": "Verzenden niet bevestigd",

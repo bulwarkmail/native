@@ -33,7 +33,7 @@ describe('drafts of a message marked for encryption', () => {
     expect(save.indexOf('if (noSealKey) {')).toBeLessThan(save.indexOf('saveDraftVersion('));
     expect(save).toMatch(/if \(seal && sealKey\) \{[\s\S]*?version = sealed;/);
     expect(save).toMatch(/await saveDraftVersion\(\s*version,/);
-    expect(save).toMatch(/\.\.\.\(seal \? \{ encrypt: seal \} : \{\}\),/);
+    expect(save).toMatch(/\.\.\.\(latestSealRef\.current \? \{ encrypt: latestSealRef\.current \} : \{\}\),/);
   });
 
   it('saves again when Encrypt is switched on or off', () => {

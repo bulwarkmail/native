@@ -115,6 +115,7 @@ import { DraftSealer, type SealDeps } from '../lib/crypto/sealed-draft';
 import { keyringAccess } from '../components/email/use-secure-message';
 import { prepareSecureSend, resolveRecipientKeys, SecureSendError, type SecureChoice, type SecureSend } from '../lib/crypto/compose-secure';
 import { missedBccNotice } from '../lib/bcc-copy-actions';
+import { removeReadableDraft } from '../lib/readable-draft';
 import type { SecureMode } from '../lib/crypto/secure-send';
 import { useCryptoKeysStore, type CryptoKeyRecord } from '../stores/crypto-keys-store';
 import { fetchBlobBytes } from '../lib/email-export';
@@ -2018,6 +2019,9 @@ export default function ComposeScreen({ route, navigation }: Props) {
       // Answered by the server before: it is saved again on this one.
       if (!sameServer()) throw new Error('The mail server changed');
       const id = saved.id;
+      if (seal && !savedSealRef.current && !loginMoved()) {
+        void removeReadableDraft(saved, draftIdRef.current ?? undefined, draftAccountRef.current);
+      }
       draftIdRef.current = id;
       draftAccountRef.current = saveIn.accountId;
       // The previous version and its part blobs are gone: point every
@@ -2057,7 +2061,8 @@ export default function ComposeScreen({ route, navigation }: Props) {
             id: composeIdRef.current,
             savedAt: Date.now(),
             outgoing,
-            ...(seal ? { encrypt: seal } : {}),
+            // As it is marked now: the save may have started before.
+            ...(latestSealRef.current ? { encrypt: latestSealRef.current } : {}),
             draftsMailboxId: sameServer() ? saveIn.draftsMailboxId : undefined,
             jmapAccountId: sameServer() ? saveIn.accountId : undefined,
             previousDraftId: draftIdRef.current ?? undefined,

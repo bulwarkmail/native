@@ -431,6 +431,7 @@
     "bcc_unconfirmed": "Nincs megerősítve ezeknél a titkos másolatot kapó címzetteknél, akik talán már megkapták az üzenetet: {recipients}",
     "bcc_not_cancelled": "Ezek a titkos másolatot kapó címzettek így is megkapják az üzenetet: {recipients}",
     "draft_encrypted_note": "Titkosított piszkozat. Nyisd meg a Bulwarkban feloldott kulccsal.",
+    "readable_draft_left": "A piszkozat egy korábbi változata még titkosítatlanul a Piszkozatokban van. Töröld ott.",
     "secure_unlock_reason": "A kulcsod írja alá ezt az üzenetet.",
     "send_unconfirmed_body": "A szerver nem erősítette meg a küldést. Mielőtt újra elküldöd, nézd meg az Elküldött mappát. A piszkozatot megtartottuk.",
     "send_unconfirmed_title": "A küldés nincs megerősítve",

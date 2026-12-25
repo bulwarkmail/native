@@ -1031,13 +1031,18 @@ async function saveRescuedDrafts(accountId: string): Promise<void> {
         if (dropsOf(accountId) !== before) throw new Error('The mail server changed');
         const outgoing = draft.encrypt ? await sealKeptDraft(accountId, draft.outgoing, draft.encrypt, draft.jmapAccountId) : draft.outgoing;
         if (!clientServes(accountId)) throw new Error('Account switched');
-        return saveDraftVersion(
+        const saved = await saveDraftVersion(
           outgoing,
           draftsMailboxId,
           draft.previousDraftId,
           draft.jmapAccountId,
           draft.previousDraftAccountId,
         );
+        if (draft.encrypt && saved.previousLeft && clientServes(accountId)) {
+          const { removeReadableDraft } = await import('../lib/readable-draft');
+          await removeReadableDraft(saved, draft.previousDraftId, draft.previousDraftAccountId);
+        }
+        return saved;
       },
       saved: () => {
         void (async () => {

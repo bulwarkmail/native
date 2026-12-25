@@ -433,6 +433,7 @@
     "bcc_unconfirmed": "다음 숨은 참조 수신자에게 보냈는지 확인되지 않았어요. 이미 받았을 수도 있어요: {recipients}",
     "bcc_not_cancelled": "다음 숨은 참조 수신자에게는 메시지가 그대로 전송돼요: {recipients}",
     "draft_encrypted_note": "암호화된 임시 보관 메일이에요. 키 잠금을 해제하고 Bulwark에서 열어 주세요.",
+    "readable_draft_left": "이 임시 보관 메일의 이전 버전이 암호화되지 않은 채 임시 보관함에 남아 있어요. 거기에서 삭제해 주세요.",
     "secure_unlock_reason": "내 키로 이 메시지에 서명해요.",
     "send_unconfirmed_body": "서버에서 전송을 확인하지 않았어요. 다시 보내기 전에 보낸편지함을 확인해 주세요. 임시 저장한 메일은 그대로 남아 있어요.",
     "send_unconfirmed_title": "전송이 확인되지 않음",

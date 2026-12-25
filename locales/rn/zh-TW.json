@@ -434,6 +434,7 @@
     "bcc_unconfirmed": "以下密件副本收件者的傳送未獲確認，他們可能已收到郵件：{recipients}",
     "bcc_not_cancelled": "以下密件副本收件者仍會收到郵件：{recipients}",
     "draft_encrypted_note": "已加密的草稿。請解鎖您的金鑰後在 Bulwark 中開啟。",
+    "readable_draft_left": "此草稿的較早版本仍在草稿匣中，且未加密。請在該處刪除。",
     "secure_unlock_reason": "您的金鑰會為這封郵件簽章。",
     "send_unconfirmed_body": "伺服器未確認已寄出。再次寄送前，請先檢查「寄件備份」信件匣。您的草稿已保留。",
     "send_unconfirmed_title": "未確認寄出",

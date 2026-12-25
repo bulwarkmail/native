@@ -441,6 +441,7 @@
     "bcc_unconfirmed": "Sin confirmar para estos destinatarios en CCO, que quizá ya tengan el mensaje: {recipients}",
     "bcc_not_cancelled": "Estos destinatarios en CCO reciben el mensaje de todos modos: {recipients}",
     "draft_encrypted_note": "Borrador cifrado. Ábrelo en Bulwark con tu clave desbloqueada.",
+    "readable_draft_left": "Una versión anterior de este borrador sigue en Borradores, sin cifrar. Elimínala allí.",
     "secure_unlock_reason": "Tu clave firma este mensaje.",
     "send_unconfirmed_body": "El servidor no confirmó el envío. Revisa tu carpeta Enviados antes de volver a enviarlo. Tu borrador se ha conservado.",
     "send_unconfirmed_title": "Envío no confirmado",

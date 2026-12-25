@@ -434,6 +434,7 @@
     "bcc_unconfirmed": "Nepotvrdené pre týchto príjemcov v skrytej kópii, ktorí už správu možno majú: {recipients}",
     "bcc_not_cancelled": "Títo príjemcovia v skrytej kópii správu napriek tomu dostanú: {recipients}",
     "draft_encrypted_note": "Zašifrovaný koncept. Otvorte ho v Bulwarku s odomknutým kľúčom.",
+    "readable_draft_left": "Staršia verzia tohto konceptu je stále v Konceptoch, nezašifrovaná. Odstráňte ju tam.",
     "secure_unlock_reason": "Váš kľúč podpíše túto správu.",
     "send_unconfirmed_body": "Server nepotvrdil odoslanie. Pred opätovným odoslaním skontrolujte priečinok Odoslané. Koncept zostal zachovaný.",
     "send_unconfirmed_title": "Odoslanie nebolo potvrdené",

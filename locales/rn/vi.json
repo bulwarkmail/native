@@ -400,6 +400,7 @@
     "bcc_unconfirmed": "Chưa xác nhận với những người nhận Bcc này, có thể họ đã nhận được thư: {recipients}",
     "bcc_not_cancelled": "Những người nhận Bcc này vẫn nhận được thư: {recipients}",
     "draft_encrypted_note": "Thư nháp được mã hóa. Hãy mở trong Bulwark khi khóa của bạn đã được mở.",
+    "readable_draft_left": "Một phiên bản trước của thư nháp này vẫn còn trong Thư nháp, chưa được mã hóa. Hãy xóa ở đó.",
     "secure_unlock_reason": "Khóa của bạn ký thư này.",
     "send_now": "Gửi ngay",
     "send_timeout_body": "Thư có thể đã được gửi đi. Hãy kiểm tra thư mục Đã gửi trước khi gửi lại.",

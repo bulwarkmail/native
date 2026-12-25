@@ -438,6 +438,7 @@
     "bcc_unconfirmed": "Não confirmado para estes destinatários em Cco, que talvez já tenham a mensagem: {recipients}",
     "bcc_not_cancelled": "Estes destinatários em Cco recebem a mensagem mesmo assim: {recipients}",
     "draft_encrypted_note": "Rascunho criptografado. Abra-o no Bulwark com sua chave desbloqueada.",
+    "readable_draft_left": "Uma versão anterior deste rascunho ainda está em Rascunhos, sem criptografia. Exclua-a lá.",
     "secure_unlock_reason": "Sua chave assina esta mensagem.",
     "send_unconfirmed_body": "O servidor não confirmou o envio. Verifique a pasta Enviados antes de enviar de novo. Seu rascunho foi mantido.",
     "send_unconfirmed_title": "Envio não confirmado",

@@ -436,6 +436,7 @@
     "bcc_unconfirmed": "Şu Bcc alıcılar için onaylanmadı, ileti onlara ulaşmış olabilir: {recipients}",
     "bcc_not_cancelled": "Şu Bcc alıcılar iletiyi yine de alır: {recipients}",
     "draft_encrypted_note": "Şifreli taslak. Anahtarınızın kilidi açıkken Bulwark'ta açın.",
+    "readable_draft_left": "Bu taslağın önceki bir sürümü hâlâ şifrelenmemiş olarak Taslaklar klasöründe. Oradan silin.",
     "secure_unlock_reason": "Anahtarınız bu iletiyi imzalar.",
     "send_unconfirmed_body": "Sunucu gönderimi onaylamadı. Tekrar göndermeden önce Gönderilenler klasörünüzü kontrol edin. Taslağınız saklandı.",
     "send_unconfirmed_title": "Gönderim onaylanmadı",
