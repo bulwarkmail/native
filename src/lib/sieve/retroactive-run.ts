@@ -4,6 +4,7 @@
 // changes go out as Email/set patches.
 import { jmapClient } from '../../api/jmap-client';
 import { keywordPointer, mailboxPointer } from '../../api/patch-pointer';
+import { stayInLogin } from '../login-guard';
 import type { FilterRule } from './types';
 import {
   planRetroactive, retroactiveSupport, retroProperties, retroQueryFilter, toRetroMessage,
@@ -76,22 +77,35 @@ function stepPatch(step: RetroStep): Record<string, unknown> {
   }
 }
 
-/** Carries out the plan's steps in order, in Email/set calls of at most maxObjectsInSet. */
+/**
+ * Carries out the plan's steps in order, in Email/set calls of at most
+ * maxObjectsInSet. A message deleted meanwhile is skipped. One the server
+ * refuses is left out of the later steps (a refused copy must not end in the
+ * Trash) and doesn't stop the others: the refusal is thrown at the end.
+ */
 export async function executeRetroPlan(
   plan: RetroPlan, accountId: string = jmapClient.accountId, send: Request = request(),
 ): Promise<void> {
   const size = Math.max(1, jmapClient.getMaxObjectsInSet());
+  const stay = stayInLogin(jmapClient);
+  let refused: Record<string, unknown> | undefined;
+  const left = new Set<string>();
   for (const step of plan.steps) {
     const patch = stepPatch(step);
-    for (let i = 0; i < step.ids.length; i += size) {
-      const ids = step.ids.slice(i, i + size);
+    const stepIds = step.ids.filter((id) => !left.has(id));
+    for (let i = 0; i < stepIds.length; i += size) {
+      const ids = stepIds.slice(i, i + size);
+      stay();
       const res = await send([['Email/set', { accountId, update: Object.fromEntries(ids.map((id) => [id, patch])) }, '0']]);
       const [name, body] = res.methodResponses[0] ?? [];
       if (name !== 'Email/set') throw methodError('Email/set', body ?? {});
-      const refused = Object.values((body.notUpdated as Record<string, Record<string, unknown>> | undefined) ?? {})[0];
-      if (refused) throw methodError('Email/set', refused);
+      for (const [id, error] of Object.entries((body.notUpdated as Record<string, Record<string, unknown>> | undefined) ?? {})) {
+        left.add(id);
+        if (error.type !== 'notFound') refused ??= error;
+      }
     }
   }
+  if (refused) throw methodError('Email/set', refused);
 }
 
 /** Runs `rule` over the mail in `mailboxId`; the number of messages it changed. */

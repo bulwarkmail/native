@@ -25,7 +25,7 @@ export function OfflineBanner({ hint }: OfflineBannerProps) {
   // Messages sent while offline (the Outbox). Counted outside the selector:
   // a selector must not build a new value on every call.
   const sends = useOutboxStore((s) => s.sends);
-  const waitingSends = sends.filter((s) => s.status !== 'failed').length;
+  const waitingSends = sends.filter((s) => s.status !== 'failed' || s.takingBack).length;
   const failedSends = sends.length - waitingSends;
   const [outboxOpen, setOutboxOpen] = React.useState(false);
   const offlineLabel = t('offline.banner', 'You are offline');

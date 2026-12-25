@@ -9,6 +9,8 @@ vi.mock('../../api/jmap-client', () => ({
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { NativeModules } from 'react-native';
 import type { Email, JMAPSession } from '../../api/types';
+import { rescueDraft, rescuedDrafts } from '../../lib/compose-rescue';
+import { freshCachedIdentities, readCachedIdentities, writeCachedIdentities } from '../../lib/identity-cache';
 import { reconcileServerFingerprint } from '../../lib/server-change';
 import { keepQuickReply, quickReplyKey, readQuickReply } from '../../lib/quick-reply-drafts';
 import { forgetNotifiedIds } from '../../lib/__tests__/native-notified-ids';
@@ -251,6 +253,25 @@ describe('reconcileServerFingerprint', () => {
     expect(toasts[0].type).toBe('warning');
     // Two queued and one failed op.
     expect(toasts[0].title).toBe('3 offline changes were discarded because the mail server changed');
+  });
+
+  it('keeps what the user wrote, without the ids of the old server', async () => {
+    await seed(ACCOUNT);
+    useOutboxStore.getState().enqueueSend({ outgoing: { subject: 'Plans' }, sentMailboxId: 'c', draftId: 'b' } as never);
+    await rescueDraft(ACCOUNT, { id: 'c1', savedAt: 1, outgoing: { subject: 'Notes' } as never, draftsMailboxId: 'd', previousDraftId: 'b' });
+
+    await reconcileServerFingerprint(ACCOUNT, session('1.0'));
+
+    expect(useOutboxStore.getState().sends.map((s) => [s.payload.outgoing.subject, s.payload.draftId])).toEqual([['Plans', undefined]]);
+    expect(await rescuedDrafts(ACCOUNT)).toEqual([{ id: 'c1', savedAt: 1, outgoing: { subject: 'Notes' } }]);
+  });
+
+  it('forgets the sender identities of the old server', async () => {
+    await seed(ACCOUNT);
+    await writeCachedIdentities(ACCOUNT, [{ id: 'b', email: 'user@mail.example.com', name: 'User' } as never]);
+    await reconcileServerFingerprint(ACCOUNT, session('1.0'));
+    expect(freshCachedIdentities(ACCOUNT)).toBeNull();
+    expect(await readCachedIdentities(ACCOUNT)).toEqual([]);
   });
 
   it('says nothing about an empty outbox', async () => {

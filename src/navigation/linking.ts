@@ -100,7 +100,7 @@ export function parseDeepLink(url: string): DeepLink | null {
   if (!url) return null;
   if (isSignInSchemeUrl(url)) return null;
   if (/^mailto:/i.test(url)) {
-    const parsed = parseMailtoUrl(url);
+    const parsed = parseMailtoUrl(url, { forComposer: true });
     if (!parsed) return null;
     return {
       kind: 'compose',

@@ -1770,6 +1770,8 @@ jmapClient.onAuthFailure(() => {
   const state = useAuthStore.getState();
   if (!state.isAuthenticated || !state.session) return;
   authFailureInFlight = true;
+  // The session read next can be another server's: the outbox waits for its check.
+  useOutboxStore.getState().suspend();
   useAuthStore.setState({ session: null });
   void state.retrySession().finally(() => {
     authFailureInFlight = false;

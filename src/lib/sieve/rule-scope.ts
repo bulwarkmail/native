@@ -1,5 +1,7 @@
 import type { FilterAction, FilterRule } from './types';
 import type { Mailbox } from '../../api/types';
+import { jmapClient } from '../../api/jmap-client';
+import { stayInLogin } from '../login-guard';
 import { executeRetroPlan } from './retroactive-run';
 import type { RetroPlan, RetroStep } from './retroactive';
 import { findRuleMatches, previewPlan, type RulePreviewTarget } from './rule-preview';
@@ -43,6 +45,10 @@ export function canApplyToExisting(rule: FilterRule, mailboxes: Mailbox[]): bool
 
 export function skipsJunk(rule: Pick<FilterRule, 'actions' | 'includeSpam'>): boolean {
   return !rule.includeSpam && rule.actions.some((a) => a.type === 'move' || a.type === 'copy');
+}
+
+export function includesJunk(rule: Pick<FilterRule, 'actions' | 'includeSpam'>): boolean {
+  return !!rule.includeSpam && rule.actions.some((a) => a.type === 'move' || a.type === 'copy');
 }
 
 export function planMatched(rule: FilterRule, records: Matched[], mailboxes: Mailbox[]): RetroPlan {
@@ -99,6 +105,7 @@ export async function planRuleForScope(
   const matches = await findRuleMatches(target, rule, {
     folderId: scope === 'folder' ? folderId! : undefined,
     skipJunk: skipsJunk(rule),
+    includeJunk: includesJunk(rule),
     limit: APPLY_LIMIT,
   });
   return matches ? planMatched(rule, matches.records, target.mailboxes) : nothing;
@@ -114,13 +121,21 @@ export function trashedBy(plan: RetroPlan, mailboxes: Mailbox[]): number {
   return ids.size;
 }
 
+/**
+ * Run `rule` over the mail already received; the number of messages it changed.
+ * `stay` (lib/login-guard) throws once another login is served than the one the
+ * rule was saved in: the ids found name other messages there.
+ */
 export async function applyRuleToScope(
   target: QuickRuleTarget,
   rule: FilterRule,
   scope: ApplyScope,
   folderId: string | null,
+  stay: () => void = stayInLogin(jmapClient),
 ): Promise<number> {
+  stay();
   const plan = await planRuleForScope(target, rule, scope, folderId);
+  stay();
   if (plan.steps.length > 0) await executeRetroPlan(plan, target.accountId);
   return plan.ids.length;
 }

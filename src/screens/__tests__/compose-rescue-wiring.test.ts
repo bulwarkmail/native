@@ -29,6 +29,13 @@ describe('composer draft kept on the device', () => {
     expect(src).toMatch(/if \(allowLeaveRef\.current && !closedWithKeptDraftRef\.current\) void forgetRescuedDraft\(login, id\);/);
   });
 
+  it('replaces no draft of a server that took the place of the one it was opened on', () => {
+    expect(src).toMatch(/onServerChange\(\(accountId\) => \{\s+if \(accountId !== ownerLoginRef\.current\) return;[^}]*draftIdRef\.current = null;/);
+    expect(src).toMatch(/assertSameServer\(\);\s+const saved = await saveDraftVersion\(/);
+    expect(src).toMatch(/assertSameServer\(\);\s+\/\/[^\n]*\n\s+const holdFor = [^\n]*\n[^\n]*\n\s+const result = await sendEmail\(/);
+    expect(src).toMatch(/assertSameServer\(\);[^;]*await discardDraft\(/);
+  });
+
   it('saves a kept draft of an open composer once the session is back', () => {
     expect(src).toMatch(/if \(!sessionUp \|\| !online \|\| !keptOnDeviceRef\.current \|\| sendingRef\.current\) return;/);
   });

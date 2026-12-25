@@ -90,6 +90,7 @@ import {
 import { shouldBlockEditorRemoteImages } from '../lib/editor-html';
 import { placeholderWordsFor, unfilledPlaceholdersInMessage } from '../lib/placeholder-check';
 import { sendTargetFor } from '../lib/compose-send-account';
+import { assertSendable, lookedUpTarget } from '../api/queued-send';
 import { findAttachmentKeyword } from '../lib/compose-send-checks';
 import { formatScheduledSendAt, schedulePresetLabel, schedulePresets as webmailSchedulePresets } from '../lib/compose-schedule';
 import { inlineImageType } from '../lib/compose-inline-type';
@@ -129,11 +130,11 @@ import { useAuthStore } from '../stores/auth-store';
 import { isAuthError, isTransientNetworkError } from '../lib/network-error';
 import { generateUUID } from '../lib/uuid';
 import {
-  DraftKeptOnDeviceError, composerClosed, composerOpened, forgetRescuedDraft, rescueDraft,
+  DraftKeptOnDeviceError, composerClosed, composerOpened, forgetRescuedDraft, onServerChange, rescueDraft, sameServerCheck,
 } from '../lib/compose-rescue';
 import { classifySendFailure, shouldQueueFailedSend } from '../lib/send-queue';
 import {
-  assertComposerLogin, ComposerLoginMovedError, loginMovedFrom, uploadBytesForLogin, uploadFileForLogin,
+  assertComposerLogin, assertServerChecked, ComposerLoginMovedError, loginMovedFrom, uploadBytesForLogin, uploadFileForLogin,
 } from '../lib/compose-login';
 import {
   initialDraftPartBlobState, liveBlobId, rebaseDraftPartBlobs, withSnapshotAttachment, withSnapshotBody,
@@ -444,6 +445,7 @@ export default function ComposeScreen({ route, navigation }: Props) {
   const [identityError, setIdentityError] = React.useState<string | null>(null);
   const [sending, setSending] = React.useState(false);
   const [selectedIdentityId, setSelectedIdentityId] = React.useState<string | null>(null);
+  const senderEmailRef = React.useRef<string | undefined>(undefined);
   const [identitySheetOpen, setIdentitySheetOpen] = React.useState(false);
   const [scheduleSheetOpen, setScheduleSheetOpen] = React.useState(false);
   // Custom date/time picker stage. iOS shows one 'datetime' spinner; Android
@@ -913,8 +915,14 @@ export default function ComposeScreen({ route, navigation }: Props) {
     // The login's own identity first (lib/identity-order), as in the
     // settings store: Stalwart 1.x lists a group's identity ahead of it.
     const username = jmapClient.username || useAccountStore.getState().getActiveAccount()?.username || '';
+    // On a changed server the id picked can name another sender: go by the address.
+    const keepSender = (next: Identity[]) => {
+      const email = openedOnThisServer() ? undefined : senderEmailRef.current;
+      if (email) setSelectedIdentityId(next.find((i) => i.email.toLowerCase() === email)?.id ?? null);
+    };
     const recent = freshCachedIdentities(login);
     if (recent) {
+      keepSender(recent);
       setIdentities(sortIdentities(recent, username));
       setIdentityError(null);
       setIdentitiesFresh(true);
@@ -936,6 +944,7 @@ export default function ComposeScreen({ route, navigation }: Props) {
       });
       if (cancelled || loginMovedFrom(login)) return;
       if (result.identities.length > 0 || result.fresh) {
+        keepSender(result.identities);
         setIdentities(sortIdentities(result.identities, username));
         setIdentityError(null);
         if (result.fresh) useSettingsStore.getState().setFreshIdentities(result.identities, login);
@@ -1164,6 +1173,7 @@ export default function ComposeScreen({ route, navigation }: Props) {
     const defaultIdentity = defaultSenderIdentity(identities, activeEmail, preferredId)!;
     return identities.find((i) => i.id === selectedIdentityId) ?? defaultIdentity;
   }, [identities, selectedIdentityId, preferredIdentityIds]);
+  senderEmailRef.current = primaryIdentity?.email.toLowerCase();
 
   // Classification label (webmail use-composer-classification.ts): the
   // labels of the identity the message goes out from; the user's pick, else
@@ -1450,6 +1460,22 @@ export default function ComposeScreen({ route, navigation }: Props) {
   const [unsentRuns, countUnsentRun] = React.useReducer((n: number) => n + 1, 0);
   // The login this message was started in (see lib/draft-login).
   const ownerLoginRef = React.useRef(useAccountStore.getState().activeAccountId);
+  // Whether the ids the composer was opened with, and those this render reads
+  // from the stores, still name the same things (lib/server-change).
+  const [openedOnThisServer] = React.useState(() => sameServerCheck(ownerLoginRef.current));
+  const sameServer = sameServerCheck(ownerLoginRef.current);
+  const assertSameServer = () => {
+    assertServerChecked();
+    if (!sameServer()) throw new Error('The mail server changed');
+  };
+  React.useEffect(() => onServerChange((accountId) => {
+    if (accountId !== ownerLoginRef.current) return;
+    // The version saved on the old server: the text becomes a new draft.
+    draftIdRef.current = null;
+    draftAccountRef.current = undefined;
+    lastSavedRef.current = null;
+    countUnsentRun();
+  }), []);
   const discardedRef = React.useRef(false);
   const hasMultipleAccounts = useAccountStore((s) => s.accounts.length > 1);
   const loginMoved = () => loginMovedFrom(ownerLoginRef.current);
@@ -1892,6 +1918,7 @@ export default function ComposeScreen({ route, navigation }: Props) {
       if (target.accountId && target.draftsMailboxId) {
         saveIn = { accountId: target.accountId, draftsMailboxId: target.draftsMailboxId };
       }
+      assertSameServer();
       const saved = await saveDraftVersion(
         outgoing,
         saveIn.draftsMailboxId,
@@ -1899,6 +1926,8 @@ export default function ComposeScreen({ route, navigation }: Props) {
         saveIn.accountId,
         draftIdRef.current ? draftAccount() : undefined,
       );
+      // Answered by the server before: it is saved again on this one.
+      if (!sameServer()) throw new Error('The mail server changed');
       const id = saved.id;
       draftIdRef.current = id;
       draftAccountRef.current = saveIn.accountId;
@@ -1933,8 +1962,8 @@ export default function ComposeScreen({ route, navigation }: Props) {
             id: composeIdRef.current,
             savedAt: Date.now(),
             outgoing,
-            draftsMailboxId: saveIn.draftsMailboxId,
-            jmapAccountId: saveIn.accountId,
+            draftsMailboxId: sameServer() ? saveIn.draftsMailboxId : undefined,
+            jmapAccountId: sameServer() ? saveIn.accountId : undefined,
             previousDraftId: draftIdRef.current ?? undefined,
             // Undefined is the login's own account (the getter throws without a session).
             previousDraftAccountId: draftIdRef.current ? draftAccountRef.current : undefined,
@@ -2142,15 +2171,16 @@ export default function ComposeScreen({ route, navigation }: Props) {
     // Not while the message is being sent: it is no draft any more then.
     if (!id || loginMoved() || sendingRef.current) return;
     const account = draftAccountRef.current;
+    // The notice outlives the composer: on a changed server the id names another message.
     showDraftSavedNotice({
       loginMoved,
       open: () => {
-        getFullEmail(id, account)
+        Promise.resolve().then(assertSameServer).then(() => getFullEmail(id, account))
           .then((full) => navigation.navigate('Compose', { draft: draftContextFromEmail(full, account) }))
           .catch(() => toast.error(t('email_list.open_draft_failed', 'Could not open the draft.')));
       },
       discard: () => {
-        discardDraft(id, account, draftThreadOf({ replyTo, draft })).catch((err) => console.warn('[compose] discard failed', err));
+        Promise.resolve().then(assertSameServer).then(() => discardDraft(id, account, draftThreadOf({ replyTo, draft }))).catch((err) => console.warn('[compose] discard failed', err));
       },
     }, t);
   };
@@ -2174,11 +2204,11 @@ export default function ComposeScreen({ route, navigation }: Props) {
       void (async () => {
         try { await inflightSaveRef.current; } catch { /* ignore */ }
         const id = draftIdRef.current ?? autosaved;
+        assertSameServer();
         // Out of its conversation too: the reader and the list's count
         // kept the discarded draft until the conversation was read again.
-        discardDraft(id, draftAccountRef.current, draftThreadOf({ replyTo, draft }))
-          .catch((err) => console.warn('[compose] discard failed', err));
-      })();
+        await discardDraft(id, draftAccountRef.current, draftThreadOf({ replyTo, draft }));
+      })().catch((err) => console.warn('[compose] discard failed', err));
     }
     allowLeaveRef.current = true;
     proceed();
@@ -3228,14 +3258,15 @@ export default function ComposeScreen({ route, navigation }: Props) {
         identity: primaryIdentity,
         fromEmail: outgoing.from[0]?.email ?? primaryIdentity.email,
         sentMailboxId: sentMailbox.id,
-        draftsMailboxId: draftsMailbox?.id,
+        draftsMailboxId: sameServer() ? draftsMailbox?.id : undefined,
         draftId: draftIdRef.current ?? undefined,
         draftAccountId: draftIdRef.current ? draftAccount() : undefined,
         requestDsn,
         requireTls,
         labelId: sendLabel?.id,
         scheduledAt: scheduledAt?.toISOString(),
-        original: replyTo?.originalEmailId
+        lookUpIds: openedOnThisServer() ? undefined : true,
+        original: replyTo?.originalEmailId && openedOnThisServer()
           ? { emailId: replyTo.originalEmailId, accountId: replyTo.jmapAccountId, keyword: mode === 'forward' ? '$forwarded' : '$answered' }
           : undefined,
       }, { maybeSent });
@@ -3276,6 +3307,11 @@ export default function ComposeScreen({ route, navigation }: Props) {
       // A group or shared identity sends from its own account, and its Sent
       // copy goes there (#1090).
       const target = await sendTargetFor(primaryIdentity, outgoing.from[0]?.email ?? primaryIdentity.email, mailboxes);
+      if (!openedOnThisServer()) {
+        const fromEmail = outgoing.from[0]?.email ?? primaryIdentity.email;
+        Object.assign(target, await lookedUpTarget({ identity: primaryIdentity, fromEmail }));
+        assertSendable(target, fromEmail);
+      }
       if (discardedRef.current || refuseSendAfterSwitch()) return;
       // Warn before replying from another account than the message arrived in (#1666).
       if (replyTo?.originalEmailId && mode !== 'forward') {
@@ -3314,6 +3350,7 @@ export default function ComposeScreen({ route, navigation }: Props) {
         toast.error(t('classification.encryption_required', 'This label requires encryption. Enable S/MIME or OpenPGP encryption in the composer.'));
         return;
       }
+      assertSameServer();
       // The server counts a hold from now: the questions above took time.
       const holdFor = scheduledAt ? resolveHoldForScheduledAt(scheduledAt) : holdForSeconds;
       if (holdFor === null) return;
@@ -3354,7 +3391,7 @@ export default function ComposeScreen({ route, navigation }: Props) {
       // Flag the original so the list shows the reply/forward arrow (and mark
       // it and earlier unread thread messages read when enabled); best effort.
       const markReadOnReply = useSettingsStore.getState().markReadOnReply !== false;
-      if (replyTo?.originalEmailId && sameLogin) {
+      if (replyTo?.originalEmailId && sameLogin && openedOnThisServer()) {
         const keyword: '$answered' | '$forwarded' = mode === 'forward' ? '$forwarded' : '$answered';
         void patchKeywordsForEmails(
           [replyTo.originalEmailId],

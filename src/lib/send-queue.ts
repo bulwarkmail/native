@@ -39,6 +39,11 @@ export interface QueuedSendPayload {
   scheduledAt?: string;
   /** The message replied to or forwarded, flagged once this one is sent. */
   original?: { emailId: string; accountId?: string; keyword: '$answered' | '$forwarded' };
+  /**
+   * The server may have changed since it was queued (withoutServerIds): the
+   * identity and the folders are looked up on it when the message goes out.
+   */
+  lookUpIds?: boolean;
 }
 
 export type QueuedSendStatus = 'queued' | 'sending' | 'failed';
@@ -55,6 +60,12 @@ export interface QueuedSend {
    * ended: look for the message before sending it again.
    */
   maybeSent: boolean;
+  /**
+   * The user is taking it back (to Drafts, or cancelling a held send). It
+   * stays in the queue as `failed` until that went through, so an app killed
+   * meanwhile still has the message and doesn't send it.
+   */
+  takingBack?: boolean;
   lastError?: string;
 }
 
@@ -155,15 +166,41 @@ export function holdForScheduled(scheduledAt: string | undefined, now: number): 
   return seconds > 0 ? seconds : undefined;
 }
 
-/** Sends left in `sending` by an app that was killed go back to the queue, still marked. */
+/**
+ * Sends left in `sending` by an app that was killed go back to the queue, still
+ * marked. One that was being taken back waits for the user.
+ */
 export function restoreAfterRestart(sends: QueuedSend[]): QueuedSend[] {
-  return sends.map((s) => (s.status === 'sending' ? { ...s, status: 'queued', maybeSent: true } : s));
+  return sends.map((s) => {
+    if (s.takingBack) return { ...s, takingBack: undefined };
+    return s.status === 'sending' ? { ...s, status: 'queued', maybeSent: true } : s;
+  });
+}
+
+/**
+ * A queued message for a server that may not be the one it was queued on: its
+ * ids can name other objects there. Without an earlier attempt it still goes
+ * out by itself; one that may have gone out through the old server can't be
+ * looked for on another, so it waits for the user.
+ */
+export function withoutServerIds(send: QueuedSend): QueuedSend {
+  const payload: QueuedSendPayload = {
+    ...send.payload,
+    sentMailboxId: '',
+    draftsMailboxId: undefined,
+    draftId: undefined,
+    draftAccountId: undefined,
+    original: undefined,
+    lookUpIds: true,
+  };
+  return { ...send, payload, status: send.maybeSent && send.status === 'queued' ? 'failed' : send.status };
 }
 
 type Translate = (key: string, fallback?: string, params?: Record<string, string | number>) => string;
 
 /** The status line under a message in the Outbox. */
 export function queuedSendStatus(send: QueuedSend, online: boolean, t: Translate): string {
+  if (send.takingBack) return '';
   if (send.status === 'sending') return t('outbox.status_sending', 'Sending…');
   if (send.status === 'failed') {
     return send.lastError
@@ -190,9 +227,9 @@ export function outboxHint(waiting: number, failed: number, t: Translate): strin
   return parts.length ? parts.join(' · ') : null;
 }
 
-/** Whether the user can take the message back: not while it is on its way. */
+/** Whether the user can take the message back: not while it is on its way, or taken back already. */
 export function canCancel(send: QueuedSend): boolean {
-  return send.status !== 'sending';
+  return send.status !== 'sending' && !send.takingBack;
 }
 
 type OutboxPolicyCheck = (send: QueuedSend) => string | null;

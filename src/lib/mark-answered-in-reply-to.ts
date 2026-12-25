@@ -1,6 +1,7 @@
 import { getThread, patchKeywordsForEmails } from '../api/email';
 import { jmapClient } from '../api/jmap-client';
 import { requireMethodResult } from '../api/jmap-result';
+import { stayInLogin } from './login-guard';
 import { earlierUnreadThreadEmailIds, replyKeywordPatch } from './reply-mark-read';
 
 function normalizeMessageId(raw: string): string {
@@ -51,20 +52,25 @@ export async function markAnsweredByInReplyTo(
   markReadOnReply: boolean,
 ): Promise<void> {
   if (!sentEmailId || !inReplyTo?.length) return;
+  // Every step stays in the login the message was sent from.
+  const stay = stayInLogin(jmapClient);
   try {
     const [sent] = await fetchEmailProps([sentEmailId], ['threadId', 'keywords'], accountIdOverride);
     const sentKeywords = sent?.keywords as Record<string, boolean> | undefined;
     const threadId = typeof sent?.threadId === 'string' && sent.threadId ? sent.threadId : undefined;
     if (!sent || sentKeywords?.$draft || !threadId) return;
 
+    stay();
     const thread = await getThread(threadId, accountIdOverride);
     const candidateIds = (thread.emailIds ?? []).filter((id) => id !== sentEmailId);
     if (candidateIds.length === 0) return;
 
+    stay();
     const candidates = await fetchEmailProps(candidateIds, ['id', 'messageId', 'keywords', 'receivedAt'], accountIdOverride);
     const targetId = matchUniqueInReplyToId(candidates, inReplyTo);
     if (!targetId) return;
 
+    stay();
     await patchKeywordsForEmails([targetId], replyKeywordPatch('$answered', markReadOnReply), accountIdOverride);
     if (markReadOnReply) {
       const target = candidates.find((c) => c.id === targetId);
@@ -81,6 +87,7 @@ export async function markAnsweredByInReplyTo(
         })).filter((c) => !!c.id),
       );
       if (earlierIds.length > 0) {
+        stay();
         await patchKeywordsForEmails(earlierIds, { $seen: true }, accountIdOverride);
       }
     }
@@ -98,14 +105,17 @@ export async function markEarlierUnreadInThread(
   threadIdHint: string | undefined,
   accountIdOverride: string | undefined,
 ): Promise<void> {
+  const stay = stayInLogin(jmapClient);
   try {
     const [orig] = await fetchEmailProps([originalEmailId], ['threadId', 'receivedAt'], accountIdOverride);
     const threadId = threadIdHint || (typeof orig?.threadId === 'string' ? orig.threadId : undefined);
     const receivedAt = typeof orig?.receivedAt === 'string' ? orig.receivedAt : '';
     if (!threadId || !receivedAt) return;
+    stay();
     const thread = await getThread(threadId, accountIdOverride);
     const memberIds = (thread.emailIds ?? []).filter((id) => id !== originalEmailId);
     if (memberIds.length === 0) return;
+    stay();
     const members = await fetchEmailProps(memberIds, ['id', 'receivedAt', 'keywords'], accountIdOverride);
     const earlierIds = earlierUnreadThreadEmailIds(
       { id: originalEmailId, receivedAt },
@@ -116,6 +126,7 @@ export async function markEarlierUnreadInThread(
       })).filter((m) => !!m.id),
     );
     if (earlierIds.length > 0) {
+      stay();
       await patchKeywordsForEmails(earlierIds, { $seen: true }, accountIdOverride);
     }
   } catch {

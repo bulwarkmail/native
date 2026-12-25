@@ -54,6 +54,23 @@ describe('running a rule over the Inbox', () => {
     ]);
   });
 
+  it('goes on past a message deleted meanwhile and one the server refuses', async () => {
+    const { send, sets } = server();
+    const answer = send.getMockImplementation()!;
+    let error = { type: 'notFound' };
+    send.mockImplementation(async (calls) => {
+      const res = await answer(calls);
+      if (calls[0][0] === 'Email/set' && 'm1' in (calls[0][1].update as object)) res.methodResponses[0][1].notUpdated = { m1: error };
+      return res;
+    });
+    expect(await applyRuleToMailbox(rule, 'inbox', 'own', send)).toBe(2);
+    expect(sets).toEqual([{ m1: { 'keywords/$seen': true } }, { m3: { mailboxIds: { news: true } } }]);
+
+    error = { type: 'forbidden' };
+    await expect(applyRuleToMailbox(rule, 'inbox', 'own', send)).rejects.toThrow('forbidden');
+    expect(sets.slice(2)).toEqual(sets.slice(0, 2));
+  });
+
   it('changes nothing for a rule old mail cannot be run through', async () => {
     const { send } = server();
     const forward: FilterRule = { ...rule, actions: [{ type: 'forward', value: 'x@example.org' }] };
@@ -65,7 +82,7 @@ describe('running a rule over the Inbox', () => {
     const settings = readFileSync(join(__dirname, '../../../components/settings/FilterSettings.tsx'), 'utf-8');
     expect(settings).toMatch(/offerApplyToExisting=\{!!inboxOffer\}/);
     expect(settings).toMatch(/if \(!saved \|\| scope === 'new' \|\| !inboxOffer\) return;/);
-    expect(settings).toMatch(/await applyRuleToScope\(inboxOffer\.target, rule, scope, inboxOffer\.inbox\.id\)/);
+    expect(settings).toMatch(/await applyRuleToScope\(inboxOffer\.target, rule, scope, inboxOffer\.inbox\.id, stay\)/);
   });
 
   it('opens Filters before the session is up again after a cold start', () => {

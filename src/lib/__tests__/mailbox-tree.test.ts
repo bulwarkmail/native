@@ -2,6 +2,8 @@ import { describe, it, expect } from 'vitest';
 import {
   buildMailboxTree,
   findArchiveMailbox,
+  findJunkMailbox,
+  findTrashMailbox,
   flattenVisible,
   mailboxAccountId,
   mailboxesForSiblingOf,
@@ -238,5 +240,15 @@ describe('findArchiveMailbox (#578)', () => {
       own('past', 'Archived'),
       own('proj', 'Project archive 2019'),
     ])).toBeUndefined();
+  });
+});
+
+describe('findTrashMailbox and findJunkMailbox', () => {
+  it('take a role-less folder by its whole name only', () => {
+    const others = [own('r', 'Robin'), own('c', 'Cabinet'), own('u', 'Undeleted'), own('n', 'Not spam')];
+    expect(findTrashMailbox(others)).toBeUndefined();
+    expect(findJunkMailbox(others)).toBeUndefined();
+    expect(findTrashMailbox([...others, own('bin', 'Bin')])?.id).toBe('bin');
+    expect(findJunkMailbox([...others, own('spam', 'SPAM')])?.id).toBe('spam');
   });
 });

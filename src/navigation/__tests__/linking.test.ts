@@ -43,6 +43,9 @@ describe('parseDeepLink', () => {
       body: undefined,
     });
     expect(parseDeepLink('mailto:nope')).toBeNull();
+    expect(parseDeepLink('mailto:?subject=Title&body=https%3A%2F%2Fexample.org')).toMatchObject({
+      kind: 'compose', to: [], subject: 'Title', body: 'https://example.org',
+    });
   });
 
   it('reads the link MainActivity builds from a SENDTO mailto: intent and its extras', () => {

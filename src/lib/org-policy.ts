@@ -374,6 +374,7 @@ export function isFeatureEnabled(policy: OrgPolicy | null | undefined, feature: 
  * What a policy does to the app's settings, by the app's setting keys.
  *  - defaults: values for settings the user hasn't chosen
  *  - locks: values pinned whatever the user chose
+ *  - locked: settings locked without a value, which stay as they are
  *  - restrictions: allowed values and bounds a value must keep to
  *  - blocked: values a setting may not hold (a disabled theme)
  *  - hidden: settings not offered
@@ -381,6 +382,7 @@ export function isFeatureEnabled(policy: OrgPolicy | null | undefined, feature: 
 export interface SettingsRules {
   defaults: Record<string, unknown>;
   locks: Record<string, unknown>;
+  locked?: string[];
   restrictions: Record<string, SettingRestriction>;
   blocked: Record<string, unknown[]>;
   hidden: string[];
@@ -427,6 +429,7 @@ export function settingsRulesFromPolicy(
     if (restriction.locked !== true) continue;
     const value = hasOwn(restriction, 'value') ? restriction.value : hasOwn(policy.defaults, key) ? policy.defaults[key] : undefined;
     if (value !== undefined) rules.locks[local] = value;
+    else rules.locked = [...(rules.locked ?? []), local];
   }
 
   for (const [gate, key] of GATED_SETTINGS) {
@@ -484,7 +487,7 @@ export function lockedKeys(rules: SettingsRules, explicit: ReadonlySet<string>):
 
 /** Whether the user may not change `key`: locked, and not one of the reading aids. */
 export function isLockedSetting(rules: SettingsRules, key: string): boolean {
-  return hasOwn(rules.locks, key) && !UNLOCKABLE_SETTING_KEYS.has(key);
+  return (hasOwn(rules.locks, key) || !!rules.locked?.includes(key)) && !UNLOCKABLE_SETTING_KEYS.has(key);
 }
 
 function allowedBy(key: string, value: unknown, rules: SettingsRules, ctx: PolicyPatchContext): boolean {

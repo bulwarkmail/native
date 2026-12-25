@@ -34,6 +34,7 @@ import { cancelScheduledToDrafts, scheduledAccountOverride } from '../lib/compos
 import { useBackWhileFocused } from '../lib/use-back-while-focused';
 import { loginMovedFrom } from '../lib/compose-login';
 import { servedLoginOf } from '../lib/draft-login';
+import { stayInLogin } from '../lib/login-guard';
 import { useAuthStore } from '../stores/auth-store';
 import { ScheduledMessageView } from '../components/compose/ScheduledMessageView';
 import type { Email } from '../api/types';
@@ -261,7 +262,8 @@ export default function ScheduledScreen({ navigation }: Props) {
           style: 'destructive',
           onPress: inThisLogin(() => {
             void runAction(item, async () => {
-              const { inDrafts, moveError } = await cancelScheduledToDrafts(item, mailboxes, jmapClient.accountId);
+              const stay = stayInLogin(jmapClient, ownerRef.current);
+              const { inDrafts, moveError } = await cancelScheduledToDrafts(item, mailboxes, jmapClient.accountId, stay);
               clearUndoFor(item);
               removeItem(item);
               if (moveError) {
@@ -327,7 +329,8 @@ export default function ScheduledScreen({ navigation }: Props) {
   const onEdit = (item: ScheduledEmail) => {
     void runAction(item, async () => {
       // A message held in a shared account goes back to that account's Drafts.
-      const { inDrafts, moveError } = await cancelScheduledToDrafts(item, mailboxes, jmapClient.accountId);
+      const stay = stayInLogin(jmapClient, ownerRef.current);
+      const { inDrafts, moveError } = await cancelScheduledToDrafts(item, mailboxes, jmapClient.accountId, stay);
       clearUndoFor(item);
       // It is not sent any more, whether or not it opens below.
       removeItem(item);
@@ -341,7 +344,9 @@ export default function ScheduledScreen({ navigation }: Props) {
       }
       let email: Email;
       try {
+        stay();
         email = await getFullEmail(item.emailId, item.accountId);
+        stay();
       } catch {
         toast.warning(t('scheduled.edit_failed', 'Could not open the message for editing'), {
           message: inDrafts

@@ -16,7 +16,7 @@ import {
 } from '../../stores/settings-store';
 import { useEmailStore } from '../../stores/email-store';
 import { archiveEmails, queryEmails, getEmails } from '../../api/email';
-import { assertSignedIn, signedInLogin } from '../../api/signed-in-login';
+import { assertSignedIn, LoginSwitchedError, signedInLogin } from '../../api/signed-in-login';
 import { findArchiveMailbox, ownMailboxes } from '../../lib/mailbox-tree';
 import { useLocaleStore } from '../../stores/locale-store';
 import { usePolicyFeature, useSettingHidden, useSettingLocked } from '../../stores/policy-store';
@@ -96,6 +96,8 @@ export function ReadingSettings() {
     setReorganizing(true);
     setReorganizeResult(null);
     const login = signedInLogin();
+    // The folders in the store go to another account before the client does.
+    const owner = useEmailStore.getState().activeAccountId;
 
     try {
       // Drain the archive in pages so we don't OOM on huge mailboxes.
@@ -116,6 +118,7 @@ export function ReadingSettings() {
         assertSignedIn(login);
         const list = await getEmails(ids);
         assertSignedIn(login);
+        if (useEmailStore.getState().activeAccountId !== owner) throw new LoginSwitchedError();
         const refreshed = ownMailboxes(useEmailStore.getState().mailboxes);
         await archiveEmails(
           list.map((e) => ({ id: e.id, receivedAt: e.receivedAt })),

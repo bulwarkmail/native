@@ -92,6 +92,7 @@ import { confirmPermanentDelete } from '../lib/delete-confirm';
 import { confirmMailRemoval } from '../lib/mail-removal-confirm';
 import { listFolder, rowMessages, selectionMessages, starToggleTarget, type RowAction } from '../lib/conversation-row';
 import { patchUnloadedThreadMembers } from '../lib/complete-thread-selection';
+import { stayInLogin } from '../lib/login-guard';
 import { emptyFolderPrompt } from '../lib/empty-folder-text';
 import { moveSheetCurrentId } from '../lib/move-targets';
 import { listViewKey } from '../lib/list-view-key';
@@ -104,6 +105,7 @@ import { useKeyboardObstruction } from '../lib/use-keyboard-obstruction';
 import { draftContextFromEmail, isDraftEmail } from '../lib/draft-context';
 import { getFullEmail, emptyMailbox as apiEmptyMailbox } from '../api/email';
 import { assertSignedIn, signedInLogin } from '../api/signed-in-login';
+import { jmapClient } from '../api/jmap-client';
 import type { RootStackParamList } from '../navigation/types';
 import { usePendingMailSearch } from '../navigation/pending-mail-search';
 import { listSenderMatches, mergePersonSuggestions } from '../lib/search-suggestions';
@@ -1097,7 +1099,7 @@ export default function EmailListScreen({
         if (ids.length > 1) reportFailure(setKeywordForEmails(ids, '$seen', nextSeen));
         else if (nextSeen) reportFailure(markRead(id));
         else reportFailure(markUnread(id));
-        void patchUnloadedThreadMembers([email], emailsRef.current, serverThreadCounts, disableThreading, ids, { $seen: nextSeen ? true : null }).catch(() => undefined);
+        void patchUnloadedThreadMembers([email], emailsRef.current, serverThreadCounts, disableThreading, ids, { $seen: nextSeen ? true : null }, stayInLogin(jmapClient)).catch(() => undefined);
         break;
       }
       case 'star': {
@@ -1107,7 +1109,7 @@ export default function EmailListScreen({
         const nextStarred = ids.length > 1 ? starToggleTarget(members) : !isStarred(email);
         if (ids.length > 1) reportFailure(setKeywordForEmails(ids, '$flagged', nextStarred));
         else reportFailure(toggleStar(id, nextStarred));
-        void patchUnloadedThreadMembers([email], emailsRef.current, serverThreadCounts, disableThreading, ids, { $flagged: nextStarred ? true : null }).catch(() => undefined);
+        void patchUnloadedThreadMembers([email], emailsRef.current, serverThreadCounts, disableThreading, ids, { $flagged: nextStarred ? true : null }, stayInLogin(jmapClient)).catch(() => undefined);
         break;
       }
       case 'pin': {
@@ -1115,7 +1117,7 @@ export default function EmailListScreen({
         const nextPinned = !isPinned(email);
         if (ids.length > 1) reportFailure(setKeywordForEmails(ids, '$pinned', nextPinned));
         else reportFailure(togglePin(id, nextPinned));
-        void patchUnloadedThreadMembers([email], emailsRef.current, serverThreadCounts, disableThreading, ids, { $pinned: nextPinned ? true : null }).catch(() => undefined);
+        void patchUnloadedThreadMembers([email], emailsRef.current, serverThreadCounts, disableThreading, ids, { $pinned: nextPinned ? true : null }, stayInLogin(jmapClient)).catch(() => undefined);
         break;
       }
       case 'move':
@@ -1228,9 +1230,10 @@ export default function EmailListScreen({
   // Read and unread mail selected: offer both (webmail e8d8486b8).
   const selectionMixedRead = !allSelectedAreRead && selectedEmails.some((e) => !isUnread(e));
   const handleBulkSetRead = async (read: boolean) => {
+    const stay = stayInLogin(jmapClient);
     try {
       await setKeywordForEmails(selectedMessageIds, '$seen', read);
-      void patchUnloadedThreadMembers(selectedEmails, emails, serverThreadCounts, disableThreading, selectedMessageIds, { $seen: read ? true : null }).catch(() => undefined);
+      void patchUnloadedThreadMembers(selectedEmails, emails, serverThreadCounts, disableThreading, selectedMessageIds, { $seen: read ? true : null }, stay).catch(() => undefined);
       clearSelection();
     } catch (err) {
       reportKeywordFailure(t('notifications.error_updating', 'Failed to update email'), err);
@@ -1245,10 +1248,11 @@ export default function EmailListScreen({
 
   // One Email/set for the whole selection, not a request per message.
   const handleBulkMarkReadToggle = async () => {
+    const stay = stayInLogin(jmapClient);
     try {
       const nextRead = !allSelectedAreRead;
       await setKeywordForEmails(selectedMessageIds, '$seen', nextRead);
-      void patchUnloadedThreadMembers(selectedEmails, emails, serverThreadCounts, disableThreading, selectedMessageIds, { $seen: nextRead ? true : null }).catch(() => undefined);
+      void patchUnloadedThreadMembers(selectedEmails, emails, serverThreadCounts, disableThreading, selectedMessageIds, { $seen: nextRead ? true : null }, stay).catch(() => undefined);
       clearSelection();
     } catch (err) {
       reportKeywordFailure(t('notifications.error_updating', 'Failed to update email'), err);
@@ -1256,10 +1260,11 @@ export default function EmailListScreen({
   };
 
   const handleBulkStar = async () => {
+    const stay = stayInLogin(jmapClient);
     try {
       const nextStarred = starToggleTarget(selectedEmails);
       await setKeywordForEmails(selectedMessageIds, '$flagged', nextStarred);
-      void patchUnloadedThreadMembers(selectedEmails, emails, serverThreadCounts, disableThreading, selectedMessageIds, { $flagged: nextStarred ? true : null }).catch(() => undefined);
+      void patchUnloadedThreadMembers(selectedEmails, emails, serverThreadCounts, disableThreading, selectedMessageIds, { $flagged: nextStarred ? true : null }, stay).catch(() => undefined);
       clearSelection();
     } catch (err) {
       reportKeywordFailure(t('notifications.error_updating', 'Failed to update email'), err);
@@ -1336,7 +1341,7 @@ export default function EmailListScreen({
   const handleBatchTagToggle = (token: string, on: boolean) => {
     setKeywordForEmails(selectedMessageIds, token, on, undefined, { undoGroup: tagUndoGroup }).catch((err) =>
       reportKeywordFailure(t('notifications.tag_failed', 'Tagging failed'), err));
-    void patchUnloadedThreadMembers(selectedEmails, emails, serverThreadCounts, disableThreading, selectedMessageIds, { [token]: on ? true : null }).catch(() => undefined);
+    void patchUnloadedThreadMembers(selectedEmails, emails, serverThreadCounts, disableThreading, selectedMessageIds, { [token]: on ? true : null }, stayInLogin(jmapClient)).catch(() => undefined);
   };
 
   // Local input state for uninterrupted typing. The search runs on submit,

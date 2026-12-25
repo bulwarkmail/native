@@ -34,6 +34,15 @@ export function assertComposerLogin(owner: string | null | undefined): void {
   if (loginMovedFrom(owner)) throw new ComposerLoginMovedError();
 }
 
+/**
+ * Throws while the session is being read again: until its server was checked
+ * (auth-store checkServerChange) it can be another one, where the composer's
+ * ids name other messages. Counts as no connection (lib/network-error).
+ */
+export function assertServerChecked(): void {
+  if (jmapClient.isConnected && !useAuthStore.getState().session) throw new Error('Not connected');
+}
+
 /** An upload with no session to the server, and none came up when asked for. */
 export class ComposerOfflineError extends Error {
   constructor() {

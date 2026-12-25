@@ -14,6 +14,7 @@ import { applyRuleToScope, type ApplyScope } from '../../lib/sieve/rule-scope';
 import { localizeMailboxName } from '../../lib/mailbox-label';
 import { useEmailStore } from '../../stores/email-store';
 import { servedLoginOf } from '../../lib/draft-login';
+import { stayInLogin } from '../../lib/login-guard';
 import { supportsPeriods } from '../../lib/sieve/period';
 import { supportsRegex } from '../../lib/sieve/regex';
 import {
@@ -177,13 +178,14 @@ export function QuickRuleSheet({ visible, email, mailboxes, sourceMailboxId = nu
   };
 
   const saveEditorRule = async (rule: FilterRule, applyTo: ApplyScope) => {
+    const stay = stayInLogin(jmapClient, openedIn.current.login);
     finish();
     // As built in the editor: at the top, never merged into another rule.
     if (!(await write((rules) => insertRuleAtTop(rules, rule)))) return;
     let applied: number | null = null;
     if (applyTo !== 'new') {
       try {
-        applied = await applyRuleToScope(previewTarget, rule, applyTo, sourceMailboxId);
+        applied = await applyRuleToScope(previewTarget, rule, applyTo, sourceMailboxId, stay);
         void useEmailStore.getState().refreshEmails();
       } catch (err) {
         toast.error(t('notifications.rule_apply_failed', 'Could not apply the rule to existing messages'), err instanceof Error ? err.message : undefined);

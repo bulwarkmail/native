@@ -305,6 +305,19 @@ describe('offline send queue', () => {
     expect(toast.error).toHaveBeenCalledTimes(1);
   });
 
+  it('still looks for an earlier attempt of a message the policy blocks later', async () => {
+    const id = useOutboxStore.getState().enqueueSend(payload('Secret'), { maybeSent: true })!;
+    registerOutboxPolicyCheck(() => 'This label requires encryption.');
+    useNetworkStore.setState({ online: true });
+    await useOutboxStore.getState().flush();
+    registerOutboxPolicyCheck(null);
+    expect(useOutboxStore.getState().sends[0]).toMatchObject({ status: 'failed', maybeSent: true });
+
+    takeBackQueuedSend.mockResolvedValueOnce({ kind: 'released' });
+    expect(await useOutboxStore.getState().cancelSend(id, { keepAsDraft: true })).toBe(true);
+    expect(saveDraftVersion).not.toHaveBeenCalled();
+  });
+
   it('lets the user discard a waiting message, but not one on its way', async () => {
     const id = useOutboxStore.getState().enqueueSend(payload())!;
     const sending = { ...useOutboxStore.getState().sends[0], status: 'sending' as const };
@@ -327,6 +340,24 @@ describe('offline send queue', () => {
     const again = useOutboxStore.getState().enqueueSend(payload('stays'))!;
     expect(await useOutboxStore.getState().cancelSend(again, { keepAsDraft: true })).toBe(false);
     expect(useOutboxStore.getState().sends[0]).toMatchObject({ id: again, status: 'failed' });
+  });
+
+  it('keeps a message stored while it is moved to Drafts, and does not send it then', async () => {
+    const id = useOutboxStore.getState().enqueueSend(payload('moving'))!;
+    let saved!: () => void;
+    saveDraftVersion.mockImplementationOnce(() => new Promise((r) => { saved = () => r({ id: 'draft-2', attachments: [] }); }));
+    const moving = useOutboxStore.getState().cancelSend(id, { keepAsDraft: true });
+    await vi.waitFor(() => expect(saveDraftVersion).toHaveBeenCalledTimes(1));
+    useNetworkStore.setState({ online: true, connected: true });
+    await useOutboxStore.getState().flush();
+    expect(JSON.parse((await AsyncStorage.getItem(SENDS_KEY))!)).toMatchObject([{ id, status: 'failed' }]);
+    expect(await useOutboxStore.getState().cancelSend(id)).toBe(false);
+
+    saved();
+    expect(await moving).toBe(true);
+    expect(runQueuedSend).not.toHaveBeenCalled();
+    expect(useOutboxStore.getState().sends).toEqual([]);
+    expect(JSON.parse((await AsyncStorage.getItem(SENDS_KEY))!)).toEqual([]);
   });
 
   it('does not turn a message an earlier attempt sent into a draft, and says it was sent', async () => {
@@ -405,7 +436,36 @@ describe('offline send queue', () => {
     expect(useOutboxStore.getState().sends).toEqual([]);
   });
 
-  it('drops the queued messages with the rest when the server behind the account changed', async () => {
+  it('keeps the queued messages without their ids when the server behind the account changed', async () => {
+    useOutboxStore.getState().enqueue({ kind: 'destroy', emailId: 'b' });
+    useOutboxStore.getState().enqueueSend(payload('unsent'));
+    useOutboxStore.getState().enqueueSend(payload('unclear'), { maybeSent: true });
+    expect(await useOutboxStore.getState().forgetServer(ACCOUNT)).toBe(1);
+
+    expect(useOutboxStore.getState().entries).toEqual([]);
+    const stored = JSON.parse((await AsyncStorage.getItem(SENDS_KEY))!);
+    expect(stored.map((s: any) => [s.payload.outgoing.subject, s.status])).toEqual([['unsent', 'queued'], ['unclear', 'failed']]);
+    for (const { payload: p } of stored) {
+      expect(p).toMatchObject({ lookUpIds: true, sentMailboxId: '' });
+      expect([p.draftId, p.draftsMailboxId, p.original]).toEqual([undefined, undefined, undefined]);
+    }
+  });
+
+  it('waits for the user when the server changed while the message was on its way', async () => {
+    useNetworkStore.setState({ online: true, connected: true });
+    let lose!: () => void;
+    runQueuedSend.mockImplementationOnce(() => new Promise((_r, reject) => { lose = () => reject(named('NetworkError')); }));
+    useOutboxStore.getState().enqueueSend(payload());
+    await vi.waitFor(() => expect(runQueuedSend).toHaveBeenCalledTimes(1));
+    await useOutboxStore.getState().forgetServer(ACCOUNT);
+    lose();
+    await vi.waitFor(() => expect(useOutboxStore.getState().sends[0].status).toBe('failed'));
+    expect(useOutboxStore.getState().sends[0]).toMatchObject({ maybeSent: true, payload: { lookUpIds: true } });
+    await useOutboxStore.getState().flush();
+    expect(runQueuedSend).toHaveBeenCalledTimes(1);
+  });
+
+  it('drops the queued messages with the rest when the account is cleared', async () => {
     useOutboxStore.getState().enqueueSend(payload());
     expect(await useOutboxStore.getState().clearAccount(ACCOUNT)).toBe(1);
     expect(await AsyncStorage.getItem(SENDS_KEY)).toBeNull();

@@ -55,7 +55,8 @@ export function unloadedThreadEmailIds(
 
 /**
  * Best-effort expansion for star/read/tag actions on collapsed conversation
- * rows whose threads span beyond the loaded list page.
+ * rows whose threads span beyond the loaded list page. `stay` (lib/login-guard)
+ * throws once another login is served than the one the action was made in.
  */
 export async function patchUnloadedThreadMembers(
   selectedRows: readonly Email[],
@@ -64,7 +65,9 @@ export async function patchUnloadedThreadMembers(
   disableThreading: boolean,
   alreadyPatchedKeys: readonly string[],
   patch: Record<string, boolean | null>,
+  stay: () => void,
 ): Promise<void> {
+  stay();
   const needed = threadsNeedingExpansion(selectedRows, allEmails, serverThreadCounts, disableThreading);
   if (needed.size === 0) return;
   const loadedByAccount = new Map<string | undefined, Set<string>>();
@@ -82,6 +85,7 @@ export async function patchUnloadedThreadMembers(
       const threads = await getThreads(threadIds, accountId);
       const extraIds = unloadedThreadEmailIds(threads, loadedByAccount.get(accountId) ?? new Set());
       if (extraIds.length > 0) {
+        stay();
         await patchKeywordsForEmails(extraIds, patch, accountId);
       }
     }),

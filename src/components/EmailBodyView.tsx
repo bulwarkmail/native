@@ -12,7 +12,7 @@ import { hasTruncatedDisplayedBody, pickEmailBody, selectRenderableHtml } from '
 import { buildQuoteCollapseScript } from '../lib/quote-collapse';
 import { bodyDocument, buildBodyDocument } from '../lib/email-body-document';
 import { estimateBodyHeight, lastBodyHeight, rememberBodyHeight } from '../lib/body-heights';
-import { parseMailtoUrl } from '../lib/unsubscribe';
+import { parseMailtoUrl } from '../lib/mailto';
 import { fetchInlineImageDataUri } from '../lib/email-export';
 import { fetchInlineWithRetry, INLINE_IMAGE_CONCURRENCY, runWithConcurrency } from '../lib/inline-images';
 import { isSenderContentTrusted, isTrustedSendersSyncOn } from '../lib/trusted-senders';
@@ -897,11 +897,12 @@ export default function EmailBodyView({
   // mailto: links inside the body open the app's own composer with the parsed
   // recipients/subject/body rather than the OS mail handler (webmail 1.8.1).
   const openMailto = (url: string) => {
-    const fields = parseMailtoUrl(url);
+    const fields = parseMailtoUrl(url, { forComposer: true });
     if (!fields) return;
     navigation.navigate('Compose', {
       prefillTo: fields.to.map((address) => ({ email: address })),
-      prefillCc: fields.cc?.map((address) => ({ email: address })),
+      prefillCc: fields.cc.length > 0 ? fields.cc.map((address) => ({ email: address })) : undefined,
+      prefillBcc: fields.bcc.length > 0 ? fields.bcc.map((address) => ({ email: address })) : undefined,
       prefillSubject: fields.subject,
       prefillBody: fields.body,
     });

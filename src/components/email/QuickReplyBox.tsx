@@ -324,7 +324,7 @@ export function QuickReplyBox({
         // After a switch during the send the id names another message.
         if (!loginMovedFrom(ownerLoginRef.current)) {
           await patchKeywordsForEmails([email.id], keywordPatch, jmapAccountId);
-          if (markReadOnReply) {
+          if (markReadOnReply && !loginMovedFrom(ownerLoginRef.current)) {
             void markEarlierUnreadInThread(email.id, email.threadId, jmapAccountId);
           }
         }

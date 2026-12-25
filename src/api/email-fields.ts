@@ -1,9 +1,10 @@
 import type { JMAPClient } from './jmap-client';
 import type { Mailbox } from './types';
 import type { RulePreviewTarget } from '../lib/sieve/rule-preview';
+import { stayInLogin } from '../lib/login-guard';
 import { requireMethodResult } from './jmap-result';
 
-type FieldsClient = Pick<JMAPClient, 'request' | 'accountId' | 'getMaxObjectsInGet'>;
+type FieldsClient = Pick<JMAPClient, 'request' | 'accountId' | 'getMaxObjectsInGet' | 'isConnected' | 'username' | 'serverUrl'>;
 
 export async function queryEmailFields(
   client: FieldsClient,
@@ -17,7 +18,9 @@ export async function queryEmailFields(
   const seen = new Set<string>();
   const list: Array<Record<string, unknown>> = [];
   let position = 0;
+  const stay = stayInLogin(client);
   while (list.length < limit) {
+    stay();
     const requested = Math.min(pageSize, limit - list.length);
     const response = await client.request([
       ['Email/query', {

@@ -12,6 +12,7 @@ import { spacing, radius, typography, type ThemePalette } from '../../theme/toke
 import { useColors } from '../../theme/colors';
 import { useSettingsStore } from '../../stores/settings-store';
 import { useFilterStore } from '../../stores/filter-store';
+import { useAccountStore } from '../../stores/account-store';
 import { useVacationStore } from '../../stores/vacation-store';
 import { useEmailStore } from '../../stores/email-store';
 import { useManagedAccountStore } from '../../stores/managed-account-store';
@@ -28,6 +29,8 @@ import { supportsRegex } from '../../lib/sieve/regex';
 import { previewRule } from '../../lib/sieve/rule-preview';
 import { applyRuleToScope, type ApplyScope } from '../../lib/sieve/rule-scope';
 import { ownMailTarget } from '../../api/email-fields';
+import { servedLoginOf } from '../../lib/draft-login';
+import { stayInLogin } from '../../lib/login-guard';
 import { jmapClient } from '../../api/jmap-client';
 import { localizeMailboxName } from '../../lib/mailbox-label';
 import { toast } from '../../stores/toast-store';
@@ -242,6 +245,8 @@ export function FilterSettings({ onOpenVacation }: FilterSettingsProps = {}) {
   );
 
   const handleSaveRule = useCallback((rule: FilterRule, options?: { applyTo: ApplyScope }) => {
+    // Existing mail is only sorted in the login the rule was saved in.
+    const stay = stayInLogin(jmapClient, servedLoginOf(jmapClient) ?? useAccountStore.getState().activeAccountId);
     const previous = editingRule && useFilterStore.getState().rules.find((r) => r.id === rule.id);
     if (editingRule) updateRule(rule.id, rule);
     else addRule(rule);
@@ -257,7 +262,7 @@ export function FilterSettings({ onOpenVacation }: FilterSettingsProps = {}) {
       if (!saved || scope === 'new' || !inboxOffer) return;
       const progress = toast.info(t('settings.filters.editor.applying', undefined, { name: rule.name }));
       try {
-        const count = await applyRuleToScope(inboxOffer.target, rule, scope, inboxOffer.inbox.id);
+        const count = await applyRuleToScope(inboxOffer.target, rule, scope, inboxOffer.inbox.id, stay);
         toast.dismiss(progress);
         toast.success(t('notifications.rule_applied', '{count, plural, =0 {No messages needed changes} one {Rule applied to # message} other {Rule applied to # messages}}', { count }), rule.name);
         void useEmailStore.getState().refreshEmails();
