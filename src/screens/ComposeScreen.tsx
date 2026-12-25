@@ -902,11 +902,14 @@ export default function ComposeScreen({ route, navigation }: Props) {
   // the session is up.
   const online = useNetworkStore((s) => s.online);
   const sessionUp = useAuthStore((s) => !!s.session);
+  const activeLogin = useAccountStore((s) => s.activeAccountId);
   const [identitiesFresh, setIdentitiesFresh] = React.useState(false);
   React.useEffect(() => {
-    if (identitiesFresh) return;
+    // Only the login the message is written in: while another one is active,
+    // its identities would take the place of this one's.
+    if (identitiesFresh || loginMovedFrom(ownerLoginRef.current)) return;
     let cancelled = false;
-    const login = useAccountStore.getState().activeAccountId;
+    const login = ownerLoginRef.current;
     // The login's own identity first (lib/identity-order), as in the
     // settings store: Stalwart 1.x lists a group's identity ahead of it.
     const username = jmapClient.username || useAccountStore.getState().getActiveAccount()?.username || '';
@@ -925,8 +928,13 @@ export default function ComposeScreen({ route, navigation }: Props) {
           setIdentityError(null);
         }
       }
-      const result = await loadComposerIdentities(login, () => getIdentities());
-      if (cancelled) return;
+      const result = await loadComposerIdentities(login, async () => {
+        const loaded = await getIdentities();
+        // Nothing of another login is kept for this one.
+        assertComposerLogin(login);
+        return loaded;
+      });
+      if (cancelled || loginMovedFrom(login)) return;
       if (result.identities.length > 0 || result.fresh) {
         setIdentities(sortIdentities(result.identities, username));
         setIdentityError(null);
@@ -937,7 +945,7 @@ export default function ComposeScreen({ route, navigation }: Props) {
       setIdentitiesFresh(result.fresh);
     })();
     return () => { cancelled = true; };
-  }, [online, sessionUp, identitiesFresh]);
+  }, [online, sessionUp, identitiesFresh, activeLogin]);
 
   // Once the identities are known, recompute the reply recipients so every
   // own alias is dropped from a reply-all (the initial seed only knew the

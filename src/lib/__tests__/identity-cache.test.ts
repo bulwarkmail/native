@@ -44,7 +44,13 @@ describe('composer identities', () => {
 
   it('is read again by the composer when the connection or the session comes back', () => {
     const src = fs.readFileSync(path.resolve(__dirname, '../../screens/ComposeScreen.tsx'), 'utf8');
-    expect(src).toMatch(/loadComposerIdentities\(login, \(\) => getIdentities\(\)\)/);
-    expect(src).toMatch(/\}, \[online, sessionUp, identitiesFresh\]\);/);
+    expect(src).toMatch(/loadComposerIdentities\(login, async \(\) => \{\s+const loaded = await getIdentities\(\);/);
+    expect(src).toMatch(/\}, \[online, sessionUp, identitiesFresh, activeLogin\]\);/);
+  });
+
+  it('is read by the composer only for the login the message is written in', () => {
+    const src = fs.readFileSync(path.resolve(__dirname, '../../screens/ComposeScreen.tsx'), 'utf8');
+    expect(src).toMatch(/if \(identitiesFresh \|\| loginMovedFrom\(ownerLoginRef\.current\)\) return;\s+let cancelled = false;\s+const login = ownerLoginRef\.current;/);
+    expect(src).toMatch(/if \(cancelled \|\| loginMovedFrom\(login\)\) return;/);
   });
 });
