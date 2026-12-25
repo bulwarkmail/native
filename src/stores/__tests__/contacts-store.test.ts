@@ -58,6 +58,8 @@ vi.mock('../../api/blob', () => ({
   getBlobsAsBase64: vi.fn(),
 }));
 
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { useAccountStore } from '../account-store';
 import * as contactsApi from '../../api/contacts';
 import * as blobApi from '../../api/blob';
 import * as filesApi from '../../api/files';
@@ -982,6 +984,43 @@ describe('an account switch while contacts load or save', () => {
     first.resolve();
     await expect(run).rejects.toThrow(/account changed/);
     expect(mockUpdateContact).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('the category the list was left on', () => {
+  const book = { type: 'addressBook', addressBookId: 'b' } as const;
+  const signedIn = (activeAccountId: string, ...ids: string[]) =>
+    useAccountStore.setState({ activeAccountId, accounts: ids.map((id) => ({ id })) as never });
+  // As after a restart, with this in storage.
+  const startWith = async (stored: string) => {
+    useContactsStore.setState({ selectedCategory: { type: 'all' }, hydrated: false });
+    vi.mocked(AsyncStorage.getItem).mockResolvedValue(stored);
+    await useContactsStore.getState().hydrate();
+    return useContactsStore.getState().selectedCategory;
+  };
+  const storedLast = () => vi.mocked(AsyncStorage.setItem).mock.calls
+    .filter(([key]) => key === 'webmail:contacts:category:v1').at(-1)![1];
+
+  afterEach(() => {
+    vi.mocked(AsyncStorage.getItem).mockResolvedValue(null);
+    useAccountStore.setState({ activeAccountId: null, accounts: [] });
+  });
+
+  it('comes back in the account it was picked in, not in another one', async () => {
+    signedIn('a@x', 'a@x', 'b@x');
+    useContactsStore.getState().setSelectedCategory(book);
+    const stored = storedLast();
+
+    expect(await startWith(stored)).toEqual(book);
+    signedIn('b@x', 'a@x', 'b@x');
+    expect(await startWith(stored)).toEqual({ type: 'all' });
+  });
+
+  it('is read as earlier builds stored it while there is one account', async () => {
+    signedIn('a@x', 'a@x');
+    expect(await startWith(JSON.stringify(book))).toEqual(book);
+    signedIn('a@x', 'a@x', 'b@x');
+    expect(await startWith(JSON.stringify(book))).toEqual({ type: 'all' });
   });
 });
 

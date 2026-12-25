@@ -2,6 +2,7 @@ import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { createPersistStorage, memoizeSlice } from './persist-storage';
+import { useAccountStore } from './account-store';
 import { t } from './locale-store';
 import { useNetworkStore } from './network-store';
 import { friendlyLoadError } from '../lib/friendly-error';
@@ -253,8 +254,11 @@ export function withCard(contacts: ContactCard[], card: ContactCard): ContactCar
     : [...contacts, card];
 }
 
+// Kept with the account it was picked in (registry id): book and group ids
+// repeat across accounts.
 function persistCategory(category: ContactCategory): void {
-  void AsyncStorage.setItem(SELECTED_CATEGORY_STORAGE_KEY, JSON.stringify(category)).catch(
+  const stored = { ...category, login: useAccountStore.getState().activeAccountId };
+  void AsyncStorage.setItem(SELECTED_CATEGORY_STORAGE_KEY, JSON.stringify(stored)).catch(
     (err) => console.warn('[contacts-store] persist category failed', err),
   );
 }
@@ -498,12 +502,20 @@ export const useContactsStore = create<ContactsState>()(
 
         hydrate: async () => {
           if (get().hydrated) return;
+          const { stale } = generationGuard();
           try {
             const raw = await AsyncStorage.getItem(SELECTED_CATEGORY_STORAGE_KEY);
+            if (!useAccountStore.persist.hasHydrated()) await useAccountStore.persist.rehydrate();
+            if (stale()) return;
             if (raw) {
-              const parsed = JSON.parse(raw) as ContactCategory;
+              const parsed = JSON.parse(raw) as ContactCategory & { login?: string | null };
               if (parsed && typeof parsed === 'object' && 'type' in parsed) {
-                set({ selectedCategory: parsed });
+                const { login, ...category } = parsed;
+                const { accounts, activeAccountId } = useAccountStore.getState();
+                // Stored without its account by earlier builds: certain only
+                // while there is one.
+                const own = login === undefined ? accounts.length <= 1 : login === activeAccountId;
+                if (own) set({ selectedCategory: category as ContactCategory });
               }
             }
           } catch (err) {
@@ -1283,6 +1295,9 @@ export const useContactsStore = create<ContactsState>()(
             addressBooks: [],
             contacts: [],
             selectedCategory: { type: 'all' },
+            // The stored category is the one the app was closed with, not
+            // the next account's.
+            hydrated: true,
             loading: false,
             error: null,
             contactsFetchedAt: 0,
