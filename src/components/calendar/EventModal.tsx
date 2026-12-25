@@ -247,6 +247,11 @@ export function EventModal({
   const [recurrence, setRecurrence] = React.useState<RecurrenceOption>('none');
   const [customRule, setCustomRule] = React.useState<RecurrenceRule | null>(null);
   const [recurrenceEditorOpen, setRecurrenceEditorOpen] = React.useState(false);
+  // What the open custom editor stands for: it counts without Done too.
+  const [openRule, setOpenRule] = React.useState<RecurrenceRule | null>(null);
+  const editedRule = recurrenceEditorOpen ? openRule : null;
+  const chosenRecurrence = editedRule ? 'custom' : recurrence;
+  const chosenRule = editedRule ?? customRule;
   const [reminders, setReminders] = React.useState<Reminder[]>([]);
   // A new event starts on its calendar's default reminders (#1209) until
   // the user customizes them.
@@ -285,10 +290,11 @@ export function EventModal({
   // before they drop changes (webmail 13f9f27c4).
   const formSnapshot = React.useMemo(() => editorFormSnapshot({
     participantDraft: participantDraft.trim(),
-    title, description, times: editorTimesSnapshot({ allDay, start, end }), calendarId, attendees, recurrence, customRule,
+    title, description, times: editorTimesSnapshot({ allDay, start, end }), calendarId, attendees,
+    recurrence: chosenRecurrence, customRule: chosenRule,
     reminders, useDefaults, preserved, sendInvitations, location, videoUrl, freeBusyStatus, privacy, eventStatus,
   }), [participantDraft,
-    title, description, allDay, start, end, calendarId, attendees, recurrence, customRule,
+    title, description, allDay, start, end, calendarId, attendees, chosenRecurrence, chosenRule,
     reminders, useDefaults, preserved, sendInvitations, location, videoUrl, freeBusyStatus, privacy, eventStatus]);
   const [baseline, setBaseline] = React.useState<string | null>(null);
   // The form as it was before any edit, for when the editor opens on them again.
@@ -443,11 +449,11 @@ export function EventModal({
         value !== undefined ? value : isEdit && had(key) ? null : undefined;
 
       const recurrenceRules =
-        recurrence === 'custom'
-          ? customRule
-            ? [customRule]
+        chosenRecurrence === 'custom'
+          ? chosenRule
+            ? [chosenRule]
             : undefined
-          : recurrenceFromOption(recurrence);
+          : recurrenceFromOption(chosenRecurrence);
       // The calendars' default alerts: a change of the reminders turns them
       // off for the event, and its alerts must not take their ids.
       const defaultAlertIds = calendars
@@ -562,10 +568,10 @@ export function EventModal({
       return true;
     });
   }, [calendars, calendarId, event, isSubscriptionCalendar]);
-  const recurrenceOption = RECURRENCE_OPTIONS.find((o) => o.value === recurrence);
+  const recurrenceOption = RECURRENCE_OPTIONS.find((o) => o.value === chosenRecurrence);
   const recurrenceLabel =
-    recurrence === 'custom'
-      ? (customRule && buildRecurrenceSummary(customRule, t, locale)) || t('calendar.recurrence.custom', 'Custom…')
+    chosenRecurrence === 'custom'
+      ? (chosenRule && buildRecurrenceSummary(chosenRule, t, locale)) || t('calendar.recurrence.custom', 'Custom…')
       : recurrenceOption
         ? t(recurrenceOption.key, recurrenceOption.fallback)
         : t('calendar.recurrence.none', 'Does not repeat');
@@ -758,7 +764,7 @@ export function EventModal({
                     key={opt.value}
                     style={[
                       styles.popoverRow,
-                      opt.value === recurrence && styles.popoverRowActive,
+                      opt.value === chosenRecurrence && styles.popoverRowActive,
                     ]}
                     onPress={() => {
                       setRecurrenceOpen(false);
@@ -780,6 +786,7 @@ export function EventModal({
               <RecurrenceEditor
                 rule={customRule}
                 eventStart={start}
+                onChange={setOpenRule}
                 onSave={(rule) => {
                   setCustomRule(rule);
                   setRecurrence('custom');

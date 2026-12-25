@@ -20,6 +20,7 @@ import {
   monthName,
   nthLabel,
   numberFromField,
+  ruleInOpenEditor,
   weekdayName,
   type EditorFrequency,
   type EndsMode,
@@ -30,6 +31,8 @@ import {
 interface RecurrenceEditorProps {
   rule: RecurrenceRule | null;
   eventStart: Date;
+  /** The rule as it stands, on opening and after every change. */
+  onChange: (rule: RecurrenceRule) => void;
   onSave: (rule: RecurrenceRule) => void;
   onCancel: () => void;
 }
@@ -117,7 +120,7 @@ function NumberInput({
   );
 }
 
-export function RecurrenceEditor({ rule, eventStart, onSave, onCancel }: RecurrenceEditorProps) {
+export function RecurrenceEditor({ rule, eventStart, onChange, onSave, onCancel }: RecurrenceEditorProps) {
   const c = useColors();
   const styles = React.useMemo(() => makeStyles(c), [c]);
   const { locale, t, system } = useCalendarLocale();
@@ -125,6 +128,10 @@ export function RecurrenceEditor({ rule, eventStart, onSave, onCancel }: Recurre
   const [value, setValue] = React.useState<RecurrenceEditorValue>(() =>
     editorValueFromRule(rule, eventStart),
   );
+  const [opened] = React.useState(value);
+  React.useEffect(() => {
+    onChange(ruleInOpenEditor(rule, opened, value, eventStart));
+  }, [rule, opened, value, eventStart, onChange]);
   const [showUntilPicker, setShowUntilPicker] = React.useState(false);
 
   const update = (patch: Partial<RecurrenceEditorValue>) =>
