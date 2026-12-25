@@ -1430,6 +1430,9 @@ export default function ComposeScreen({ route, navigation }: Props) {
   const sendingRef = React.useRef(false);
   /** The send under way; settles when it is through, was stopped or failed. */
   const sendRunRef = React.useRef<Promise<void> | null>(null);
+  // Counts the sends and closes that were stopped or failed: the autosave
+  // they held back is planned again.
+  const [unsentRuns, countUnsentRun] = React.useReducer((n: number) => n + 1, 0);
   // The login this message was started in (see lib/draft-login).
   const ownerLoginRef = React.useRef(useAccountStore.getState().activeAccountId);
   const discardedRef = React.useRef(false);
@@ -1969,7 +1972,7 @@ export default function ComposeScreen({ route, navigation }: Props) {
     // The end of an upload is one more reason: a picture in the text changes
     // nothing in the snapshot.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [currentSnapshot, draftsMailbox?.id, primaryIdentity?.id, hasUploadInFlight, copyingDraftParts]);
+  }, [currentSnapshot, draftsMailbox?.id, primaryIdentity?.id, hasUploadInFlight, copyingDraftParts, unsentRuns]);
 
   // A draft that couldn't reach the server while the composer stayed open
   // goes there once the session (or the connection) is back.
@@ -2087,6 +2090,7 @@ export default function ComposeScreen({ route, navigation }: Props) {
     } finally {
       closingRef.current = false;
       setSavingDraft(false);
+      if (!allowLeaveRef.current) countUnsentRun();
     }
   };
 
@@ -3042,6 +3046,7 @@ export default function ComposeScreen({ route, navigation }: Props) {
     const run = performSendInner(holdForSeconds, scheduledAt).finally(() => {
       sendingRef.current = false;
       sendRunRef.current = null;
+      if (!allowLeaveRef.current) countUnsentRun();
     });
     sendRunRef.current = run.catch(() => undefined);
     await run;

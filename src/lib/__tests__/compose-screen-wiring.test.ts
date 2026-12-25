@@ -69,6 +69,12 @@ describe('ComposeScreen wiring', () => {
     expect(close.indexOf('await sendRunRef.current')).toBeLessThan(close.indexOf('await saveDraftRef.current('));
   });
 
+  it('plans the autosave again after a send that was stopped or failed', () => {
+    expect(source).toMatch(/if \(!allowLeaveRef\.current\) countUnsentRun\(\);/);
+    const autosave = source.slice(source.indexOf('// Debounced autosave'), source.indexOf('// ── Close guard'));
+    expect(autosave).toMatch(/\}, \[currentSnapshot,[^\]]*\bunsentRuns\]\);/);
+  });
+
   it('forwards the pictures of a message as files in plain text', () => {
     expect(source).toMatch(/const \[picturesAsFiles\] = React\.useState\(\(\) => plainTextMode && isReplyLike && mode === 'forward'\);/);
     expect(source).toMatch(/!picturesAsFiles && !!a\.cid && seedCidSet\.has\(/);
