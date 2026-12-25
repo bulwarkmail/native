@@ -1069,7 +1069,8 @@
         "description_synced_mobile": "A listán szereplő feladóknál a külső tartalom mindig betöltődik. A címjegyzéken keresztül szinkronizálva: {count}.",
         "sync_add_failed": "Nem sikerült szinkronizálni a címjegyzékkel",
         "sync_remove_failed": "Nem sikerült eltávolítani a címjegyzékből",
-        "synced_badge": "A címjegyzéken keresztül szinkronizálva"
+        "synced_badge": "A címjegyzéken keresztül szinkronizálva",
+        "undo_other_account": "Ez a feladó egy másik fiók címjegyzékében volt. Az ismételt hozzáadáshoz válts vissza arra a fiókra."
       },
       "disable_threading": {
         "description": "E-mailek megjelenítése egyedi üzenetként ahelyett, hogy beszélgetésekbe lennének csoportosítva",

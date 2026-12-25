@@ -1072,7 +1072,8 @@
         "description_synced_mobile": "Pri odosielateľoch z tohto zoznamu sa externý obsah načíta vždy. Synchronizované cez adresár: {count}.",
         "sync_add_failed": "Synchronizácia do adresára zlyhala",
         "sync_remove_failed": "Odstránenie z adresára zlyhalo",
-        "synced_badge": "Synchronizované cez adresár"
+        "synced_badge": "Synchronizované cez adresár",
+        "undo_other_account": "Tento odosielateľ bol v adresári iného účtu. Ak ho chcete znova pridať, prepnite sa späť na tento účet."
       },
       "disable_threading": {
         "description": "Zobrazovať e-maily ako jednotlivé správy namiesto zoskupovania do vlákien",

@@ -1,4 +1,4 @@
-import { NetworkError, RequestTimeoutError } from '../api/jmap-client';
+import { NetworkError, RefreshUnavailableError, RequestTimeoutError } from '../api/jmap-client';
 import { useNetworkStore } from '../stores/network-store';
 import {
   NoLongerScheduledError, RecipientsRefusedError, ScheduleTooLateError, SubmissionQuotaError, formatRefusedRecipients,
@@ -82,6 +82,18 @@ export function composerSendFailureMessage(error: unknown, t: Translate): string
     );
   }
   return sendFailureMessage(error, t);
+}
+
+/**
+ * Whether a message may have gone out although its send failed: the
+ * connection broke once the request was on its way, so only the answer may be
+ * missing. Not when the device had no connection before (`onlineBefore`), nor
+ * when the server refused the request and the sign-in couldn't be renewed.
+ */
+export function mayHaveGoneOut(error: unknown, onlineBefore: boolean): boolean {
+  return onlineBefore
+    && (error instanceof NetworkError || error instanceof TypeError)
+    && !(error instanceof RefreshUnavailableError);
 }
 
 /**

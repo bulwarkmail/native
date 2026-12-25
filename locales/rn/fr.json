@@ -1077,7 +1077,8 @@
         "description_synced_mobile": "Le contenu externe est toujours chargé pour les expéditeurs de cette liste. {count} synchronisés via votre carnet d'adresses.",
         "sync_add_failed": "Impossible de synchroniser avec le carnet d'adresses",
         "sync_remove_failed": "Impossible de retirer du carnet d'adresses",
-        "synced_badge": "Synchronisé via le carnet d'adresses"
+        "synced_badge": "Synchronisé via le carnet d'adresses",
+        "undo_other_account": "Cet expéditeur figurait dans le carnet d'adresses d'un autre compte. Revenez à ce compte pour l'ajouter de nouveau."
       },
       "disable_threading": {
         "description": "Afficher les e-mails comme messages individuels plutôt que groupés par conversation",

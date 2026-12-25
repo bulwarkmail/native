@@ -81,8 +81,14 @@ describe('replyComposeParams: quoted inline images', () => {
     expect(replyComposeParams('reply', source)?.replyTo?.attachments).toBeUndefined();
   });
 
-  it('hands a forward the quoted image and the files, not unused inline parts', () => {
+  it('hands a forward the quoted image and the files, not unused inline images', () => {
     expect(replyComposeParams('forward', withImage)?.replyTo?.attachments).toEqual([quotedImage, file]);
+  });
+
+  it('hands a forward a file marked inline with a Content-ID', () => {
+    const placed = { blobId: 'b-doc', type: 'application/pdf', name: 'offer.pdf', disposition: 'inline', cid: 'offer@x' };
+    const mail = { ...withImage, attachments: [unusedInline, placed] } as unknown as Email;
+    expect(replyComposeParams('forward', mail)?.replyTo?.attachments).toEqual([placed]);
   });
 });
 

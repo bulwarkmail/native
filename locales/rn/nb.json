@@ -1103,7 +1103,8 @@
         "description_synced_mobile": "Eksternt innhold lastes alltid inn for avsendere på denne listen. {count} synkronisert via adresseboken din.",
         "sync_add_failed": "Kunne ikke synkronisere til adresseboken",
         "sync_remove_failed": "Kunne ikke fjerne fra adresseboken",
-        "synced_badge": "Synkronisert via adresseboken"
+        "synced_badge": "Synkronisert via adresseboken",
+        "undo_other_account": "Denne avsenderen sto i adresseboken til en annen konto. Bytt tilbake til den kontoen for å legge til avsenderen igjen."
       },
       "disable_threading": {
         "description": "Vis e-poster som individuelle meldinger i stedet for gruppert etter samtale",

@@ -17,6 +17,7 @@ import { secureFetch } from './client-cert';
 import { setKnownAccounts, type KnownAccount } from './account-utils';
 import { ambiguousPushLabel, pushAccountLabel } from './account-labels';
 import { freshStoredCredentials } from './stored-token-refresh';
+import { basicAuthHeader } from './basic-auth';
 import {
   generateEmailAvatarColor,
   getEmailInitials,
@@ -336,7 +337,7 @@ interface DetachedSession {
 
 function authHeaderFor(creds: StoredCredentials): string {
   if (creds.accessToken) return `Bearer ${creds.accessToken}`;
-  return `Basic ${btoa(`${creds.username}:${creds.password}`)}`;
+  return basicAuthHeader(creds);
 }
 
 function originOf(url: string): string | null {

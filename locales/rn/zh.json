@@ -1072,7 +1072,8 @@
         "description_synced_mobile": "此列表中发件人的外部内容始终会加载。其中 {count} 位通过通讯录同步。",
         "sync_add_failed": "无法同步到通讯录",
         "sync_remove_failed": "无法从通讯录中移除",
-        "synced_badge": "已通过通讯录同步"
+        "synced_badge": "已通过通讯录同步",
+        "undo_other_account": "此发件人在另一个账户的通讯录中。请切换回该账户再重新添加。"
       },
       "disable_threading": {
         "description": "将邮件显示为独立消息，而不是按会话分组",

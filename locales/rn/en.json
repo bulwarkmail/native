@@ -1488,7 +1488,8 @@
         "description_synced_mobile": "External content always loads for senders on this list. {count} synced via your address book.",
         "sync_add_failed": "Could not sync to address book",
         "sync_remove_failed": "Could not remove from address book",
-        "synced_badge": "Synced via address book"
+        "synced_badge": "Synced via address book",
+        "undo_other_account": "This sender was in the address book of another account. Switch back to that account to add it again."
       }
     },
     "experimental": {

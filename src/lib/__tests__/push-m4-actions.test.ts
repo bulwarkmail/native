@@ -52,7 +52,7 @@ vi.mock('expo-notifications', () => ({
 }));
 
 vi.mock('../../api/jmap-client', () => ({
-  credentialsKey: (id: string) => `jmap_credentials__${id}`,
+  storedCredentialsKey: async (id: string) => `jmap_credentials__${id}`,
   JMAPClient: class {},
   jmapClient: {
     isConnected: false,

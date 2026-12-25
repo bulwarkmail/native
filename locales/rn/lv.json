@@ -1072,7 +1072,8 @@
         "description_synced_mobile": "Šī saraksta sūtītājiem ārējais saturs vienmēr tiek ielādēts. Sinhronizēti ar adrešu grāmatu: {count}.",
         "sync_add_failed": "Neizdevās sinhronizēt ar adrešu grāmatu",
         "sync_remove_failed": "Neizdevās noņemt no adrešu grāmatas",
-        "synced_badge": "Sinhronizēts ar adrešu grāmatu"
+        "synced_badge": "Sinhronizēts ar adrešu grāmatu",
+        "undo_other_account": "Šis sūtītājs bija cita konta adrešu grāmatā. Lai to atkal pievienotu, pārslēdzieties atpakaļ uz to kontu."
       },
       "disable_threading": {
         "description": "Rādīt vēstules kā atsevišķus ziņojumus, nevis sērijveidā",

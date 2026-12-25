@@ -1073,7 +1073,8 @@
         "description_synced_mobile": "U odesílatelů z tohoto seznamu se externí obsah načítá vždy. Synchronizováno přes adresář: {count}.",
         "sync_add_failed": "Synchronizace do adresáře selhala",
         "sync_remove_failed": "Odebrání z adresáře selhalo",
-        "synced_badge": "Synchronizováno přes adresář"
+        "synced_badge": "Synchronizováno přes adresář",
+        "undo_other_account": "Tento odesílatel byl v adresáři jiného účtu. Chcete-li ho znovu přidat, přepněte zpět na tento účet."
       },
       "disable_threading": {
         "description": "Zobrazovat e-maily jako jednotlivé zprávy namísto seskupování do vláken",

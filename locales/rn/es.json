@@ -1079,7 +1079,8 @@
         "description_synced_mobile": "El contenido externo siempre se carga para los remitentes de esta lista. {count, plural, one {# sincronizado} other {# sincronizados}} mediante tu libreta de direcciones.",
         "sync_add_failed": "No se pudo sincronizar con la libreta de direcciones",
         "sync_remove_failed": "No se pudo quitar de la libreta de direcciones",
-        "synced_badge": "Sincronizado mediante la libreta de direcciones"
+        "synced_badge": "Sincronizado mediante la libreta de direcciones",
+        "undo_other_account": "Este remitente estaba en la libreta de direcciones de otra cuenta. Vuelve a esa cuenta para añadirlo de nuevo."
       },
       "disable_threading": {
         "description": "Mostrar correos como mensajes individuales en lugar de agruparlos por conversación",

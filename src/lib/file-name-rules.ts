@@ -30,6 +30,13 @@ export type FileNameProblem =
 // Every Stalwart release refuses names over 255 bytes.
 const DEFAULT_MAX_NAME_BYTES = 255;
 
+/**
+ * Longest name of a file on the device, in bytes of UTF-8. Android's file
+ * systems take 255; the rest leaves room for the " (1)" a folder adds to a
+ * name it already has.
+ */
+export const MAX_LOCAL_NAME_BYTES = 240;
+
 export function fileNameRulesFrom(capability: unknown): FileNameRules | null {
   if (!capability || typeof capability !== 'object') return null;
   const cap = capability as { forbiddenNameChars?: unknown; forbiddenNodeNames?: unknown; maxSizeFileNodeName?: unknown };
@@ -93,7 +100,7 @@ function cutToBytes(text: string, maxBytes: number): string {
 }
 
 /** `name` cut to `maxBytes`, keeping the extension when it leaves room for a stem. */
-function fitToBytes(name: string, maxBytes: number): string {
+export function fitToBytes(name: string, maxBytes: number): string {
   if (utf8Length(name) <= maxBytes) return name;
   const dot = name.lastIndexOf('.');
   const ext = dot > 0 ? name.slice(dot) : '';

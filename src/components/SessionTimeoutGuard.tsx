@@ -6,8 +6,10 @@ import { useAccountStore } from '../stores/account-store';
 import { usePolicyStore } from '../stores/policy-store';
 import { useLocaleStore } from '../stores/locale-store';
 import {
+  ACTIVITY_NOTE_MS,
   currentSessionLimits,
   endSessionForLimit,
+  keepNotingActivity,
   lastActivity,
   loadSessionMemory,
   noteActivity,
@@ -20,8 +22,6 @@ import {
 
 /** Long waits are checked again (setTimeout overflows past ~24.8 days). */
 const MAX_WAIT_MS = 60 * 60 * 1000;
-/** How often the time of use is noted while the app is in the foreground. */
-const ACTIVITY_NOTE_MS = 60 * 1000;
 
 /**
  * The organisation's idle sign-out and maximum session length (webmail
@@ -126,6 +126,19 @@ export function SessionTimeoutGuard() {
       sub.remove();
     };
   }, [limits, end]);
+
+  // Without an idle limit the clock above doesn't note the use of the app.
+  const noIdleLimit = !!limits && !limits.idle;
+  React.useEffect(() => {
+    if (!noIdleLimit) return undefined;
+    const stop = keepNotingActivity(() => AppState.currentState === 'active');
+    // Coming back is use, and so is the moment of leaving.
+    const sub = AppState.addEventListener('change', () => noteActivity());
+    return () => {
+      stop();
+      sub.remove();
+    };
+  }, [noIdleLimit]);
 
   if (!isAuthenticated) return null;
   if (ending) {

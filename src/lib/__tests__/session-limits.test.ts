@@ -18,6 +18,7 @@ import {
   SESSION_END_RETRY_MS,
   endSessionForLimit,
   forgetActivity,
+  keepNotingActivity,
   lastActivity,
   noteActivity,
   noteSignedIn,
@@ -96,6 +97,25 @@ describe('a start after the app was away', () => {
     // Signed in again: the activity before the sign-out no longer counts.
     noteSignedIn(ADA, NOW);
     expect(await sessionEndedWhileAway(NOW + MIN)).toBeNull();
+  });
+
+  it('counts an idle limit set later from the last use, not from the sign-in', async () => {
+    vi.useFakeTimers({ now: NOW, toFake: ['Date', 'setInterval', 'clearInterval'] });
+    let foreground = true;
+    const stop = keepNotingActivity(() => foreground);
+    try {
+      givenPolicy(null);
+      noteSignedIn(ADA, NOW);
+      vi.advanceTimersByTime(5 * HOUR);
+      givenPolicy({ organisation: { session: { idleMinutes: 30 } } });
+      expect(await sessionEndedWhileAway()).toBeNull();
+      foreground = false;
+      vi.advanceTimersByTime(HOUR);
+      expect(await sessionEndedWhileAway()).toMatchObject({ kind: 'idle' });
+    } finally {
+      stop();
+      vi.useRealTimers();
+    }
   });
 
   it('forgets the activity at a sign-out, on the device too', async () => {

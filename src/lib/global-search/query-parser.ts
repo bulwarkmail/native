@@ -11,6 +11,8 @@
 // Everything else - unknown `key:value` pairs and malformed dates included -
 // stays free text, so a colon in a normal query never drops words.
 
+import { straightQuotes } from '../search-utils';
+
 export type SearchKind = 'mail' | 'contacts' | 'calendar' | 'files';
 export const SEARCH_KINDS: readonly SearchKind[] = ['mail', 'contacts', 'calendar', 'files'];
 export type SearchScope = 'all' | SearchKind;
@@ -86,7 +88,7 @@ const TOKEN_RE = /([A-Za-z]+):(?:"([^"]*)"?|(\S+))|"([^"]*)"?|(\S+)/g;
 
 function tokenizeQuery(raw: string): Token[] {
   const tokens: Token[] = [];
-  for (const match of raw.matchAll(TOKEN_RE)) {
+  for (const match of straightQuotes(raw).matchAll(TOKEN_RE)) {
     const [original, key, quotedValue, bareValue, phrase, word] = match;
     if (key !== undefined) {
       tokens.push({ key: key.toLowerCase(), value: quotedValue ?? bareValue ?? '', quoted: quotedValue !== undefined, original });

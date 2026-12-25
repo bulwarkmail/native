@@ -92,7 +92,7 @@ vi.mock('expo-file-system', () => {
     Directory,
     Paths: {
       cache: { uri: 'file:///cache/', list: () => fsState.listings.get('file:///cache/') ?? [] },
-      document: { uri: 'file:///documents/' },
+      document: { uri: 'file:///documents/', list: () => fsState.listings.get('file:///documents/') ?? [] },
     },
   };
 });
@@ -143,6 +143,12 @@ import {
   shareLocalFile, writePreviewFile,
 } from '../email-export';
 
+/** A temp file's path: a folder of its own in the exports cache. */
+const tempFile = (name: string) => expect.stringMatching(
+  new RegExp(`^file:///cache/bulwark-exports/preview-[^/]+/${name.replace('.', '\\.')}$`),
+);
+const tempDir = expect.stringMatching(/^file:\/\/\/cache\/bulwark-exports\/preview-[^/]+\/$/);
+
 const VIEW = 'android.intent.action.VIEW';
 const FLAG_GRANT_READ_URI_PERMISSION = 0x00000001;
 
@@ -173,10 +179,28 @@ describe('shareAttachment (preview)', () => {
     await shareAttachment('blob-2', 'weird.xyz', 'application/x-weird');
 
     // file:// — expo-sharing rejects content:// URLs outright.
-    expect(Sharing.shareAsync).toHaveBeenCalledWith('file:///cache/bulwark-exports/weird.xyz', {
+    expect(Sharing.shareAsync).toHaveBeenCalledWith(tempFile('weird.xyz'), {
       mimeType: 'application/x-weird',
       dialogTitle: 'weird.xyz',
     });
+  });
+
+  it('keeps a file shared a second time until the second app had time to read it', async () => {
+    vi.mocked(IntentLauncher.startActivityAsync).mockRejectedValue(new Error('No Activity found to handle Intent'));
+    vi.useFakeTimers();
+    try {
+      fsState.deleted.length = 0;
+      await shareAttachment('blob-2', 'weird.xyz', 'application/x-weird');
+      vi.advanceTimersByTime(50_000);
+      await shareAttachment('blob-2', 'weird.xyz', 'application/x-weird');
+      vi.advanceTimersByTime(10_000);
+
+      const [[first], [second]] = vi.mocked(Sharing.shareAsync).mock.calls;
+      expect(first).not.toBe(second);
+      expect(fsState.deleted).toEqual([first.replace('weird.xyz', '')]);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('surfaces a download failure instead of silently falling back', async () => {
@@ -236,7 +260,7 @@ describe('shareAttachment (preview)', () => {
     await shareAttachment('blob-4', 'photo.jpg', 'image/jpeg');
 
     expect(IntentLauncher.startActivityAsync).not.toHaveBeenCalled();
-    expect(Sharing.shareAsync).toHaveBeenCalledWith('file:///cache/bulwark-exports/photo.jpg', {
+    expect(Sharing.shareAsync).toHaveBeenCalledWith(tempFile('photo.jpg'), {
       mimeType: 'image/jpeg',
       dialogTitle: 'photo.jpg',
     });
@@ -262,7 +286,7 @@ describe('downloadAttachment (save a copy)', () => {
     expect(IntentLauncher.startActivityAsync).not.toHaveBeenCalled();
     expect(fsState.saved).toEqual([{ folder: 'content://tree/Download/', name: 'report.pdf', mimeType: 'application/pdf', bytes: 3 }]);
     // The download it copied from is gone.
-    expect(fsState.deleted).toEqual(['file:///cache/bulwark-exports/report.pdf']);
+    expect(fsState.deleted).toEqual([tempDir]);
 
     await downloadAttachment('blob-6', 'other.pdf', 'application/pdf');
     expect(fsState.picker.asked).toEqual([undefined, 'content://tree/Download/']);
@@ -283,10 +307,12 @@ describe('downloadAttachment (save a copy)', () => {
 
     expect(fsState.picker.asked).toEqual([]);
     expect(fsState.saved).toEqual([]);
-    expect(Sharing.shareAsync).toHaveBeenCalledWith('file:///documents/report.pdf', {
+    expect(Sharing.shareAsync).toHaveBeenCalledWith(tempFile('report.pdf'), {
       mimeType: 'application/pdf',
       dialogTitle: 'report.pdf',
     });
+    // The app keeps no copy of its own.
+    expect(fsState.deleted).toEqual([tempDir]);
   });
 });
 
@@ -321,6 +347,12 @@ describe('cachePreviewFile (in-app preview)', () => {
   it('makes the name safe for the file system', async () => {
     const file = await cachePreviewFile('blob-n', 'a:b?.txt', 'text/plain');
     expect(file.name).toBe('a_b_.txt');
+  });
+
+  it('shortens a long name to the bytes a file system takes, and keeps its extension', async () => {
+    const file = await cachePreviewFile('blob-l', `${'报告'.repeat(90)}.docx`, 'application/octet-stream');
+    expect(new TextEncoder().encode(file.name).length).toBeLessThanOrEqual(255);
+    expect(file.name).toMatch(/^报告.*\.docx$/);
   });
 
   it('drops direction-override characters, so the real extension is the one the file gets shown with', async () => {
@@ -402,19 +434,24 @@ describe('saveLocalFileCopy (Download from a preview)', () => {
     expect(fsState.saved).toEqual([{ folder: 'content://tree/Download/', name: 'report.pdf', mimeType: 'application/pdf', bytes: 3 }]);
   });
 
-  it('copies the file into documents and offers the share sheet on iOS without downloading again', async () => {
+  it('offers a temporary copy in the share sheet on iOS without downloading again', async () => {
     const preview = await cachePreviewFile('blob-s', 'report.pdf', 'application/pdf');
     vi.mocked(File.downloadFileAsync).mockClear();
+    fsState.deleted.length = 0;
 
     await saveLocalFileCopy(preview, 'application/pdf');
 
-    expect(fsState.copies).toEqual([[preview.uri, 'file:///documents/report.pdf']]);
+    const [[from, copy]] = fsState.copies;
+    expect(from).toBe(preview.uri);
+    expect(copy).toMatch(/^file:\/\/\/cache\/bulwark-exports\/preview-[^/]+\/report\.pdf$/);
     expect(File.downloadFileAsync).not.toHaveBeenCalled();
     expect(IntentLauncher.startActivityAsync).not.toHaveBeenCalled();
-    expect(Sharing.shareAsync).toHaveBeenCalledWith('file:///documents/report.pdf', {
+    expect(Sharing.shareAsync).toHaveBeenCalledWith(copy, {
       mimeType: 'application/pdf',
       dialogTitle: 'report.pdf',
     });
+    // Only the copy goes: the preview still shows its own file.
+    expect(fsState.deleted).toEqual([copy.replace(/report\.pdf$/, '')]);
   });
 });
 
@@ -567,5 +604,23 @@ describe('sweepStaleExportFiles', () => {
     await sweepStaleExportFiles();
 
     expect(fsState.deleted).toEqual(['file:///cache/upload-old-1']);
+  });
+
+  it('removes files left in the documents folder on iOS, and keeps the folders there', async () => {
+    vi.resetModules();
+    platform.OS = 'ios';
+    const fsMod = await import('expo-file-system');
+    const { sweepStaleExportFiles } = await import('../email-export');
+    fsState.deleted.length = 0;
+    fsState.listings.clear();
+    const documents = { uri: 'file:///documents/' };
+    fsState.listings.set(documents.uri, [
+      new fsMod.File(documents as never, 'report.pdf'),
+      new fsMod.Directory(documents as never, 'offline-attachments'),
+    ]);
+
+    await sweepStaleExportFiles();
+
+    expect(fsState.deleted).toEqual(['file:///documents/report.pdf']);
   });
 });

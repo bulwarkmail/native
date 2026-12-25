@@ -1314,7 +1314,8 @@
         "description_synced_mobile": "Für Absender auf dieser Liste werden externe Inhalte immer geladen. {count} über Ihr Adressbuch synchronisiert.",
         "sync_add_failed": "Synchronisierung mit dem Adressbuch fehlgeschlagen",
         "sync_remove_failed": "Entfernen aus dem Adressbuch fehlgeschlagen",
-        "synced_badge": "Über Adressbuch synchronisiert"
+        "synced_badge": "Über Adressbuch synchronisiert",
+        "undo_other_account": "Dieser Absender stand im Adressbuch eines anderen Kontos. Wechseln Sie zurück zu diesem Konto, um ihn wieder hinzuzufügen."
       }
     },
     "experimental": {

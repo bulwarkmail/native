@@ -27,13 +27,16 @@ function isReport(type?: string | null): boolean {
  * quoted HTML embeds go along in both modes: the composer fetches them into
  * the quote and attaches them again on send (it never shows them as chips).
  * Without them a quoted `cid:` image went out pointing at a part the new
- * message did not have. A forward also carries the real attachments.
+ * message did not have. A forward also carries the real attachments, which
+ * may say `inline` too (Apple Mail does that for a PDF placed in the text):
+ * only an image left out of the quote stays behind.
  */
 function carriedParts(mode: 'reply' | 'replyAll' | 'forward', source: Email, quoteHtml?: string): Attachment[] | undefined {
   const quoted = new Set(quoteHtml ? extractCidRefs(quoteHtml) : []);
   const isQuoted = (a: Attachment) => !!a.cid && quoted.has(stripMessageIdBrackets(a.cid));
+  const isUnusedPicture = (a: Attachment) => a.disposition === 'inline' && !!a.cid && /^image\//i.test(a.type ?? '');
   const parts = (source.attachments ?? []).filter((a) =>
-    !isReport(a.type) && (isQuoted(a) || (mode === 'forward' && !(a.disposition === 'inline' && a.cid))));
+    !isReport(a.type) && (isQuoted(a) || (mode === 'forward' && !isUnusedPicture(a))));
   return parts.length > 0 || mode === 'forward' ? parts : undefined;
 }
 

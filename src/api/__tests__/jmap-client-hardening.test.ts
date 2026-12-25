@@ -498,6 +498,21 @@ describe('JMAPClient hardening', () => {
     expect(fetch).toHaveBeenCalledTimes(1);
   });
 
+  it('keeps a rate limit to the login it was given to', async () => {
+    const client = await connected();
+    const limited = client.snapshot();
+    mockFetch([{ status: 429, headers: { 'Retry-After': '300' } }]);
+    await expect(client.request([['Mailbox/get', {}, '0']])).rejects.toBeInstanceOf(RateLimitError);
+
+    mockFetch([{ status: 200, json: SESSION }]);
+    await client.connect('https://other.example.net', 'user', 'pass');
+    expect(client.isConnected).toBe(true);
+    expect(client.isRateLimited()).toBe(false);
+
+    client.restoreSnapshot(limited);
+    expect(client.isRateLimited()).toBe(true);
+  });
+
   it('notifies auth-failure listeners on a 401 during a request', async () => {
     const client = await connected();
     const onAuthFailure = vi.fn();

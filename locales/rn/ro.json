@@ -1073,7 +1073,8 @@
         "description_synced_mobile": "Conținutul extern se încarcă întotdeauna pentru expeditorii din această listă. {count, plural, one {# expeditor sincronizat} few {# expeditori sincronizați} other {# de expeditori sincronizați}} prin agenda dvs.",
         "sync_add_failed": "Nu s-a putut sincroniza cu agenda",
         "sync_remove_failed": "Nu s-a putut elimina din agendă",
-        "synced_badge": "Sincronizat prin agendă"
+        "synced_badge": "Sincronizat prin agendă",
+        "undo_other_account": "Acest expeditor era în agenda altui cont. Reveniți la acel cont pentru a-l adăuga din nou."
       },
       "disable_threading": {
         "description": "Afișați e-mailurile ca mesaje individuale, în loc să le grupați pe conversații",

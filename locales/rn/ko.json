@@ -1071,7 +1071,8 @@
         "description_synced_mobile": "이 목록에 있는 보낸 사람의 외부 콘텐츠는 항상 불러와요. {count}명은 주소록을 통해 동기화돼요.",
         "sync_add_failed": "주소록에 동기화할 수 없어요",
         "sync_remove_failed": "주소록에서 삭제할 수 없어요",
-        "synced_badge": "주소록으로 동기화됨"
+        "synced_badge": "주소록으로 동기화됨",
+        "undo_other_account": "이 발신자는 다른 계정의 주소록에 있었어요. 다시 추가하려면 해당 계정으로 다시 전환해 주세요."
       },
       "disable_threading": {
         "description": "관련된 메일을 그룹으로 묶지 않고 개별 메시지로 보여줘요",

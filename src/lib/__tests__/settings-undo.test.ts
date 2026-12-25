@@ -16,6 +16,7 @@ import path from 'node:path';
 import * as sieve from '../../api/sieve';
 import { generateScript } from '../sieve/generator';
 import type { FilterRule } from '../sieve/types';
+import { useAccountStore } from '../../stores/account-store';
 import { useFilterStore } from '../../stores/filter-store';
 import { useKeywordsStore } from '../../stores/keywords-store';
 import { useToastStore } from '../../stores/toast-store';
@@ -140,6 +141,22 @@ describe('removeTrustedSenderWithUndo', () => {
     lastToast().action!.onPress();
     expect(s.addLocal).toHaveBeenCalledWith('ann@example.com');
     expect(s.addToBook).toHaveBeenCalledWith('ann@example.com');
+  });
+
+  it('leaves the book of another account alone when Undo comes after a switch', async () => {
+    const s = stores();
+    useAccountStore.setState({ activeAccountId: 'ada' });
+    try {
+      await removeTrustedSenderWithUndo({ email: 'ann@example.com', local: true, synced: true }, s, t);
+      const undo = lastToast().action!;
+      useAccountStore.setState({ activeAccountId: 'bob' });
+      undo.onPress();
+    } finally {
+      useAccountStore.setState({ activeAccountId: null });
+    }
+    expect(s.addToBook).not.toHaveBeenCalled();
+    expect(s.addLocal).toHaveBeenCalledWith('ann@example.com');
+    expect(lastToast().type).toBe('warning');
   });
 
   it('only touches the places the sender was in', async () => {

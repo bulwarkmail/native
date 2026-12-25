@@ -1,14 +1,14 @@
 import { describe, it, expect } from 'vitest';
 import fs from 'node:fs';
 import path from 'node:path';
-import { NetworkError, RequestTimeoutError } from '../../api/jmap-client';
+import { NetworkError, RefreshUnavailableError, RequestTimeoutError } from '../../api/jmap-client';
 import { useNetworkStore } from '../../stores/network-store';
 import {
   JMAPMethodError, NoLongerScheduledError, RecipientsRefusedError, ScheduleTooLateError, SubmissionQuotaError,
   formatRefusedRecipients,
 } from '../../api/jmap-result';
 import {
-  composerSendFailureMessage, partlyRefusedWarning, rescheduleFailureNotice, sendFailureMessage,
+  composerSendFailureMessage, mayHaveGoneOut, partlyRefusedWarning, rescheduleFailureNotice, sendFailureMessage,
 } from '../send-failure-message';
 
 // The English fallback stands in for the catalog.
@@ -123,6 +123,13 @@ describe('composerSendFailureMessage (offline)', () => {
   it("keeps the server's words and the timeout advice when online", () => {
     expect(composerSendFailureMessage(new Error('Relay denied'), t)).toBe('Relay denied');
     expect(composerSendFailureMessage(new RequestTimeoutError(30_000), t)).toMatch(/Check your Sent folder/);
+  });
+
+  it('takes a send whose connection broke for one that may have gone out', () => {
+    expect(mayHaveGoneOut(new NetworkError('Network request failed'), true)).toBe(true);
+    expect(mayHaveGoneOut(new NetworkError('Network request failed'), false)).toBe(false);
+    expect(mayHaveGoneOut(new RefreshUnavailableError('auth server down'), true)).toBe(false);
+    expect(mayHaveGoneOut(new Error('Relay denied'), true)).toBe(false);
   });
 
   it('is what the composer and quick reply show', () => {

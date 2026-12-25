@@ -1073,7 +1073,8 @@
         "description_synced_mobile": "Externe inhoud wordt altijd geladen voor afzenders op deze lijst. {count} gesynchroniseerd via je adresboek.",
         "sync_add_failed": "Kon niet synchroniseren met het adresboek",
         "sync_remove_failed": "Kon niet verwijderen uit het adresboek",
-        "synced_badge": "Gesynchroniseerd via adresboek"
+        "synced_badge": "Gesynchroniseerd via adresboek",
+        "undo_other_account": "Deze afzender stond in het adresboek van een ander account. Ga terug naar dat account om de afzender weer toe te voegen."
       },
       "disable_threading": {
         "description": "Toon e-mails als afzonderlijke berichten in plaats van gegroepeerd op gesprek",

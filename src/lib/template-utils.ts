@@ -1,6 +1,5 @@
 // Template placeholders, export/import envelope and filtering. Port of the
-// webmail's lib/template-utils.ts + lib/template-types.ts (DOM-free: the
-// tag-stripping DOMPurify pass is replaced by a regex strip).
+// webmail's lib/template-utils.ts + lib/template-types.ts.
 
 import type { EmailTemplate } from '../stores/templates-store';
 import { generateUUID } from './uuid';
@@ -27,10 +26,6 @@ const HTML_PLACEHOLDER_REGEX = /\{\{(\w+)(?::([^{}<>\n]*))?\}\}/g;
 const MAX_TEMPLATE_NAME_LENGTH = 200;
 
 const placeholderRegex = (html?: boolean) => (html ? HTML_PLACEHOLDER_REGEX : TEXT_PLACEHOLDER_REGEX);
-
-function stripTags(value: string): string {
-  return value.replace(/<[^>]*>/g, '');
-}
 
 export function extractPlaceholders(text: string, options: { html?: boolean } = {}): string[] {
   const matches = new Set<string>();
@@ -171,8 +166,9 @@ export interface ImportResult {
   errors: string[];
 }
 
-function sanitizeText(value: unknown): string {
-  return stripTags(String(value || ''));
+/** Kept as written: text, where "<" and ">" are no markup ("Jane <jane@x.com>"). */
+function importedText(value: unknown): string {
+  return String(value || '');
 }
 
 /**
@@ -227,11 +223,11 @@ export function importTemplates(json: string): ImportResult {
 
     templates.push({
       id: generateUUID(),
-      name: sanitizeText(t.name),
-      subject: sanitizeText(t.subject),
-      body: t.isHTML ? String(t.body || '') : sanitizeText(t.body),
+      name: importedText(t.name),
+      subject: importedText(t.subject),
+      body: importedText(t.body),
       isHTML: Boolean(t.isHTML),
-      category: sanitizeText(t.category),
+      category: importedText(t.category),
       defaultRecipients: recipients && typeof recipients === 'object'
         ? {
             to: Array.isArray(recipients.to) ? (recipients.to as unknown[]).map(String) : undefined,

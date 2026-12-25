@@ -1076,7 +1076,8 @@
         "description_synced_mobile": "O conteúdo externo sempre é carregado para os remetentes desta lista. {count, plural, one {# sincronizado} other {# sincronizados}} pelo seu catálogo de endereços.",
         "sync_add_failed": "Não foi possível sincronizar com o catálogo de endereços",
         "sync_remove_failed": "Não foi possível remover do catálogo de endereços",
-        "synced_badge": "Sincronizado pelo catálogo de endereços"
+        "synced_badge": "Sincronizado pelo catálogo de endereços",
+        "undo_other_account": "Este remetente estava no catálogo de endereços de outra conta. Volte para essa conta para adicioná-lo novamente."
       },
       "disable_threading": {
         "description": "Mostrar e-mails como mensagens individuais em vez de agrupados por conversa",
