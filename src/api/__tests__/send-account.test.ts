@@ -113,6 +113,18 @@ describe('sendTargetFor', () => {
     }
   });
 
+  it('says so instead for a queued message, which has to be looked for where it was sent', async () => {
+    const failing = (type: string) => client.request.mockResolvedValueOnce({
+      methodResponses: [['error', { type }, '0'], ['Identity/get', { list: [ME, MIRRORED] }, '1']],
+    });
+    failing('serverUnavailable');
+    await expect(sendTargetFor(MIRRORED, 'team@example.com', MAILBOXES, { strict: true }))
+      .rejects.toMatchObject({ type: 'serverUnavailable' });
+    // The next try reads them again.
+    await expect(sendTargetFor(MIRRORED, 'team@example.com', MAILBOXES, { strict: true }))
+      .resolves.toMatchObject({ accountId: 'team' });
+  });
+
   it('keeps an own message in the own folders', async () => {
     await expect(sendTargetFor(ME, 'me@example.com', MAILBOXES)).resolves.toEqual({
       identityId: 'i-me', draftsMailboxId: 'own-drafts', sentMailboxId: 'own-sent',

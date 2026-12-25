@@ -8,9 +8,10 @@ import { SUBMISSION_ONLY_USING } from './submissions';
 import type { Mailbox } from './types';
 import { sendTargetFor } from '../lib/compose-send-account';
 import { stayInLogin } from '../lib/login-guard';
+import { isTransientNetworkError } from '../lib/network-error';
 import { supportsSubmissionExtension } from '../lib/submission-options';
 import { stripMessageIdBrackets } from '../lib/email-threading';
-import { holdForScheduled, verdictFromCopies, type CopyVerdict, type FoundCopy, type QueuedSend } from '../lib/send-queue';
+import { classifySendFailure, holdForScheduled, verdictFromCopies, type CopyVerdict, type FoundCopy, type QueuedSend } from '../lib/send-queue';
 
 /** How far before the queueing a copy can be dated (the server's clock may differ). */
 const CLOCK_SKEW_MS = 10 * 60_000;
@@ -73,7 +74,7 @@ export type QueuedSendOutcome =
 /** The account and folders a queued message goes through, as the composer works them out. */
 async function queuedSendTarget(send: QueuedSend, mailboxes: Mailbox[]) {
   const p = send.payload;
-  const target = await sendTargetFor(p.identity, p.fromEmail, mailboxes);
+  const target = await sendTargetFor(p.identity, p.fromEmail, mailboxes, { strict: true });
   return {
     target,
     accountId: target.accountId ?? jmapClient.accountId,
@@ -160,21 +161,33 @@ export async function takeBackQueuedSend(send: QueuedSend, mailboxes: Mailbox[])
     : { kind: 'released' };
 }
 
+// What runs before the message leaves. A server that refuses it says nothing
+// about an earlier attempt, so the message counts as unconfirmed and is looked
+// for again before the next one.
+async function beforeSending<T>(work: () => Promise<T>): Promise<T> {
+  try {
+    return await work();
+  } catch (err) {
+    if (classifySendFailure(err, isTransientNetworkError) !== 'refused') throw err;
+    throw Object.assign(new Error(err instanceof Error ? err.message : String(err)), { name: 'SendUnconfirmedError' });
+  }
+}
+
 export async function runQueuedSend(send: QueuedSend, mailboxes: Mailbox[], now = Date.now()): Promise<QueuedSendOutcome> {
   const p = send.payload;
   // The message goes out through the login it was queued in, or waits: its
   // identity and folder ids name others in another account.
   const stay = stayInLogin(jmapClient);
-  const resolved = await queuedSendTarget(send, mailboxes);
+  const resolved = await beforeSending(() => queuedSendTarget(send, mailboxes));
   stay();
   const { target, accountId, sentMailboxId, draftsMailboxId } = resolved;
 
   if (send.maybeSent && p.outgoing.messageId) {
-    const verdict = await earlierAttempt(send, resolved, stay);
+    const verdict = await beforeSending(() => earlierAttempt(send, resolved, stay));
     if (verdict.kind === 'sent') return { kind: 'alreadySent', accountId: target.accountId };
     if (verdict.staleIds.length > 0) {
       stay();
-      await destroyEmails(verdict.staleIds, accountId);
+      await beforeSending(() => destroyEmails(verdict.staleIds, accountId));
     }
   }
 

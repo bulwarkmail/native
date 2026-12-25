@@ -80,6 +80,13 @@ describe('runQueuedSend', () => {
     expect(sendEmail).toHaveBeenCalledTimes(1);
   });
 
+  it('looks again next time when the lookup itself is refused', async () => {
+    mockRequest.mockResolvedValueOnce({ methodResponses: [['error', { type: 'serverFail' }, '0']] });
+    const err = await runQueuedSend(newQueuedSend('q', PAYLOAD, 0, true), []).catch((e) => e);
+    expect(classifySendFailure(err, isTransientNetworkError)).toBe('unconfirmed');
+    expect(sendEmail).not.toHaveBeenCalled();
+  });
+
   it('sends nothing once another login is served, and leaves the message for its own', async () => {
     const served = jmapClient as unknown as Record<string, unknown>;
     Object.assign(served, { isConnected: true, username: 'me', serverUrl: 'https://a.x.de' });

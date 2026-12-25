@@ -849,6 +849,8 @@ async function flushSends(accountId: string): Promise<'done' | 'transient'> {
       const kind = classifySendFailure(err, isTransientNetworkError);
       const message = err instanceof Error ? err.message : String(err);
       const next = afterFailure(started, kind, message);
+      // Turned away now says nothing about an attempt before this one.
+      if (kind === 'auth' && current.maybeSent) next.maybeSent = true;
       updateSend(accountId, next);
       // Refused, or unconfirmed too often: it waits for the user now, and
       // nothing retries it, so say so whatever the reason.
