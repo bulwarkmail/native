@@ -75,6 +75,15 @@ describe('export / import', () => {
     expect(templates[0]).toMatchObject({ name: 'Hello', isHTML: false, identityId: 'id1', defaultRecipients: { to: ['a@b.c'] }, isFavorite: true });
   });
 
+  it('keeps addresses and signs in the text of an imported template', () => {
+    const tpl = {
+      id: 't1', name: 'A <b> c', subject: 'For {{contact:Jane <jane@example.org>}}', body: 'Jane <jane@example.org>\na < b and c > d',
+      isHTML: false, category: '<none>', isFavorite: false, createdAt: '2026-01-01', updatedAt: '2026-01-01',
+    };
+    const { name, subject, body, category } = tpl;
+    expect(importTemplates(exportTemplates([tpl])).templates[0]).toMatchObject({ name, subject, body, category });
+  });
+
   it('rejects foreign envelopes and bad JSON', () => {
     expect(importTemplates('{"type":"other","templates":[]}').errors).toEqual(['invalid_type']);
     expect(importTemplates('nope').errors).toEqual(['invalid_json']);
