@@ -52,7 +52,7 @@ import {
 } from '../../lib/unified-push';
 import { canBadgeAppIcon } from '../../lib/app-badge';
 import { intlLocale } from '../../lib/intl-locale';
-import { isAccountMuted, setAccountMuted } from '../../lib/notification-mutes';
+import { isAccountMuted, mutesForLogin, setAccountMuted, withMutesForLogin } from '../../lib/notification-mutes';
 import { jmapClient } from '../../api/jmap-client';
 import { APP_NAME } from './AboutSettings';
 import { ExactAlarmHint } from './ExactAlarmHint';
@@ -110,7 +110,8 @@ export function NotificationSettings() {
   const quietHoursStart = useSettingsStore((s) => s.quietHoursStart);
   const quietHoursEnd = useSettingsStore((s) => s.quietHoursEnd);
   const timeFormat = useSettingsStore((s) => s.timeFormat);
-  const notificationMutes = useSettingsStore((s) => s.notificationMutes);
+  const allMutes = useSettingsStore((s) => s.notificationMutes);
+  const notificationMutes = mutesForLogin(allMutes, activeAccountId);
   // Muting works through the server's emailPush filter (#78): offered only
   // where it exists, for the account this screen shows. Single folders are
   // muted from the sidebar.
@@ -703,7 +704,9 @@ export function NotificationSettings() {
             <ToggleSwitch
               checked={accountMuted}
               onChange={(v) => {
-                if (ownJmapAccountId) update('notificationMutes', setAccountMuted(notificationMutes, ownJmapAccountId, v));
+                if (!ownJmapAccountId) return;
+                const next = setAccountMuted(notificationMutes, ownJmapAccountId, v);
+                update('notificationMutes', withMutesForLogin(allMutes, activeAccountId, next));
               }}
             />
           </SettingItem>

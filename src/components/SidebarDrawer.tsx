@@ -63,7 +63,8 @@ import {
   isUnifiedViewShown, showMailFolders, showUnifiedView, useUnifiedView, type UnifiedViewTarget,
 } from '../navigation/unified-view';
 import {
-  isAccountMuted, isMailboxMuted, mailboxOverridesForAccount, resetMailboxMutes, setAccountMuted, setMailboxMuted,
+  isAccountMuted, isMailboxMuted, mailboxOverridesForAccount, mutesForLogin, resetMailboxMutes, setAccountMuted,
+  setMailboxMuted, withMutesForLogin,
   type NotificationMutes,
 } from '../lib/notification-mutes';
 import { openUnreadFolder } from '../lib/open-unread-folder';
@@ -378,7 +379,8 @@ export default function SidebarDrawer({ visible, onClose, docked = false, openAc
   const enableCrossUnreadView = useSettingsStore((s) => s.enableCrossUnreadView);
   const enableCrossStarredView = useSettingsStore((s) => s.enableCrossStarredView);
   const enableCrossAllView = useSettingsStore((s) => s.enableCrossAllView);
-  const notificationMutes = useSettingsStore((s) => s.notificationMutes);
+  const allMutes = useSettingsStore((s) => s.notificationMutes);
+  const notificationMutes = React.useMemo(() => mutesForLogin(allMutes, activeAccountId), [allMutes, activeAccountId]);
   const updateSetting = useSettingsStore((s) => s.updateSetting);
   const keywordDefs = useKeywordsStore((s) => s.keywords);
   const keywordsHydrated = useKeywordsStore((s) => s.hydrated);
@@ -588,13 +590,15 @@ export default function SidebarDrawer({ visible, onClose, docked = false, openAc
 
   // Notification mutes (#78). Muting only takes effect through the server's
   // emailPush filter, so the actions show only where that exists. The
-  // settings are keyed by the server's ids: a folder of the own account may
-  // carry no accountId, so the client's stands in.
+  // settings are keyed by the login and the server's ids: a folder of the own
+  // account may carry no accountId, so the client's stands in.
   let primaryJmapAccountId: string | null = null;
   try { primaryJmapAccountId = jmapClient.accountId; } catch { primaryJmapAccountId = null; }
   const canMute = primaryJmapAccountId !== null && serverSupportsEmailPush();
   const muteAccountOf = (accountId?: string | null): string => accountId || primaryJmapAccountId || '';
-  const saveMutes = (next: NotificationMutes) => updateSetting('notificationMutes', next);
+  const saveMutes = (next: NotificationMutes) => (
+    updateSetting('notificationMutes', withMutesForLogin(allMutes, activeAccountId, next))
+  );
   const muteActionsForAccount = (accountId: string): SheetAction[] => {
     const muted = isAccountMuted(notificationMutes, accountId);
     const overrides = mailboxOverridesForAccount(notificationMutes, accountId);

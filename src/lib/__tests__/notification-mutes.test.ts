@@ -1,12 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import {
+  adoptUnscopedMutes,
   EMPTY_NOTIFICATION_MUTES,
   isMailboxMuted,
+  isAccountMuted,
   mailboxOverridesForAccount,
+  mutesForLogin,
   normalizeNotificationMutes,
   resetMailboxMutes,
   setAccountMuted,
   setMailboxMuted,
+  withMutesForLogin,
 } from '../notification-mutes';
 
 describe('notification mutes (#78)', () => {
@@ -42,6 +46,25 @@ describe('notification mutes (#78)', () => {
     expect(mailboxOverridesForAccount(mutes, 'a')).toEqual({ muted: [], unmuted: [] });
     // An account id that merely starts with "a" keeps its settings.
     expect(mailboxOverridesForAccount(mutes, 'ab')).toEqual({ muted: ['y'], unmuted: [] });
+  });
+
+  it('keeps the settings of two logins with the same ids apart', () => {
+    const own = setAccountMuted(mutesForLogin(EMPTY_NOTIFICATION_MUTES, 'me@one'), 'b', true);
+    const stored = normalizeNotificationMutes(JSON.parse(JSON.stringify(
+      withMutesForLogin(EMPTY_NOTIFICATION_MUTES, 'me@one', own),
+    )));
+    expect(isAccountMuted(mutesForLogin(stored, 'me@one'), 'b')).toBe(true);
+    expect(isAccountMuted(mutesForLogin(stored, 'me@two'), 'b')).toBe(false);
+  });
+
+  it('takes settings stored without a login over for the logins there are, not for later ones', () => {
+    const old = { accounts: ['b'], mailboxes: { 'c/x': true } };
+    expect(mutesForLogin(old, 'me@one')).toEqual(old);
+
+    const adopted = adoptUnscopedMutes(old, ['me@one']);
+    expect(mutesForLogin(adopted, 'me@one')).toEqual(old);
+    expect(mutesForLogin(adopted, 'me@two')).toEqual(EMPTY_NOTIFICATION_MUTES);
+    expect(adoptUnscopedMutes(adopted, ['me@one', 'me@two'])).toBe(adopted);
   });
 
   it('repairs malformed stored values', () => {
