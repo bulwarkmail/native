@@ -308,6 +308,11 @@ describe('anniversary dates (issue #224)', () => {
     ]);
   });
 
+  it('joins the lines of a quoted-printable note in the short form', () => {
+    const card = parseOne('NOTE;QUOTED-PRINTABLE:first=0D=0A=', 'second half =', 'and the end');
+    expect(Object.values(card.notes ?? {})).toEqual([{ note: 'first\r\nsecond half and the end' }]);
+  });
+
   it('round-trips a birthday through generateVCard', () => {
     const exported = generateVCard([parseOne('BDAY:19850412')]);
     expect(exported).toContain('BDAY:19850412');

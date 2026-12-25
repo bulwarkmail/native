@@ -169,14 +169,14 @@ function parsePrefParam(params: Record<string, string>): number | undefined {
 // vCard 2.1 quoted-printable soft line breaks: a line ending in `=` continues
 // onto the next line. This is distinct from RFC 5545/6350 line folding (which
 // uses leading whitespace and is already handled in unfoldLines). Only merge
-// when the originating line declares ENCODING=QUOTED-PRINTABLE so we don't
-// accidentally splice unrelated lines.
+// when the originating line declares quoted-printable, as ENCODING=... or in
+// the short form ";QUOTED-PRINTABLE", so we don't splice unrelated lines.
 function joinQpSoftBreaks(lines: string[]): string[] {
   const result: string[] = [];
   let i = 0;
   while (i < lines.length) {
     let line = lines[i];
-    if (/;ENCODING=QUOTED-PRINTABLE/i.test(line)) {
+    if (line.endsWith('=') && /;(?:ENCODING=)?QUOTED-PRINTABLE[;:]/i.test(line.slice(0, findValueColon(line) + 1))) {
       while (line.endsWith('=') && i + 1 < lines.length) {
         i++;
         line = line.slice(0, -1) + lines[i];
