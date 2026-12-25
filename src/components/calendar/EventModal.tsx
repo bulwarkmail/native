@@ -49,6 +49,7 @@ import {
 import { displayNow } from '../../lib/calendar-timezone';
 import { editorTimesChanged, editorTimesFromEvent, endForMovedStart, eventTimeFieldsToSave } from '../../lib/event-editor-times';
 import { detectLocation, detectVideoUrl, locationFieldsToSave } from '../../lib/event-editor-locations';
+import { timesWithoutAllDay, type TimeSpan } from '../../lib/event-editor-all-day';
 import { useSettingsStore } from '../../stores/settings-store';
 import { CalendarAccountChangedError } from '../../stores/calendar-store';
 import { canCreateEventsIn } from '../../lib/calendar-editability';
@@ -230,6 +231,8 @@ export function EventModal({
   const [allDay, setAllDay] = React.useState(false);
   const [start, setStart] = React.useState<Date>(() => nextHalfHour(defaultDate ?? displayNow()));
   const [end, setEnd] = React.useState<Date>(() => addHours(nextHalfHour(defaultDate ?? displayNow()), 1));
+  // The times the form had when All-day was switched on in it.
+  const timedBefore = React.useRef<TimeSpan | null>(null);
   // New events land in the explicitly requested calendar, else the account's
   // default calendar, else the first one.
   // Never default new events into a subscription / read-only calendar (#762).
@@ -377,6 +380,7 @@ export function EventModal({
       setEventStatus('confirmed');
     }
     setParticipantDraft('');
+    timedBefore.current = null;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [formKey]);
 
@@ -420,6 +424,18 @@ export function EventModal({
     } else {
       setEnd(next);
     }
+  };
+
+  // Off gives back the times the switch took: all-day sets both to midnight.
+  const switchAllDay = (next: boolean) => {
+    if (next) {
+      timedBefore.current = { start, end };
+    } else {
+      const times = timesWithoutAllDay({ start, end }, timedBefore.current, nextHalfHour(displayNow()));
+      setStart(times.start);
+      setEnd(times.end);
+    }
+    setAllDay(next);
   };
 
   // An event without an organizer, organized under one of the user's
@@ -704,7 +720,7 @@ export function EventModal({
               <Text style={styles.fieldText}>{t('calendar.form.all_day_event', 'All-day event')}</Text>
               <ToggleSwitch
                 value={allDay}
-                onValueChange={setAllDay}
+                onValueChange={switchAllDay}
                 accessibilityLabel={t('calendar.form.all_day_event', 'All-day event')}
               />
             </View>
