@@ -23,7 +23,7 @@ describe('reading the fields of the mail a filter finds', () => {
     expect(request).toHaveBeenCalledTimes(2);
     const [query, get] = request.mock.calls[0][0];
     expect(query).toEqual(['Email/query', {
-      accountId: 'own', filter: { from: 'x' }, sort: [{ property: 'receivedAt', isAscending: false }], position: 0, limit: 500,
+      accountId: 'own', filter: { from: 'x' }, sort: [{ property: 'receivedAt', isAscending: false }], position: 0, limit: 500, calculateTotal: true,
     }, '0']);
     expect(get[1]).toEqual({ accountId: 'own', '#ids': { resultOf: '0', name: 'Email/query', path: '/ids' }, properties: ['id', 'from'] });
     expect(request.mock.calls[1][0][0][1]).toMatchObject({ position: 500, limit: 500 });
@@ -34,6 +34,19 @@ describe('reading the fields of the mail a filter finds', () => {
     const records = await queryEmailFields(client as never, {}, [], 'shared', 100);
     expect(records.map((r) => r.id)).toEqual(['m0', 'm1', 'm2']);
     expect(request.mock.calls[0][0][0][1].accountId).toBe('shared');
+  });
+
+  it('goes on after a page shorter than asked for while the total says there is more', async () => {
+    const { client, request } = server(5);
+    const answer = request.getMockImplementation()!;
+    request.mockImplementation(async (calls) => {
+      const page = await answer([['Email/query', { ...calls[0][1], limit: 2 }, '0'], calls[1]]);
+      Object.assign(page.methodResponses[0][1], { total: 5 });
+      return page;
+    });
+    const records = await queryEmailFields(client as never, {}, [], undefined, 100);
+    expect(records.map((r) => r.id)).toEqual(['m0', 'm1', 'm2', 'm3', 'm4']);
+    expect(request).toHaveBeenCalledTimes(3);
   });
 
   it('says why when the server refuses the search', async () => {
