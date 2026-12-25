@@ -12,7 +12,7 @@ import { useCalendarStore } from '../../stores/calendar-store';
 import { useLocaleStore } from '../../stores/locale-store';
 import { getEventColor, getEventStartDate } from '../../lib/calendar-utils';
 import { displayNow } from '../../lib/calendar-timezone';
-import { EVENT_LOOKAHEAD_DAYS, formatContactEventTime, pickUpcomingEvents } from '../../lib/contact-events';
+import { EVENT_LOOKAHEAD_DAYS, expandUpcomingSeries, formatContactEventTime, pickUpcomingEvents } from '../../lib/contact-events';
 import { useSettingsStore } from '../../stores/settings-store';
 import { getDateFnsLocale } from '../../lib/calendar-locale';
 import { hasCalendarCapability } from '../../lib/capabilities';
@@ -126,7 +126,7 @@ export function ContactActivity({ contact }: Props) {
         const before = new Date(now.getTime() + EVENT_LOOKAHEAD_DAYS * 24 * 60 * 60 * 1000);
         const ids = await queryEvents([], now.toISOString(), before.toISOString());
         const fetched = ids.length > 0 ? await getEvents(ids) : [];
-        if (!cancelled) setServerEvents(fetched);
+        if (!cancelled) setServerEvents(expandUpcomingSeries(fetched, now));
       } catch {
         if (!cancelled) setServerEvents(null);
       }

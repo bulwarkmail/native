@@ -1,6 +1,8 @@
 import { addDays, format, isAfter } from 'date-fns';
 import type { CalendarEvent } from '../api/types';
+import { isTaskLikeObject } from './calendar-component-detection';
 import { getEventStartDate } from './calendar-utils';
+import { expandRecurringEvents } from './recurrence-expansion';
 import { timePattern, type TimeFormat } from './time-pattern';
 
 /** How far ahead a contact's upcoming events are looked for. */
@@ -21,6 +23,18 @@ function eventInvolvesContact(event: CalendarEvent, addresses: Set<string>): boo
     }
   }
   return false;
+}
+
+/**
+ * Stored events with each series as its occurrences in the time looked ahead,
+ * a day more on both sides for series in another time zone.
+ */
+export function expandUpcomingSeries(events: CalendarEvent[], now: Date): CalendarEvent[] {
+  return expandRecurringEvents(
+    events.filter((event) => !isTaskLikeObject(event) && !!event.start),
+    addDays(now, -1).toISOString(),
+    addDays(now, EVENT_LOOKAHEAD_DAYS + 1).toISOString(),
+  );
 }
 
 /** The next events with one of `addresses` after the display date `now`, soonest first. */

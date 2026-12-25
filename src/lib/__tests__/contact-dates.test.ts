@@ -8,7 +8,7 @@ vi.mock('../../stores/settings-store', () => ({
 
 import type { CalendarEvent } from '../../api/types';
 import { toDisplayDate } from '../calendar-timezone';
-import { formatContactEventTime, pickUpcomingEvents } from '../contact-events';
+import { expandUpcomingSeries, formatContactEventTime, pickUpcomingEvents } from '../contact-events';
 import { formatPartialDate } from '../contact-utils';
 
 // #1616: contact event times were always 24-hour, and birthdays used a fixed
@@ -65,6 +65,16 @@ describe('contact event times', () => {
     ];
     const now = toDisplayDate(new Date('2026-11-10T09:00:00Z'));
     expect(pickUpcomingEvents(events, ['ann@example.com'], now).map((e) => e.id)).toEqual(['berlin', 'new-york']);
+  });
+
+  it('include the next occurrences of a series that started earlier', () => {
+    const weekly = {
+      id: 'w', uid: 'w', start: '2026-10-06T09:00:00', timeZone: 'Europe/Berlin', duration: 'PT1H',
+      recurrenceRules: [{ frequency: 'weekly', count: 7 }], participants: { a: { email: 'ann@example.com' } },
+    } as unknown as CalendarEvent;
+    const now = new Date('2026-11-10T09:00:00Z');
+    expect(pickUpcomingEvents(expandUpcomingSeries([weekly], now), ['ann@example.com'], toDisplayDate(now)).map((e) => e.start))
+      .toEqual(['2026-11-17T09:00:00']);
   });
 
   it('is what the activity list shows', () => {
