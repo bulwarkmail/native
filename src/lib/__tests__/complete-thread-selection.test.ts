@@ -1,6 +1,12 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { Email } from '../../api/types';
-import { threadsNeedingExpansion, unloadedThreadEmailIds } from '../complete-thread-selection';
+import { patchUnloadedThreadMembers, threadsNeedingExpansion, unloadedThreadEmailIds } from '../complete-thread-selection';
+
+const { patchKeywordsForEmails } = vi.hoisted(() => ({ patchKeywordsForEmails: vi.fn(async () => undefined) }));
+vi.mock('../../api/email', () => ({
+  getThreads: vi.fn(async () => [{ id: 't1', emailIds: ['e1', 'e2'] }]),
+  patchKeywordsForEmails,
+}));
 
 const mail = (id: string, threadId: string, jmapAccountId?: string): Email => ({
   id,
@@ -17,6 +23,18 @@ const mail = (id: string, threadId: string, jmapAccountId?: string): Email => ({
 });
 
 describe('complete-thread-selection', () => {
+  it('changes the rest of a conversation, but not once another account is open', async () => {
+    const row = mail('e1', 't1');
+    const patch = (stay: () => void) => patchUnloadedThreadMembers([row], [row], { t1: 2 }, false, ['e1'], { $seen: true }, stay);
+    await patch(() => undefined);
+    expect(patchKeywordsForEmails).toHaveBeenCalledWith(['e2'], { $seen: true }, undefined);
+
+    patchKeywordsForEmails.mockClear();
+    let checks = 0;
+    await expect(patch(() => { if (++checks > 1) throw new Error('switched'); })).rejects.toThrow('switched');
+    expect(patchKeywordsForEmails).not.toHaveBeenCalled();
+  });
+
   it('detects threads whose server count exceeds loaded rows', () => {
     const e1 = mail('e1', 't1');
     const e2 = mail('e2', 't2', 'shared');
