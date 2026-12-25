@@ -1135,7 +1135,9 @@ const MEANINGFUL_HTML_RE = /<(?:table|img|style|b|strong|i|em|u|font|h[1-6]|ul|o
 
 /** Whether `attr` follows one of the `tags` before the next `>`. */
 function hasTagWithAttr(html: string, tags: RegExp, attr: RegExp): boolean {
+  // Both are looked up again only once passed, so no part is scanned twice.
   let at = -1;
+  let gt = -1;
   for (const m of html.matchAll(tags)) {
     const from = m.index + m[0].length;
     if (at < from) {
@@ -1144,8 +1146,11 @@ function hasTagWithAttr(html: string, tags: RegExp, attr: RegExp): boolean {
       if (!found) return false;
       at = found.index;
     }
-    const gt = html.indexOf('>', from);
-    if (gt < 0 || gt > at) return true;
+    if (gt < from) {
+      gt = html.indexOf('>', from);
+      if (gt < 0) return true;
+    }
+    if (gt > at) return true;
   }
   return false;
 }

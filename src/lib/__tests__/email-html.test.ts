@@ -164,6 +164,14 @@ describe('stripDangerousTags', () => {
     }
   });
 
+  it('looks through a long run of unfinished links once', () => {
+    const run = '<a '.repeat(300_000);
+    const started = performance.now();
+    expect(hasMeaningfulHtmlBody(`${run}> href=`)).toBe(false);
+    expect(hasMeaningfulHtmlBody(`${run}href="https://x">`)).toBe(true);
+    expect(performance.now() - started).toBeLessThan(2_000);
+  });
+
   it('drops forbidden elements nested in or cut into one another, and keeps the text after them', () => {
     for (const input of [
       '<svg><svg></svg><script>1</script></svg><p>text</p>',
