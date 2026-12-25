@@ -69,7 +69,7 @@ export function SessionTimeoutGuard() {
     endingRef.current = true;
     setEnding(true);
     try {
-      return await endSessionForLimit(kind, logoutAll);
+      return await endSessionForLimit(kind, () => logoutAll({ keepUnsent: true }));
     } finally {
       endingRef.current = false;
       setEnding(false);

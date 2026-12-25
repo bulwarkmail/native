@@ -130,6 +130,7 @@ import type { JMAPSession } from '../../api/types';
 import { AuthenticationError, NetworkError, jmapClient } from '../../api/jmap-client';
 import { forgetRefreshRotations } from '../../lib/oauth';
 import { clearAppCookies } from '../../lib/app-cookies';
+import { rescueDraft, rescuedDrafts } from '../../lib/compose-rescue';
 import { releaseDeviceSyncBeforeSignOut } from '../../device-sync/app/lifecycle';
 import {
   forgetActivity,
@@ -444,6 +445,44 @@ describe('the offline mail of an account that signs out', () => {
 
     expect([...await storedFor(A), ...await storedFor(B)]).toEqual([]);
     expect(offline().choices).toEqual({});
+  });
+});
+
+describe('what was not sent yet when everyone signs out', () => {
+  const unsent = async (id: string) => {
+    await useOutboxStore.getState().setAccount(id);
+    const queued = useOutboxStore.getState().entries.length;
+    await useOutboxStore.getState().setAccount(null);
+    return { queued, drafts: (await rescuedDrafts(id)).length };
+  };
+
+  async function leaveUnsent(...ids: string[]): Promise<void> {
+    for (const id of ids) {
+      await useOutboxStore.getState().setAccount(id);
+      useOutboxStore.getState().enqueue({ kind: 'destroy', emailId: 'm1' });
+      await rescueDraft(id, { id: 'c1', savedAt: 0, outgoing: {} as never, draftsMailboxId: 'd' });
+    }
+    await useOutboxStore.getState().setAccount(client.served);
+  }
+
+  it('is dropped for every account when the user signs out', async () => {
+    await signedIn(A, B);
+    await leaveUnsent(A, B);
+
+    await useAuthStore.getState().logoutAll();
+
+    expect(await unsent(A)).toEqual({ queued: 0, drafts: 0 });
+    expect(await unsent(B)).toEqual({ queued: 0, drafts: 0 });
+  });
+
+  it('waits for the next sign-in when a session limit signs out', async () => {
+    await signedIn(A, B);
+    await leaveUnsent(A, B);
+
+    await useAuthStore.getState().logoutAll({ keepUnsent: true });
+
+    expect(await unsent(A)).toEqual({ queued: 1, drafts: 1 });
+    expect(await unsent(B)).toEqual({ queued: 1, drafts: 1 });
   });
 });
 

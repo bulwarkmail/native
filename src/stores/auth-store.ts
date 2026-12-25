@@ -148,8 +148,13 @@ export interface AuthState {
   loginViaOAuth: (serverUrl: string, opts?: SignInOptions) => Promise<void>;
   loginViaPairing: (webmailUrl: string, code: string, opts?: SignInOptions) => Promise<void>;
   logout: () => Promise<void>;
-  /** False when the user chose to stay signed in (device sync had changes it could not upload). */
-  logoutAll: () => Promise<boolean>;
+  /**
+   * False when the user chose to stay signed in (device sync had changes it
+   * could not upload). `keepUnsent` is for a sign-out the user did not ask
+   * for (the organisation's session limit): the queued changes and messages
+   * and the drafts kept on the device wait for the next sign-in.
+   */
+  logoutAll: (opts?: { keepUnsent?: boolean }) => Promise<boolean>;
   switchAccount: (accountId: string) => Promise<void>;
   /** Sign a non-active account out and drop its caches; the active one stays. */
   removeAccount: (accountId: string) => Promise<void>;
@@ -221,18 +226,25 @@ async function forgetOfflineMail(accountId: string): Promise<void> {
   }
 }
 
+// What was kept for one login alone. `keepUnsent`: see logoutAll.
+async function forgetAccountData(accountId: string, keepUnsent = false): Promise<void> {
+  void forgetCachedIdentities(accountId);
+  if (!keepUnsent) {
+    // Drafts its composers kept on the device while signed out of the server.
+    void clearRescuedDrafts(accountId);
+    // Queued offline mutations and sends belonging only to this login.
+    await useOutboxStore.getState().clearAccount(accountId).catch(() => undefined);
+  }
+  await forgetOfflineMail(accountId);
+}
+
 // An account left the registry: signed out, or evicted because its
 // credentials are gone or refused. Its own calendar feeds go now, since feed
 // URLs are often secret; feeds made before they recorded their account stay
 // until nobody is signed in. When it was the last account, the device-wide
 // data goes too.
 async function forgetRemovedAccount(accountId: string): Promise<void> {
-  void forgetCachedIdentities(accountId);
-  // Drafts its composers kept on the device while signed out of the server.
-  void clearRescuedDrafts(accountId);
-  // Queued offline mutations and sends belonging only to this login.
-  await useOutboxStore.getState().clearAccount(accountId).catch(() => undefined);
-  await forgetOfflineMail(accountId);
+  await forgetAccountData(accountId);
   try {
     const feeds = useCalendarSubscriptionsStore;
     // On a cold start the stored list may not have been read yet; written
@@ -1194,7 +1206,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     });
   },
 
-  logoutAll: async () => {
+  logoutAll: async (opts) => {
     beginAccountChange();
     pendingSwitch = null;
     const accountStore = useAccountStore.getState();
@@ -1208,7 +1220,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     clearAllFeatureStores();
 
     for (const id of ids) accountStore.removeAccount(id);
-    for (const id of ids) await forgetOfflineMail(id);
+    for (const id of ids) await forgetAccountData(id, opts?.keepUnsent);
 
     set({
       isAuthenticated: false,
@@ -1434,7 +1446,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       const limits = await import('../lib/session-limits');
       const ended = await limits.sessionEndedWhileAway().catch(() => null);
       if (ended) {
-        if (await get().logoutAll()) {
+        if (await get().logoutAll({ keepUnsent: true })) {
           limits.announceSessionEnd(ended.kind, ended.limits);
           return false;
         }

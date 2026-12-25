@@ -178,7 +178,7 @@ describe('endSessionForLimit', () => {
 describe('wiring', () => {
   it('checks the limits before a start restores the session, and notes each sign-in', () => {
     const auth = readFileSync(join(__dirname, '../../stores/auth-store.ts'), 'utf8');
-    expect(auth).toMatch(/const ended = await limits\.sessionEndedWhileAway\(\)[\s\S]{0,120}if \(await get\(\)\.logoutAll\(\)\) \{\s*limits\.announceSessionEnd/);
+    expect(auth).toMatch(/const ended = await limits\.sessionEndedWhileAway\(\)[\s\S]{0,120}if \(await get\(\)\.logoutAll\(\{ keepUnsent: true \}\)\) \{\s*limits\.announceSessionEnd/);
     expect(auth).toContain("m.noteSignedIn(signedIn!.accountId)");
     const app = readFileSync(join(__dirname, '../../../App.tsx'), 'utf8');
     expect(app).toContain('<SessionTimeoutGuard />');

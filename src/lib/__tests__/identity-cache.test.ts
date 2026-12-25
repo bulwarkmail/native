@@ -20,7 +20,7 @@ describe('composer identities', () => {
     await forgetCachedIdentities('usera@host');
     expect(await readCachedIdentities('usera@host')).toEqual([]);
     const auth = fs.readFileSync(path.resolve(__dirname, '../../stores/auth-store.ts'), 'utf8');
-    expect(auth).toMatch(/async function forgetRemovedAccount\(accountId: string\): Promise<void> \{\s*void forgetCachedIdentities\(accountId\);/);
+    expect(auth).toMatch(/async function forgetAccountData\(accountId: string, keepUnsent = false\): Promise<void> \{\s*void forgetCachedIdentities\(accountId\);/);
   });
 
   it('keeps what the server said for the login', async () => {
