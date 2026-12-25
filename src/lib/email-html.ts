@@ -623,17 +623,38 @@ export function stripExternalStyleSheetCss(css: string): string {
     cuts.push({ start: m.index, end: m.index + m[0].length, with: '' });
   }
   for (const s of externalImageSetStrings(text)) cuts.push({ ...s, with: '""' });
+  for (const u of externalUrlsByThemselves(text)) cuts.push({ ...u, with: 'url()' });
   if (cuts.length === 0) return css;
   cuts.sort((a, b) => a.start - b.start);
   let out = '';
   let at = 0;
   for (const cut of cuts) {
     const start = from[cut.start];
-    if (start < at) continue;
-    out += css.slice(at, start) + cut.with;
-    at = from[cut.end];
+    // One that starts inside the cut before it can end after it: the rest goes too.
+    if (start >= at) out += css.slice(at, start) + cut.with;
+    at = Math.max(at, from[cut.end]);
   }
   return out + css.slice(at);
+}
+
+// A `url(` and its address, up to the `)` or the next `url(`.
+const CSS_URL_ALONE = /url\(\s*['"]?([^)]*?)(?=\)|url\(|$)/gi;
+
+/**
+ * Every `url(` of `text` with an external address, each read by itself: one
+ * that stands in a comment or a string ends at the next `)`, which can be
+ * that of another `url(`.
+ */
+function externalUrlsByThemselves(text: string): Array<{ start: number; end: number }> {
+  const found: Array<{ start: number; end: number }> = [];
+  let end = 0;
+  for (const m of text.matchAll(CSS_URL_ALONE)) {
+    if (!isExternalResourceUrl(m[1])) continue;
+    const from = m.index + m[0].length;
+    if (end <= from) end = text.indexOf(')', from) + 1 || text.length;
+    found.push({ start: m.index, end });
+  }
+  return found;
 }
 
 /** True if any `url(...)` in a CSS string resolves to an external resource. */
