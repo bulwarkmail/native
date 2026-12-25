@@ -65,6 +65,7 @@ import { toast } from '../stores/toast-store';
 import { jmapClient, SessionSupersededError } from '../api/jmap-client';
 import { downloadAttachment, shareAttachment, shareBytes } from '../lib/email-export';
 import { assertCanDownload } from '../lib/download-guard';
+import { loginMovedFrom } from '../lib/compose-login';
 import { zipFiles } from '../lib/files-zip';
 import { getUniqueName } from '../lib/filenode-name';
 import { fileNameProblem, type FileNameProblem } from '../lib/file-name-rules';
@@ -263,6 +264,8 @@ export default function FilesScreen() {
   const [uploadProgress, setUploadProgress] = useState<UploadProgress | null>(null);
   // A name the upload would take is there already: Replace, Keep both or Skip.
   const [conflictQuestion, setConflictQuestion] = useState<UploadConflictQuestion | null>(null);
+  const conflictQuestionRef = useRef(conflictQuestion);
+  conflictQuestionRef.current = conflictQuestion;
   const uploadAbortRef = useRef<AbortController | null>(null);
   const [batchBusy, setBatchBusy] = useState<string | null>(null);
 
@@ -422,9 +425,15 @@ export default function FilesScreen() {
       setActionsTarget(null);
       setShareTarget(null);
       setMoveTarget(null);
-      // Confirming would delete in the drive signed in now.
+      // Confirming would act in the drive signed in now.
       setConfirmDelete(null);
       setConfirmEmptyTrash(false);
+      setRenameTarget(null);
+      setRenameValue('');
+      setNewFolderOpen(false);
+      setNewFolderName('');
+      setPlaceMenu(null);
+      conflictQuestionRef.current?.answer(null);
       setPreviewTarget(null);
       setSearchQuery('');
     }
@@ -432,6 +441,15 @@ export default function FilesScreen() {
     if (action !== 'load' && !activeAccountId) return;
     void loadFiles(action === 'reload' ? 'refresh' : 'initial');
   }, [activeAccountId, session, loadFiles]);
+
+  // Node ids repeat across logins. The client serves the next account a
+  // moment before the drive on screen is reset, so a write checks that it
+  // still reaches the drive it was asked for in.
+  const refuseOtherLogin = useCallback((owner = driveRef.current?.account) => {
+    if (!loginMovedFrom(owner)) return false;
+    Alert.alert(t('email_composer.login_switched_title', 'Account switched'));
+    return true;
+  }, [t]);
 
   // Read the drive again when the tab comes back into view or the app to the
   // foreground: another device may have restored, moved or emptied what the
@@ -726,6 +744,7 @@ export default function FilesScreen() {
     const name = newFolderName.trim();
     if (!name) return;
     if (!checkName(name, currentParentId)) return;
+    if (refuseOtherLogin()) return;
     setNewFolderOpen(false);
     setNewFolderName('');
     try {
@@ -734,7 +753,7 @@ export default function FilesScreen() {
     } catch (e) {
       Alert.alert(t('files.create_folder_error', 'Failed to create folder'), fileErrorMessage(e, t));
     }
-  }, [newFolderName, currentParentId, loadFiles, checkName, t]);
+  }, [newFolderName, currentParentId, loadFiles, checkName, refuseOtherLogin, t]);
 
   const submitRename = useCallback(async () => {
     if (!renameTarget) return;
@@ -744,6 +763,7 @@ export default function FilesScreen() {
       return;
     }
     if (!checkName(name, renameTarget.parentId ?? null, renameTarget.id)) return;
+    if (refuseOtherLogin()) return;
     const target = renameTarget;
     setRenameTarget(null);
     setRenameValue('');
@@ -759,11 +779,12 @@ export default function FilesScreen() {
     } catch (e) {
       Alert.alert(t('files.rename_error', 'Failed to rename'), fileErrorMessage(e, t));
     }
-  }, [renameTarget, renameValue, loadFiles, checkName, folderPathFor, t]);
+  }, [renameTarget, renameValue, loadFiles, checkName, folderPathFor, refuseOtherLogin, t]);
 
   const duplicateFile = useCallback(async (row: FileRow) => {
     // A folder is copied with everything in it (webmail copyFileNode).
     if (isSymlink(row) || !fileNodeAccess(row, allNodes).duplicate) return;
+    if (refuseOtherLogin()) return;
     setBusyId(row.id);
     try {
       const siblings = new Set(
@@ -776,11 +797,12 @@ export default function FilesScreen() {
     } finally {
       setBusyId(null);
     }
-  }, [allNodes, loadFiles, t]);
+  }, [allNodes, loadFiles, refuseOtherLogin, t]);
 
   const performMove = useCallback(async (row: FileRow, destinationId: string | null) => {
     setMoveTarget(null);
     if ((row.parentId ?? null) === destinationId) return;
+    if (refuseOtherLogin()) return;
     if (takesTrashName(row.name, destinationId, row.id)) {
       Alert.alert(t('files.move_error', 'Failed to move'), trashNameText(t));
       return;
@@ -801,7 +823,7 @@ export default function FilesScreen() {
     } finally {
       setBusyId(null);
     }
-  }, [loadFiles, folderPathFor, t]);
+  }, [loadFiles, folderPathFor, refuseOtherLogin, t]);
 
   // Stars of deleted folders, and of those below them, go (webmail
   // deleteNode / trashResources); recent files drop off with the next
@@ -826,6 +848,7 @@ export default function FilesScreen() {
       );
       return;
     }
+    const owner = driveRef.current?.account;
     let result;
     try {
       result = await picker.getDocumentAsync({
@@ -837,6 +860,7 @@ export default function FilesScreen() {
       return;
     }
     if (result.canceled || result.assets.length === 0) return;
+    if (refuseOtherLogin(owner)) return;
 
     // Skip anything over the server's advertised ceiling up front instead of
     // letting the upload endpoint answer with an opaque 4xx.
@@ -877,6 +901,7 @@ export default function FilesScreen() {
     if (!plan) return;
     const toUpload = accepted.filter((a) => !plan.skip.has(a.name));
     if (toUpload.length === 0) return;
+    if (refuseOtherLogin(owner)) return;
 
     const controller = new AbortController();
     uploadAbortRef.current = controller;
@@ -904,7 +929,7 @@ export default function FilesScreen() {
         uploadFailureDetail(failed, t),
       );
     }
-  }, [uploading, currentParentId, allNodes, loadFiles, t]);
+  }, [uploading, currentParentId, allNodes, loadFiles, refuseOtherLogin, t]);
 
   // Undo of a delete: the items go back from the trash the way Restore puts
   // them back, judged against the drive as it is by then. Nothing happens
@@ -925,6 +950,7 @@ export default function FilesScreen() {
   // question, like the webmail. A drive someone shared has no trash of the
   // user's, and in the trash a delete is for good: those ask first.
   const trashRows = useCallback(async (rows: FileRow[]) => {
+    if (refuseOtherLogin()) return;
     clearSelection();
     const listing = allNodes;
     const folderPaths = new Map(rows.filter((r) => isFolder(r)).map((r) => [r.id, folderPathFor(r.id)]));
@@ -947,7 +973,7 @@ export default function FilesScreen() {
       else Alert.alert(t('files.delete_error', 'Failed to delete'), fileErrorMessage(e, t));
       await loadFiles('refresh');
     }
-  }, [allNodes, clearSelection, loadFiles, undoTrash, folderPathFor, dropStarsOf, t]);
+  }, [allNodes, clearSelection, loadFiles, undoTrash, folderPathFor, dropStarsOf, refuseOtherLogin, t]);
 
   const requestDelete = useCallback((rows: FileRow[]) => {
     if (rows.length === 0) return;
@@ -959,6 +985,7 @@ export default function FilesScreen() {
     if (!confirmDelete) return;
     const targets = confirmDelete.rows;
     setConfirmDelete(null);
+    if (refuseOtherLogin()) return;
     clearSelection();
     try {
       const fromTrash = targets.flatMap((r) => (r.trash ? [r.trash] : []));
@@ -980,11 +1007,12 @@ export default function FilesScreen() {
       Alert.alert(t('files.delete_error', 'Failed to delete'), fileErrorMessage(e, t));
     }
     await loadFiles('refresh');
-  }, [confirmDelete, clearSelection, loadFiles, folderPathFor, dropStarsOf, t]);
+  }, [confirmDelete, clearSelection, loadFiles, folderPathFor, dropStarsOf, refuseOtherLogin, t]);
 
   const restoreRows = useCallback(async (rows: FileRow[]) => {
     const items = rows.flatMap((r) => (r.trash ? [r.trash] : []));
     if (items.length === 0) return;
+    if (refuseOtherLogin()) return;
     clearSelection();
     try {
       const { done, refused } = await restoreFromTrash(items);
@@ -998,10 +1026,11 @@ export default function FilesScreen() {
       Alert.alert(t('files.restore_error', "Couldn't restore"), fileErrorMessage(e, t));
     }
     await loadFiles('refresh');
-  }, [clearSelection, loadFiles, t]);
+  }, [clearSelection, loadFiles, refuseOtherLogin, t]);
 
   const performEmptyTrash = useCallback(async () => {
     setConfirmEmptyTrash(false);
+    if (refuseOtherLogin()) return;
     clearSelection();
     try {
       await emptyTrash();
@@ -1010,7 +1039,7 @@ export default function FilesScreen() {
       Alert.alert(t('files.empty_trash_error', "Couldn't empty the trash"), fileErrorMessage(e, t));
     }
     await loadFiles('refresh');
-  }, [clearSelection, loadFiles, t]);
+  }, [clearSelection, loadFiles, refuseOtherLogin, t]);
 
   const sortLabel = t(`files.${sortKey}`, sortKey);
   const SortDirIcon = sortDir === 'desc' ? ArrowDownWideNarrow : ArrowUpNarrowWide;
