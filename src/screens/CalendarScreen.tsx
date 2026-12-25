@@ -41,7 +41,12 @@ import { dayNumberLabel, monthTitle, type CalendarSystem } from '../lib/calendar
 import { displayNow } from '../lib/calendar-timezone';
 import { spacing, radius, typography, type ThemePalette } from '../theme/tokens';
 import { useColors } from '../theme/colors';
-import { CalendarAccountChangedError, calendarOperationScope, useCalendarStore } from '../stores/calendar-store';
+import {
+  CalendarAccountChangedError,
+  OccurrenceNotFoundAgainError,
+  calendarOperationScope,
+  useCalendarStore,
+} from '../stores/calendar-store';
 import { useSettingsStore } from '../stores/settings-store';
 import { appendEventNote } from '../lib/calendar-event-note';
 import { toast } from '../stores/toast-store';
@@ -54,7 +59,7 @@ import { PhoneWeekStrip } from '../components/calendar/PhoneWeekStrip';
 import { isInactiveEvent } from '../lib/calendar-participants';
 import { gridReplyState } from '../lib/calendar-reply-state';
 import { EventDetailSheet } from '../components/calendar/EventDetailSheet';
-import { EventModal } from '../components/calendar/EventModal';
+import { EventModal, type UnsavedEdits } from '../components/calendar/EventModal';
 import {
   RecurrenceScopeDialog,
   type RecurrenceEditScope,
@@ -84,10 +89,12 @@ import {
   type ScrollWindowOptions,
   type ScrollWindowState,
 } from '../lib/calendar-scroll-window';
-import { coversRange, createRangeLoader } from '../lib/calendar-range-cache';
+import { coversRange, createRangeLoader, withLoadedId } from '../lib/calendar-range-cache';
+import { saveOfferingWithoutInvitations } from '../lib/calendar-scheduling-denied';
+import { currentStoreEpoch, isSameLoginEpoch } from '../lib/store-epoch';
 import { newEventStart, shownDays } from '../lib/calendar-new-event';
 import {
-  addDaysToLocalDateTime,
+  duplicateEventData,
   applySharedCalendarColors,
   buildEventDayIndex,
   changedCalendarFields,
@@ -96,7 +103,6 @@ import {
   getPrimaryCalendarId,
   autoAssignSharedCalendarColors,
   sharedCalendarColorKey,
-  reopenedEdit,
 } from '../lib/calendar-utils';
 import { buildReplyTo } from '../lib/calendar-invitation';
 import { isRecurringSeriesMember } from '../lib/recurrence-overrides';
@@ -251,6 +257,7 @@ export default function CalendarScreen() {
   const [detailEvent, setDetailEvent] = React.useState<CalendarEvent | null>(null);
   const [searchVisible, setSearchVisible] = React.useState(false);
   const [modalEvent, setModalEvent] = React.useState<CalendarEvent | null>(null);
+  const [modalEdits, setModalEdits] = React.useState<UnsavedEdits | null>(null);
   const [modalDate, setModalDate] = React.useState<Date | undefined>(undefined);
   const [modalVisible, setModalVisible] = React.useState(false);
   // The "New event" block a tap on an empty slot leaves: gone once the
@@ -471,7 +478,11 @@ export default function CalendarScreen() {
   // (pull, push, reconnect) or when calendars arrive after sign-in. A
   // covered window costs nothing (extendRange returns at once).
   React.useEffect(() => {
-    if (coversRange(useCalendarStore.getState().loadedRange, loadRange) && !rangeLoader.isBusy()) return;
+    if (coversRange(useCalendarStore.getState().loadedRange, loadRange) && !rangeLoader.isBusy()) {
+      // The wider window is in already: the next extension may start.
+      setLoadingEdge(null);
+      return;
+    }
     void rangeLoader.request(loadRange);
   }, [rangeLoader, loadRange, loadedRange, storeCalendars]);
 
@@ -647,6 +658,7 @@ export default function CalendarScreen() {
 
   const openCreate = React.useCallback((date?: Date) => {
     setModalEvent(null);
+    setModalEdits(null);
     setModalDate(date);
     setModalVisible(true);
   }, []);
@@ -718,6 +730,7 @@ export default function CalendarScreen() {
 
   const openEditDirect = React.useCallback((event: CalendarEvent) => {
     setModalEvent(event);
+    setModalEdits(null);
     setModalDate(undefined);
     setModalVisible(true);
   }, []);
@@ -811,6 +824,19 @@ export default function CalendarScreen() {
     [rsvpEvent],
   );
 
+  // Open the editor again on the edits of a repeating event that were not
+  // saved. The stored event stays next to them: the next save compares with it.
+  const reopenEditor = React.useCallback((pending: UnsavedEdits & { event: CalendarEvent }) => {
+    const event = withLoadedId(pending.event, useCalendarStore.getState().events);
+    if (!event) {
+      toast.error(new OccurrenceNotFoundAgainError().message);
+      return;
+    }
+    setModalEvent(event);
+    setModalEdits(pending);
+    setModalVisible(true);
+  }, []);
+
   const handleScopeSelect = React.useCallback(
     async (scope: RecurrenceEditScope) => {
       const action = pendingAction;
@@ -828,16 +854,28 @@ export default function CalendarScreen() {
         }
         return;
       }
-      try {
-        // lib/recurrence-scope-edit: which occurrences change, and how the
-        // series, its overrides and its attendees follow.
+      const origin = { login: useAuthStore.getState().activeAccountId, epoch: currentStoreEpoch() };
+      const sameLogin = () => isSameLoginEpoch(origin.login, origin.epoch, useAuthStore.getState().activeAccountId);
+      // lib/recurrence-scope-edit: which occurrences change, and how the
+      // series, its overrides and its attendees follow.
+      const write = async (sendScheduling: boolean) => {
+        let target = event;
+        if (action.kind === 'edit' && action.sendScheduling && !sendScheduling) {
+          // Again, without the invitations: the refused save may have left
+          // the occurrence under another id.
+          await refresh().catch(() => undefined);
+          if (!sameLogin()) throw new CalendarAccountChangedError();
+          const loaded = withLoadedId(event, useCalendarStore.getState().events);
+          if (!loaded) throw new OccurrenceNotFoundAgainError();
+          target = loaded;
+        }
         const done = action.kind === 'edit'
           ? await saveOccurrenceEdit(scope, {
-            event,
+            event: target,
             updates: action.updates,
             editor: action.edit,
             calendarId: action.calendarId,
-            sendScheduling: action.sendScheduling,
+            sendScheduling,
             userEmails: currentUserEmails,
             resolveName: resolveContactName,
           }, { updateEvent, createEvent, getMasterEvent, operationScope: calendarOperationScope })
@@ -845,13 +883,32 @@ export default function CalendarScreen() {
             updateEvent, deleteEvent, getMasterEvent, operationScope: calendarOperationScope,
           });
         if (!done) throw new Error('Master event not found');
+      };
+      try {
+        const saved = await saveOfferingWithoutInvitations(write, action.kind === 'edit' && !!action.sendScheduling, t);
+        if (!saved && action.kind === 'edit') {
+          await refresh().catch(() => undefined);
+          if (sameLogin()) reopenEditor(action);
+          return;
+        }
       } catch (err) {
         // The account changed under the edit: it stopped there (see reportError).
         if (err instanceof CalendarAccountChangedError) return;
+        const refreshed = refresh().catch(() => undefined);
+        // Back to the editor, with the edits in it and the ids of the refresh
+        // - which offline can take long to give up.
+        const keepEditing = async (edit: UnsavedEdits & { event: CalendarEvent }) => {
+          await Promise.race([refreshed, new Promise((resolve) => setTimeout(resolve, 3000))]);
+          if (sameLogin()) reopenEditor(edit);
+        };
         Alert.alert(
           t('calendar.notifications.event_error', 'Something went wrong'),
           participantLimitMessage(err, t) ?? (err instanceof Error ? err.message : undefined),
+          action.kind === 'edit'
+            ? [{ text: t('calendar.discard.keep', 'Keep editing'), onPress: () => { void keepEditing(action); } }]
+            : undefined,
         );
+        return;
       }
       try {
         await refresh();
@@ -861,7 +918,7 @@ export default function CalendarScreen() {
     },
     [
       pendingAction, updateEvent, deleteEvent, createEvent, getMasterEvent, refresh,
-      submitRsvp, t, currentUserEmails, resolveContactName,
+      submitRsvp, t, currentUserEmails, resolveContactName, reopenEditor,
     ],
   );
 
@@ -894,14 +951,13 @@ export default function CalendarScreen() {
   );
 
   // Cancelling "which occurrences?" after editing a recurring event goes back
-  // to the editor with the edits still in it; they used to be thrown away.
+  // to the editor with the edits still in it.
   const cancelScope = React.useCallback(() => {
     const pending = pendingAction;
     setPendingAction(null);
     if (pending?.kind !== 'edit') return;
-    setModalEvent(reopenedEdit(pending.event, pending.updates));
-    setModalVisible(true);
-  }, [pendingAction]);
+    reopenEditor(pending);
+  }, [pendingAction, reopenEditor]);
 
   const handleDeleteFromModal = React.useCallback(
     async (event: CalendarEvent) => {
@@ -957,23 +1013,7 @@ export default function CalendarScreen() {
   const handleDuplicateFromDetail = React.useCallback(
     async (event: CalendarEvent) => {
       setDetailEvent(null);
-      const data: Partial<CalendarEvent> = {
-        title: event.title,
-        description: event.description,
-        // A copy keeps the formatted description it was made from.
-        ...(event.descriptionContentType ? { descriptionContentType: event.descriptionContentType } : {}),
-        // A day later at the same wall clock in the event's own zone.
-        start: addDaysToLocalDateTime(event.start, 1),
-        duration: event.duration,
-        timeZone: event.timeZone,
-        showWithoutTime: event.showWithoutTime,
-        status: 'confirmed',
-        freeBusyStatus: event.freeBusyStatus,
-      };
-      if (event.locations) data.locations = JSON.parse(JSON.stringify(event.locations));
-      if (event.virtualLocations) data.virtualLocations = JSON.parse(JSON.stringify(event.virtualLocations));
-      if (event.recurrenceRules?.length) data.recurrenceRules = JSON.parse(JSON.stringify(event.recurrenceRules));
-      if (event.alerts) data.alerts = JSON.parse(JSON.stringify(event.alerts));
+      const data = duplicateEventData(event);
       const calendarId = getPrimaryCalendarId(event) || '';
       try {
         const created = await createEvent(data, calendarId);
@@ -1388,6 +1428,7 @@ export default function CalendarScreen() {
       <EventModal
         visible={modalVisible}
         event={modalEvent}
+        edits={modalEdits}
         calendars={eventCalendars}
         defaultDate={modalDate}
         defaultCalendarId={chosenDefaultId}

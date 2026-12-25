@@ -126,7 +126,7 @@ function upcoming(events: EventItem[], now: number): EventItem[] {
   const today = startOfDay(now);
   const day = (e: EventItem) => startOfDay(Math.max(e.start, today));
   return events
-    .filter((e) => (e.allDay ? e.start >= today : e.end > now))
+    .filter((e) => e.myStatus !== 'declined' && (e.allDay ? e.start >= today : e.end > now))
     .sort((a, b) => day(a) - day(b) || (a.allDay === b.allDay ? a.start - b.start : a.allDay ? -1 : 1));
 }
 

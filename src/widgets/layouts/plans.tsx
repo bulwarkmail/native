@@ -7,6 +7,7 @@ import React from 'react';
 import { FlexWidget, OverlapWidget, SvgWidget } from 'react-native-android-widget';
 import { links, open, rsvp } from '../clicks';
 import {
+  blockingEvents,
   busyBlocks,
   countdownTarget,
   daysUntil,
@@ -299,8 +300,7 @@ export const FreeTimeLayout: Layout = ({ s, p, f, now, width, height }) => {
       </Surface>
     );
   }
-  // A declined invitation is not busy time.
-  const events = s.calendar.events.filter((e) => e.myStatus !== 'declined');
+  const events = blockingEvents(s.calendar.events);
   const tier = FREE_TIERS.find((t) => freeTierHeight(t) <= height) ?? FREE_TIERS[FREE_TIERS.length - 1];
 
   const ft = freeTime(events, now, WORK_START, WORK_END);

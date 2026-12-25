@@ -190,6 +190,27 @@ describe('contacts-store', () => {
     });
   });
 
+  describe('a shared account whose request fails', () => {
+    it('keeps its cards and books, and is asked again on the next open', async () => {
+      const shared = { isShared: true, accountId: 'team' };
+      const other = { isShared: true, accountId: 'gone' };
+      useContactsStore.setState({
+        addressBooks: [{ id: 'team:ab', name: 'Team', ...shared } as AddressBook, { id: 'gone:ab', name: 'Gone', ...other } as AddressBook],
+        contacts: [card('c1'), card('team:c2', shared), card('gone:c3', other)],
+      });
+      mockGetAllAddressBooks.mockImplementation(async (onFailed) => { onFailed('team'); return [{ id: 'ab-1', name: 'P' }]; });
+      mockGetAllContacts.mockImplementation(async (onFailed) => { onFailed('team'); return [card('c1')]; });
+
+      await useContactsStore.getState().fetchAddressBooks();
+      await useContactsStore.getState().fetchContacts();
+
+      expect(useContactsStore.getState().addressBooks.map((b) => b.id)).toEqual(['ab-1', 'team:ab']);
+      expect(useContactsStore.getState().contacts.map((c) => c.id)).toEqual(['c1', 'team:c2']);
+      await useContactsStore.getState().fetchContactsIfStale();
+      expect(mockGetAllContacts).toHaveBeenCalledTimes(2);
+    });
+  });
+
   describe('a change while the list loads', () => {
     // A load whose answer was read before the change, then one read after it.
     function loading(before: ContactCard[], after: ContactCard[]) {

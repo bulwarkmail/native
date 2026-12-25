@@ -29,6 +29,7 @@ export async function queryEmailFields(
         sort: [{ property: 'receivedAt', isAscending: false }],
         position,
         limit: requested,
+        calculateTotal: true,
       }, '0'],
       ['Email/get', {
         accountId: targetAccountId,
@@ -36,7 +37,7 @@ export async function queryEmailFields(
         properties: ['id', ...properties],
       }, '1'],
     ]);
-    const query = requireMethodResult<{ ids?: string[] }>(response, '0', 'Email/query');
+    const query = requireMethodResult<{ ids?: string[]; total?: number }>(response, '0', 'Email/query');
     const got = requireMethodResult<{ list?: Array<Record<string, unknown>> }>(response, '1', 'Email/get');
     const ids = query.ids ?? [];
     for (const email of got.list ?? []) {
@@ -45,8 +46,9 @@ export async function queryEmailFields(
       seen.add(id);
       list.push(email);
     }
-    if (ids.length < requested) break;
     position += ids.length;
+    // A page shorter than asked for ends the matches only when no total says more are left.
+    if (ids.length === 0 || (typeof query.total === 'number' ? position >= query.total : ids.length < requested)) break;
   }
   return list;
 }

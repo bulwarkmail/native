@@ -45,6 +45,7 @@ import { currentStoreEpoch, isSameLoginEpoch } from '../../lib/store-epoch';
 import {
   getCalendarColor,
   getPrimaryCalendarId,
+  reopenedEdit,
   timePattern,
 } from '../../lib/calendar-utils';
 import { displayNow } from '../../lib/calendar-timezone';
@@ -106,9 +107,19 @@ const RECURRENCE_OPTIONS: { value: RecurrenceOption; key: string; fallback: stri
   { value: 'custom', key: 'calendar.recurrence.custom', fallback: 'Custom…' },
 ];
 
+/** Unsaved edits of an event the editor opens on again. */
+export interface UnsavedEdits {
+  updates: Partial<CalendarEvent>;
+  sendScheduling?: boolean;
+  edit?: SeriesEdit;
+}
+
 interface EventModalProps {
   visible: boolean;
+  /** The event as stored: what changed is measured against it. */
   event?: CalendarEvent | null;
+  /** Fills the form with these edits of `event`, still unsaved. */
+  edits?: UnsavedEdits | null;
   calendars: Calendar[];
   defaultDate?: Date;
   defaultCalendarId?: string;
@@ -188,6 +199,7 @@ function recurrenceFromOption(opt: RecurrenceOption): CalendarEvent['recurrenceR
 export function EventModal({
   visible,
   event,
+  edits,
   calendars,
   defaultDate,
   defaultCalendarId,
@@ -297,10 +309,12 @@ export function EventModal({
   // before they drop changes (webmail 13f9f27c4).
   const formSnapshot = React.useMemo(() => editorFormSnapshot({
     title, description, times: editorTimesSnapshot({ allDay, start, end }), calendarId, attendees, recurrence, customRule,
-    reminders, useDefaults, preserved, sendInvitations, location, videoUrl,
+    reminders, useDefaults, preserved, sendInvitations, location, videoUrl, freeBusyStatus, privacy, eventStatus,
   }), [title, description, allDay, start, end, calendarId, attendees, recurrence, customRule,
-    reminders, useDefaults, preserved, sendInvitations, location, videoUrl]);
+    reminders, useDefaults, preserved, sendInvitations, location, videoUrl, freeBusyStatus, privacy, eventStatus]);
   const [baseline, setBaseline] = React.useState<string | null>(null);
+  // The form as it was before any edit, for when the editor opens on them again.
+  const openedForm = React.useRef<string | null>(null);
   // Before the reset below: the reset clears the baseline after this took
   // the form of the render before it, and the next render takes the
   // seeded form.
@@ -312,8 +326,11 @@ export function EventModal({
     if (baseline === null) {
       originRef.current = { login: useAuthStore.getState().activeAccountId, epoch: currentStoreEpoch() };
     }
-    if (baseline === null) setBaseline(formSnapshot);
-  }, [visible, baseline, formSnapshot]);
+    if (baseline === null) {
+      if (!edits || openedForm.current === null) openedForm.current = formSnapshot;
+      setBaseline(openedForm.current);
+    }
+  }, [visible, baseline, formSnapshot, edits]);
   const dirty = visible && editorFormChanged(baseline, formSnapshot);
   const requestClose = () => askBeforeDiscard(dirty, t, onClose);
 
@@ -325,31 +342,32 @@ export function EventModal({
     if (!visible) return;
     setBaseline(null);
     if (event) {
-      setTitle(event.title || '');
+      const shown = edits ? reopenedEdit(event, edits.updates) : event;
+      setTitle(shown.title || '');
       // An HTML description is shown and edited as its text.
-      setDescription(descriptionAsText(event));
+      setDescription(descriptionAsText(shown));
       // In the calendar's time zone, like the grid and the detail sheet.
-      const times = editorTimesFromEvent(event);
+      const times = editorTimesFromEvent(shown);
       setAllDay(times.allDay);
       setStart(times.start);
       setEnd(times.end);
-      setCalendarId(getPrimaryCalendarId(event) || calendars[0]?.id || '');
-      setAttendees(seedAttendees(event, currentUserEmails));
-      const detected = detectRecurrence(event);
+      setCalendarId(getPrimaryCalendarId(shown) || calendars[0]?.id || '');
+      setAttendees(seedAttendees(shown, currentUserEmails));
+      const detected = detectRecurrence(shown);
       setRecurrence(detected);
-      setCustomRule(detected === 'custom' ? event.recurrenceRules?.[0] ?? null : null);
+      setCustomRule(detected === 'custom' ? shown.recurrenceRules?.[0] ?? null : null);
       setRecurrenceEditorOpen(false);
-      setReminders(editableReminders(event.alerts));
+      setReminders(editableReminders(shown.alerts));
       setUseDefaults(false);
-      setPreserved(preservedAlerts(event.alerts));
-      setSendInvitations(true);
+      setPreserved(preservedAlerts(shown.alerts));
+      setSendInvitations(!edits || edits.sendScheduling !== false || !edits.edit?.attendees.length);
       setCustomReminderOpen(false);
-      setLocation(detectLocation(event));
-      setVideoUrl(detectVideoUrl(event));
-      setFreeBusyStatus(event.freeBusyStatus === 'free' ? 'free' : 'busy');
+      setLocation(detectLocation(shown));
+      setVideoUrl(detectVideoUrl(shown));
+      setFreeBusyStatus(shown.freeBusyStatus === 'free' ? 'free' : 'busy');
       setFreeBusyTouched(true);
-      setPrivacy(event.privacy === 'private' || event.privacy === 'secret' ? event.privacy : 'public');
-      setEventStatus(event.status === 'tentative' || event.status === 'cancelled' ? event.status : 'confirmed');
+      setPrivacy(shown.privacy === 'private' || shown.privacy === 'secret' ? shown.privacy : 'public');
+      setEventStatus(shown.status === 'tentative' || shown.status === 'cancelled' ? shown.status : 'confirmed');
     } else {
       const d = nextHalfHour(defaultDate ?? displayNow());
       setTitle('');

@@ -47,6 +47,15 @@ function decodeEntities(text: string): string {
  */
 function repairStructure(text: string): { text: string; topLevel: number } {
   let out = '';
+  // App: the white space after `out` and its last other character are kept
+  // apart; trimming `out` at every bracket took time by the square of its length.
+  let space = '';
+  let last = '';
+  const add = (part: string) => {
+    out += space + part;
+    space = '';
+    last = part;
+  };
   let inString = false;
   let depth = 0;
   let topLevel = 0;
@@ -54,51 +63,52 @@ function repairStructure(text: string): { text: string; topLevel: number } {
     const c = text[i];
     if (inString) {
       if (c === '\\') {
-        out += c + (text[i + 1] ?? '');
+        add(c + (text[i + 1] ?? ''));
         i++;
         continue;
       }
       if (c === '"') inString = false;
       if (c < ' ') {
-        out += c === '\n' ? '\\n' : c === '\r' ? '\\r' : c === '\t' ? '\\t' : '';
+        add(c === '\n' ? '\\n' : c === '\r' ? '\\r' : c === '\t' ? '\\t' : '');
         continue;
       }
-      out += c;
+      add(c);
       continue;
     }
     if (c === '"') {
       if (depth === 0) topLevel++;
       inString = true;
-      out += c;
+      add(c);
       continue;
     }
     if (c === ',') {
       let j = i + 1;
       while (j < text.length && /\s/.test(text[j])) j++;
       if (text[j] === '}' || text[j] === ']' || j >= text.length) continue;
-      out += c;
+      add(c);
       continue;
     }
     if (c === '{' || c === '[') {
       if (depth === 0) {
         topLevel++;
-      } else {
+      } else if (last === '}' || last === ']') {
         // `}{` or `]{` inside an array: the comma is missing.
-        const prev = out.trimEnd().slice(-1);
-        if (prev === '}' || prev === ']') out = out.trimEnd() + ',';
+        space = '';
+        add(',');
       }
       depth++;
-      out += c;
+      add(c);
       continue;
     }
     if (c === '}' || c === ']') {
       depth = Math.max(0, depth - 1);
-      out += c;
+      add(c);
       continue;
     }
-    out += c;
+    if (/\s/.test(c)) space += c;
+    else add(c);
   }
-  return { text: out, topLevel };
+  return { text: out + space, topLevel };
 }
 
 export function parseLenientJson(input: string): unknown {

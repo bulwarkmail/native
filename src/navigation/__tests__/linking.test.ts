@@ -85,6 +85,15 @@ describe('parseDeepLink', () => {
     });
   });
 
+  it('keeps the Cc and Bcc recipients of an app compose link, with or without a To', () => {
+    expect(parseDeepLink('bulwarkmobile://compose?cc=a%40example.org&subject=Hi')).toEqual({
+      kind: 'compose', to: [], cc: [{ email: 'a@example.org' }], subject: 'Hi', body: undefined,
+    });
+    expect(parseDeepLink('bulwarkmobile://compose?to=a%40example.org&bcc=b%2Bx%40example.org')).toMatchObject({
+      to: [{ email: 'a@example.org' }], bcc: [{ email: 'b+x@example.org' }],
+    });
+  });
+
   it('parses the widget links: reply, draft, unified views, scheduled and search', () => {
     expect(parseDeepLink('bulwarkmobile://mail/message/M1?account=a%40b&jmapAccount=team&action=reply')).toEqual({
       kind: 'message', emailId: 'M1', accountId: 'a@b', jmapAccountId: 'team', action: 'reply',

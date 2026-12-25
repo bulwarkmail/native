@@ -35,12 +35,18 @@ export interface DetailedRead {
 
 /** readStructuredMail, plus whether the markup described a booking at all. */
 export function readStructuredMailDetailed(html: string, options: ReadOptions): DetailedRead {
-  const extracted = extractStructuredData(html, options.parseHtml);
-  const cards = normalizeItems(extracted);
-  return {
-    cards: mergeCandidates(cards.map((card) => validateCard(card, options.mailDate))),
-    hadBookingMarkup: hasReservation(extracted),
-  };
+  try {
+    const extracted = extractStructuredData(html, options.parseHtml);
+    const cards = normalizeItems(extracted);
+    return {
+      cards: mergeCandidates(cards.map((card) => validateCard(card, options.mailDate))),
+      hadBookingMarkup: hasReservation(extracted),
+    };
+  } catch {
+    // App: this runs while the message renders. Markup that can't be read
+    // gives no cards, and may have held a booking.
+    return { cards: [], hadBookingMarkup: true };
+  }
 }
 
 /**

@@ -18,6 +18,8 @@ const MAX_JSONLD_BLOCKS = 50;
 const MAX_MICRODATA_ITEMS = 500;
 const MAX_MICRODATA_DEPTH = 12;
 const MAX_HTML_LENGTH = 8_000_000;
+/** App: how much of an element's text a value is read from. */
+const MAX_VALUE_LENGTH = 20_000;
 
 /** Cheap test that a body may hold markup this feature reads. */
 const TYPE_HINT = /Reservation|ParcelDelivery|Order/;
@@ -56,8 +58,24 @@ function itemTypes(element: Element): string[] {
     .filter((value): value is string => !!value);
 }
 
-function propertyValue(element: Element, depth: number): unknown {
-  if (element.hasAttribute('itemscope')) return microdataItem(element, depth + 1);
+/** The elements with `itemprop` of each item: those whose nearest `itemscope` ancestor it is. */
+type ItemProperties = Map<Element, Element[]>;
+
+/** App: read once for the document, so that items inside items are not searched again for each. */
+function itemProperties(doc: Document): ItemProperties {
+  const properties: ItemProperties = new Map();
+  for (const element of Array.from(doc.querySelectorAll('[itemprop]'))) {
+    const owner = element.parentElement?.closest('[itemscope]');
+    if (!owner) continue;
+    const own = properties.get(owner);
+    if (own) own.push(element);
+    else properties.set(owner, [element]);
+  }
+  return properties;
+}
+
+function propertyValue(element: Element, depth: number, properties: ItemProperties): unknown {
+  if (element.hasAttribute('itemscope')) return microdataItem(element, depth + 1, properties);
   const content = element.getAttribute('content');
   if (content !== null) return content.trim();
   const tag = element.tagName.toLowerCase();
@@ -66,9 +84,9 @@ function propertyValue(element: Element, depth: number): unknown {
     case 'a': case 'link': case 'area': return attr('href');
     case 'img': case 'audio': case 'video': case 'source': case 'embed': case 'iframe': case 'track': return attr('src');
     case 'object': return attr('data');
-    case 'time': return element.hasAttribute('datetime') ? attr('datetime') : (element.textContent ?? '').trim();
+    case 'time': return element.hasAttribute('datetime') ? attr('datetime') : (element.textContent ?? '').slice(0, MAX_VALUE_LENGTH).trim();
     case 'data': case 'meter': return attr('value');
-    default: return (element.textContent ?? '').replace(/\s+/g, ' ').trim();
+    default: return (element.textContent ?? '').slice(0, MAX_VALUE_LENGTH).replace(/\s+/g, ' ').trim();
   }
 }
 
@@ -77,7 +95,7 @@ function propertyValue(element: Element, depth: number): unknown {
  * nearest `itemscope` ancestor is this item. A space-separated itemprop gives
  * the value to each name; a repeated name becomes an array.
  */
-function microdataItem(scope: Element, depth: number): RawItem | undefined {
+function microdataItem(scope: Element, depth: number, properties: ItemProperties): RawItem | undefined {
   if (depth > MAX_MICRODATA_DEPTH) return undefined;
   const item: RawItem = {};
   const types = itemTypes(scope);
@@ -89,10 +107,8 @@ function microdataItem(scope: Element, depth: number): RawItem | undefined {
     else if (Array.isArray(existing)) existing.push(value);
     else item[name] = [existing, value];
   };
-  for (const element of Array.from(scope.querySelectorAll('[itemprop]'))) {
-    const owner = element.parentElement?.closest('[itemscope]');
-    if (owner !== scope) continue;
-    const value = propertyValue(element, depth);
+  for (const element of properties.get(scope) ?? []) {
+    const value = propertyValue(element, depth, properties);
     for (const name of (element.getAttribute('itemprop') ?? '').split(/\s+/).filter(Boolean)) add(name, value);
   }
   return item;
@@ -116,10 +132,11 @@ export function extractStructuredData(
   }
 
   const tops = Array.from(doc.querySelectorAll('[itemscope]')).filter((element) => !element.hasAttribute('itemprop'));
+  const properties = itemProperties(doc);
   for (const scope of tops.slice(0, MAX_MICRODATA_ITEMS)) {
     // Only items typed on schema.org count; an untyped or foreign item is noise.
     if (itemTypes(scope).length === 0 || isQuoted(scope, doc)) continue;
-    const item = microdataItem(scope, 0);
+    const item = microdataItem(scope, 0, properties);
     if (item) found.push({ item: { '@context': 'https://schema.org', ...item }, source: 'microdata' });
   }
   return found;

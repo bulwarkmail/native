@@ -56,6 +56,7 @@ describe('the event editor times in the dirty check', () => {
   it('is what the event editor compares', () => {
     const src = fs.readFileSync(path.resolve(__dirname, '../../components/calendar/EventModal.tsx'), 'utf8');
     expect(src).toMatch(/times: editorTimesSnapshot\(\{ allDay, start, end \}\)/);
+    expect(src).toMatch(/videoUrl, freeBusyStatus, privacy, eventStatus,\s+\}\), \[/);
   });
 });
 

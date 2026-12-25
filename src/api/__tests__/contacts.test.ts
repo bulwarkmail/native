@@ -13,6 +13,7 @@ vi.mock('../jmap-client', () => ({
     get currentSession() { return session; },
     request: vi.fn(),
     getMaxObjectsInGet: () => 500,
+    getMaxObjectsInSet: () => 3,
   },
 }));
 
@@ -189,6 +190,16 @@ describe('contacts operations', () => {
       expect(mockRequest.mock.calls[2][0][0][1].position).toBe(4);
     });
 
+    it('goes on after a page shorter than asked for while the total says there is more', async () => {
+      mockRequest
+        .mockResolvedValueOnce({ methodResponses: [['ContactCard/query', { ids: ['a', 'b'], total: 3 }, '0']] })
+        .mockResolvedValueOnce({ methodResponses: [['ContactCard/query', { ids: ['c'], total: 3 }, '0']] });
+
+      expect(await queryContacts()).toEqual(['a', 'b', 'c']);
+      expect(mockRequest.mock.calls[0][0][0][1]).toMatchObject({ limit: 500, calculateTotal: true });
+      expect(mockRequest.mock.calls[1][0][0][1].position).toBe(2);
+    });
+
     it('stops when the server returns a short page without a total', async () => {
       mockRequest.mockResolvedValue({
         methodResponses: [['ContactCard/query', { ids: ['a'] }, '0']],
@@ -280,6 +291,21 @@ describe('contacts operations', () => {
         accountId: 'acc-team',
         isShared: true,
       });
+    });
+  });
+
+  describe('a shared account whose request fails', () => {
+    it.each([['serverUnavailable', ['acc-team']], ['forbidden', []]])('names it to the caller on %s: %j', async (type, expected) => {
+      session.accounts = { 'acc-1': { name: 'me', isPersonal: true }, 'acc-team': { name: 'Team', isPersonal: false } };
+      mockRequest.mockImplementation(async ([[method, args]]: [[string, { accountId: string }]]) => ({
+        methodResponses: [args.accountId === 'acc-team' ? ['error', { type }, '0'] : [method, { ids: [], list: [] }, '0']],
+      }));
+      const failed: string[] = [];
+      await getAllContacts((id) => failed.push(id));
+      expect(failed).toEqual(expected);
+      failed.length = 0;
+      await getAllAddressBooks((id) => failed.push(id));
+      expect(failed).toEqual(expected);
     });
   });
 
@@ -456,6 +482,15 @@ describe('contacts operations', () => {
         methodResponses: [['ContactCard/set', { destroyed: ['c1'], notDestroyed: { c2: { type: 'forbidden' } } }, '0']],
       });
       expect(await deleteContacts(['c1', 'c2'])).toEqual(['c1']);
+    });
+
+    it('sends no more cards per request than the server takes, and goes on after a refused one', async () => {
+      mockRequest
+        .mockResolvedValueOnce({ methodResponses: [['ContactCard/set', { destroyed: ['1', '2', '3'] }, '0']] })
+        .mockResolvedValueOnce({ methodResponses: [['error', { type: 'serverFail' }, '0']] })
+        .mockResolvedValueOnce({ methodResponses: [['ContactCard/set', { destroyed: ['7'] }, '0']] });
+      expect(await deleteContacts(['1', '2', '3', '4', '5', '6', '7'])).toEqual(['1', '2', '3', '7']);
+      expect(mockRequest.mock.calls.map((call) => call[0][0][1].destroy)).toEqual([['1', '2', '3'], ['4', '5', '6'], ['7']]);
     });
 
     it('throws when nothing was destroyed', async () => {

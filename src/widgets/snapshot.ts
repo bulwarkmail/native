@@ -113,6 +113,8 @@ export interface EventItem {
   /** The user's own participation status when they are invited. */
   myStatus?: 'needs-action' | 'accepted' | 'tentative' | 'declined';
   organizerName?: string;
+  /** Shown as free: it takes no time out of the day. */
+  free?: boolean;
 }
 
 export interface Invitation extends EventItem {

@@ -135,6 +135,7 @@ describe('eventToICS', () => {
     });
     const unfolded = ics.replace(/\r\n /g, '');
     expect(unfolded).toContain('CLASS:PRIVATE');
+    expect(eventToICS({ ...event, privacy: 'secret' })).toContain('CLASS:CONFIDENTIAL\r\n');
     expect(unfolded).toContain('ATTENDEE;CN=Bob;ROLE=OPT-PARTICIPANT;PARTSTAT=NEEDS-ACTION:mailto:bob@example.com');
     expect(unfolded).toContain('ATTENDEE;CN=Carol;ROLE=CHAIR;PARTSTAT=NEEDS-ACTION:mailto:carol@example.com');
     expect(unfolded).toContain('ATTENDEE;CN=Dave;ROLE=NON-PARTICIPANT;PARTSTAT=NEEDS-ACTION:mailto:dave@example.com');

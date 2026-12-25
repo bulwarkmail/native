@@ -124,7 +124,8 @@ function participantAddress(p: { email?: string; calendarAddress?: string; sendT
   return raw.replace(/^mailto:/i, '');
 }
 
-function toEventItem(
+/** An event as the widgets show it, its times as display dates. */
+export function toEventItem(
   event: CalendarEvent,
   calendarsById: Map<string, { name: string; color?: string }>,
   selfEmails: string[],
@@ -170,6 +171,7 @@ function toEventItem(
     start,
     end,
     allDay: !!event.showWithoutTime || wholeDays,
+    ...(event.freeBusyStatus === 'free' ? { free: true } : {}),
     color: normalizeHex(ownEventColor(event) ?? cal?.color),
     calendarName: cal?.name ?? '',
     ...(location ? { location } : {}),

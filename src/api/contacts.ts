@@ -1,5 +1,6 @@
 import { jmapClient } from './jmap-client';
-import { JMAPSetError } from './jmap-result';
+import { JMAPMethodError, JMAPSetError, batched, isAccountAccessDenial, jmapErrorType } from './jmap-result';
+import { assertSignedIn, signedInLogin } from './signed-in-login';
 import { CAPABILITIES } from './types';
 import type { ContactCard, ContactMedia, AddressBook, AddressBookRights } from './types';
 import { generateUUID } from '../lib/uuid';
@@ -28,7 +29,7 @@ function methodResult<T = any>(res: any, index = 0): T {
   if (!entry) throw new Error('JMAP: empty method response');
   if (entry[0] === 'error') {
     const err = entry[1] || {};
-    throw new Error(err.description || err.type || 'JMAP method error');
+    throw new JMAPMethodError(err.type ?? 'serverFail', err.description || err.type || 'JMAP method error');
   }
   return entry[1] as T;
 }
@@ -110,8 +111,10 @@ export async function getAddressBooks(accountId?: string): Promise<AddressBook[]
  * Address books across every contacts-capable account. Books from non-primary
  * (shared / group) accounts get a namespaced id plus `accountId`, `accountName`
  * and `isShared`; a failing shared account never hides the user's own books.
+ * `onFailed` hears of one that failed for the moment, as opposed to one that
+ * keeps its books from this user.
  */
-export async function getAllAddressBooks(): Promise<AddressBook[]> {
+export async function getAllAddressBooks(onFailed?: (accountId: string) => void): Promise<AddressBook[]> {
   const primaryId = getContactsAccountId();
   const all: AddressBook[] = [];
   for (const accountId of getContactCapableAccountIds()) {
@@ -129,6 +132,7 @@ export async function getAllAddressBooks(): Promise<AddressBook[]> {
     } catch (err) {
       if (isPrimary) throw err;
       console.warn(`[contacts] address books for shared account ${accountId} failed`, err);
+      if (!isAccountAccessDenial(jmapErrorType(err))) onFailed?.(accountId);
     }
   }
   return all;
@@ -147,7 +151,7 @@ export async function queryContacts(
   const allIds: string[] = [];
   let position = 0;
   for (;;) {
-    const args: Record<string, unknown> = { accountId: account, position, limit: batchSize };
+    const args: Record<string, unknown> = { accountId: account, position, limit: batchSize, calculateTotal: true };
     if (filter && Object.keys(filter).length > 0) args.filter = filter;
     const res = await jmapClient.request(
       [['ContactCard/query', args, '0']],
@@ -157,7 +161,8 @@ export async function queryContacts(
     const ids = result.ids ?? [];
     allIds.push(...ids);
     const total = typeof result.total === 'number' ? result.total : -1;
-    if (ids.length === 0 || ids.length < batchSize || (total >= 0 && allIds.length >= total)) break;
+    // A page shorter than asked for ends the list only when no total says more is left.
+    if (ids.length === 0 || (total >= 0 ? allIds.length >= total : ids.length < batchSize)) break;
     position += ids.length;
   }
   return allIds;
@@ -202,9 +207,9 @@ function tagContact(contact: ContactCard, accountId: string, isPrimary: boolean)
 /**
  * Contact cards across every contacts-capable account, namespaced like
  * getAllAddressBooks. A failing shared account is skipped; a failing primary
- * account throws so the store can surface the error.
+ * account throws so the store can surface the error. `onFailed` as there.
  */
-export async function getAllContacts(): Promise<ContactCard[]> {
+export async function getAllContacts(onFailed?: (accountId: string) => void): Promise<ContactCard[]> {
   const primaryId = getContactsAccountId();
   const all: ContactCard[] = [];
   for (const accountId of getContactCapableAccountIds()) {
@@ -216,6 +221,7 @@ export async function getAllContacts(): Promise<ContactCard[]> {
     } catch (err) {
       if (isPrimary) throw err;
       console.warn(`[contacts] contacts for shared account ${accountId} failed`, err);
+      if (!isAccountAccessDenial(jmapErrorType(err))) onFailed?.(accountId);
     }
   }
   return all;
@@ -315,28 +321,42 @@ export async function getContactMedia(
 }
 
 /**
- * Destroy cards. Returns the ids the server actually destroyed; throws when
- * nothing could be destroyed (with the first server description) so a
- * single-card delete surfaces the reason.
+ * Destroy cards, as many per request as the server takes. Returns the ids the
+ * server actually destroyed; throws when nothing could be destroyed (with the
+ * first reason) so a single-card delete surfaces it.
  */
 export async function deleteContacts(ids: string[], accountId?: string): Promise<string[]> {
   if (ids.length === 0) return [];
   const account = accountId || getContactsAccountId();
-  const res = await jmapClient.request(
-    [['ContactCard/set', { accountId: account, destroy: ids }, '0']],
-    USING,
-  );
-  const result = methodResult<{
-    destroyed?: string[];
-    notDestroyed?: Record<string, SetError>;
-  }>(res);
-  const failed = result.notDestroyed ?? {};
-  // Servers that omit `destroyed` still honoured everything not listed as failed.
-  const destroyed = result.destroyed ?? ids.filter((id) => !(id in failed));
-  if (destroyed.length === 0) {
-    const firstFailure = Object.values(failed)[0];
-    throw new Error(setErrorMessage(firstFailure, 'Failed to delete contact'));
+  const login = signedInLogin();
+  const destroyed: string[] = [];
+  let firstError: Error | null = null;
+  for (const batch of batched(ids, jmapClient.getMaxObjectsInSet())) {
+    assertSignedIn(login);
+    try {
+      const res = await jmapClient.request(
+        [['ContactCard/set', { accountId: account, destroy: batch }, '0']],
+        USING,
+      );
+      const result = methodResult<{
+        destroyed?: string[];
+        notDestroyed?: Record<string, SetError>;
+      }>(res);
+      const failed = result.notDestroyed ?? {};
+      // Servers that omit `destroyed` still honoured everything not listed as failed.
+      const gone = result.destroyed ?? batch.filter((id) => !(id in failed));
+      destroyed.push(...gone);
+      if (gone.length < batch.length) {
+        firstError ??= new Error(setErrorMessage(Object.values(failed)[0], 'Failed to delete contact'));
+      }
+    } catch (err) {
+      firstError ??= err instanceof Error ? err : new Error(String(err));
+      // A batch the server refuses says nothing about the next one; a request
+      // that failed does.
+      if (!(err instanceof JMAPMethodError)) break;
+    }
   }
+  if (destroyed.length === 0) throw firstError ?? new Error('Failed to delete contact');
   return destroyed;
 }
 

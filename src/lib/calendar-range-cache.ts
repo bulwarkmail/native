@@ -63,6 +63,18 @@ export function rangeEventKey(event: CalendarEvent): string {
 }
 
 /**
+ * `event` under the id it has in `events`, the loaded ones: a refresh can
+ * give a server-expanded occurrence another id. An event that is not loaded
+ * keeps its own - null when that is another occurrence's by now.
+ */
+export function withLoadedId(event: CalendarEvent, events: CalendarEvent[]): CalendarEvent | null {
+  const key = rangeEventKey(event);
+  const loaded = events.find((e) => rangeEventKey(e) === key);
+  if (!loaded) return events.some((e) => e.id === event.id) ? null : event;
+  return loaded.id === event.id ? event : { ...event, id: loaded.id, originalId: loaded.originalId };
+}
+
+/**
  * Merge the events of newly loaded pieces into the loaded ones. An event
  * that overlaps a piece boundary (or an occurrence of a series expanded in
  * both) arrives twice; the fresh copy wins.

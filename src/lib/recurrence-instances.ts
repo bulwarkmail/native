@@ -46,6 +46,7 @@ export const RECURRENCE_BASE_PROPERTIES = [
   'title',
   'locations',
   'description',
+  'privacy',
 ] as const;
 
 type EventIdentity = Pick<CalendarEvent, 'id'> & Partial<Pick<CalendarEvent, 'originalId' | 'baseEventId'>>;
@@ -352,7 +353,8 @@ function shiftIso(from: string | null | undefined, seconds: number): string | nu
  * and - for an override that does not set its own duration - the inherited
  * duration (RFC 8984 §4.3.4: an override is a patch on the base event; the
  * server's own computed duration for such overrides has been seen to be
- * wrong). A title the occurrence lacks comes from the series as well (see
+ * wrong). The privacy is the series': 0.16 leaves it out of an occurrence
+ * with an override of its own. A title the occurrence lacks comes from the series as well (see
  * fillReplyStub). Occurrences whose base event is not in `bases` are
  * returned unchanged.
  */
@@ -382,6 +384,7 @@ export function hydrateRecurrenceInstances(
       hydrated.showWithoutTime = true;
       hydrated.timeZone = base.timeZone ?? null;
     }
+    if (hydrated.privacy == null && base.privacy) hydrated.privacy = base.privacy;
 
     const overrideKey = resolveOverrideKey(instance, base.recurrenceOverrides);
     if (overrideKey) hydrated.recurrenceId = overrideKey;

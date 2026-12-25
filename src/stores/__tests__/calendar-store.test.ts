@@ -1688,4 +1688,10 @@ describe('prepareImportedEvent', () => {
     expect(prepareImportedEvent({ uid: 'h', start: '2026-03-02T09:00:00', duration: 'PT1H' }).duration).toBe('PT1H');
     expect(prepareImportedEvent({ uid: 't', '@type': 'Task', start: '2026-03-02T09:00:00' })).not.toHaveProperty('duration');
   });
+
+  it('keeps a private event private', () => {
+    const event = { uid: 'p', start: '2026-03-02T09:00:00', duration: 'PT1H' };
+    expect(prepareImportedEvent({ ...event, privacy: 'secret' }).privacy).toBe('secret');
+    expect(prepareImportedEvent({ ...event, privacy: 'public' })).not.toHaveProperty('privacy');
+  });
 });

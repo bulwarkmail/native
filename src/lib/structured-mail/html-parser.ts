@@ -222,29 +222,48 @@ type MiniChild = MiniElement | MiniText;
 abstract class MiniParent {
   children: MiniChild[] = [];
 
+  /** The text of the whole document, and where this node's part of it is; set when the tree is finished. */
+  private text = { whole: '' };
+  private textStart = 0;
+  private textEnd = 0;
+
   get textContent(): string {
-    let out = '';
-    const walk = (node: MiniParent) => {
-      for (const child of node.children) {
-        if (child instanceof MiniText) out += child.data;
-        else walk(child);
+    return this.text.whole.slice(this.textStart, this.textEnd);
+  }
+
+  /** Note where the text of this node and of every element below it is, in one walk. */
+  protected indexText(): void {
+    const parts: string[] = [];
+    let length = 0;
+    const path: { node: MiniParent; next: number }[] = [{ node: this, next: 0 }];
+    while (path.length > 0) {
+      const top = path[path.length - 1];
+      const child = top.node.children[top.next++];
+      if (!child) {
+        top.node.textEnd = length;
+        path.pop();
+      } else if (child instanceof MiniText) {
+        parts.push(child.data);
+        length += child.data.length;
+      } else {
+        child.text = this.text;
+        child.textStart = length;
+        path.push({ node: child, next: 0 });
       }
-    };
-    walk(this);
-    return out;
+    }
+    this.text.whole = parts.join('');
   }
 
   /** Elements below this node in document order, not entering <template> content. */
   protected descendants(): MiniElement[] {
     const out: MiniElement[] = [];
-    const walk = (node: MiniParent) => {
-      for (const child of node.children) {
-        if (!(child instanceof MiniElement)) continue;
-        out.push(child);
-        if (child.localName !== 'template') walk(child);
-      }
-    };
-    walk(this);
+    const pending: MiniChild[] = [...this.children].reverse();
+    for (let node = pending.pop(); node; node = pending.pop()) {
+      if (!(node instanceof MiniElement)) continue;
+      out.push(node);
+      if (node.localName === 'template') continue;
+      for (let i = node.children.length - 1; i >= 0; i--) pending.push(node.children[i]);
+    }
     return out;
   }
 
@@ -264,6 +283,8 @@ class MiniElement extends MiniParent {
   /** Order of the last element inside this one; set when the element closes. */
   lastInside = this.order;
   parent: MiniParent | null = null;
+  /** What closest answered here: extract.ts asks the same of every element below. */
+  private readonly nearest = new Map<string, MiniElement | null>();
   private readonly attributes: Map<string, string>;
 
   constructor(readonly localName: string, attrs: ParsedAttr[], readonly quirks: boolean) {
@@ -294,10 +315,15 @@ class MiniElement extends MiniParent {
 
   closest(selector: string): MiniElement | null {
     const match = compileSelector(selector);
-    for (let node: MiniElement | null = this; node; node = node.parentElement) {
-      if (match(node)) return node;
+    let node: MiniElement | null = this;
+    let found: MiniElement | null = null;
+    for (; node; node = node.parentElement) {
+      const known = node.nearest.get(selector);
+      if (known !== undefined) { found = known; break; }
+      if (match(node)) { found = node; break; }
     }
-    return null;
+    this.nearest.set(selector, found);
+    return found;
   }
 
   /** DOCUMENT_POSITION_* bits of `other` relative to this element (elements only). */
@@ -310,10 +336,22 @@ class MiniElement extends MiniParent {
 
 class MiniDocument extends MiniParent {
   readonly nodeType = 9;
+  private ids: Map<string, MiniElement> | null = null;
 
+  finish(): void {
+    this.indexText();
+  }
+
+  /** Only for the finished tree: the ids are read once. */
   getElementById(id: string): MiniElement | null {
-    if (!id) return null;
-    return this.descendants().find((element) => element.getAttribute('id') === id) ?? null;
+    if (!this.ids) {
+      this.ids = new Map();
+      for (const element of this.descendants()) {
+        const own = element.getAttribute('id');
+        if (own && !this.ids.has(own)) this.ids.set(own, element);
+      }
+    }
+    return this.ids.get(id) ?? null;
   }
 }
 
@@ -377,9 +415,14 @@ function compileSelector(selector: string): Matcher {
 // ---------------------------------------------------------------------------
 // tree building
 
+/** How deep the tree gets, as in browsers: elements opened further in become siblings. */
+const MAX_DEPTH = 512;
+
 class TreeBuilder {
   readonly doc = new MiniDocument();
   private readonly stack: MiniParent[] = [this.doc];
+  /** Where in the stack the open elements of each name are, the innermost last. */
+  private readonly open = new Map<string, number[]>();
 
   constructor(private readonly quirks: boolean) {}
 
@@ -395,21 +438,25 @@ class TreeBuilder {
     else children.push(new MiniText(data));
   }
 
-  /** Index in the stack of the nearest open element named one of `names`, not past a scope boundary. */
+  /** Index in the stack of the innermost open element of a name, or -1. */
+  private innermost(name: string): number {
+    return this.open.get(name)?.at(-1) ?? -1;
+  }
+
+  /** Index in the stack of the nearest open element named one of `names`, not past a scope boundary, or -1. */
   private findOpen(names: Set<string> | string, boundaries: Set<string> = SCOPE_BOUNDARIES): number {
-    const wanted = typeof names === 'string' ? new Set([names]) : names;
-    for (let i = this.stack.length - 1; i > 0; i--) {
-      const element = this.stack[i] as MiniElement;
-      if (wanted.has(element.localName)) return i;
-      if (boundaries.has(element.localName)) return -1;
-    }
-    return -1;
+    let found = -1;
+    for (const name of typeof names === 'string' ? [names] : names) found = Math.max(found, this.innermost(name));
+    if (found < 0) return -1;
+    for (const name of boundaries) if (this.innermost(name) > found) return -1;
+    return found;
   }
 
   private popTo(index: number): void {
     while (this.stack.length > index) {
       const element = this.stack.pop() as MiniElement;
       element.lastInside = nextOrder - 1;
+      this.open.get(element.localName)?.pop();
     }
   }
 
@@ -419,7 +466,7 @@ class TreeBuilder {
   }
 
   start(name: string, attrs: ParsedAttr[]): MiniElement {
-    if (CLOSES_P.has(name)) this.closeIfOpen('p', new Set([...SCOPE_BOUNDARIES]));
+    if (CLOSES_P.has(name)) this.closeIfOpen('p');
     if (HEADINGS.has(name) && this.current instanceof MiniElement && HEADINGS.has(this.current.localName)) {
       this.popTo(this.stack.length - 1);
     }
@@ -435,9 +482,16 @@ class TreeBuilder {
       default: break;
     }
     const element = new MiniElement(name, attrs, this.quirks);
-    element.parent = this.current;
-    this.current.children.push(element);
-    if (!VOID_ELEMENTS.has(name)) this.stack.push(element);
+    const current = this.current;
+    const parent = this.stack.length > MAX_DEPTH && current instanceof MiniElement && current.parent ? current.parent : current;
+    element.parent = parent;
+    parent.children.push(element);
+    if (!VOID_ELEMENTS.has(name)) {
+      const open = this.open.get(name);
+      if (open) open.push(this.stack.length);
+      else this.open.set(name, [this.stack.length]);
+      this.stack.push(element);
+    }
     return element;
   }
 
@@ -450,26 +504,42 @@ class TreeBuilder {
       // A stray </p> makes an empty paragraph.
       this.start('p', []);
     }
-    for (let i = this.stack.length - 1; i > 0; i--) {
-      if ((this.stack[i] as MiniElement).localName === name) {
-        this.popTo(i);
-        return;
-      }
-    }
     // An end tag with nothing open by that name is ignored.
+    const index = this.innermost(name);
+    if (index > 0) this.popTo(index);
   }
 
   finish(): MiniDocument {
     this.popTo(1);
+    this.doc.finish();
     return this.doc;
+  }
+}
+
+/** Index just past the comment that starts at `lt`, or the end of the input when it is not closed. */
+function commentEnd(html: string, lt: number): number {
+  const k = lt + 4;
+  if (html[k] === '>') return k + 1;
+  if (html.startsWith('->', k)) return k + 2;
+  const close = /--!?>/g;
+  close.lastIndex = k;
+  return close.exec(html) ? close.lastIndex : html.length;
+}
+
+/** Whether `html` starts with a doctype, after white space and comments. */
+function hasDoctype(html: string): boolean {
+  let i = 0;
+  for (;;) {
+    while (i < html.length && /\s/.test(html[i])) i++;
+    if (!html.startsWith('<!--', i)) return /^<!doctype/i.test(html.slice(i, i + 9));
+    i = commentEnd(html, i);
   }
 }
 
 /** Parse `html` into a detached tree that answers the DOM calls extract.ts makes. */
 export function parseHtmlDocument(html: string): Document {
   const n = html.length;
-  const quirks = !/^\s*(?:<!--[\s\S]*?-->\s*)*<!doctype/i.test(html.slice(0, 4096));
-  const builder = new TreeBuilder(quirks);
+  const builder = new TreeBuilder(!hasDoctype(html));
   let i = 0;
   while (i < n) {
     const lt = html.indexOf('<', i);
@@ -522,13 +592,7 @@ export function parseHtmlDocument(html: string): Document {
 
     if (next === '!') {
       if (html.startsWith('<!--', lt)) {
-        const k = lt + 4;
-        if (html[k] === '>') { i = k + 1; continue; }
-        if (html.startsWith('->', k)) { i = k + 2; continue; }
-        const a = html.indexOf('-->', k);
-        const b = html.indexOf('--!>', k);
-        if (a < 0 && b < 0) { i = n; continue; }
-        i = a >= 0 && (b < 0 || a < b) ? a + 3 : b + 4;
+        i = commentEnd(html, lt);
         continue;
       }
       const gt = html.indexOf('>', lt + 2);

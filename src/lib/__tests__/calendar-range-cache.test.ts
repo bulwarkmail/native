@@ -6,6 +6,7 @@ import {
   mergeRangeEvents,
   mergedSpanLimit,
   planRangeLoad,
+  withLoadedId,
   type EventRange,
 } from '../calendar-range-cache';
 
@@ -213,5 +214,21 @@ describe('createRangeLoader', () => {
     await p;
     expect(load).toHaveBeenCalledTimes(2);
     expect(loader.isBusy()).toBe(false);
+  });
+});
+
+describe('withLoadedId', () => {
+  const at = (id: string, recurrenceId: string, title = 'Planning') =>
+    ({ id, baseEventId: 'b', recurrenceId, title }) as unknown as CalendarEvent;
+  const occurrence = at('s2', '2026-10-19T10:00:00', 'As opened');
+
+  it('takes the id a refresh gave the occurrence and nothing else of it', () => {
+    const loaded = [at('s2', '2026-10-12T10:00:00'), at('s3', '2026-10-19T10:00:00')];
+    expect(withLoadedId(occurrence, loaded)).toMatchObject({ id: 's3', title: 'As opened' });
+  });
+
+  it('keeps an event that is not loaded, unless another occurrence has its id now', () => {
+    expect(withLoadedId(occurrence, [])).toBe(occurrence);
+    expect(withLoadedId(occurrence, [at('s2', '2026-10-26T10:00:00')])).toBeNull();
   });
 });
