@@ -1726,7 +1726,11 @@
       "unsupported": "Chiffré avec {algorithm}, que l'application ne peut pas déchiffrer.",
       "key_offered": "Le message contient une clé publique pour {email}. Empreinte : {fingerprint}",
       "save_key": "Enregistrer la clé pour {email}",
-      "save_key_failed": "Impossible d'enregistrer la clé"
+      "save_key_failed": "Impossible d'enregistrer la clé",
+      "signer_unverified": "La signature correspond, signataire non vérifié",
+      "trust_title": "Faire confiance à ce certificat ?",
+      "trust_message": "Les messages signés avec ce certificat apparaîtront comme vérifiés lorsqu’ils viennent de {emails}. L’application l’utilise aussi pour chiffrer les messages envoyés à ces adresses. Comparez d’abord l’empreinte avec l’expéditeur.\n\nSHA-256 : {fingerprint}",
+      "trust": "Faire confiance"
     },
     "check_description": "Exécute sur cet appareil tous les algorithmes utilisés par PGP et S/MIME.",
     "check_run": "Lancer la vérification",

@@ -28,6 +28,14 @@ export interface SecureStatus {
   signerEmail?: string;
   /** The signer's address differs from From. */
   signerMismatch?: boolean;
+  /**
+   * S/MIME: the signature is valid and the user trusts the signer's
+   * certificate. The app checks no issuer, so without that trust a valid
+   * signature only says that the message was not changed.
+   */
+  signerVerified?: boolean;
+  /** S/MIME: a signer certificate for From the user can trust. */
+  offeredCertificate?: OfferedCertificate;
   /** S/MIME: self-signed signer certificate (not checked against a CA). */
   selfSigned?: boolean;
   /** Why the signature is invalid, or why decryption failed. */
@@ -54,6 +62,20 @@ export interface OfferedPgpKey {
   armored: string;
   fingerprint: string;
   /** The From address, which one of the key's user ids names. */
+  email: string;
+}
+
+/**
+ * The certificate of a valid S/MIME signature by someone the user has not
+ * trusted yet. Never saved on its own (keyring trustSignerCertificate).
+ */
+export interface OfferedCertificate {
+  certificate: Uint8Array;
+  /** SHA-256, colon-separated hex. */
+  fingerprint: string;
+  /** Every address it names. */
+  emails: string[];
+  /** The From address, which is one of them. */
   email: string;
 }
 
@@ -91,8 +113,8 @@ export interface SecureKeyAccess {
   pgpPublicKeys(): string[];
   /** Own S/MIME keys; `pkcs8` set when unlocked. */
   smimeKeys(): SmimeKeyMaterial[];
-  /** Keep the certificate of a valid signature, if it names `fromEmail`. */
-  rememberCertificate?(der: Uint8Array, fromEmail: string): Promise<void>;
+  /** Did the user import or trust the certificate with this fingerprint? */
+  trustsCertificate?(fingerprint: string): boolean;
 }
 
 type PartLike = Pick<BodyPart, 'type'> & { subParts?: PartLike[] };
@@ -329,10 +351,16 @@ async function withOfferedKey(result: SecureResult, text: string | null | undefi
   }
 }
 
-function applySmimeSignature(status: SecureStatus, sig: SmimeSignatureStatus): void {
+function applySmimeSignature(status: SecureStatus, sig: SmimeSignatureStatus, fromEmail: string | undefined, keys: SecureKeyAccess): void {
   status.signature = sig.signatureValid ? 'valid' : 'invalid';
   status.signerEmail = sig.signerEmail;
   status.selfSigned = sig.selfSigned;
+  const { signerFingerprint: fingerprint, signerCertificate: certificate, signerEmails: emails = [] } = sig;
+  if (sig.signatureValid && fingerprint && certificate) {
+    status.signerVerified = keys.trustsCertificate?.(fingerprint) ?? false;
+    const from = fromEmail?.trim().toLowerCase();
+    if (!status.signerVerified && from && emails.includes(from)) status.offeredCertificate = { certificate, fingerprint, emails, email: from };
+  }
   if (sig.signerEmailMatch === false) status.signerMismatch = true;
   if (!sig.signatureValid && sig.signatureError) status.error = sig.signatureError;
 }
@@ -357,16 +385,14 @@ async function openSmime(raw: Uint8Array, fromEmail: string | undefined, keys: S
       }
       const entity = binaryToBytes(signed.raw);
       const sig = await cms.smimeVerifyDetached(decodeBody(sigPart), entity, fromEmail);
-      applySmimeSignature(status, sig);
-      if (sig.signatureValid && sig.signerCertificate && fromEmail) await keys.rememberCertificate?.(sig.signerCertificate, fromEmail);
+      applySmimeSignature(status, sig, fromEmail, keys);
       return { status, ...(await renderPayload(entity, outerSubjectOf(raw))) };
     }
 
     const der = decodeBody(node);
     if (cms.isSignedData(der)) {
       const v = await cms.smimeVerifyOpaque(der, fromEmail);
-      applySmimeSignature(status, v.status);
-      if (v.status.signatureValid && v.status.signerCertificate && fromEmail) await keys.rememberCertificate?.(v.status.signerCertificate, fromEmail);
+      applySmimeSignature(status, v.status, fromEmail, keys);
       return { status, ...(await renderPayload(v.mimeBytes, outerSubjectOf(raw))) };
     }
 
@@ -403,8 +429,7 @@ async function openSmime(raw: Uint8Array, fromEmail: string | undefined, keys: S
       : decrypted[0] === 0x30 ? decrypted : null;
     if (innerSigned && cms.isSignedData(innerSigned)) {
       const v = await cms.smimeVerifyOpaque(innerSigned, fromEmail);
-      applySmimeSignature(status, v.status);
-      if (v.status.signatureValid && v.status.signerCertificate && fromEmail) await keys.rememberCertificate?.(v.status.signerCertificate, fromEmail);
+      applySmimeSignature(status, v.status, fromEmail, keys);
       payload = v.mimeBytes;
     } else if (inner.type === 'multipart/signed' && /pkcs7-signature/i.test(inner.params.protocol || '')) {
       const full = parseEntity(bytesToBinary(decrypted));
@@ -413,7 +438,7 @@ async function openSmime(raw: Uint8Array, fromEmail: string | undefined, keys: S
       if (sigPart && signed) {
         const entity = binaryToBytes(signed.raw);
         const sig = await cms.smimeVerifyDetached(decodeBody(sigPart), entity, fromEmail);
-        applySmimeSignature(status, sig);
+        applySmimeSignature(status, sig, fromEmail, keys);
         payload = entity;
       }
     }

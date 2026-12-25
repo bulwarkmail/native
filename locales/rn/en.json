@@ -774,7 +774,11 @@
       "signed": "Valid signature ({kind})",
       "signed_by": "Valid signature ({kind}) from {signer}",
       "signer_mismatch": "The signer is not the sender shown in From.",
+      "signer_unverified": "Signature matches, signer not verified",
       "too_large": "The message is over {size}, so the app does not decrypt it or check its signature.",
+      "trust": "Trust",
+      "trust_message": "Messages signed with this certificate will show as verified when they come from {emails}. The app also encrypts mail to these addresses with it. Compare the fingerprint with the sender first.\n\nSHA-256: {fingerprint}",
+      "trust_title": "Trust this certificate?",
       "unknown_key": "Signed ({kind}) with a key you have not imported.",
       "unsupported": "Encrypted with {algorithm}, which the app cannot decrypt."
     },

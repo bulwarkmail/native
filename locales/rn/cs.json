@@ -1722,7 +1722,11 @@
       "unsupported": "Zašifrováno algoritmem {algorithm}, který aplikace neumí dešifrovat.",
       "key_offered": "Zpráva obsahuje veřejný klíč pro {email}. Otisk: {fingerprint}",
       "save_key": "Uložit klíč pro {email}",
-      "save_key_failed": "Klíč se nepodařilo uložit"
+      "save_key_failed": "Klíč se nepodařilo uložit",
+      "signer_unverified": "Podpis odpovídá, podepisující neověřen",
+      "trust_title": "Důvěřovat tomuto certifikátu?",
+      "trust_message": "Zprávy podepsané tímto certifikátem se zobrazí jako ověřené, pokud přijdou z {emails}. Aplikace jím také šifruje zprávy na tyto adresy. Nejdřív porovnejte otisk s odesílatelem.\n\nSHA-256: {fingerprint}",
+      "trust": "Důvěřovat"
     },
     "check_description": "Spustí v tomto zařízení všechny algoritmy, které používají PGP a S/MIME.",
     "check_run": "Spustit kontrolu",

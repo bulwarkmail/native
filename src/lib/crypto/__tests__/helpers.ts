@@ -42,8 +42,8 @@ export interface TestCert {
 
 const engine = () => new pkijs.CryptoEngine({ name: 'test', crypto: globalThis.crypto });
 
-/** A self-signed RSA-2048 S/MIME certificate for `email`. */
-export async function makeSmimeCert(email: string, opts: { notAfter?: Date; extraEmails?: string[] } = {}): Promise<TestCert> {
+/** An RSA-2048 S/MIME certificate for `email`, signed with its own key; `issuer` puts another name into the issuer field. */
+export async function makeSmimeCert(email: string, opts: { notAfter?: Date; extraEmails?: string[]; issuer?: string; serial?: number } = {}): Promise<TestCert> {
   const subtle = globalThis.crypto.subtle;
   const keys = await subtle.generateKey(
     { name: 'RSASSA-PKCS1-v1_5', modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: 'SHA-256' },
@@ -52,13 +52,13 @@ export async function makeSmimeCert(email: string, opts: { notAfter?: Date; extr
   ) as CryptoKeyPair;
   const cert = new pkijs.Certificate();
   cert.version = 2;
-  cert.serialNumber = new asn1js.Integer({ value: Math.floor(Math.random() * 1e9) + 1 });
-  const name = () => [
-    new pkijs.AttributeTypeAndValue({ type: '2.5.4.3', value: new asn1js.Utf8String({ value: `Test ${email}` }) }),
-    new pkijs.AttributeTypeAndValue({ type: '1.2.840.113549.1.9.1', value: new asn1js.IA5String({ value: email }) }),
+  cert.serialNumber = new asn1js.Integer({ value: opts.serial ?? Math.floor(Math.random() * 1e9) + 1 });
+  const name = (address: string) => [
+    new pkijs.AttributeTypeAndValue({ type: '2.5.4.3', value: new asn1js.Utf8String({ value: `Test ${address}` }) }),
+    new pkijs.AttributeTypeAndValue({ type: '1.2.840.113549.1.9.1', value: new asn1js.IA5String({ value: address }) }),
   ];
-  cert.subject.typesAndValues.push(...name());
-  cert.issuer.typesAndValues.push(...name());
+  cert.subject.typesAndValues.push(...name(email));
+  cert.issuer.typesAndValues.push(...name(opts.issuer ?? email));
   cert.notBefore.value = new Date(Date.now() - 86400_000);
   cert.notAfter.value = opts.notAfter ?? new Date(Date.now() + 365 * 86400_000);
   // keyUsage: digitalSignature + keyEncipherment; SAN rfc822Name.

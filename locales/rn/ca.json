@@ -1722,7 +1722,11 @@
       "unsupported": "Xifrat amb {algorithm}, que l'aplicació no pot desxifrar.",
       "key_offered": "El missatge conté una clau pública per a {email}. Empremta: {fingerprint}",
       "save_key": "Desa la clau per a {email}",
-      "save_key_failed": "No s'ha pogut desar la clau"
+      "save_key_failed": "No s'ha pogut desar la clau",
+      "signer_unverified": "La signatura coincideix, signant no verificat",
+      "trust_title": "Vols confiar en aquest certificat?",
+      "trust_message": "Els missatges signats amb aquest certificat es mostraran com a verificats quan vinguin de {emails}. L’aplicació també el fa servir per xifrar els missatges a aquestes adreces. Abans compara l’empremta digital amb el remitent.\n\nSHA-256: {fingerprint}",
+      "trust": "Confia"
     },
     "check_description": "Prova en aquest dispositiu tots els algorismes que fan servir PGP i S/MIME.",
     "check_run": "Executa la comprovació",

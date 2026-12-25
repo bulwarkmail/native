@@ -569,7 +569,11 @@
       "signed": "Chữ ký hợp lệ ({kind})",
       "signed_by": "Chữ ký hợp lệ ({kind}) của {signer}",
       "signer_mismatch": "Người ký không phải là người gửi hiển thị ở mục Từ.",
+      "signer_unverified": "Chữ ký khớp, người ký chưa được xác minh",
       "too_large": "Thư lớn hơn {size} nên ứng dụng không giải mã và không kiểm tra chữ ký của thư.",
+      "trust": "Tin cậy",
+      "trust_message": "Thư được ký bằng chứng chỉ này sẽ hiển thị là đã xác minh khi đến từ {emails}. Ứng dụng cũng dùng chứng chỉ này để mã hóa thư gửi đến các địa chỉ này. Hãy so sánh dấu vân tay với người gửi trước.\n\nSHA-256: {fingerprint}",
+      "trust_title": "Tin cậy chứng chỉ này?",
       "unknown_key": "Đã ký ({kind}) bằng một khóa bạn chưa nhập.",
       "unsupported": "Được mã hóa bằng {algorithm}, ứng dụng không thể giải mã."
     },

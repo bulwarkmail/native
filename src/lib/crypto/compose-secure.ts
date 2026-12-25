@@ -6,7 +6,7 @@
 
 import type { OutgoingEmail } from '../../api/email';
 import type { ContactCard } from '../../api/types';
-import { useCryptoKeysStore, keysForEmail, isRecordCurrent, type CryptoKeyRecord, type PgpKeyRecord, type SmimeCertRecord } from '../../stores/crypto-keys-store';
+import { useCryptoKeysStore, keysForEmail, isChosenCertificate, isRecordCurrent, type CryptoKeyRecord, type PgpKeyRecord, type SmimeCertRecord } from '../../stores/crypto-keys-store';
 import { messagePriorityHeaders } from '../message-priority';
 import { base64Decode, formatHeader, formatAddress, type MimeAttachment, type MimeMessageInput } from './mime';
 import { buildSecureMessage, type SecureMode } from './secure-send';
@@ -71,7 +71,11 @@ export function resolveRecipientKeys(kind: SecureMode, emails: string[], contact
   const missing: string[] = [];
   for (const email of [...new Set(emails.map((e) => e.trim().toLowerCase()).filter(Boolean))]) {
     const stored = keysForEmail(keys, email).filter((k): k is CryptoKeyRecord => k.kind === kind && isRecordCurrent(k));
-    const usable = kind === 'smime' ? stored.filter((k) => (k as SmimeCertRecord).canEncrypt) : stored;
+    let usable = kind === 'smime' ? stored.filter((k) => (k as SmimeCertRecord).canEncrypt) : stored;
+    // Certificates the user chose go before those an app version kept from
+    // signed messages on its own.
+    const chosen = usable.filter((k) => k.kind === 'pgp' || isChosenCertificate(k));
+    if (chosen.length) usable = chosen;
     if (usable.length) {
       for (const k of usable) found.push(k.kind === 'pgp' ? (k as PgpKeyRecord).publicKeyArmored : base64Decode((k as SmimeCertRecord).certificate));
       continue;

@@ -1722,7 +1722,11 @@
       "unsupported": "{algorithm} で暗号化されています。このアプリでは復号できません。",
       "key_offered": "このメッセージには {email} の公開鍵が含まれています。フィンガープリント: {fingerprint}",
       "save_key": "{email} の鍵を保存",
-      "save_key_failed": "鍵を保存できませんでした"
+      "save_key_failed": "鍵を保存できませんでした",
+      "signer_unverified": "署名は一致しますが、署名者は未検証です",
+      "trust_title": "この証明書を信頼しますか?",
+      "trust_message": "この証明書で署名されたメッセージは、{emails} から届いた場合に検証済みとして表示されます。アプリは、これらのアドレス宛てのメールの暗号化にもこの証明書を使用します。先に送信者とフィンガープリントを照合してください。\n\nSHA-256: {fingerprint}",
+      "trust": "信頼する"
     },
     "check_description": "PGP と S/MIME が使用するすべてのアルゴリズムをこのデバイスで実行します。",
     "check_run": "チェックを実行",

@@ -26,7 +26,11 @@ export function secureBannerRows(status: SecureStatus, t: Translate): BannerRow[
     else if (status.noKey) rows.push({ key: 'nokey', tone: 'error', text: t('encryption.banner.no_key', 'Encrypted ({kind}) to a key that is not on this device.', { kind }) });
     else rows.push({ key: 'fail', tone: 'error', text: t('encryption.banner.failed', 'Could not decrypt: {reason}', { reason: status.error ?? '' }) });
   }
-  if (status.signature === 'valid') {
+  if (status.signature === 'valid' && status.kind === 'smime' && !status.signerVerified) {
+    rows.push({ key: 'sig', tone: 'warn', text: t('encryption.banner.signer_unverified', 'Signature matches, signer not verified') });
+    if (status.signerMismatch) rows.push({ key: 'mismatch', tone: 'warn', text: t('encryption.banner.signer_mismatch', 'The signer is not the sender shown in From.') });
+    if (status.selfSigned) rows.push({ key: 'self', tone: 'muted', text: t('encryption.banner.self_signed', 'The certificate is self-signed, not issued by a known authority.') });
+  } else if (status.signature === 'valid') {
     rows.push({
       key: 'sig',
       tone: status.signerMismatch ? 'warn' : 'ok',
@@ -35,7 +39,6 @@ export function secureBannerRows(status: SecureStatus, t: Translate): BannerRow[
         : t('encryption.banner.signed', 'Valid signature ({kind})', { kind }),
     });
     if (status.signerMismatch) rows.push({ key: 'mismatch', tone: 'warn', text: t('encryption.banner.signer_mismatch', 'The signer is not the sender shown in From.') });
-    if (status.selfSigned) rows.push({ key: 'self', tone: 'muted', text: t('encryption.banner.self_signed', 'The certificate is self-signed, not issued by a known authority.') });
   } else if (status.signature === 'invalid') {
     rows.push({
       key: 'sig',

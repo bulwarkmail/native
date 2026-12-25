@@ -310,11 +310,13 @@ export interface SmimeSignatureStatus {
   cryptoValid: boolean;
   signerEmail?: string;
   signerEmailMatch?: boolean;
+  /** Every address the certificate names. */
+  signerEmails?: string[];
   selfSigned?: boolean;
   certExpired?: boolean;
   signerFingerprint?: string;
   signerSubject?: string;
-  /** The signer's certificate, to remember as a recipient certificate. */
+  /** The signer's certificate, for the user to trust. */
   signerCertificate?: Uint8Array;
 }
 
@@ -353,14 +355,21 @@ async function verifyStatus(sd: pkijs.SignedData, data: ArrayBuffer | undefined,
   if (!signer) return { signatureValid: false, cryptoValid: false, signatureError: 'Signer certificate not found in CMS structure' };
   let cryptoValid = false;
   let signatureError: string | undefined;
+  // pkijs looks the signer up again by a looser comparison of the names, so
+  // it gets only the certificate this status is about.
+  const certificates = sd.certificates;
+  sd.certificates = [signer];
   try {
-    // checkChain:false: the signature is checked cryptographically; trust in
-    // the issuer is shown separately (selfSigned) as the plugin does.
+    // checkChain:false: the signature is checked cryptographically; whether
+    // the user trusts the certificate is secure-message.ts's question.
     cryptoValid = await sd.verify({ signer: 0, checkChain: false, ...(data ? { data } : {}) }, smimeEngine()) as boolean;
   } catch (err) {
     signatureError = err instanceof Error ? err.message : 'Signature verification failed';
+  } finally {
+    sd.certificates = certificates;
   }
-  const der = new Uint8Array(signer.toSchema(true).toBER(false));
+  // The certificate as sent: its fingerprint is the one its owner sees.
+  const der = new Uint8Array(signer.toSchema().toBER(false));
   const info = await extractCertificateInfo(signer, der);
   const now = Date.now();
   const certExpired = now > Date.parse(info.notAfter);
@@ -375,6 +384,7 @@ async function verifyStatus(sd: pkijs.SignedData, data: ArrayBuffer | undefined,
     cryptoValid,
     signerEmail,
     signerEmailMatch: fromEmail && signerEmail ? fromEmail.toLowerCase() === signerEmail.toLowerCase() : undefined,
+    signerEmails: [...new Set(info.emailAddresses)],
     selfSigned: bytesEqual(new Uint8Array(signer.issuer.toSchema().toBER(false)), new Uint8Array(signer.subject.toSchema().toBER(false))),
     certExpired,
     signerFingerprint: info.fingerprint,

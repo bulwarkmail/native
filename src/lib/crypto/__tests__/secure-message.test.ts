@@ -277,6 +277,20 @@ describe('S/MIME', () => {
     expect(bad?.status.error).toMatch(/digest|does not match/i);
   }, 30_000);
 
+  it('checks the signature against the certificate the signer info names, whichever comes first', async () => {
+    const asn1js = await import('asn1js');
+    const pkijs = await import('pkijs');
+    const { smimeSignOpaque, smimeVerifyOpaque } = await import('../smime/cms');
+    // The same issuer and serial number, but for the case of the name.
+    const named = await makeSmimeCert('carol@example.org', { serial: 7 });
+    const other = await makeSmimeCert('dave@example.org', { serial: 7, issuer: 'CAROL@example.org' });
+    const der = await smimeSignOpaque(encode('Content-Type: text/plain\r\n\r\nhello'), { ...signer(named), pkcs8: other.pkcs8, chain: [other.certificate] });
+    const sd = new pkijs.SignedData({ schema: new pkijs.ContentInfo({ schema: asn1js.fromBER(der.slice().buffer).result }).content });
+    sd.certificates!.reverse();
+    const cms = new Uint8Array(new pkijs.ContentInfo({ contentType: '1.2.840.113549.1.7.2', content: sd.toSchema(true) }).toSchema().toBER(false));
+    expect((await smimeVerifyOpaque(cms, named.email)).status).toMatchObject({ signatureValid: false, signerEmail: named.email });
+  }, 60_000);
+
   it('a signed and encrypted message decrypts for the recipient and verifies the inner signature', async () => {
     const raw = await buildSecureMessage(input(alice.email, bob.email), { mode: 'smime', sign: true, encrypt: true }, {
       smime: { signer: signer(alice), recipientCerts: [bob.certificate], senderCert: alice.certificate },

@@ -1725,7 +1725,11 @@
       "unsupported": "Criptografada com {algorithm}, que o aplicativo não consegue descriptografar.",
       "key_offered": "A mensagem contém uma chave pública para {email}. Impressão digital: {fingerprint}",
       "save_key": "Guardar a chave para {email}",
-      "save_key_failed": "Não foi possível guardar a chave"
+      "save_key_failed": "Não foi possível guardar a chave",
+      "signer_unverified": "A assinatura confere, signatário não verificado",
+      "trust_title": "Confiar neste certificado?",
+      "trust_message": "Mensagens assinadas com este certificado aparecerão como verificadas quando vierem de {emails}. O app também o usa para criptografar mensagens para esses endereços. Compare antes a impressão digital com o remetente.\n\nSHA-256: {fingerprint}",
+      "trust": "Confiar"
     },
     "check_description": "Executa neste dispositivo todos os algoritmos que PGP e S/MIME usam.",
     "check_run": "Executar verificação",

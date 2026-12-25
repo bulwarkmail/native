@@ -3,14 +3,15 @@
 // it named, whatever the signature said. Stored keys verify signatures and
 // are encrypted to, so that let a sender plant a key for someone else. Now a
 // key is only offered (when it names the From address) and saved by the
-// user; an S/MIME certificate is kept only when it names the From address.
+// user, and so is the certificate of an S/MIME signer.
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as openpgp from 'openpgp';
 import fs from 'node:fs';
 import path from 'node:path';
 import { buildSecureMessage } from '../secure-send';
 import { openSecureMessage } from '../secure-message';
-import { importPgpKey, lockAll, savePgpKeyFor } from '../keyring';
+import { importCertificate, importPgpKey, lockAll, savePgpKeyFor, trustSignerCertificate } from '../keyring';
+import { resolveRecipientKeys } from '../compose-secure';
 import { useCryptoKeysStore } from '../../../stores/crypto-keys-store';
 import { keyringAccess } from '../../../components/email/use-secure-message';
 import type { MimeMessageInput } from '../mime';
@@ -119,37 +120,60 @@ describe('a PGP key in a message', () => {
 describe('an S/MIME signer certificate', () => {
   let signer: TestCert;
   beforeAll(async () => {
-    signer = await makeSmimeCert('alice@example.org');
+    signer = await makeSmimeCert('alice@example.org', { issuer: 'ca@example.org' });
   }, 60_000);
 
-  const signed = () => buildSecureMessage(
-    { from: { email: signer.email }, to: [{ email: 'bob@example.org' }], subject: 's', textBody: 'signed' },
+  const signedBy = (cert: TestCert) => buildSecureMessage(
+    { from: { email: cert.email }, to: [{ email: 'bob@example.org' }], subject: 's', textBody: 'signed' },
     { mode: 'smime', sign: true, encrypt: false },
-    { smime: { signer: { pkcs8: signer.pkcs8, certificate: signer.certificate, chain: [], algorithm: 'RSA-2048' } } },
+    { smime: { signer: { pkcs8: cert.pkcs8, certificate: cert.certificate, chain: [], algorithm: 'RSA-2048' } } },
   );
 
-  it('is not kept when it does not name the From address, even with a valid signature', async () => {
-    const res = await openSecureMessage(await signed(), 'mallory@example.org', keyringAccess());
-    expect(res?.status.signature).toBe('valid');
+  it('is offered, not stored, while the user has not trusted it', async () => {
+    const res = await openSecureMessage(await signedBy(signer), signer.email, keyringAccess());
+    expect(res?.status).toMatchObject({ signature: 'valid', signerVerified: false, selfSigned: false });
+    expect(res?.status.offeredCertificate).toMatchObject({ emails: [signer.email], email: signer.email });
     expect(stored()).toEqual([]);
+    expect(resolveRecipientKeys('smime', [signer.email]).missing).toEqual([signer.email]);
   }, 60_000);
 
-  it('is not kept when it also names another address', async () => {
-    const both = await makeSmimeCert('mallory@example.org', { extraEmails: ['boss@example.org'] });
-    const raw = await buildSecureMessage(
-      { from: { email: both.email }, to: [{ email: 'bob@example.org' }], subject: 's', textBody: 'signed' },
-      { mode: 'smime', sign: true, encrypt: false },
-      { smime: { signer: { pkcs8: both.pkcs8, certificate: both.certificate, chain: [], algorithm: 'RSA-2048' } } },
-    );
+  it('verifies its signatures and is encrypted to for every address it names once the user trusts it', async () => {
+    const both = await makeSmimeCert('sales@example.org', { extraEmails: ['info@example.org'] });
+    const raw = await signedBy(both);
+    const offer = (await openSecureMessage(raw, both.email, keyringAccess()))!.status.offeredCertificate!;
+    expect(offer.emails).toEqual(['sales@example.org', 'info@example.org']);
+    await trustSignerCertificate(offer.certificate, offer.email);
+
     const res = await openSecureMessage(raw, both.email, keyringAccess());
-    expect(res?.status.signature).toBe('valid');
-    await new Promise((r) => setTimeout(r, 50));
+    expect(res?.status).toMatchObject({ signature: 'valid', signerVerified: true });
+    expect(res?.status.offeredCertificate).toBeUndefined();
+    expect(resolveRecipientKeys('smime', offer.emails).missing).toEqual([]);
+  }, 60_000);
+
+  it('is not offered when it does not name the From address', async () => {
+    const res = await openSecureMessage(await signedBy(signer), 'mallory@example.org', keyringAccess());
+    expect(res?.status).toMatchObject({ signature: 'valid', signerVerified: false, signerMismatch: true });
+    expect(res?.status.offeredCertificate).toBeUndefined();
+    await expect(trustSignerCertificate(signer.certificate, 'mallory@example.org')).rejects.toThrow(/not for mallory@example.org/);
     expect(stored()).toEqual([]);
   }, 60_000);
 
-  it('is kept when it names the From address', async () => {
-    await openSecureMessage(await signed(), signer.email, keyringAccess());
-    await vi.waitFor(() => expect(stored()).toEqual([expect.objectContaining({ kind: 'smime', emails: [signer.email], source: 'message' })]));
+  it('verifies its signatures when the user imported it', async () => {
+    await importCertificate(signer.certificate);
+    const res = await openSecureMessage(await signedBy(signer), signer.email, keyringAccess());
+    expect(res?.status).toMatchObject({ signature: 'valid', signerVerified: true });
+  }, 60_000);
+
+  it('kept from a message before is encrypted to until the user chose one for the address', async () => {
+    const kept = await importCertificate(signer.certificate, 'message');
+    expect(resolveRecipientKeys('smime', [signer.email]).found).toHaveLength(1);
+    const res = await openSecureMessage(await signedBy(signer), signer.email, keyringAccess());
+    expect(res?.status.signerVerified).toBe(false);
+
+    const chosen = await makeSmimeCert(signer.email);
+    await importCertificate(chosen.certificate);
+    expect(stored()).toContainEqual(kept);
+    expect(resolveRecipientKeys('smime', [signer.email]).found.map((k) => Buffer.from(k as Uint8Array))).toEqual([Buffer.from(chosen.certificate)]);
   }, 60_000);
 });
 

@@ -1728,7 +1728,11 @@
       "unsupported": "Cifrado con {algorithm}, que la app no puede descifrar.",
       "key_offered": "El mensaje contiene una clave pública para {email}. Huella: {fingerprint}",
       "save_key": "Guardar la clave para {email}",
-      "save_key_failed": "No se pudo guardar la clave"
+      "save_key_failed": "No se pudo guardar la clave",
+      "signer_unverified": "La firma coincide, firmante no verificado",
+      "trust_title": "¿Confiar en este certificado?",
+      "trust_message": "Los mensajes firmados con este certificado se mostrarán como verificados cuando vengan de {emails}. La aplicación también lo usa para cifrar los mensajes a estas direcciones. Compara antes la huella digital con el remitente.\n\nSHA-256: {fingerprint}",
+      "trust": "Confiar"
     },
     "check_description": "Ejecuta en este dispositivo todos los algoritmos que usan PGP y S/MIME.",
     "check_run": "Ejecutar comprobación",

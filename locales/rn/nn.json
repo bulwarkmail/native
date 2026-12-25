@@ -590,7 +590,11 @@
       "signed": "Gyldig signatur ({kind})",
       "signed_by": "Gyldig signatur ({kind}) frå {signer}",
       "signer_mismatch": "Den som har signert, er ikkje avsendaren som står i Frå.",
+      "signer_unverified": "Signaturen stemmer, underskrivaren er ikkje stadfesta",
       "too_large": "Meldinga er større enn {size}, så appen dekrypterer ho ikkje og sjekkar ikkje signaturen.",
+      "trust": "Stol på",
+      "trust_message": "Meldingar som er signerte med dette sertifikatet, blir viste som stadfesta når dei kjem frå {emails}. Appen bruker det òg til å kryptere meldingar til desse adressene. Samanlikn fingeravtrykket med avsendaren først.\n\nSHA-256: {fingerprint}",
+      "trust_title": "Stole på dette sertifikatet?",
       "unknown_key": "Signert ({kind}) med ein nøkkel du ikkje har importert.",
       "unsupported": "Kryptert med {algorithm}, som appen ikkje kan dekryptere."
     },

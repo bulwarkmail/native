@@ -24,9 +24,21 @@ describe('secureBannerRows', () => {
   it('warns about a signer who is not the sender, a self-signed certificate, an invalid or unknown signature', () => {
     const rows = secureBannerRows({ kind: 'smime', encrypted: false, decrypted: false, signature: 'valid', signerEmail: 's@example.org', signerMismatch: true, selfSigned: true }, t);
     expect(rows.map((r) => [r.key, r.tone])).toEqual([['sig', 'warn'], ['mismatch', 'warn'], ['self', 'muted']]);
+    expect(rows[0].text).toBe('Signature matches, signer not verified');
     expect(secureBannerRows({ kind: 'pgp', encrypted: false, decrypted: false, signature: 'invalid', error: 'bad' }, t)[0].text).toBe('Invalid signature (OpenPGP): bad');
     expect(secureBannerRows({ kind: 'pgp', encrypted: false, decrypted: false, signature: 'unknown' }, t)[0].tone).toBe('warn');
     expect(secureBannerRows({ kind: 'pgp', encrypted: false, decrypted: false, signature: 'none' }, t)).toEqual([]);
+  });
+});
+
+describe('an S/MIME signature', () => {
+  const status = { kind: 'smime' as const, encrypted: false, decrypted: false, signature: 'valid' as const, signerEmail: 'a@example.org' };
+
+  it('reads as valid only when the user trusts the certificate', () => {
+    expect(secureBannerRows({ ...status, signerVerified: true, selfSigned: true }, t)).toEqual([
+      { key: 'sig', tone: 'ok', text: 'Valid signature (S/MIME) from a@example.org' },
+    ]);
+    expect(secureBannerRows(status, t)).toEqual([{ key: 'sig', tone: 'warn', text: 'Signature matches, signer not verified' }]);
   });
 });
 

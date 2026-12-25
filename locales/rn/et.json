@@ -1389,7 +1389,11 @@
       "unsupported": "Krüpteeritud algoritmiga {algorithm}, mida rakendus ei suuda dekrüpteerida.",
       "key_offered": "Kiri sisaldab avalikku võtit aadressile {email}. Sõrmejälg: {fingerprint}",
       "save_key": "Salvesta võti aadressile {email}",
-      "save_key_failed": "Võtit ei õnnestunud salvestada"
+      "save_key_failed": "Võtit ei õnnestunud salvestada",
+      "signer_unverified": "Allkiri klapib, allkirjastaja pole kinnitatud",
+      "trust_title": "Kas usaldada seda sertifikaati?",
+      "trust_message": "Selle sertifikaadiga allkirjastatud kirjad kuvatakse kinnitatuna, kui need tulevad aadressilt {emails}. Rakendus krüpteerib sellega ka nendele aadressidele saadetavad kirjad. Võrrelge enne sõrmejälge saatjaga.\n\nSHA-256: {fingerprint}",
+      "trust": "Usalda"
     },
     "check_description": "Käivitab selles seadmes kõik algoritmid, mida PGP ja S/MIME kasutavad.",
     "check_run": "Käivita kontroll",

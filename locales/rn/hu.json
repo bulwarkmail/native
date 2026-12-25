@@ -1718,7 +1718,11 @@
       "unsupported": "Titkosítva ezzel: {algorithm}. Ezt az alkalmazás nem tudja visszafejteni.",
       "key_offered": "Az üzenet nyilvános kulcsot tartalmaz ehhez: {email}. Ujjlenyomat: {fingerprint}",
       "save_key": "Kulcs mentése ehhez: {email}",
-      "save_key_failed": "A kulcsot nem sikerült menteni"
+      "save_key_failed": "A kulcsot nem sikerült menteni",
+      "signer_unverified": "Az aláírás egyezik, az aláíró nincs ellenőrizve",
+      "trust_title": "Megjelöli megbízhatóként ezt a tanúsítványt?",
+      "trust_message": "Az ezzel a tanúsítvánnyal aláírt üzenetek ellenőrzöttként jelennek meg, ha innen érkeznek: {emails}. Az alkalmazás ezzel titkosítja az ezekre a címekre küldött üzeneteket is. Előbb vesse össze az ujjlenyomatot a feladóval.\n\nSHA-256: {fingerprint}",
+      "trust": "Megjelölés"
     },
     "check_description": "Lefuttatja ezen az eszközön az összes algoritmust, amelyet a PGP és az S/MIME használ.",
     "check_run": "Ellenőrzés indítása",
