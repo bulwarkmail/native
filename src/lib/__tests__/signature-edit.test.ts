@@ -16,6 +16,7 @@ describe('signature editing', () => {
       textSignature: 'Jane Doe\nBulwark & Co',
     });
     expect(textFromSignatureHtml('<script>x</script>')).toBe('');
+    expect(textFromSignatureHtml('<ul><li>Sales</li><li>Support</li></ul>')).toBe('• Sales\n• Support');
   });
 
   it('clears both parts when the editor is left empty, but keeps a picture alone', () => {

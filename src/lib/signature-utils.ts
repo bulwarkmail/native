@@ -20,6 +20,7 @@ export const SIGNATURE_RANGE_MARKER = 'data-signature-block';
 const SIGNATURE_ALLOWED_TAGS = new Set([
   'p', 'br', 'b', 'strong', 'i', 'em', 'u', 'a', 'span', 'div', 'img',
   'table', 'thead', 'tbody', 'tfoot', 'tr', 'td', 'th',
+  'ul', 'ol', 'li',
 ]);
 const SIGNATURE_ALLOWED_ATTRS = new Set([
   'href', 'style', 'class', 'src', 'alt', 'width', 'height', 'title',
@@ -30,7 +31,7 @@ const SIGNATURE_ALLOWED_ATTRS = new Set([
 /**
  * Sanitize an HTML signature for storage and for the outgoing message. A
  * regex allowlist stands in for the webmail's DOMPurify config
- * (SIGNATURE_SANITIZE_CONFIG): formatting, links, images and tables only; no
+ * (SIGNATURE_SANITIZE_CONFIG): formatting, lists, links, images and tables only; no
  * script, no event handlers, no external URI schemes; images only over https:
  * or as a base64 raster data: URI.
  */
