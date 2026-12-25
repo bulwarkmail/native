@@ -1541,10 +1541,11 @@ function EmailPane({
   const activeAccount = accounts.find((a) => a.id === activeAccountId);
   const activeAccountName = activeAccount?.displayName || activeAccount?.email || authUsername || '';
   const activeAccountEmail = activeAccount?.email || authUsername || '';
-  const [replyDocked, setReplyDocked] = React.useState(false);
+  // The message the open quick reply answers, null while none is open.
+  const [replyStartedOn, setReplyStartedOn] = React.useState<string | null>(null);
   const [showDockedMessage, setShowDockedMessage] = React.useState(false);
   React.useEffect(() => {
-    setReplyDocked(false);
+    setReplyStartedOn(null);
     setShowDockedMessage(false);
   }, [id]);
   const layout = useLayout();
@@ -1746,7 +1747,10 @@ function EmailPane({
   // and WebView stay mounted when a conversation arrives around it.
   const members = conversation ?? [shown];
   const firstOpenId = conversation?.find((m) => expanded?.has(m.id) ?? m.id === id)?.id;
-  const newest = quickReplyTarget(conversation ?? (email ? [email] : []), scheduledIds);
+  const newest = quickReplyTarget(conversation ?? (email ? [email] : []), scheduledIds, replyStartedOn);
+  // Closed when its message left the conversation, so the text never goes to
+  // another one unasked.
+  const replyDocked = !!newest && newest.id === replyStartedOn;
   // The quick reply quotes the message, so it waits for the newest one's body.
   const newestLoaded = !!newest && !!peekDetail(newest.id, jmapAccountId);
   const onPaneZoom = (z: { pinching: boolean; zoomed: boolean }) => {
@@ -1889,7 +1893,7 @@ function EmailPane({
         {canQuickReply && newest && !replyDocked && (
           <Pressable
             onPress={() => {
-              setReplyDocked(true);
+              setReplyStartedOn(newest.id);
               setShowDockedMessage(false);
             }}
             style={styles.replyPromptBar}
@@ -1923,17 +1927,17 @@ function EmailPane({
               autoFocus={!showDockedMessage}
               docked
               onCancel={() => {
-                setReplyDocked(false);
+                setReplyStartedOn(null);
                 setShowDockedMessage(false);
               }}
               // The text typed so far moves into the full composer.
               onMoreOptions={(draft) => {
-                setReplyDocked(false);
+                setReplyStartedOn(null);
                 setShowDockedMessage(false);
                 onReply('reply', newest, draft);
               }}
               onSent={(sent) => {
-                setReplyDocked(false);
+                setReplyStartedOn(null);
                 setShowDockedMessage(false);
                 onEmailPatched(sent);
               }}

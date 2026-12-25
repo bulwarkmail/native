@@ -31,10 +31,17 @@ describe('replying in a conversation (bulwarkmail/webmail#1404)', () => {
     expect(quickReplyTarget([msg('d', { $draft: true })], none)).toBeNull();
   });
 
+  it('keeps a reply under way on its message when a newer one arrives', () => {
+    expect(quickReplyTarget([msg('1'), msg('2'), msg('3')], none, '2')?.id).toBe('2');
+    // Its message is gone: the newest again.
+    expect(quickReplyTarget([msg('1'), msg('3')], none, '2')?.id).toBe('3');
+  });
+
   it('is wired into the conversation cards and the quick reply', () => {
     const screen = fs.readFileSync(path.resolve(__dirname, '../../screens/EmailThreadScreen.tsx'), 'utf8');
     expect(screen).toMatch(/replyActions=\{cardReplyActions\(m, !!full, scheduledIds\)\}/);
-    expect(screen).toMatch(/const newest = quickReplyTarget\(/);
+    expect(screen).toMatch(/const newest = quickReplyTarget\(.*, scheduledIds, replyStartedOn\);/);
+    expect(screen).toMatch(/setReplyStartedOn\(newest\.id\)/);
     expect(screen).toMatch(/scheduledEmailIdsInThread\(threadId, jmapAccountId\)/);
   });
 });
