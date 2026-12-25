@@ -721,7 +721,7 @@ function EmailViewer({ route, navigation, embedded = false, onActiveChange }: Pr
     if (members.length === 0 && email) return [email];
     return members;
   }, [activeThreadId, activeThreadIds, memberOf, email]);
-  const sayNothingTaken = React.useCallback((action: 'spam' | 'archive' | 'delete' | 'move', members: Email[]) => {
+  const sayNothingTaken = React.useCallback((action: 'spam' | 'notSpam' | 'archive' | 'delete' | 'move', members: Email[]) => {
     const where = conversationWhere();
     const onlyDrafts = members.length > 0 && members.every((e) => e.keywords?.$draft === true || where.inDrafts(e));
     if (onlyDrafts) {
@@ -730,6 +730,8 @@ function EmailViewer({ route, navigation, embedded = false, onActiveChange }: Pr
       toast.info(t('notifications.spam_own_copies', '{count, plural, one {Not reported as spam: you sent this message.} other {Not reported as spam: you sent these messages.}}', { count: members.length }));
     } else if (action === 'archive') {
       toast.info(t('notifications.archive_own_copies', '{count, plural, one {Not archived: you sent this message, so it stays in Sent.} other {Not archived: you sent these messages, so they stay in Sent.}}', { count: members.length }));
+    } else if (action === 'notSpam') {
+      toast.info(t('notifications.none_in_spam', 'Not changed: none of these messages is in Spam.'));
     }
   }, [conversationWhere, t]);
   const refreshAfterConversationAction = () => {
@@ -750,7 +752,7 @@ function EmailViewer({ route, navigation, embedded = false, onActiveChange }: Pr
       const action = isInJunk ? 'notSpam' : 'spam';
       const targets = rowMessages(members, action, conversationWhere());
       if (targets.length === 0) {
-        sayNothingTaken('spam', members);
+        sayNothingTaken(action, members);
         return;
       }
       const ids = targets.map((m) => m.id);

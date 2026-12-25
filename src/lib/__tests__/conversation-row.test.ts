@@ -59,6 +59,8 @@ describe('rowMessages', () => {
     const filed = email('5', { project: true });
     expect(rowMessages([junk, sent, filed], 'notSpam', where('junk')).map((e) => e.id)).toEqual(['4']);
     expect(rowMessages([inbox, filed], 'notSpam', where('junk'))).toEqual([]);
+    expect(rowMessages([filed], 'notSpam', where('junk'))).toEqual([]);
+    expect(rowMessages([junk], 'notSpam', where('junk')).map((e) => e.id)).toEqual(['4']);
   });
 
   it('returns single messages unchanged', () => {

@@ -40,10 +40,11 @@ export function listFolder(
  * Rule for acting on a conversation row or the whole open conversation:
  * - No action touches a draft outside Drafts.
  * - Archive and Spam leave the user's Sent copies in Sent (unless Sent itself is open).
- * - Not spam takes only what is in Junk: the rest stays where it is filed.
- * - Single-message actions act on the message as it is.
+ * - Not spam takes only what is in Junk, also of a single message: the rest stays where it is filed.
+ * - Every other action on a single message acts on it as it is.
  */
 export function rowMessages(members: Email[], action: RowAction, where: RowWhere): Email[] {
+  if (action === 'notSpam') return members.filter(where.inJunk);
   if (members.length < 2) return members;
   return members.filter((email) => {
     const draft = email.keywords?.$draft === true || where.inDrafts(email);
@@ -51,7 +52,6 @@ export function rowMessages(members: Email[], action: RowAction, where: RowWhere
     if ((action === 'archive' || action === 'spam') && where.folderRole !== 'sent' && where.inSent(email)) {
       return false;
     }
-    if (action === 'notSpam' && !where.inJunk(email)) return false;
     return true;
   });
 }
