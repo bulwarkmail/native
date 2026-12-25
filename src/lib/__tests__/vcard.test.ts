@@ -494,6 +494,24 @@ describe('vendor extensions (issue #224)', () => {
   });
 });
 
+describe('own labels', () => {
+  it('stay with their e-mail address, number, address and link after export and import', () => {
+    const card: ContactCard = {
+      id: 'c', addressBookIds: {},
+      name: { components: [{ kind: 'given', value: 'Max' }], isOrdered: true },
+      emails: { e0: { address: 'a@example.org', label: 'Verein, alt' }, e1: { address: 'b@example.org' } },
+      phones: { p0: { number: '+49301', label: 'Ferienhaus' } },
+      addresses: { a0: { street: 'Seestr. 1', label: 'Ferienhaus' } },
+      onlineServices: { u0: { uri: 'https://example.org', label: 'Blog' }, u1: { uri: 'xmpp:a@example.org', service: 'Jabber', label: 'Spiele' } },
+    };
+    const [read] = parseVCard(generateVCard([card]));
+    expect(Object.values(read.emails!).map((e) => e.label)).toEqual(['Verein, alt', undefined]);
+    expect(read.phones?.p0).toMatchObject({ number: '+49301', label: 'Ferienhaus' });
+    expect(read.addresses?.a0).toMatchObject({ street: 'Seestr. 1', label: 'Ferienhaus' });
+    expect(Object.values(read.onlineServices!).map((s) => s.label)).toEqual(['Blog', 'Spiele']);
+  });
+});
+
 describe('organization-only cards (issue #701)', () => {
   it('keeps a vCard that has only an organization name', () => {
     const parsed = parseVCard([

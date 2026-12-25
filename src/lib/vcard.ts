@@ -1330,6 +1330,18 @@ export function generateVCard(contacts: ContactCard[]): string {
 function generateSingleVCard(contact: ContactCard): string {
   const lines: string[] = ['BEGIN:VCARD', 'VERSION:4.0', `PRODID:${VCARD_PRODID}`];
 
+  // A property with its own label is grouped with an X-ABLabel line, as Apple
+  // writes it.
+  let labelled = 0;
+  const pushLabelled = (line: string, label: string | undefined) => {
+    if (!label) {
+      lines.push(line);
+      return;
+    }
+    labelled++;
+    lines.push(`item${labelled}.${line}`, `item${labelled}.X-ABLabel:${encodeValue(label)}`);
+  };
+
   if (contact.uid) {
     // UID is a URI in vCard 4.0; anything else is marked as text.
     lines.push(hasUriScheme(contact.uid) ? `UID:${contact.uid}` : `UID;VALUE=text:${contact.uid}`);
@@ -1386,7 +1398,7 @@ function generateSingleVCard(contact: ContactCard): string {
       if (type) params.push(`TYPE=${type}`);
       if (email.pref) params.push(`PREF=${email.pref}`);
       const paramStr = params.length > 0 ? `;${params.join(';')}` : '';
-      lines.push(`EMAIL${paramStr}:${email.address}`);
+      pushLabelled(`EMAIL${paramStr}:${email.address}`, email.label);
     }
   }
 
@@ -1401,7 +1413,7 @@ function generateSingleVCard(contact: ContactCard): string {
       if (typeParts.length > 0) params.push(`TYPE=${typeParts.join(',')}`);
       if (phone.pref) params.push(`PREF=${phone.pref}`);
       const paramStr = params.length > 0 ? `;${params.join(';')}` : '';
-      lines.push(`TEL${paramStr}:${phone.number}`);
+      pushLabelled(`TEL${paramStr}:${phone.number}`, phone.label);
     }
   }
 
@@ -1460,7 +1472,7 @@ function generateSingleVCard(contact: ContactCard): string {
       }
       const parts = [postOfficeBox, apartment, street, locality, region, postcode, country];
       if (!full && !parts.some(Boolean)) continue;
-      lines.push(`ADR${paramStr}:${parts.map(encodeValue).join(';')}`);
+      pushLabelled(`ADR${paramStr}:${parts.map(encodeValue).join(';')}`, addr.label);
     }
   }
 
@@ -1498,7 +1510,7 @@ function generateSingleVCard(contact: ContactCard): string {
         if (ctxType) params.push(`TYPE=${ctxType}`);
         if (svc.pref) params.push(`PREF=${svc.pref}`);
         const paramStr = params.length > 0 ? `;${params.join(';')}` : '';
-        lines.push(`IMPP${paramStr}:${svc.uri}`);
+        pushLabelled(`IMPP${paramStr}:${svc.uri}`, svc.label);
       } else {
         // Output as URL for plain web links
         const type = contextToType(svc.contexts);
@@ -1506,7 +1518,7 @@ function generateSingleVCard(contact: ContactCard): string {
         if (type) params.push(`TYPE=${type}`);
         if (svc.pref) params.push(`PREF=${svc.pref}`);
         const paramStr = params.length > 0 ? `;${params.join(';')}` : '';
-        lines.push(`URL${paramStr}:${svc.uri}`);
+        pushLabelled(`URL${paramStr}:${svc.uri}`, svc.label);
       }
     }
   }
