@@ -53,12 +53,15 @@ async function write(accountId: string, drafts: RescuedDraft[]): Promise<void> {
 // Reads and writes of one account's list run one after another.
 const serial = makeKeyedLane();
 
-/** Keep (or replace) a composer's draft on the device for an account (app registry id). */
+/**
+ * Keep (or replace) a composer's draft on the device for an account (app
+ * registry id). Rejects when the device didn't take it (its storage is full).
+ */
 export function rescueDraft(accountId: string, draft: RescuedDraft): Promise<void> {
   return serial(accountId, async () => {
     const drafts = (await read(accountId)).filter((d) => d.id !== draft.id);
     await write(accountId, [...drafts, draft]);
-  }).catch((err) => console.warn('[compose-rescue] keep failed', err));
+  });
 }
 
 /** Drop a composer's kept draft: it reached the server, was sent or discarded. */

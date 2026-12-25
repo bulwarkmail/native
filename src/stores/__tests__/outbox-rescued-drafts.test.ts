@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 
 // A composer whose draft couldn't reach the server (expired session, offline)
 // kept it on the device (lib/compose-rescue). The Outbox flush, which runs
@@ -79,6 +80,12 @@ describe('drafts kept on the device', () => {
       expect.objectContaining({ subject: 'Plans' }), 'drafts', 'd1', undefined, undefined,
     );
     await vi.waitFor(() => expect(useToastStore.getState().toasts.map((t) => t.title)).toContain('Saved to Drafts'));
+  });
+
+  it('are not reported as kept when the device refuses the write', async () => {
+    vi.mocked(AsyncStorage.setItem).mockRejectedValueOnce(new Error('database or disk is full'));
+    await expect(rescueDraft(ACCOUNT, kept('c1'))).rejects.toThrow('disk is full');
+    expect(await rescuedDrafts(ACCOUNT)).toEqual([]);
   });
 
   it('stay while the client serves another account, or the server refuses them', async () => {

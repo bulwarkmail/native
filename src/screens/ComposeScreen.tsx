@@ -1846,17 +1846,25 @@ export default function ComposeScreen({ route, navigation }: Props) {
       // The server can't be reached or no longer takes the sign-in: keep
       // the draft on the device instead (lib/compose-rescue).
       if (outgoing && ownerLoginRef.current && !loginMoved() && (isAuthError(err) || isTransientNetworkError(err))) {
+        const keptBefore = keptOnDeviceRef.current;
         keptOnDeviceRef.current = true;
-        await rescueDraft(ownerLoginRef.current, {
-          id: composeIdRef.current,
-          savedAt: Date.now(),
-          outgoing,
-          draftsMailboxId: saveIn.draftsMailboxId,
-          jmapAccountId: saveIn.accountId,
-          previousDraftId: draftIdRef.current ?? undefined,
-          // Undefined is the login's own account (the getter throws without a session).
-          previousDraftAccountId: draftIdRef.current ? draftAccountRef.current : undefined,
-        });
+        try {
+          await rescueDraft(ownerLoginRef.current, {
+            id: composeIdRef.current,
+            savedAt: Date.now(),
+            outgoing,
+            draftsMailboxId: saveIn.draftsMailboxId,
+            jmapAccountId: saveIn.accountId,
+            previousDraftId: draftIdRef.current ?? undefined,
+            // Undefined is the login's own account (the getter throws without a session).
+            previousDraftAccountId: draftIdRef.current ? draftAccountRef.current : undefined,
+          });
+        } catch (keepErr) {
+          // Kept nowhere: a save that failed, so the text stays on screen.
+          console.warn('[compose] keeping the draft on the device failed', keepErr);
+          keptOnDeviceRef.current = keptBefore;
+          throw err;
+        }
         throw new DraftKeptOnDeviceError(err);
       }
       throw err;
