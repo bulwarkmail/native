@@ -13,7 +13,7 @@ import { useColors } from '../../theme/colors';
 import { useContactsStore, type RecipientSuggestion } from '../../stores/contacts-store';
 import { useLocaleStore } from '../../stores/locale-store';
 import type { Attendee } from '../../lib/calendar-participants';
-import { participantSuggestions, participantsFromSuggestion } from '../../lib/calendar-participant-suggestions';
+import { isParticipantAddress, participantSuggestions, participantsFromSuggestion } from '../../lib/calendar-participant-suggestions';
 import { participantRemoveAccessibilityLabel, touchSlop } from '../../lib/calendar-a11y';
 
 /** The cross on a chip: 12 dp drawn, 44 dp to tap. */
@@ -21,28 +21,27 @@ const REMOVE_ICON = 12;
 
 interface ParticipantInputProps {
   attendees: Attendee[];
+  /** The text in the field, not yet a participant. Save takes it over. */
+  draft: string;
+  onDraftChange: (draft: string) => void;
   onAdd: (attendee: Attendee) => void;
   onRemove: (email: string) => void;
 }
 
-function emailRegex(): RegExp {
-  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-}
-
 // Attendee rows only: the organizer participant is added by
 // buildParticipantMap on save (see lib/calendar-participants).
-export function ParticipantInput({ attendees, onAdd, onRemove }: ParticipantInputProps) {
+export function ParticipantInput({ attendees, draft, onDraftChange, onAdd, onRemove }: ParticipantInputProps) {
   const c = useColors();
   const styles = React.useMemo(() => makeStyles(c), [c]);
   const t = useLocaleStore((s) => s.t);
-  const [draft, setDraftState] = React.useState('');
   // Done submits and then blurs the field; both handlers run before a
   // re-render, so they read the text from here, not from `draft`.
-  const draftRef = React.useRef('');
-  const setDraft = React.useCallback((value: string) => {
+  const draftRef = React.useRef(draft);
+  React.useEffect(() => { draftRef.current = draft; }, [draft]);
+  const setDraft = (value: string) => {
     draftRef.current = value;
-    setDraftState(value);
-  }, []);
+    onDraftChange(value);
+  };
   // Contacts, groups and recent Sent recipients, as the composer offers them.
   const getAutocomplete = useContactsStore((s) => s.getAutocomplete);
   const getGroupRecipients = useContactsStore((s) => s.getGroupRecipients);
@@ -62,14 +61,14 @@ export function ParticipantInput({ attendees, onAdd, onRemove }: ParticipantInpu
 
   const pickSuggestion = (s: RecipientSuggestion) => {
     for (const person of participantsFromSuggestion(s, existingEmails, getGroupRecipients)) {
-      if (emailRegex().test(person.email.trim())) onAdd({ name: person.name, email: person.email.trim() });
+      if (isParticipantAddress(person.email)) onAdd({ name: person.name, email: person.email.trim() });
     }
     setDraft('');
   };
 
   const addParticipant = (email: string, name?: string) => {
     const trimmed = email.trim();
-    if (!trimmed || !emailRegex().test(trimmed)) return;
+    if (!isParticipantAddress(trimmed)) return;
     if (existingEmails.has(trimmed.toLowerCase())) {
       setDraft('');
       return;

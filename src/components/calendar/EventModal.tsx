@@ -79,6 +79,7 @@ import {
 import type { SeriesEdit } from '../../lib/recurrence-scope-edit';
 import { Button } from '..';
 import { ParticipantInput } from './ParticipantInput';
+import { attendeesWithTyped } from '../../lib/calendar-participant-suggestions';
 import { ParticipantAvailability } from './ParticipantAvailability';
 import { editorAvailabilityWindow } from '../../lib/calendar-free-busy';
 import { useContactNameResolver } from '../../lib/contact-name-resolver';
@@ -241,6 +242,8 @@ export function EventModal({
   const [calendarId, setCalendarId] = React.useState<string>(fallbackCalendarId);
   // Attendee rows only — the organizer participant is rebuilt on save.
   const [attendees, setAttendees] = React.useState<Attendee[]>([]);
+  // The text in the participant field: Save invites an address left there.
+  const [participantDraft, setParticipantDraft] = React.useState('');
   const [recurrence, setRecurrence] = React.useState<RecurrenceOption>('none');
   const [customRule, setCustomRule] = React.useState<RecurrenceRule | null>(null);
   const [recurrenceEditorOpen, setRecurrenceEditorOpen] = React.useState(false);
@@ -281,9 +284,11 @@ export function EventModal({
   // What the form holds against what it opened with: Close and Back ask
   // before they drop changes (webmail 13f9f27c4).
   const formSnapshot = React.useMemo(() => editorFormSnapshot({
+    participantDraft: participantDraft.trim(),
     title, description, times: editorTimesSnapshot({ allDay, start, end }), calendarId, attendees, recurrence, customRule,
     reminders, useDefaults, preserved, sendInvitations, location, videoUrl, freeBusyStatus, privacy, eventStatus,
-  }), [title, description, allDay, start, end, calendarId, attendees, recurrence, customRule,
+  }), [participantDraft,
+    title, description, allDay, start, end, calendarId, attendees, recurrence, customRule,
     reminders, useDefaults, preserved, sendInvitations, location, videoUrl, freeBusyStatus, privacy, eventStatus]);
   const [baseline, setBaseline] = React.useState<string | null>(null);
   // The form as it was before any edit, for when the editor opens on them again.
@@ -365,6 +370,7 @@ export function EventModal({
       setPrivacy('public');
       setEventStatus('confirmed');
     }
+    setParticipantDraft('');
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [formKey]);
 
@@ -417,6 +423,14 @@ export function EventModal({
 
   const handleSave = async () => {
     if (!title.trim() || !calendarId) return;
+    const invitees = attendeesWithTyped(attendees, participantDraft);
+    if (!invitees) {
+      NativeAlert.alert(
+        t('contacts.form.invalid_email_title', 'Invalid email'),
+        t('contacts.form.invalid_email_message', '"{address}" is not a valid email address.', { address: participantDraft.trim() }),
+      );
+      return;
+    }
     setSaving(true);
     try {
       // JSON drops `undefined`, so a cleared field must be sent as an explicit
@@ -470,7 +484,7 @@ export function EventModal({
       const ruleChanged = !!event && !recurrenceRulesEqual(event.recurrenceRules, recurrenceRules);
       // An invitation the user received keeps its organizer; only an event
       // without one is organized by the user.
-      Object.assign(data, participantFieldsToSave(event, attendees, {
+      Object.assign(data, participantFieldsToSave(event, invitees, {
         userEmail: currentUserEmails[0],
         userEmails: currentUserEmails,
         resolveName: resolveContactName,
@@ -486,13 +500,13 @@ export function EventModal({
       }
       // Only the organizer sends: on an invitation someone else sent, a
       // save would reach the organizer as a reply.
-      const send = organizes && attendees.length > 0 && sendInvitations;
+      const send = organizes && invitees.length > 0 && sendInvitations;
       // Invitations are mail too: newly invited people outside the
       // organisation get the same confirm as a message (webmail
       // confirmInvitationRecipients). Back keeps the editor open, nothing saved.
       if (send) {
         const known = new Set((event ? seedAttendees(event, currentUserEmails) : []).map((a) => a.email.trim().toLowerCase()));
-        const invited = attendees.map((a) => a.email).filter((email) => email && !known.has(email.trim().toLowerCase()));
+        const invited = invitees.map((a) => a.email).filter((email) => email && !known.has(email.trim().toLowerCase()));
         const external = invited.length > 0
           ? await recipientsToConfirm({ to: invited, cc: [], bcc: [], identityEmail: currentUserEmails[0] }).catch(() => [])
           : [];
@@ -509,7 +523,7 @@ export function EventModal({
         sendSchedulingMessages,
         // The dates as shown: a series moves by the occurrence's move, on
         // its own clock (lib/recurrence-scope-edit).
-        edit: { attendees, when: { allDay, start, end }, ruleChanged },
+        edit: { attendees: invitees, when: { allDay, start, end }, ruleChanged },
       }), send, t);
       if (!saved) return;
       onClose();
@@ -949,6 +963,8 @@ export function EventModal({
           >
             <ParticipantInput
               attendees={attendees}
+              draft={participantDraft}
+              onDraftChange={setParticipantDraft}
               onAdd={(a) => setAttendees((prev) => withAttendee(prev, a))}
               onRemove={(email) =>
                 setAttendees((prev) => prev.filter((a) => a.email.toLowerCase() !== email.toLowerCase()))
