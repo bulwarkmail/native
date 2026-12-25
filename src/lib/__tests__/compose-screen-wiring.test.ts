@@ -69,6 +69,11 @@ describe('ComposeScreen wiring', () => {
     expect(close.indexOf('await sendRunRef.current')).toBeLessThan(close.indexOf('await saveDraftRef.current('));
   });
 
+  it('forwards the pictures of a message as files in plain text', () => {
+    expect(source).toMatch(/const \[picturesAsFiles\] = React\.useState\(\(\) => plainTextMode && isReplyLike && mode === 'forward'\);/);
+    expect(source).toMatch(/!picturesAsFiles && !!a\.cid && seedCidSet\.has\(/);
+  });
+
   it('offers Discard, which deletes a re-opened draft too', () => {
     const discard = source.slice(source.indexOf('const discardAndClose'), source.indexOf('const showCloseDialog'));
     expect(discard).toMatch(/if \(autosaved && !loginMoved\(\)\) \{/);

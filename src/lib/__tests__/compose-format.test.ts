@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  htmlComposeBodyToPlainText, initialPlainTextMode, plainComposeBodyToHtml, plainTextToComposerHtml,
+  htmlComposeBodyToPlainText, initialPlainTextMode, picturesToFiles, plainComposeBodyToHtml, plainTextToComposerHtml,
 } from '../compose-format';
 import { QUOTED_BLOCK_START } from '../compose-html';
 import {
@@ -75,5 +75,21 @@ describe('plainComposeBodyToHtml', () => {
     const start = `<p>Hello</p>${buildEmbeddedSignatureHtml(identity, opts)}`;
     const back = plainComposeBodyToHtml(htmlComposeBodyToPlainText(start, identity, opts), identity, opts);
     expect(back).toBe(start);
+  });
+});
+
+describe('picturesToFiles', () => {
+  const file = { localId: 'f', inline: false };
+  const picked = { localId: 'p', inline: true, cid: 'picked@x' };
+  const opened = { localId: 'o', inline: true, cid: 'opened@x' };
+
+  it('keeps every picture of the text as a file, each once', () => {
+    expect(picturesToFiles([file, picked], [picked, opened], new Set())).toEqual([
+      file, { ...picked, inline: false }, { ...opened, inline: false },
+    ]);
+  });
+
+  it('leaves out the pictures of the message a reply quotes', () => {
+    expect(picturesToFiles([opened, picked], [opened, picked], new Set(['opened@x']))).toEqual([{ ...picked, inline: false }]);
   });
 });

@@ -75,7 +75,7 @@ import {
   buildInitialHtml, htmlToPlainText, rewriteInlineImages, extractUserAuthoredText,
   rewriteCidImagesForEditor, replaceInlineImagePlaceholders, sniffImageMime, QUOTED_BLOCK_START,
 } from '../lib/compose-html';
-import { htmlComposeBodyToPlainText, initialPlainTextMode, plainComposeBodyToHtml } from '../lib/compose-format';
+import { htmlComposeBodyToPlainText, initialPlainTextMode, picturesToFiles, plainComposeBodyToHtml } from '../lib/compose-format';
 import { buildQuoteHeader, formatQuoteDate, quoteHeaderLabels, type QuoteHeaderLabels } from '../lib/quote-header';
 import {
   isValidEmail, splitPastedRecipients, expandRecipients, parseRecipient, outgoingAddress, type Recipient as ParsedRecipient,
@@ -647,10 +647,13 @@ export default function ComposeScreen({ route, navigation }: Props) {
   const seedAttachments = replyTo?.attachments ?? draft?.attachments;
   const seedOwnerAccountId = replyTo?.jmapAccountId ?? draft?.jmapAccountId;
   const seedCidSet = React.useMemo(() => new Set(seedHtml.cids), [seedHtml.cids]);
+  // A forward that starts in plain text has no place for them in the text:
+  // there they go along as files. A reply leaves them out, as it does files.
+  const [picturesAsFiles] = React.useState(() => plainTextMode && isReplyLike && mode === 'forward');
   const isSeedInline = React.useCallback(
     (a: { cid?: string; disposition?: string }) =>
-      !!a.cid && seedCidSet.has(stripMessageIdBrackets(a.cid)),
-    [seedCidSet],
+      !picturesAsFiles && !!a.cid && seedCidSet.has(stripMessageIdBrackets(a.cid)),
+    [seedCidSet, picturesAsFiles],
   );
   // The parts behind the pictures in the text, known before their bytes are:
   // a save or send in the meantime carries them.
@@ -2574,8 +2577,8 @@ export default function ComposeScreen({ route, navigation }: Props) {
   // Switch this one message between rich and plain text (#1022). The body is
   // converted in place and the embedded signature survives in the target
   // format (lib/compose-format). Formatting is dropped going to plain text
-  // and doesn't come back on a second switch; images the user inserted stay
-  // on as ordinary attachments rather than silently not being sent.
+  // and doesn't come back on a second switch; images in the text stay on as
+  // ordinary attachments rather than silently not being sent.
   const togglePlainTextMode = async () => {
     const separator = signatureSeparatorEnabled;
     if (plainTextMode) {
@@ -2590,7 +2593,12 @@ export default function ComposeScreen({ route, navigation }: Props) {
       html = (await editorRef.current?.getHtml()) ?? html;
     } catch { /* the last change message is the best we have */ }
     setPlainBody(htmlComposeBodyToPlainText(html, signatureIdentity, { separator }));
-    setAttachments((prev) => (prev.some((a) => a.inline) ? prev.map((a) => (a.inline ? { ...a, inline: false } : a)) : prev));
+    const inText = rewriteInlineImages(html).usedCids
+      .map((cid) => inlineRegistryRef.current.get(cid))
+      .filter((e): e is AttachmentEntry => !!e);
+    // Not the pictures a reply quotes: a plain-text reply leaves them out.
+    const quoted = isReplyLike && mode !== 'forward' ? seedCidSet : new Set<string>();
+    setAttachments((prev) => picturesToFiles(prev, inText, quoted));
     setPlainTextMode(true);
   };
 

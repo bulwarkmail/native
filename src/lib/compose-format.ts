@@ -102,3 +102,22 @@ export function plainComposeBodyToHtml(
   }
   return plainTextToComposerHtml(text) || empty;
 }
+
+/**
+ * The attachment list after a switch to plain text: the pictures of the text
+ * (`inText`, and the ones listed as inline) become ordinary files, since the
+ * text can't show them any more. Pictures of a quoted original (`quoted`, by
+ * Content-ID) are left out.
+ */
+export function picturesToFiles<T extends { inline: boolean; cid?: string }>(
+  attachments: T[],
+  inText: readonly T[],
+  quoted: ReadonlySet<string>,
+): T[] {
+  const isQuoted = (a: T) => !!a.cid && quoted.has(a.cid);
+  const listed = new Set(attachments.map((a) => a.cid).filter(Boolean));
+  return [
+    ...attachments.filter((a) => !(a.inline && isQuoted(a))).map((a) => (a.inline ? { ...a, inline: false } : a)),
+    ...inText.filter((a) => !listed.has(a.cid) && !isQuoted(a)).map((a) => ({ ...a, inline: false })),
+  ];
+}
