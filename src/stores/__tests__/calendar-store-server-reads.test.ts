@@ -14,6 +14,7 @@ vi.mock('../../api/jmap-client', () => ({
     isConnected: true,
     request: vi.fn(),
     getMaxObjectsInGet: () => 500,
+    getMaxObjectsInSet: () => 500,
     getMaxCallsInRequest: () => 16,
     get currentSession() {
       return h.session;
