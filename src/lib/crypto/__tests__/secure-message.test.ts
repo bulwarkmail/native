@@ -329,6 +329,16 @@ describe('S/MIME', () => {
     expect(res?.body).toBeNull();
   }, 30_000);
 
+  it('hands out the attachments of a message wrapped in its signature', async () => {
+    const { smimeSignOpaque } = await import('../smime/cms');
+    const { buildMimeMessage } = await import('../mime');
+    const { smimeMessage } = await import('./helpers');
+    const cms = await smimeSignOpaque(buildMimeMessage(input(alice.email, bob.email)), signer(alice));
+    const res = await openSecureMessage(smimeMessage(cms, 'signed-data', alice.email), alice.email, smimeAccess([]));
+    expect(res?.status).toMatchObject({ signature: 'valid', encrypted: false, wrapped: true });
+    expect(res?.attachments.map((a) => a.name)).toEqual(['notes.txt']);
+  }, 30_000);
+
   it('checks the signature against the certificate the signer info names, whichever comes first', async () => {
     const asn1js = await import('asn1js');
     const pkijs = await import('pkijs');

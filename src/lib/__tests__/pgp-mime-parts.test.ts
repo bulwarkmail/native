@@ -53,6 +53,16 @@ describe('PGP/MIME control parts', () => {
     expect(hidesPgpMimeControlParts({ loading: false, status: null })).toBe(false);
   });
 
+  it('include the smime.p7m whose content is shown', () => {
+    const p7m = { partId: '1', blobId: 'b-p7m', type: 'application/pkcs7-mime', name: 'smime.p7m', size: 900 };
+    const pdf = { partId: '2', blobId: 'b-pdf', type: 'application/pdf', size: 10 };
+    const isControl = pgpMimeControlParts({ bodyStructure: p7m, attachments: [p7m, pdf] } as unknown as Email);
+    expect([isControl(p7m), isControl(pdf)]).toEqual([true, false]);
+    const signed = { kind: 'smime' as const, encrypted: false };
+    expect(hidesPgpMimeControlParts({ loading: false, status: status({ ...signed, wrapped: true }) })).toBe(true);
+    expect(hidesPgpMimeControlParts({ loading: false, status: status(signed) })).toBe(false);
+  });
+
   it('are filtered out of the reader chips', () => {
     const content = fs.readFileSync(path.resolve(__dirname, '../../components/email/MessageContent.tsx'), 'utf8');
     expect(content).toMatch(/hidePart=\{hidePart\}/);

@@ -22,6 +22,8 @@ export interface SecureStatus {
   kind: SecureKind;
   encrypted: boolean;
   decrypted: boolean;
+  /** S/MIME signed, with the whole content wrapped in the signature: the server lists only smime.p7m. */
+  wrapped?: boolean;
   /** Encrypted to a key of ours that is locked: ids of the keys to unlock. */
   lockedKeyIds?: string[];
   signature: SignatureState;
@@ -409,6 +411,7 @@ async function openSmime(raw: Uint8Array, fromEmail: string | undefined, keys: S
     const der = decodeBody(node);
     if (cms.isSignedData(der)) {
       const v = await cms.smimeVerifyOpaque(der, fromEmail);
+      status.wrapped = true;
       applySmimeSignature(status, v.status, fromEmail, keys);
       return { status, ...(await renderPayload(v.mimeBytes, outerSubjectOf(raw))) };
     }
