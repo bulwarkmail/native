@@ -97,9 +97,17 @@ async function findStoredSignIn(accountId: string): Promise<{ key: string; store
   return { key: usual, stored: null };
 }
 
-/** The SecureStore key the sign-in of `accountId` is under. */
+/**
+ * The SecureStore key the sign-in of `accountId` is under. An item the device
+ * can't decrypt any more makes the read throw; that still leaves the key to
+ * write a new sign-in over it, or to delete it.
+ */
 export async function storedCredentialsKey(accountId: string): Promise<string> {
-  return (await findStoredSignIn(accountId)).key;
+  try {
+    return (await findStoredSignIn(accountId)).key;
+  } catch {
+    return credentialsKey(accountId);
+  }
 }
 
 async function writeCredentials(accountId: string, credentials: StoredCredentials): Promise<void> {

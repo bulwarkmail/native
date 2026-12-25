@@ -232,6 +232,13 @@ describe('JMAPClient', () => {
       expect(await client.loadAccount(idOf(OE))).toBe(true);
       expect(client.username).toBe(OE);
     });
+
+    it('sign in again when the stored item cannot be read', async () => {
+      vi.mocked(SecureStore.getItemAsync).mockRejectedValue(new Error('Could not decrypt the value'));
+      await client.connect(URL_, UE, 'one');
+      expect(client.isConnected).toBe(true);
+      expect(JSON.parse(stored[credentialsKey(idOf(UE))])).toMatchObject({ username: UE, password: 'one' });
+    });
   });
 
   describe('connectWithToken', () => {
