@@ -298,13 +298,16 @@ jobs:
         id: target_tag
         env:
           GH_TOKEN: ${{ github.token }}
+          EVENT_NAME: ${{ github.event_name }}
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+          INPUT_TAG: ${{ github.event.inputs.attach_to_release_tag }}
         run: |
           # A manual run with no tag only builds: it must not replace the APK
           # of the latest release with one from another commit.
-          if [ "${{ github.event_name }}" = "release" ]; then
-            TAG="${{ github.event.release.tag_name }}"
+          if [ "$EVENT_NAME" = "release" ]; then
+            TAG="$RELEASE_TAG"
           else
-            TAG="${{ github.event.inputs.attach_to_release_tag }}"
+            TAG="$INPUT_TAG"
           fi
           echo "tag=$TAG" >> "$GITHUB_OUTPUT"
           if [ -n "$TAG" ]; then

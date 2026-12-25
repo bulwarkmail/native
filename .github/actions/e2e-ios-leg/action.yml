@@ -81,7 +81,10 @@ runs:
 
     - name: Run the flows
       shell: bash
-      run: bash scripts/e2e/run-flows.sh "${{ inputs.suite }}" "${{ inputs.flows }}"
+      env:
+        LEG_SUITE: ${{ inputs.suite }}
+        LEG_FLOWS: ${{ inputs.flows }}
+      run: bash scripts/e2e/run-flows.sh "$LEG_SUITE" "$LEG_FLOWS"
 
     - name: Upload screenshots, recording and logs
       if: always()

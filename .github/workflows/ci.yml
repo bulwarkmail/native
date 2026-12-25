@@ -20,6 +20,9 @@ jobs:
       - name: Check that actions are pinned
         run: node scripts/check-action-pins.mjs
 
+      - name: Check that run scripts take their values from env
+        run: node scripts/check-run-expressions.mjs
+
       - run: npm ci
 
       - name: Typecheck

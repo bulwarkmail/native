@@ -161,10 +161,13 @@ jobs:
       # on forks and before the Apple secrets exist.
       - name: Build without signing
         if: steps.creds.outputs.signed != 'true'
+        env:
+          IOS_WORKSPACE: ${{ steps.xcode.outputs.workspace }}
+          IOS_SCHEME: ${{ steps.xcode.outputs.scheme }}
         run: |
           xcodebuild build \
-            -workspace "${{ steps.xcode.outputs.workspace }}" \
-            -scheme "${{ steps.xcode.outputs.scheme }}" \
+            -workspace "$IOS_WORKSPACE" \
+            -scheme "$IOS_SCHEME" \
             -configuration Release \
             -destination 'generic/platform=iOS' \
             CODE_SIGNING_ALLOWED=NO \
@@ -216,6 +219,8 @@ jobs:
         if: steps.creds.outputs.signed == 'true'
         env:
           TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          IOS_WORKSPACE: ${{ steps.xcode.outputs.workspace }}
+          IOS_SCHEME: ${{ steps.xcode.outputs.scheme }}
         run: |
           # Manual signing, deliberately. Automatic signing always signs the
           # archive with a *development* identity and relies on -exportArchive to
@@ -224,8 +229,8 @@ jobs:
           # pipeline has no reason to own. Naming the App Store profile up front
           # skips that dance entirely.
           xcodebuild archive \
-            -workspace "${{ steps.xcode.outputs.workspace }}" \
-            -scheme "${{ steps.xcode.outputs.scheme }}" \
+            -workspace "$IOS_WORKSPACE" \
+            -scheme "$IOS_SCHEME" \
             -configuration Release \
             -destination 'generic/platform=iOS' \
             -archivePath "$RUNNER_TEMP/Bulwark.xcarchive" \
@@ -239,12 +244,15 @@ jobs:
       - name: Dump signing settings
         if: failure() && steps.creds.outputs.signed == 'true'
         continue-on-error: true
+        env:
+          IOS_WORKSPACE: ${{ steps.xcode.outputs.workspace }}
+          IOS_SCHEME: ${{ steps.xcode.outputs.scheme }}
         run: |
           echo "── identities in the keychain ──"
           security find-identity -v -p codesigning || true
           echo "── resolved build settings ──"
-          xcodebuild -workspace "${{ steps.xcode.outputs.workspace }}" \
-            -scheme "${{ steps.xcode.outputs.scheme }}" \
+          xcodebuild -workspace "$IOS_WORKSPACE" \
+            -scheme "$IOS_SCHEME" \
             -configuration Release -showBuildSettings 2>/dev/null \
             | grep -Ei 'CODE_SIGN|PROVISIONING|DEVELOPMENT_TEAM|PRODUCT_BUNDLE_ID' | sort -u || true
 
@@ -317,8 +325,8 @@ jobs:
         env:
           ASC_KEY_ID: ${{ secrets.APP_STORE_CONNECT_KEY_ID }}
           ASC_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
+          IPA: ${{ steps.export.outputs.path }}
         run: |
-          IPA="${{ steps.export.outputs.path }}"
           # Validate first - it catches missing Info.plist keys and entitlement
           # mistakes in seconds, instead of via a rejection email 20 minutes later.
           xcrun altool --validate-app --type ios --file "$IPA" \
@@ -356,4 +364,6 @@ jobs:
         env:
           ASC_KEY_ID: ${{ secrets.APP_STORE_CONNECT_KEY_ID }}
           ASC_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
-        run: node scripts/testflight-public.mjs "${{ needs.build.outputs.version }}" "${{ github.run_number }}"
+          BUILD_VERSION: ${{ needs.build.outputs.version }}
+          BUILD_NUMBER: ${{ github.run_number }}
+        run: node scripts/testflight-public.mjs "$BUILD_VERSION" "$BUILD_NUMBER"

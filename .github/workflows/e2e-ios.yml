@@ -351,12 +351,14 @@ jobs:
             -e "ACCOUNT=$E2E_ACCOUNT" -e "ORIENTATION=portrait" "$GITHUB_WORKSPACE/.maestro/perf/sign-in.yaml"
 
       - name: Measure
+        env:
+          PERF_ROUNDS: ${{ inputs.perf_rounds || 5 }}
         run: |
           APPS=(--app "cand=$RUNNER_TEMP/cand/app/BulwarkMobile.app")
           if [ -d "$RUNNER_TEMP/base/app/BulwarkMobile.app" ]; then
             APPS=(--app "base=$RUNNER_TEMP/base/app/BulwarkMobile.app" "${APPS[@]}")
           fi
-          node scripts/e2e/perf.mjs "${APPS[@]}" --rounds "${{ inputs.perf_rounds || 5 }}" --cold 5 \
+          node scripts/e2e/perf.mjs "${APPS[@]}" --rounds "$PERF_ROUNDS" --cold 5 \
             --flows "$(ls "$GITHUB_WORKSPACE"/.maestro/perf/[0-9]-*.yaml | paste -sd, -)" --out "$OUT"
 
       - name: Upload results
