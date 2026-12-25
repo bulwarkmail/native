@@ -2,6 +2,8 @@
 // SecureStore can hold; public keys and certificates are listed; unlocking
 // checks the passphrase and lasts for the session.
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import * as asn1js from 'asn1js';
+import * as pkijs from 'pkijs';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { setSecret, getSecret, deleteSecret } from '../secret-store';
 import {
@@ -124,5 +126,16 @@ describe('S/MIME keys', () => {
     expect(keys()).toEqual(expected);
 
     await expect(importPkcs12File(await makePkcs12([ca], [now], 'pw'), 'pw')).rejects.toThrow(/none of its certificates/);
+  }, 60_000);
+
+  it('imports a .p12 whose key does not say which certificate it belongs to', async () => {
+    const [ca, mine] = await Promise.all([makeSmimeCert('ca@example.org', { curve: 'P-256' }), makeSmimeCert('me@example.org', { curve: 'P-256', issuer: 'ca@example.org' })]);
+    const info = new pkijs.PrivateKeyInfo({ schema: asn1js.fromBER(mine.pkcs8.slice().buffer).result });
+    const key = info.parsedKey as pkijs.ECPrivateKey;
+    key.publicKey = undefined;
+    info.privateKey = new asn1js.OctetString({ valueHex: key.toSchema().toBER(false) });
+    const bare = { ...mine, pkcs8: new Uint8Array(info.toSchema().toBER(false)) };
+    const imported = await importPkcs12File(await makePkcs12([ca, mine], [bare], 'pw'), 'pw');
+    expect(imported.map((r) => r.emails)).toEqual([['me@example.org']]);
   }, 60_000);
 });

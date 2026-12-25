@@ -47,6 +47,8 @@ interface KeyBag {
 
 const hex = (bytes: ArrayBuffer | Uint8Array): string => Array.from(new Uint8Array(bytes), (b) => b.toString(16).padStart(2, '0')).join('');
 
+const nameOf = (name: pkijs.RelativeDistinguishedNames): string => hex(name.toSchema().toBER(false));
+
 /** The localKeyId a bag carries: a certificate and its key have the same one. */
 function localKeyIdOf(bag: pkijs.SafeBag): string | undefined {
   const value: unknown = bag.bagAttributes?.find((a) => a.type === '1.2.840.113549.1.9.21')?.values[0];
@@ -56,7 +58,9 @@ function localKeyIdOf(bag: pkijs.SafeBag): string | undefined {
 /** Whether the private key is the certificate's; undefined when the key doesn't carry its public half. */
 function hasPublicKeyOf(info: pkijs.PrivateKeyInfo, cert: pkijs.Certificate): boolean | undefined {
   const spki = cert.subjectPublicKeyInfo;
-  if (info.privateKeyAlgorithm.algorithmId !== spki.algorithm.algorithmId) return false;
+  // A certificate may limit its RSA key to PSS or OAEP by the algorithm it names.
+  const family = (oid: string) => oid.replace(/^(1\.2\.840\.113549\.1\.1)\.\d+$/, '$1');
+  if (family(info.privateKeyAlgorithm.algorithmId) !== family(spki.algorithm.algorithmId)) return false;
   const publicKey = spki.subjectPublicKey.valueBlock.valueHexView;
   const key = info.parsedKey;
   if (key instanceof pkijs.RSAPrivateKey) {
@@ -142,9 +146,12 @@ export async function openPkcs12(p12: Uint8Array, password: string): Promise<Pkc
     const key = keyOf(certificate, keys);
     return key ? [{ certificate, key }] : [];
   });
-  // One certificate and one key that say nothing about each other.
-  if (own.length === 0 && certificates.length === 1 && keys.length === 1 && hasPublicKeyOf(keys[0].info, certificates[0].cert) === undefined) {
-    own.push({ certificate: certificates[0], key: keys[0] });
+  // One key that says nothing about the certificates: it belongs to the one
+  // that issued none of the others.
+  if (own.length === 0 && keys.length === 1) {
+    const isIssuer = ({ cert }: CertificateBag) => certificates.some((c) => c.cert !== cert && nameOf(c.cert.issuer) === nameOf(cert.subject));
+    const certificate = certificates.find((c) => hasPublicKeyOf(keys[0].info, c.cert) === undefined && !isIssuer(c));
+    if (certificate) own.push({ certificate, key: keys[0] });
   }
   if (own.length === 0) throw new Error('The private key in the PKCS#12 file belongs to none of its certificates');
   const chain = certificates.filter((c) => !own.some((o) => o.certificate === c)).map((c) => c.der);
