@@ -26,14 +26,14 @@ runs:
   steps:
     - name: Download the simulator app (this run)
       if: inputs.app_run_id == ''
-      uses: actions/download-artifact@v4
+      uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
       with:
         name: simulator-app
         path: ${{ runner.temp }}
 
     - name: Download the simulator app (earlier run)
       if: inputs.app_run_id != ''
-      uses: actions/download-artifact@v4
+      uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
       with:
         name: simulator-app
         run-id: ${{ inputs.app_run_id }}
@@ -53,9 +53,7 @@ runs:
 
     - name: Install Maestro
       shell: bash
-      run: |
-        curl -fsSL "https://get.maestro.mobile.dev" | bash
-        echo "$HOME/.maestro/bin" >> "$GITHUB_PATH"
+      run: bash scripts/e2e/install-maestro.sh
 
     - name: Install Playwright for the helper
       if: inputs.playwright == 'true'
@@ -81,11 +79,14 @@ runs:
 
     - name: Run the flows
       shell: bash
-      run: bash scripts/e2e/run-flows.sh "${{ inputs.suite }}" "${{ inputs.flows }}"
+      env:
+        LEG_SUITE: ${{ inputs.suite }}
+        LEG_FLOWS: ${{ inputs.flows }}
+      run: bash scripts/e2e/run-flows.sh "$LEG_SUITE" "$LEG_FLOWS"
 
     - name: Upload screenshots, recording and logs
       if: always()
-      uses: actions/upload-artifact@v4
+      uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
       with:
         name: e2e-ios-${{ inputs.name }}
         path: e2e-output/

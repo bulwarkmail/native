@@ -3,6 +3,7 @@ name: Release iOS (TestFlight)
 # The iOS project is NOT committed - unlike android/, which is hand-maintained,
 # ios/ is gitignored and generated fresh by `expo prebuild` on every run. Keep
 # any native iOS change in app.config.js (or a config plugin), never in ios/.
+# The build uses no Actions cache.
 
 on:
   release:
@@ -15,6 +16,9 @@ on:
         required: false
         default: true
 
+permissions:
+  contents: read
+
 concurrency:
   group: release-ios-${{ github.ref }}
   cancel-in-progress: false
@@ -24,7 +28,7 @@ jobs:
     runs-on: xcode-27
     timeout-minutes: 90
     permissions:
-      contents: write
+      contents: read
     outputs:
       version: ${{ steps.export.outputs.version }}
       uploaded: ${{ steps.upload.outputs.done }}
@@ -35,26 +39,16 @@ jobs:
       IOS_BUILD_NUMBER: ${{ github.run_number }}
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 20
-          cache: npm
 
       - name: Show toolchain versions
         run: |
           xcodebuild -version
           pod --version
-
-      - name: Cache CocoaPods
-        uses: actions/cache@v4
-        with:
-          path: |
-            ~/Library/Caches/CocoaPods
-            ~/.cocoapods/repos
-          key: pods-${{ runner.os }}-xcode27-${{ hashFiles('package-lock.json') }}
-          restore-keys: pods-${{ runner.os }}-xcode27-
 
       - name: Install JS dependencies
         run: npm ci
@@ -161,10 +155,13 @@ jobs:
       # on forks and before the Apple secrets exist.
       - name: Build without signing
         if: steps.creds.outputs.signed != 'true'
+        env:
+          IOS_WORKSPACE: ${{ steps.xcode.outputs.workspace }}
+          IOS_SCHEME: ${{ steps.xcode.outputs.scheme }}
         run: |
           xcodebuild build \
-            -workspace "${{ steps.xcode.outputs.workspace }}" \
-            -scheme "${{ steps.xcode.outputs.scheme }}" \
+            -workspace "$IOS_WORKSPACE" \
+            -scheme "$IOS_SCHEME" \
             -configuration Release \
             -destination 'generic/platform=iOS' \
             CODE_SIGNING_ALLOWED=NO \
@@ -216,6 +213,8 @@ jobs:
         if: steps.creds.outputs.signed == 'true'
         env:
           TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          IOS_WORKSPACE: ${{ steps.xcode.outputs.workspace }}
+          IOS_SCHEME: ${{ steps.xcode.outputs.scheme }}
         run: |
           # Manual signing, deliberately. Automatic signing always signs the
           # archive with a *development* identity and relies on -exportArchive to
@@ -224,8 +223,8 @@ jobs:
           # pipeline has no reason to own. Naming the App Store profile up front
           # skips that dance entirely.
           xcodebuild archive \
-            -workspace "${{ steps.xcode.outputs.workspace }}" \
-            -scheme "${{ steps.xcode.outputs.scheme }}" \
+            -workspace "$IOS_WORKSPACE" \
+            -scheme "$IOS_SCHEME" \
             -configuration Release \
             -destination 'generic/platform=iOS' \
             -archivePath "$RUNNER_TEMP/Bulwark.xcarchive" \
@@ -239,12 +238,15 @@ jobs:
       - name: Dump signing settings
         if: failure() && steps.creds.outputs.signed == 'true'
         continue-on-error: true
+        env:
+          IOS_WORKSPACE: ${{ steps.xcode.outputs.workspace }}
+          IOS_SCHEME: ${{ steps.xcode.outputs.scheme }}
         run: |
           echo "── identities in the keychain ──"
           security find-identity -v -p codesigning || true
           echo "── resolved build settings ──"
-          xcodebuild -workspace "${{ steps.xcode.outputs.workspace }}" \
-            -scheme "${{ steps.xcode.outputs.scheme }}" \
+          xcodebuild -workspace "$IOS_WORKSPACE" \
+            -scheme "$IOS_SCHEME" \
             -configuration Release -showBuildSettings 2>/dev/null \
             | grep -Ei 'CODE_SIGN|PROVISIONING|DEVELOPMENT_TEAM|PRODUCT_BUNDLE_ID' | sort -u || true
 
@@ -299,7 +301,7 @@ jobs:
           echo "path=$DEST" >> "$GITHUB_OUTPUT"
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: steps.creds.outputs.signed == 'true'
         with:
           name: ${{ steps.export.outputs.path }}
@@ -317,8 +319,8 @@ jobs:
         env:
           ASC_KEY_ID: ${{ secrets.APP_STORE_CONNECT_KEY_ID }}
           ASC_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
+          IPA: ${{ steps.export.outputs.path }}
         run: |
-          IPA="${{ steps.export.outputs.path }}"
           # Validate first - it catches missing Info.plist keys and entitlement
           # mistakes in seconds, instead of via a rejection email 20 minutes later.
           xcrun altool --validate-app --type ios --file "$IPA" \
@@ -337,9 +339,9 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 75
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 20
 
@@ -356,4 +358,6 @@ jobs:
         env:
           ASC_KEY_ID: ${{ secrets.APP_STORE_CONNECT_KEY_ID }}
           ASC_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
-        run: node scripts/testflight-public.mjs "${{ needs.build.outputs.version }}" "${{ github.run_number }}"
+          BUILD_VERSION: ${{ needs.build.outputs.version }}
+          BUILD_NUMBER: ${{ github.run_number }}
+        run: node scripts/testflight-public.mjs "$BUILD_VERSION" "$BUILD_NUMBER"
