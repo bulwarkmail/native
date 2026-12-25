@@ -422,7 +422,7 @@ function seriesOverrides(
   // twice (live).
   if (options.ruleChanged && !to.recurrenceRules?.length) return null;
   const turned = from.showWithoutTime !== to.showWithoutTime;
-  const opened = resolveOverrideKey({ start: occurrence.start, recurrenceId: occurrence.recurrenceId ?? master.start }, overrides);
+  const opened = occurrence.recurrenceId ?? master.start;
 
   const result: OverrideMap = {};
   for (const { key, target, override } of rekeyed(overrides, (key) => overrideKeyIn(key, from, to))) {
@@ -703,9 +703,9 @@ async function overrideForEveryone(
   return true;
 }
 
-/** The recurrence id `occurrence` has in `master`, the key of its override there. */
-function splitKeyOf(occurrence: CalendarEvent, master: CalendarEvent): string {
-  return resolveOverrideKey(occurrence, master.recurrenceOverrides) ?? occurrence.recurrenceId ?? occurrence.start;
+/** The recurrence id `occurrence` has in its series, the key of its override there. */
+function splitKeyOf(occurrence: CalendarEvent): string {
+  return resolveOverrideKey(occurrence) ?? occurrence.start;
 }
 
 /**
@@ -729,7 +729,7 @@ async function truncateSeries(
   const originalRules: RecurrenceRule[] | null = master.recurrenceRules
     ? JSON.parse(JSON.stringify(master.recurrenceRules))
     : null;
-  const splitKey = splitKeyOf(occurrence, master);
+  const splitKey = splitKeyOf(occurrence);
   const until = untilBefore(splitKey, master);
   const truncatedRules = (master.recurrenceRules || []).map((rule) => ({
     ...rule,
@@ -889,7 +889,7 @@ export function followingSeriesData(
   options: { editor?: SeriesEdit; overrides?: OverrideMap } = {},
 ): Partial<CalendarEvent> {
   const { editor } = options;
-  const splitKey = splitKeyOf(occurrence, master);
+  const splitKey = splitKeyOf(occurrence);
   // A rule the user changed in the editor is the new series' own, its COUNT
   // included; one the user left alone continues the old series.
   const ruleChanged = editor
