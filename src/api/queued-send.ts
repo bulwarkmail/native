@@ -110,14 +110,20 @@ async function queuedSendTarget(send: QueuedSend, mailboxes: Mailbox[]) {
   };
 }
 
-/** The target of a message whose server may have changed: identity and folders as the server has them now. */
-async function lookedUpTarget(p: QueuedSendPayload): Promise<SendTarget> {
+/**
+ * The target of a message whose server may have changed: identity and folders
+ * as the server has them now. `identityId` is empty when it has none for the
+ * address: such a message can be taken back, but not sent (assertSendable).
+ */
+export async function lookedUpTarget(p: Pick<QueuedSendPayload, 'identity' | 'fromEmail'>): Promise<SendTarget> {
   const own = jmapClient.accountId;
   const identity = await sendIdentityIn(own, p.identity.email, true) ?? await sendIdentityIn(own, p.fromEmail, true);
-  const target = await sendTargetFor({ ...p.identity, id: identity?.id ?? '' } as Identity, p.fromEmail, await getMailboxes(), { strict: true });
-  if (!target.identityId) throw new Error(`No identity for ${p.fromEmail}`);
+  return sendTargetFor({ ...p.identity, id: identity?.id ?? '' } as Identity, p.fromEmail, await getMailboxes(), { strict: true });
+}
+
+export function assertSendable(target: SendTarget, fromEmail: string): void {
+  if (!target.identityId) throw new Error(`No identity for ${fromEmail}`);
   if (!target.sentMailboxId) throw new Error('No Sent folder');
-  return target;
 }
 
 type Resolved = Awaited<ReturnType<typeof queuedSendTarget>>;
@@ -214,7 +220,11 @@ export async function runQueuedSend(send: QueuedSend, mailboxes: Mailbox[], now 
   // The message goes out through the login it was queued in, or waits: its
   // identity and folder ids name others in another account.
   const stay = stayInLogin(jmapClient);
-  const resolved = await beforeSending(() => queuedSendTarget(send, mailboxes));
+  const resolved = await beforeSending(async () => {
+    const found = await queuedSendTarget(send, mailboxes);
+    if (p.lookUpIds) assertSendable(found.target, p.fromEmail);
+    return found;
+  });
   stay();
   const { target, accountId, sentMailboxId, draftsMailboxId } = resolved;
 

@@ -117,6 +117,16 @@ describe('runQueuedSend', () => {
     );
   });
 
+  it('sends nothing for an address the server does not have now, and still lets the message be taken back', async () => {
+    const gone = { ...PAYLOAD, fromEmail: 'old@x.de', identity: { ...PAYLOAD.identity, email: 'old@x.de' } };
+    const send = withoutServerIds(newQueuedSend('q', gone, 0, true));
+    const err = await runQueuedSend(send, []).catch((e) => e);
+    expect(classifySendFailure(err, isTransientNetworkError)).toBe('unconfirmed');
+    expect(sendEmail).not.toHaveBeenCalled();
+    mockRequest.mockResolvedValueOnce(found([]));
+    expect(await takeBackQueuedSend(send, [])).toEqual({ kind: 'notSent' });
+  });
+
   it('holds a scheduled message for the time that is left', async () => {
     const now = Date.parse('2026-10-31T12:00:00Z');
     await runQueuedSend(newQueuedSend('q', { ...PAYLOAD, scheduledAt: '2026-10-31T13:00:00Z' }, now, false), [], now);

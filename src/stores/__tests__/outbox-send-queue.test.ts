@@ -451,6 +451,20 @@ describe('offline send queue', () => {
     }
   });
 
+  it('waits for the user when the server changed while the message was on its way', async () => {
+    useNetworkStore.setState({ online: true, connected: true });
+    let lose!: () => void;
+    runQueuedSend.mockImplementationOnce(() => new Promise((_r, reject) => { lose = () => reject(named('NetworkError')); }));
+    useOutboxStore.getState().enqueueSend(payload());
+    await vi.waitFor(() => expect(runQueuedSend).toHaveBeenCalledTimes(1));
+    await useOutboxStore.getState().forgetServer(ACCOUNT);
+    lose();
+    await vi.waitFor(() => expect(useOutboxStore.getState().sends[0].status).toBe('failed'));
+    expect(useOutboxStore.getState().sends[0]).toMatchObject({ maybeSent: true, payload: { lookUpIds: true } });
+    await useOutboxStore.getState().flush();
+    expect(runQueuedSend).toHaveBeenCalledTimes(1);
+  });
+
   it('drops the queued messages with the rest when the account is cleared', async () => {
     useOutboxStore.getState().enqueueSend(payload());
     expect(await useOutboxStore.getState().clearAccount(ACCOUNT)).toBe(1);

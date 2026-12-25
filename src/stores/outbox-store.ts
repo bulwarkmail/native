@@ -816,8 +816,10 @@ export const useOutboxStore = create<OutboxState>((set, get) => ({
     if (attached()) await get().hydrate();
     await changeSends(accountId, (sends) => (sends.length > 0 ? sends.map(withoutServerIds) : sends));
     // On the device before the new server is recorded.
-    if (attached() && get().sends.length > 0) {
-      await AsyncStorage.setItem(storageKey(accountId) + SENDS_SUFFIX, JSON.stringify(get().sends));
+    if (attached()) {
+      if (get().sends.length > 0) await AsyncStorage.setItem(storageKey(accountId) + SENDS_SUFFIX, JSON.stringify(get().sends));
+    } else if ((await loadSends(accountId)).some((s) => !s.payload.lookUpIds)) {
+      throw new Error('The queued messages could not be stored');
     }
     return entries.length + failed.length;
   },
@@ -924,17 +926,20 @@ async function flushSends(accountId: string): Promise<'done' | 'transient'> {
     // Marked before the request leaves: from here on it may reach the server.
     const started = startAttempt(current);
     updateSend(accountId, started);
+    const before = dropsOf(accountId);
     try {
       const outcome = await runQueuedSend(started, useEmailStore.getState().mailboxes);
       removeSend(accountId, current.id);
       retryAttempt = 0;
-      void afterQueuedSend(accountId, started, outcome);
+      void afterQueuedSend(accountId, dropsOf(accountId) === before ? started : withoutServerIds(started), outcome);
     } catch (err) {
       const kind = classifySendFailure(err, isTransientNetworkError);
       const message = err instanceof Error ? err.message : String(err);
       const next = afterFailure(started, kind, message);
       // Turned away now says nothing about an attempt before this one.
       if (kind === 'auth' && current.maybeSent) next.maybeSent = true;
+      // Another server can't be asked whether this one took it (withoutServerIds).
+      if (next.maybeSent && dropsOf(accountId) !== before) next.status = 'failed';
       updateSend(accountId, next);
       // Refused, or unconfirmed too often: it waits for the user now, and
       // nothing retries it, so say so whatever the reason.
@@ -993,12 +998,15 @@ async function saveRescuedDrafts(accountId: string): Promise<void> {
     const { flushRescuedDrafts, rescuedDrafts } = await import('../lib/compose-rescue');
     if ((await rescuedDrafts(accountId)).length === 0) return;
     const { saveDraftVersion } = await import('../api/email');
+    const before = dropsOf(accountId);
     await flushRescuedDrafts(accountId, {
       save: async (draft) => {
         // The client moved on to another account meanwhile.
         if (!clientServes(accountId)) throw new Error('Account switched');
         const draftsMailboxId = draft.draftsMailboxId ?? await ownDraftsFolder();
         if (!clientServes(accountId)) throw new Error('Account switched');
+        // Read with the ids of a server that may be gone: the next flush reads it again.
+        if (dropsOf(accountId) !== before) throw new Error('The mail server changed');
         return saveDraftVersion(
           draft.outgoing,
           draftsMailboxId,
