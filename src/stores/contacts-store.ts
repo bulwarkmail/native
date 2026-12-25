@@ -655,10 +655,14 @@ export const useContactsStore = create<ContactsState>()(
         deleteContact: async (id) => {
           const { check } = generationGuard();
           const { originalId, accountId } = contactTarget(id);
-          const before = get().contacts;
-          const cleaned = cleanGroupMembers(before, new Set([id]));
+          const card = get().contacts.find((c) => c.id === id);
           await apiDeleteContacts([originalId], accountId);
           check();
+          // The list as it is now: others may have changed meanwhile, and a
+          // reload may have dropped the card already.
+          const listed = get().contacts;
+          const before = card && !listed.some((c) => c.id === id) ? [...listed, card] : listed;
+          const cleaned = cleanGroupMembers(before, new Set([id]));
           set({ contacts: cleaned.filter((c) => c.id !== id) });
           // Best-effort persist scrubbed relatedTo references on writable cards (#1707).
           for (let i = 0; i < before.length; i++) {

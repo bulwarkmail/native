@@ -458,6 +458,22 @@ describe('contacts-store', () => {
       expect(contacts.map((c) => c.id)).toEqual(['c2', 'g1']);
       expect(contacts[1].members).toEqual({ c2: true });
     });
+
+    it('keeps what changed in the list while the delete was on its way', async () => {
+      useContactsStore.setState({ contacts: [card('c1'), card('c2'), card('c3')] });
+      let deleted: (ids: string[]) => void = () => {};
+      mockDeleteContacts.mockReturnValueOnce(new Promise((r) => { deleted = r; }));
+      const first = useContactsStore.getState().deleteContact('c1');
+
+      mockDeleteContacts.mockResolvedValueOnce(['c2']);
+      await useContactsStore.getState().deleteContact('c2');
+      mockUpdateContact.mockResolvedValue(undefined);
+      await useContactsStore.getState().updateContact('c3', { kind: 'org' });
+      deleted(['c1']);
+      await first;
+
+      expect(useContactsStore.getState().contacts).toEqual([card('c3', { kind: 'org' })]);
+    });
   });
 
   describe('bulkDelete', () => {
