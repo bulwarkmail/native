@@ -1,3 +1,4 @@
+import { resetSendIdentities } from '../api/identity';
 import type { JMAPSession } from '../api/types';
 import { useCalendarStore } from '../stores/calendar-store';
 import { useCalendarSubscriptionsStore } from '../stores/calendar-subscriptions-store';
@@ -13,6 +14,7 @@ import { clearBodyHeights } from './body-heights';
 import { forgetServerIdsOfDrafts } from './compose-rescue';
 import { clearBodyDocuments } from './email-body-document';
 import { clearEmailDetailCache } from './email-detail-cache';
+import { forgetCachedIdentities } from './identity-cache';
 import { forgetPushServerState, forgetPushSubscriptionExpiry } from './push-notifications';
 import { forgetQuickRepliesOf } from './quick-reply-drafts';
 import {
@@ -82,6 +84,8 @@ export async function forgetServerDerivedState(
   // that one. So all of them go, failed ops too. Offline edits still
   // waiting are lost; a message the user wrote never is: those waiting to be
   // sent stay, without the ids in them.
+  // The sender identities name others too; the composer reads them again.
+  await step(() => forgetSenderIdentities(accountId));
   let droppedOps = 0;
   await step(async () => {
     droppedOps = await useOutboxStore.getState().forgetServer(accountId);
@@ -105,6 +109,11 @@ export async function forgetServerDerivedState(
   if (failures.length > 0) throw failures[0];
 }
 
+async function forgetSenderIdentities(accountId: string): Promise<void> {
+  resetSendIdentities();
+  await forgetCachedIdentities(accountId);
+}
+
 function announceDiscardedChanges(count: number): void {
   if (count <= 0) return;
   toast.warning(t(
@@ -121,8 +130,9 @@ function announceDiscardedChanges(count: number): void {
  * The caches stay, as they do while the server stays the same; dropping them
  * would cost everyone who updates a full download. What would act on the
  * server by itself goes:
- * - the changes in the outbox. Its ops replay on their own, and on a replaced server an id
- *   names another message: a queued delete deletes that one. Nothing proves
+ * - the changes in the outbox. Its ops replay on their own, and on a
+ *   replaced server an id names another message: a queued delete deletes
+ *   that one. Nothing proves
  *   an op was made on this server: the queue records no server, a
  *   reinstalled Stalwart may accept the old JMAP states, and a queued move
  *   or delete took its message out of the cached list, so there is no copy
@@ -131,6 +141,7 @@ function announceDiscardedChanges(count: number): void {
  *   waiting to be sent stay, without the ids in them.
  * - the ids in drafts kept on the device: saving one deletes the version
  *   before it, by its id.
+ * - the sender identities last read: a message names its sender by their id.
  * - the push subscription's recorded expiry. A replaced server holds no
  *   subscription, which the resync would take for a revocation and turn
  *   push off for good; without the expiry it re-creates it.
@@ -139,6 +150,7 @@ function announceDiscardedChanges(count: number): void {
 async function forgetUnconfirmedServerState(accountId: string): Promise<void> {
   const failures: unknown[] = [];
   let droppedOps = 0;
+  await forgetSenderIdentities(accountId);
   try {
     droppedOps = await useOutboxStore.getState().forgetServer(accountId);
   } catch (err) {
