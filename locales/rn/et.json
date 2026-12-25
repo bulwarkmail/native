@@ -1091,6 +1091,7 @@
         "disable_hint_code": "Kaheastmelise autentimise väljalülitamiseks sisesta oma parool ja autentimisrakenduse kood.",
         "enable_error": "Kaheastmelise autentimise lubamine ebaõnnestus.",
         "enabled_message": "Järgmisel sisselogimisel küsitakse sinult koodi.",
+        "enabled_sign_in_again": "Logi uuesti sisse oma parooli ja autentimisrakenduse koodiga.",
         "enabled_title": "Kaheastmeline autentimine lubatud",
         "enrol_hint": "Lisa see saladus oma autentimisrakendusse ja sisesta kinnitamiseks 6-kohaline kood.",
         "inactive": "Mitteaktiivne",

@@ -1380,6 +1380,7 @@
         "disable_hint": "İki faktörlü kimlik doğrulamayı kapatmak için parolanızı girin.",
         "enable_error": "İki faktörlü kimlik doğrulama etkinleştirilemedi.",
         "enabled_message": "Bir sonraki girişte sizden kod istenecek.",
+        "enabled_sign_in_again": "Parolanız ve kimlik doğrulayıcı uygulamanızdan bir kodla tekrar giriş yapın.",
         "enabled_title": "İki faktörlü doğrulama etkin",
         "enrol_hint": "Bu gizli anahtarı kimlik doğrulayıcı uygulamanıza ekleyin, ardından onaylamak için 6 haneli kodu girin.",
         "inactive": "Devre dışı",

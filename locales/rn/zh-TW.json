@@ -1378,6 +1378,7 @@
         "disable_hint": "請輸入密碼以關閉雙因素驗證。",
         "enable_error": "無法啟用雙因素驗證。",
         "enabled_message": "下次登入時將要求您輸入驗證碼。",
+        "enabled_sign_in_again": "請使用您的密碼和驗證器應用程式中的驗證碼重新登入。",
         "enabled_title": "已啟用雙因素驗證",
         "enrol_hint": "請將此密鑰新增至驗證器應用程式，然後輸入 6 位數驗證碼以確認。",
         "inactive": "未啟用",

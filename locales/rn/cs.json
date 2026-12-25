@@ -1379,6 +1379,7 @@
         "disable_hint": "Pro vypnutí dvoufázového ověření zadejte heslo.",
         "enable_error": "Dvoufázové ověření se nepodařilo zapnout.",
         "enabled_message": "Při příštím přihlášení budete požádáni o kód.",
+        "enabled_sign_in_again": "Přihlaste se znovu heslem a kódem z ověřovací aplikace.",
         "enabled_title": "Dvoufázové ověření zapnuto",
         "enrol_hint": "Přidejte tento klíč do ověřovací aplikace a pro potvrzení zadejte 6místný kód.",
         "inactive": "Neaktivní",

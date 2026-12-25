@@ -1375,6 +1375,7 @@
         "disable_hint": "A kétfaktoros hitelesítés kikapcsolásához add meg a jelszavadat.",
         "enable_error": "Nem sikerült engedélyezni a kétfaktoros hitelesítést.",
         "enabled_message": "A következő bejelentkezéskor kódot kérünk tőled.",
+        "enabled_sign_in_again": "Jelentkezz be újra a jelszavaddal és egy kóddal a hitelesítő alkalmazásodból.",
         "enabled_title": "Kétfaktoros hitelesítés engedélyezve",
         "enrol_hint": "Add hozzá ezt a titkos kulcsot a hitelesítő alkalmazásodhoz, majd a megerősítéshez írd be a 6 jegyű kódot.",
         "inactive": "Inaktív",

@@ -1376,6 +1376,7 @@
         "disable_hint": "Indtast din adgangskode for at slå to-faktor-godkendelse fra.",
         "enable_error": "Kunne ikke aktivere to-faktor-godkendelse.",
         "enabled_message": "Du bliver bedt om en kode ved næste login.",
+        "enabled_sign_in_again": "Log ind igen med din adgangskode og en kode fra din godkendelsesapp.",
         "enabled_title": "To-faktor-godkendelse aktiveret",
         "enrol_hint": "Tilføj denne hemmelighed til din autentificeringsapp, og indtast derefter den 6-cifrede kode for at bekræfte.",
         "inactive": "Inaktiv",

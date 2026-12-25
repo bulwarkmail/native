@@ -1543,6 +1543,7 @@
         "disable_hint_code": "Nhập mật khẩu và một mã từ ứng dụng xác thực để tắt xác thực hai yếu tố.",
         "enable_error": "Không thể bật xác thực hai yếu tố.",
         "enabled_message": "Bạn sẽ được hỏi mã ở lần đăng nhập tiếp theo.",
+        "enabled_sign_in_again": "Hãy đăng nhập lại bằng mật khẩu và một mã từ ứng dụng xác thực.",
         "enabled_title": "Đã bật xác thực hai yếu tố",
         "enrol_hint": "Thêm mã bí mật này vào ứng dụng xác thực, rồi nhập mã 6 chữ số để xác nhận.",
         "inactive": "Đang tắt",

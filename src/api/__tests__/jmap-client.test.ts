@@ -350,6 +350,21 @@ describe('JMAPClient', () => {
         .rejects.toThrow(AuthenticationError);
     });
 
+    it('ends the session when the server asks for a two-factor code', async () => {
+      const onAuthFailure = vi.fn();
+      client.onAuthFailure(onAuthFailure);
+      global.fetch = mockFetch([{ status: 402, json: { title: 'MFA code required' } }]) as any;
+
+      await expect(client.request([['Mailbox/get', {}, '0']]))
+        .rejects.toThrow(AuthenticationError);
+      expect(onAuthFailure).toHaveBeenCalledTimes(1);
+
+      global.fetch = mockFetch([{ status: 402, json: { title: 'Payment required' } }]) as any;
+      await expect(client.request([['Mailbox/get', {}, '0']]))
+        .rejects.toThrow('JMAP request failed: 402');
+      expect(onAuthFailure).toHaveBeenCalledTimes(1);
+    });
+
     it('should throw RateLimitError on 429', async () => {
       global.fetch = mockFetch([{
         status: 429,

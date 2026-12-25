@@ -1380,6 +1380,7 @@
         "disable_hint": "Voer je wachtwoord in om tweefactorauthenticatie uit te schakelen.",
         "enable_error": "Kan tweefactorauthenticatie niet inschakelen.",
         "enabled_message": "De volgende keer dat je inlogt, word je om een code gevraagd.",
+        "enabled_sign_in_again": "Log opnieuw in met je wachtwoord en een code uit je authenticator-app.",
         "enabled_title": "Tweefactorauthenticatie ingeschakeld",
         "enrol_hint": "Voeg dit geheim toe aan je authenticator-app en voer daarna de 6-cijferige code in om te bevestigen.",
         "inactive": "Inactief",

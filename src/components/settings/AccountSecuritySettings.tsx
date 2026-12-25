@@ -436,9 +436,25 @@ function TotpSection({ enabled, onChanged }: { enabled: boolean; onChanged: () =
     if (!password) { setError(t('settings.security.two_factor.password_required', "Enter your current password.")); return; }
     if (!otpCode.trim()) { setError(t('settings.security.two_factor.code_required', "Enter the 6-digit code from your app.")); return; }
     setSaving(true);
+    const passwordSession = !jmapClient.usesBearerAuth;
+    const accountId = useAuthStore.getState().activeAccountId;
     try {
       await enableTotp(password, enrolment.url, otpCode.trim());
       reset();
+      if (passwordSession) {
+        // The server takes the bare password no longer: go on to the sign-in,
+        // which asks for the code and gets tokens.
+        Alert.alert(
+          t('settings.security.two_factor.enabled_title', "Two-factor enabled"),
+          t('settings.security.two_factor.enabled_sign_in_again', "Sign in again with your password and a code from your authenticator app."),
+          [{
+            text: t('login.mobile.continue', 'Continue'),
+            onPress: () => { if (accountId) void useAuthStore.getState().requestReauth(accountId); },
+          }],
+          { cancelable: false },
+        );
+        return;
+      }
       onChanged();
       Alert.alert(t('settings.security.two_factor.enabled_title', "Two-factor enabled"), t('settings.security.two_factor.enabled_message', "You will be asked for a code at next sign-in."));
     } catch (err) {
