@@ -122,6 +122,9 @@ check(VerificationCode.forNotification(subject: "認証番号のお知らせ", p
 check(VerificationCode.forNotification(subject: "Security", preview: "Your one-time passcode is AB12-CD34", receivedAt: now, now: now) == "AB12-CD34", "extracts alphanumeric one-time passcodes")
 check(VerificationCode.forNotification(subject: "Verification", preview: "code739201 from https://example.org user@example.org", receivedAt: now, now: now) == "739201", "extracts glued verification digits and strips links and addresses")
 check(VerificationCode.forNotification(subject: "Your code", preview: "Your code is\n2026\n", receivedAt: now, now: now) == "2026", "accepts a linked year on its own line")
+check(["Here is the code for your account\n482913\nIt expires soon", "Your code, requested at 12:30\n482913\nIt expires soon"].allSatisfy {
+  VerificationCode.forNotification(subject: "Sign-in", preview: $0, receivedAt: now, now: now) == "482913"
+}, "finds a code on its own line whatever the line above ends with")
 check(VerificationCode.forNotification(subject: "Receipt", preview: "Order 998877 total $1234 save 20% #12345 12.3456 100px 2026-11-24T12:00:00Z abcd1234 PROMO99 2026...", receivedAt: now, now: now) == nil, "rejects non-code numbers, prices, promos, timestamps, and hex")
 let htmlEmail: [String: Any] = [
   "htmlBody": [["partId": "p1", "type": "text/html; charset=utf-8"]],
