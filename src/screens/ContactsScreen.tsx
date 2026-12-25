@@ -693,7 +693,15 @@ export default function ContactsScreen({ onOpenContact, activeContactId = null }
         targetBookName={importTargetName}
         onChangeTarget={addressBooks.length > 1 ? () => setImportTargetOpen(true) : undefined}
         onImported={() => { void fetchContacts(); }}
-      />
+      >
+        <AddressBookPickerSheet
+          visible={importTargetOpen}
+          onClose={() => setImportTargetOpen(false)}
+          currentBookId={importTargetBookId}
+          title={t('contacts.import.into_address_book', 'Import into address book')}
+          onPick={(id) => { setImportTargetBookId(id); setImportTargetOpen(false); }}
+        />
+      </ContactImportSheet>
 
       <ActionListSheet
         visible={groupSheetOpen}
@@ -791,14 +799,6 @@ export default function ContactsScreen({ onOpenContact, activeContactId = null }
             destructive: true,
           },
         ]}
-      />
-
-      <AddressBookPickerSheet
-        visible={importTargetOpen}
-        onClose={() => setImportTargetOpen(false)}
-        currentBookId={importTargetBookId}
-        title={t('contacts.import.into_address_book', 'Import into address book')}
-        onPick={(id) => { setImportTargetBookId(id); setImportTargetOpen(false); }}
       />
     </SafeAreaView>
   );
