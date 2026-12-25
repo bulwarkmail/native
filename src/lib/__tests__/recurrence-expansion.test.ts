@@ -493,9 +493,6 @@ describe('expandRecurringEvents - the master\'s instants', () => {
   });
 });
 
-// What the scope edits ask when a series is split or changed: how much of
-// a COUNT the occurrences before a date use up, and whether a series still
-// has an occurrence at a recurrence id.
 describe('a start its own rule does not give', () => {
   // Monday, repeating every Tuesday, 3 times.
   const event = ev({ recurrenceRules: [{ frequency: 'weekly', byDay: [{ day: 'tu' }], count: 3 }] });
@@ -507,6 +504,21 @@ describe('a start its own rule does not give', () => {
     expect(starts('2026-04-01T00:00:00', '2026-05-01T00:00:00')).toEqual([
       '2026-04-06T09:00:00', '2026-04-07T09:00:00', '2026-04-14T09:00:00',
     ]);
+  });
+});
+
+describe('an end date early in the last month or year', () => {
+  const starts = (start: string, rule: Partial<RecurrenceRule>) => expandRecurringEvents(
+    [ev({ start, recurrenceRules: [rule as RecurrenceRule] })], '2025-12-01T00:00:00', '2026-12-01T00:00:00',
+  ).map((e) => e.start.slice(0, 10));
+
+  it('keeps the dates before it, also those before the day the series started on', () => {
+    // Every Monday from 1 December, and the first Monday of a month from 6 April.
+    expect(starts('2025-12-01T09:00:00', { frequency: 'yearly', byDay: [{ day: 'mo' }], until: '2026-01-20T00:00:00' })).toEqual([
+      '2025-12-01', '2025-12-08', '2025-12-15', '2025-12-22', '2025-12-29', '2026-01-05', '2026-01-12', '2026-01-19',
+    ]);
+    expect(starts('2026-04-06T09:00:00', { frequency: 'monthly', byDay: [{ day: 'mo', nthOfPeriod: 1 }], until: '2026-05-05T00:00:00' }))
+      .toEqual(['2026-04-06', '2026-05-04']);
   });
 });
 
@@ -534,6 +546,9 @@ describe('yearly on a weekday without a month', () => {
   });
 });
 
+// What the scope edits ask when a series is split or changed: how much of
+// a COUNT the occurrences before a date use up, and whether a series still
+// has an occurrence at a recurrence id.
 describe('occurrencesBefore', () => {
   const rule = (partial: Partial<RecurrenceRule>): RecurrenceRule => ({ '@type': 'RecurrenceRule', frequency: 'weekly', ...partial });
 

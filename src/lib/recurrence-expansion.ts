@@ -530,17 +530,13 @@ export function generateDates(
 
   while (iterations++ < maxIterations) {
     if (totalCount >= countLimit || dates.length >= maxOccurrences) break;
-    if (until && current > until) break;
     // Stop once no candidate in this or a later period can fall before
-    // rangeEnd. Monthly/yearly candidates may precede the period anchor
-    // within the same month/year, so floor the anchor before comparing.
-    if (rule.frequency === 'monthly') {
-      if (new Date(current.getFullYear(), current.getMonth(), 1) >= rangeEnd) break;
-    } else if (rule.frequency === 'yearly') {
-      if (new Date(current.getFullYear(), 0, 1) >= rangeEnd) break;
-    } else if (current >= rangeEnd) {
-      break;
-    }
+    // `until` or rangeEnd. Monthly/yearly candidates may precede the period
+    // anchor within the same month/year, so floor the anchor before comparing.
+    let earliest = current;
+    if (rule.frequency === 'monthly') earliest = new Date(current.getFullYear(), current.getMonth(), 1);
+    else if (rule.frequency === 'yearly') earliest = new Date(current.getFullYear(), 0, 1);
+    if ((until && earliest > until) || earliest >= rangeEnd) break;
 
     const candidates = generateCandidatesForPeriod(current, rule, eventStart, timeZone);
 
