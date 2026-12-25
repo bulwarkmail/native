@@ -105,9 +105,11 @@ a device that has moved to the new key:
 The lineage holds only certificates and a signature made with the debug key, so
 it is not secret. It is stored as a secret only so the workflow can find it.
 
-### 3. Repository secrets
+### 3. Secrets of the release environment
 
-Settings → Secrets and variables → Actions:
+Settings → Environments → `release`. Only release tags may use it, so a run
+started by hand needs the tag as its ref:
+`gh workflow run release-android.yml --ref <tag>`.
 
 | Secret | Value |
 | --- | --- |
@@ -120,11 +122,11 @@ Settings → Secrets and variables → Actions:
 With the GitHub CLI, from the checkout and in the same shell as step 1:
 
 ```bash
-base64 -w0 bulwark-release.p12 | gh secret set ANDROID_KEYSTORE_BASE64
-printf %s "$BULWARK_KS_PASS" | gh secret set ANDROID_KEYSTORE_PASSWORD
-printf %s "$BULWARK_KS_PASS" | gh secret set ANDROID_KEY_PASSWORD
-gh secret set ANDROID_KEY_ALIAS --body bulwark
-base64 -w0 bulwark.lineage | gh secret set ANDROID_SIGNING_LINEAGE_BASE64
+base64 -w0 bulwark-release.p12 | gh secret set ANDROID_KEYSTORE_BASE64 --env release
+printf %s "$BULWARK_KS_PASS" | gh secret set ANDROID_KEYSTORE_PASSWORD --env release
+printf %s "$BULWARK_KS_PASS" | gh secret set ANDROID_KEY_PASSWORD --env release
+gh secret set ANDROID_KEY_ALIAS --env release --body bulwark
+base64 -w0 bulwark.lineage | gh secret set ANDROID_SIGNING_LINEAGE_BASE64 --env release
 ```
 
 Or copy a file as base64 for the web form:

@@ -21,6 +21,10 @@ env:
 jobs:
   build:
     runs-on: ubuntu-latest
+    # The signing and store keys are in this environment, which only release
+    # tags may use. A run started by hand needs the tag as its ref:
+    # gh workflow run release-android.yml --ref <tag>
+    environment: release
     timeout-minutes: 75
     permissions:
       contents: write
@@ -297,6 +301,7 @@ jobs:
   # the GitHub APK isn't held up by the three-ABI native build.
   play-bundle:
     runs-on: ubuntu-latest
+    environment: release
     timeout-minutes: 75
     permissions:
       contents: read

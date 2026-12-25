@@ -121,7 +121,10 @@ widget target out, so the archive still signs.
 
 ## Repository secrets
 
-Settings → Secrets and variables → Actions:
+The certificate, its password and the App Store Connect key are secrets of the
+`release` environment (Settings → Environments), which only release tags may
+use. The rest are repository secrets (Settings → Secrets and variables →
+Actions):
 
 | Secret | Value |
 | --- | --- |
@@ -152,6 +155,8 @@ base64 -w0 dist.p12
 Publishing a GitHub release triggers the iOS workflow alongside the Android one.
 You can also run it by hand from the Actions tab, with an
 `upload_to_testflight` toggle if you only want the IPA as a workflow artifact.
+Pick the release tag under "Use workflow from": the `release` environment, which
+holds the signing keys, admits only release tags.
 
 The IPA is deliberately not attached to the GitHub release: unlike the APK, it is
 not installable outside TestFlight.

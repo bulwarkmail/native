@@ -26,6 +26,10 @@ concurrency:
 jobs:
   build:
     runs-on: xcode-27
+    # The signing and store keys are in this environment, which only release
+    # tags may use. A run started by hand needs the tag as its ref:
+    # gh workflow run release-ios.yml --ref <tag>
+    environment: release
     timeout-minutes: 90
     permissions:
       contents: read
@@ -337,6 +341,7 @@ jobs:
     needs: build
     if: needs.build.outputs.uploaded == 'true'
     runs-on: ubuntu-latest
+    environment: release
     timeout-minutes: 75
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
