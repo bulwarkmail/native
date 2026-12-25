@@ -1,4 +1,4 @@
-import type { Email } from '../api/types';
+import type { Email, Mailbox } from '../api/types';
 import { rowKeyOf } from './thread-utils';
 
 export type RowAction =
@@ -20,6 +20,20 @@ export interface RowWhere {
   inSent: (email: Email) => boolean;
   inDrafts: (email: Email) => boolean;
   inJunk: (email: Email) => boolean;
+}
+
+/**
+ * The folder a list shows, given its scope (`effectiveFolderScope`): the open
+ * one, the one picked in the filters, or none when it spans the folders.
+ */
+export function listFolder(
+  scope: string,
+  openMailboxId: string | null,
+  mailboxes: readonly Mailbox[],
+): Mailbox | undefined {
+  if (scope === 'all') return undefined;
+  const id = scope === 'current' ? openMailboxId : scope;
+  return mailboxes.find((m) => m.id === id);
 }
 
 /**

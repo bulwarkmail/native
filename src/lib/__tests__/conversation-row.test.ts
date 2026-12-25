@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import type { Email } from '../../api/types';
-import { rowMessages, sentCopiesOutsideFolder, starToggleTarget } from '../conversation-row';
+import type { Email, Mailbox } from '../../api/types';
+import { listFolder, rowMessages, sentCopiesOutsideFolder, starToggleTarget } from '../conversation-row';
 
 const email = (id: string, mailboxIds: Record<string, boolean>, keywords: Record<string, boolean> = {}): Email => ({
   id,
@@ -22,6 +22,19 @@ const where = (folderRole: string | null) => ({
   inSent: (e: Email) => !!e.mailboxIds.sent,
   inDrafts: (e: Email) => !!e.mailboxIds.drafts,
   inJunk: (e: Email) => !!e.mailboxIds.junk,
+});
+
+describe('listFolder', () => {
+  const folders = [{ id: 'inbox', role: 'inbox' }, { id: 'sent', role: 'sent' }] as Mailbox[];
+
+  it('is the open folder, or the one picked in the filters', () => {
+    expect(listFolder('current', 'sent', folders)?.role).toBe('sent');
+    expect(listFolder('sent', 'inbox', folders)?.role).toBe('sent');
+  });
+
+  it('is none for a search across the folders, whichever is open', () => {
+    expect(listFolder('all', 'sent', folders)).toBeUndefined();
+  });
 });
 
 describe('rowMessages', () => {

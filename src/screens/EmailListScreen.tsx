@@ -90,7 +90,7 @@ import {
 } from '../lib/thread-utils';
 import { confirmPermanentDelete } from '../lib/delete-confirm';
 import { confirmMailRemoval } from '../lib/mail-removal-confirm';
-import { rowMessages, starToggleTarget, type RowAction } from '../lib/conversation-row';
+import { listFolder, rowMessages, starToggleTarget, type RowAction } from '../lib/conversation-row';
 import { patchUnloadedThreadMembers } from '../lib/complete-thread-selection';
 import { emptyFolderPrompt } from '../lib/empty-folder-text';
 import { moveSheetCurrentId } from '../lib/move-targets';
@@ -951,13 +951,13 @@ export default function EmailListScreen({
     const sentIds = new Set(mailboxes.filter((m) => m.role === 'sent').map((m) => m.originalId ?? m.id));
     const draftIds = new Set(mailboxes.filter((m) => m.role === 'drafts').map((m) => m.originalId ?? m.id));
     return {
-      folderRole: currentRole,
+      folderRole: listFolder(rowScope, currentMailboxId, mailboxes)?.role ?? null,
       inSent: (e: Email) => Object.keys(e.mailboxIds ?? {}).some((id) => e.mailboxIds[id] && sentIds.has(id)),
       inDrafts: (e: Email) => Object.keys(e.mailboxIds ?? {}).some((id) => e.mailboxIds[id] && draftIds.has(id)),
       inJunk: (e: Email) => mailboxesOfAccount(mailboxes, accountIdOfRow(e))
         .some((m) => (m.role === 'junk' || m.role === 'spam') && !!e.mailboxIds?.[m.originalId ?? m.id]),
     };
-  }, [mailboxes, currentRole]);
+  }, [mailboxes, rowScope, currentMailboxId]);
   const rowWhereRef = React.useRef(rowWhere);
   React.useEffect(() => { rowWhereRef.current = rowWhere; }, [rowWhere]);
   const idsForRow = React.useCallback(
