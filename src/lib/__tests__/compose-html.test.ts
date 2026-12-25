@@ -90,6 +90,15 @@ describe('htmlToPlainText', () => {
     expect(htmlToPlainText('<p>hello &amp; world</p>')).toBe('hello & world');
   });
 
+  it('decodes named and numeric entities once', () => {
+    expect(htmlToPlainText('<p>M&uuml;ller &ndash; don&#8217;t pay 5&nbsp;&euro; &#x2026; &amp;uuml;</p>'))
+      .toBe('Müller – don’t pay 5 € … &uuml;');
+  });
+
+  it('leaves out comments with their content', () => {
+    expect(htmlToPlainText('<!--[if gte mso 9]><xml><o:PixelsPerInch>96</o:PixelsPerInch></xml><![endif]--><p>Hi</p>')).toBe('Hi');
+  });
+
   it('converts <br> to newline', () => {
     expect(htmlToPlainText('a<br>b<br/>c')).toBe('a\nb\nc');
   });
@@ -187,6 +196,11 @@ describe('rewriteInlineImages', () => {
 describe('htmlToPlainText links', () => {
   it('renders a link as text <href>', () => {
     expect(htmlToPlainText('<p>see <a href="https://x.y/z">docs</a></p>')).toBe('see docs <https://x.y/z>');
+  });
+
+  it('keeps the parameters of a link target', () => {
+    expect(htmlToPlainText('<a href="https://x.y/?a=1&amp;b=2&copy=3">Open</a>')).toBe('Open <https://x.y/?a=1&b=2&copy=3>');
+    expect(htmlToPlainText('<a href="https://x.y/?a=1&copy=3">https://x.y/?a=1&copy=3</a>')).toBe('https://x.y/?a=1&copy=3');
   });
 
   it('keeps a bare URL link as the URL only', () => {
