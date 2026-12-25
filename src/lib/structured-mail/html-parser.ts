@@ -153,7 +153,7 @@ export function decodeCharacterReferences(text: string, attribute = false): stri
     if (hex !== undefined) return codePointText(parseInt(hex, 16));
     if (dec !== undefined) return codePointText(parseInt(dec, 10));
     const withSemicolon = match.endsWith(';');
-    if (withSemicolon && name && NAMED_ENTITIES[name] !== undefined) return String.fromCodePoint(NAMED_ENTITIES[name]);
+    if (withSemicolon && name && Object.prototype.hasOwnProperty.call(NAMED_ENTITIES, name)) return String.fromCodePoint(NAMED_ENTITIES[name]);
     // Without `;` only a legacy name counts, read as the longest one that
     // prefixes the run ("&copy2026" is "©2026"); in a value not when an
     // alphanumeric or `=` follows it ("?a=1&copy=2" stays a query string).
