@@ -902,6 +902,7 @@ export default function EmailBodyView({
     navigation.navigate('Compose', {
       prefillTo: fields.to.map((address) => ({ email: address })),
       prefillCc: fields.cc.length > 0 ? fields.cc.map((address) => ({ email: address })) : undefined,
+      prefillBcc: fields.bcc.length > 0 ? fields.bcc.map((address) => ({ email: address })) : undefined,
       prefillSubject: fields.subject,
       prefillBody: fields.body,
     });
