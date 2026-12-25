@@ -5,7 +5,7 @@
 // itself moves it to its next due (or start) date.
 import { endOfDay, format, parseISO, startOfDay } from 'date-fns';
 import type { CalendarEvent } from '../api/types';
-import { generateDates, getNextRecurrenceDate } from './recurrence-expansion';
+import { dateForWall, generateDates, getNextRecurrenceDate, wallString } from './recurrence-expansion';
 import { getTaskDueDate } from './calendar-utils';
 
 type TaskOverride = Partial<CalendarEvent> & { excluded?: boolean };
@@ -25,7 +25,8 @@ export interface TaskOccurrence {
  * LocalDateTime, also for all-day tasks (T00:00:00), as the event expansion does.
  */
 export function taskRecurrenceId(task: Pick<CalendarEvent, 'showWithoutTime'>, date: Date): string {
-  return format(date, task.showWithoutTime ? "yyyy-MM-dd'T'00:00:00" : "yyyy-MM-dd'T'HH:mm:ss");
+  const wall = wallString(date);
+  return task.showWithoutTime ? `${wall.slice(0, 10)}T00:00:00` : wall;
 }
 
 /** Override for an occurrence; also finds entries written under the former date-only key. */
@@ -50,7 +51,7 @@ function occurrence(task: CalendarEvent, date: Date, recurrenceId: string, overr
       // Still the series' own ids: the occurrence is written through it.
       id: task.id,
       originalId: task.originalId,
-      due: override?.due || (task.showWithoutTime ? key : format(date, "yyyy-MM-dd'T'HH:mm:ss")),
+      due: override?.due || (task.showWithoutTime ? key : wallString(date)),
     },
   };
 }
@@ -66,7 +67,7 @@ export function expandTaskOccurrences(tasks: CalendarEvent[], rangeStart: Date, 
   const out: TaskOccurrence[] = [];
   for (const task of tasks) {
     if (!task.due || !task.recurrenceRules?.length) continue;
-    const due = parseISO(task.due);
+    const due = dateForWall(task.due);
     if (Number.isNaN(due.getTime())) continue;
     const overrides = (task.recurrenceOverrides || {}) as Record<string, TaskOverride>;
     const seen = new Set<string>();
@@ -84,7 +85,7 @@ export function expandTaskOccurrences(tasks: CalendarEvent[], rangeStart: Date, 
     // Overrides on dates the rules don't give (an RDATE, a moved occurrence).
     for (const [overrideKey, override] of Object.entries(overrides)) {
       if (!override || override.excluded) continue;
-      const date = parseISO(overrideKey);
+      const date = dateForWall(overrideKey);
       if (Number.isNaN(date.getTime()) || date < from || date > until) continue;
       const key = format(date, 'yyyy-MM-dd');
       if (seen.has(key)) continue;
@@ -244,14 +245,15 @@ export function occurrenceToggleEntry(series: CalendarEvent, recurrenceId: strin
 export function seriesCompletionUpdates(task: CalendarEvent): Partial<CalendarEvent> | null {
   const ref = task.due || task.start;
   if (task.progress === 'completed' || !task.recurrenceRules?.length || !ref) return null;
-  const refDate = parseISO(ref);
+  const refDate = dateForWall(ref);
   if (Number.isNaN(refDate.getTime())) return null;
   const nextDate = getNextRecurrenceDate(refDate, task.recurrenceRules[0]);
   if (!nextDate) return null;
   // LocalDateTime also for all-day tasks: keeps consistency across serializations.
   const pattern = task.showWithoutTime ? "yyyy-MM-dd'T'00:00:00" : "yyyy-MM-dd'T'HH:mm:ss";
-  const newDue = task.due ? format(nextDate, pattern) : null;
-  let newStart = task.start && !task.due ? format(nextDate, pattern) : task.start;
+  const next = taskRecurrenceId(task, nextDate);
+  const newDue = task.due ? next : null;
+  let newStart = task.start && !task.due ? next : task.start;
   if (task.start && task.due) {
     const oldDue = parseISO(task.due);
     const oldStart = parseISO(task.start);
