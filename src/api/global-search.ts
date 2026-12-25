@@ -16,6 +16,7 @@ import { findTrashFolder, trashSubtreeIds } from '../lib/files-trash';
 import { freshStoredCredentials } from '../lib/stored-token-refresh';
 import { generateAccountId } from '../lib/account-utils';
 import { accountSupports } from '../lib/account-capability';
+import { getEventStartDate } from '../lib/calendar-utils';
 import { contactFromWire } from '../lib/contact-wire';
 import { getContactDisplayName, getContactPrimaryEmail } from '../lib/contact-utils';
 import { textFilter } from '../lib/search-utils';
@@ -347,6 +348,13 @@ export const contactsProvider: SearchProvider = {
 
 // ── Calendar ─────────────────────────────────────────────────────────────
 
+/** When the calendar shows the event, not the wall clock of the event's own zone. */
+function eventDate(event: CalendarEvent): string | null {
+  if (!event.start) return null;
+  const start = getEventStartDate(event);
+  return Number.isNaN(start.getTime()) ? event.start : start.toISOString();
+}
+
 function eventHit(
   event: CalendarEvent, account: SearchAccount, jmapAccountId: string, shared: boolean, calendarName: string, source: 'local' | 'remote',
 ): CalendarHit {
@@ -355,7 +363,7 @@ function eventHit(
     kind: 'calendar', serverUrl: account.serverUrl, localAccountId: account.localAccountId, jmapAccountId, shared,
     id: event.originalId ?? event.id, accountLabel: account.label, title: event.title || '',
     subtitle: [calendarName, location].filter(Boolean).join(' · '),
-    date: event.start ?? null, source, event, isRecurring: isRecurringEvent(event),
+    date: eventDate(event), source, event, isRecurring: isRecurringEvent(event),
   };
 }
 

@@ -26,6 +26,7 @@ vi.mock('../../stores/calendar-store', () => ({ useCalendarStore: { getState: ()
 import { accountsFor, mailProvider, contactsProvider, calendarProvider, resetGlobalSearchCache } from '../global-search';
 import { parseSearchQuery } from '../../lib/global-search/query-parser';
 import { generateAccountId } from '../../lib/account-utils';
+import { useSettingsStore } from '../../stores/settings-store';
 import type { JMAPSession } from '../types';
 
 const MAIL = 'urn:ietf:params:jmap:mail';
@@ -153,6 +154,27 @@ describe('a shared account that refuses the search', () => {
     });
     const { hits } = await calendarProvider.remote(parseSearchQuery('anna'), live, options());
     expect(hits.map((h) => [h.id, h.jmapAccountId])).toEqual([['e1', 'own']]);
+  });
+
+  it('dates an event by the day the calendar shows it on', async () => {
+    useSettingsStore.setState({ calendarTimeZone: 'Europe/Berlin' });
+    client.request.mockImplementation(async (calls: unknown[][]) => {
+      const accountId = (calls[0][1] as { accountId: string }).accountId;
+      if (accountId === 'gone') return { methodResponses: refused(accountId, ['q', 'g', 'c']) };
+      return {
+        methodResponses: [
+          ['CalendarEvent/query', { ids: ['late', 'day'] }, 'q'],
+          ['CalendarEvent/get', { list: [
+            { id: 'late', calendarIds: {}, title: 'Anna call', start: '2027-06-01T23:00:00', timeZone: 'America/New_York' },
+            { id: 'day', calendarIds: {}, title: 'Anna day off', start: '2027-06-01T00:00:00', showWithoutTime: true },
+          ] }, 'g'],
+          ['Calendar/get', { list: [] }, 'c'],
+        ],
+      };
+    });
+    const { hits } = await calendarProvider.remote(parseSearchQuery('anna'), live, options());
+    expect(hits.map((h) => new Date(h.date!).getDate())).toEqual([2, 1]);
+    useSettingsStore.setState({ calendarTimeZone: 'auto' });
   });
 
   it('still fails when the own account refuses', async () => {
