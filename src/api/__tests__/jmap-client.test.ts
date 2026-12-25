@@ -112,6 +112,86 @@ describe('JMAPClient', () => {
     });
   });
 
+  describe('passwords with characters outside ASCII', () => {
+    const URL_ = 'https://mail.example.com';
+    const KEY = 'jmap_credentials__user_mail.example.com';
+    const basic = (password: string, encoding: 'utf8' | 'latin1') =>
+      `Basic ${Buffer.from(`user:${password}`, encoding).toString('base64')}`;
+    let stored: Record<string, string>;
+    let sent: string[];
+
+    /** A server that takes `accepted` as the Authorization header, and nothing else. */
+    function serverTaking(accepted: string) {
+      sent = [];
+      global.fetch = vi.fn(async (_url: string, init?: RequestInit) => {
+        const header = (init?.headers as Record<string, string>).Authorization;
+        sent.push(header);
+        const ok = header === accepted;
+        return {
+          ok,
+          status: ok ? 200 : 401,
+          statusText: ok ? 'OK' : 'Unauthorized',
+          headers: { get: () => null },
+          json: async () => MOCK_SESSION,
+          text: async () => JSON.stringify(MOCK_SESSION),
+        };
+      }) as any;
+    }
+
+    beforeEach(() => {
+      stored = {};
+      vi.mocked(SecureStore.getItemAsync).mockImplementation(async (key: string) => stored[key] ?? null);
+      vi.mocked(SecureStore.setItemAsync).mockImplementation(async (key: string, value: string) => { stored[key] = value; });
+    });
+    afterEach(() => {
+      vi.mocked(SecureStore.getItemAsync).mockReset();
+      vi.mocked(SecureStore.setItemAsync).mockReset();
+    });
+
+    it('are sent as UTF-8, now and after the next start', async () => {
+      for (const password of ['Schl\u00fcssel1', '100 \u20ac']) {
+        serverTaking(basic(password, 'utf8'));
+        await client.connect(URL_, 'user', password);
+        expect(await new JMAPClient().loadAccount('user@mail.example.com')).toBe(true);
+        expect(sent).toEqual([basic(password, 'utf8'), basic(password, 'utf8')]);
+      }
+    });
+
+    it('are sent as Latin-1 to a server that takes only that', async () => {
+      const latin1 = basic('Schl\u00fcssel1', 'latin1');
+      serverTaking(latin1);
+      await client.connect(URL_, 'user', 'Schl\u00fcssel1');
+      expect(client.authHeader).toBe(latin1);
+
+      sent = [];
+      expect(await new JMAPClient().loadAccount('user@mail.example.com')).toBe(true);
+      expect(sent).toEqual([latin1]);
+    });
+
+    it('keep a stored sign-in working, whichever encoding its server takes', async () => {
+      const old = JSON.stringify({ serverUrl: URL_, username: 'user', password: 'Schl\u00fcssel1' });
+      stored[KEY] = old;
+      serverTaking(basic('Schl\u00fcssel1', 'latin1'));
+      expect(await client.loadAccount('user@mail.example.com')).toBe(true);
+      expect(sent).toHaveLength(1);
+
+      stored[KEY] = old;
+      serverTaking(basic('Schl\u00fcssel1', 'utf8'));
+      expect(await new JMAPClient().loadAccount('user@mail.example.com')).toBe(true);
+      await vi.waitFor(() => expect(stored[KEY]).not.toBe(old));
+      // From the next start on it goes out right the first time.
+      sent = [];
+      expect(await new JMAPClient().loadAccount('user@mail.example.com')).toBe(true);
+      expect(sent).toEqual([basic('Schl\u00fcssel1', 'utf8')]);
+    });
+
+    it('are refused when they are wrong', async () => {
+      serverTaking(basic('Schl\u00fcssel1', 'utf8'));
+      await expect(client.connect(URL_, 'user', 'Schl\u00fcssel2')).rejects.toThrow(AuthenticationError);
+      expect(stored).toEqual({});
+    });
+  });
+
   describe('connectWithToken', () => {
     const TOKEN_SESSION = { ...MOCK_SESSION, username: 'user@example.com' };
 

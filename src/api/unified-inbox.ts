@@ -10,6 +10,7 @@ import { RequestSlots } from './request-slots';
 import { keywordPointer, mailboxPointer } from './patch-pointer';
 import { secureFetch } from '../lib/client-cert';
 import { freshStoredCredentials } from '../lib/stored-token-refresh';
+import { basicAuthHeader } from '../lib/basic-auth';
 import { textConditions } from '../lib/search-utils';
 import {
   filterHasSnippetTerms, snippetFilterFor, type SearchSnippetResult, type SnippetBatch,
@@ -106,7 +107,7 @@ export interface UnifiedFetchOptions {
 
 function authHeaderFor(creds: StoredCredentials): string {
   if (creds.accessToken) return `Bearer ${creds.accessToken}`;
-  return `Basic ${btoa(`${creds.username}:${creds.password}`)}`;
+  return basicAuthHeader(creds);
 }
 
 /** Thrown when a detached account's server rate-limited us (429). */

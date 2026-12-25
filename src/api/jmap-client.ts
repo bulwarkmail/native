@@ -9,6 +9,7 @@ import type {
 import { CAPABILITIES } from './types';
 import { generateAccountId } from '../lib/account-utils';
 import { secureFetch, mayFollowRedirect } from '../lib/client-cert';
+import { asUtf8Login, basicAuthHeader, inOtherEncoding } from '../lib/basic-auth';
 import {
   refreshOAuthAccessToken,
   TransientRefreshError,
@@ -92,6 +93,9 @@ export interface StoredCredentials {
   idToken?: string;
   // The admin's own client id at the provider (OAuthTokens.adminClient).
   adminClient?: boolean;
+  // How a password sign-in with characters outside ASCII is sent
+  // (lib/basic-auth BasicLogin).
+  basicUtf8?: boolean;
 }
 
 /**
@@ -365,8 +369,7 @@ export class JMAPClient {
     if (this.credentials.accessToken) {
       return `Bearer ${this.credentials.accessToken}`;
     }
-    const encoded = btoa(`${this.credentials.username}:${this.credentials.password}`);
-    return `Basic ${encoded}`;
+    return basicAuthHeader(this.credentials);
   }
 
   /**
@@ -389,11 +392,12 @@ export class JMAPClient {
     if (totp) {
       return this.connectWithTotp(baseUrl, username, password, totp, epoch, signal);
     }
-    const credentials: StoredCredentials = { serverUrl: baseUrl, username, password };
-    this.credentials = credentials;
+    this.credentials = asUtf8Login<StoredCredentials>({ serverUrl: baseUrl, username, password });
 
     const fetched = await this.fetchSession(baseUrl);
     this.assertCurrentSession(epoch);
+    // Still this sign-in's, in the encoding the server took.
+    const credentials: StoredCredentials = this.credentials!;
     const session = this.rewriteSessionUrls(fetched, baseUrl);
     this.session = session;
     this._accountId = this.resolveAccountId(session);
@@ -732,11 +736,11 @@ export class JMAPClient {
       const id = generateAccountId(login.username, login.serverUrl);
       const stored = await this.getStoredCredentials(id);
       if (!stored || stored.accessToken) return;
-      await this.setStoredCredentials(id, { ...stored, password: newPassword });
+      await this.setStoredCredentials(id, asUtf8Login({ ...stored, password: newPassword }));
       return;
     }
     if (!this.credentials || this.credentials.accessToken) return;
-    this.credentials = { ...this.credentials, password: newPassword };
+    this.credentials = asUtf8Login({ ...this.credentials, password: newPassword });
     const accountId = generateAccountId(
       this.credentials.username,
       this.credentials.serverUrl,
@@ -1135,6 +1139,7 @@ export class JMAPClient {
     });
 
     let response: Response;
+    const sentAs = this.credentials;
     const first = withAuth();
     try {
       response = await this.timedFetch(url, first, timeoutMs);
@@ -1166,6 +1171,25 @@ export class JMAPClient {
 
     if (response.status === 401) this.assertLogin(login);
 
+    const otherwise = response.status === 401 && sentAs && !sentAs.accessToken ? inOtherEncoding(sentAs) : null;
+    if (otherwise) {
+      const headers = { ...first.headers, Authorization: basicAuthHeader(otherwise) };
+      let answer: Response;
+      try {
+        answer = await this.timedFetch(url, { ...first, headers }, timeoutMs);
+      } catch (error) {
+        if (error instanceof RequestTimeoutError) throw error;
+        throw toNetworkError(error);
+      }
+      if (answer.status === 401) {
+        this.assertLogin(login);
+      } else {
+        response = answer;
+        // Neither a rate limit nor a failing server says the sign-in was taken.
+        if (answer.status !== 429 && answer.status < 500) this.keepEncoding(otherwise);
+      }
+    }
+
     if (response.status === 429) {
       const retryAfterMs = parseRetryAfter(response.headers.get('Retry-After'));
       this.setRateLimited(retryAfterMs);
@@ -1173,6 +1197,20 @@ export class JMAPClient {
     }
 
     return response;
+  }
+
+  /** Send the password as in `accepted` from now on, here and after the next start. */
+  private keepEncoding(accepted: StoredCredentials): void {
+    const { basicUtf8 } = accepted;
+    const same = (creds: StoredCredentials | null) => !!creds && !creds.accessToken
+      && creds.serverUrl === accepted.serverUrl && creds.username === accepted.username
+      && creds.password === accepted.password;
+    if (this.credentials && same(this.credentials)) this.credentials = { ...this.credentials, basicUtf8 };
+    const id = generateAccountId(accepted.username, accepted.serverUrl);
+    void this.getStoredCredentials(id)
+      // A sign-in under way stores its own.
+      .then((stored) => (stored && same(stored) ? this.setStoredCredentials(id, { ...stored, basicUtf8 }) : undefined))
+      .catch(() => undefined);
   }
 
   // ── Session Discovery ─────────────────────────────────

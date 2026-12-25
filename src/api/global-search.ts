@@ -14,6 +14,7 @@ import { fetchAllFileNodes, fileNodeKind, fileNodeOfAccount, getAllFileNodesAcro
 import { namespaceId } from './contacts';
 import { findTrashFolder, trashSubtreeIds } from '../lib/files-trash';
 import { freshStoredCredentials } from '../lib/stored-token-refresh';
+import { basicAuthHeader } from '../lib/basic-auth';
 import { generateAccountId } from '../lib/account-utils';
 import { accountSupports } from '../lib/account-capability';
 import { getEventStartDate } from '../lib/calendar-utils';
@@ -92,7 +93,7 @@ function isLiveLogin(localAccountId: string): boolean {
 
 function authHeader(creds: StoredCredentials): string {
   if (creds.accessToken) return `Bearer ${creds.accessToken}`;
-  return `Basic ${btoa(`${creds.username}:${creds.password}`)}`;
+  return basicAuthHeader(creds);
 }
 
 async function openDetached(localAccountId: string): Promise<LoginSession> {
