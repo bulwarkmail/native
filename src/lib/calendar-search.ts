@@ -1,5 +1,8 @@
+import { format, parseISO } from 'date-fns';
 import type { CalendarEvent } from '../api/types';
 import { getEventEndDate, getEventStartDate } from './calendar-utils';
+import { expandRecurringEvents } from './recurrence-expansion';
+import { isServerRecurrenceInstance, parseDurationSeconds } from './recurrence-instances';
 
 // Event search in the calendar (webmail components/calendar/calendar-search
 // and hooks/use-calendar-event-search): the loaded events answer at once,
@@ -49,10 +52,43 @@ export interface EventSearchResults {
 const seriesKey = (event: CalendarEvent) =>
   `${event.accountId ?? ''} ${event.uid || event.originalId || event.id} ${event.title ?? ''}`;
 
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * The occurrence of a stored series a search shows: the one going on at `now`
+ * or the next to come, else the last. Looks ahead step by step, as far as a
+ * rule can pause (a yearly one on 29 February skips up to seven years).
+ */
+function shownOccurrence(series: CalendarEvent, now: number): CalendarEvent | null {
+  const ends = (event: CalendarEvent) => getEventEndDate(event).getTime();
+  const starts = (event: CalendarEvent) => getEventStartDate(event).getTime();
+  const between = (from: number, to: number) => {
+    const local = (ms: number) => format(new Date(ms), "yyyy-MM-dd'T'HH:mm:ss");
+    return expandRecurringEvents([series], local(from), local(to)).filter((event) => !Number.isNaN(starts(event)));
+  };
+  // A day more on each side covers the zones.
+  const from = now - (parseDurationSeconds(series.duration) ?? 0) * 1000 - 2 * DAY_MS;
+  const interval = Math.max(1, ...(series.recurrenceRules ?? []).map((rule) => rule.interval ?? 1));
+  for (const days of [40, 400, 366 * 8 * interval]) {
+    const next = between(from, Math.min(now + days * DAY_MS, Date.UTC(9998, 0)))
+      .filter((event) => ends(event) >= now)
+      .sort((a, b) => starts(a) - starts(b))[0];
+    if (next) return next;
+  }
+  // Over: back from its end, a year at a time (one expansion holds 500 occurrences).
+  const untils = (series.recurrenceRules ?? []).map((rule) => (rule.until ? parseISO(rule.until).getTime() : now));
+  const first = parseISO(series.start).getTime() - 2 * DAY_MS;
+  for (let to = Math.min(now, Math.max(...untils)) + 2 * DAY_MS; to > first; to -= 366 * DAY_MS) {
+    const last = between(to - 366 * DAY_MS, to).sort((a, b) => starts(b) - starts(a))[0];
+    if (last) return last;
+  }
+  return null;
+}
+
 /**
  * The rows of a search: of a series' loaded occurrences the next one to
  * come, else the last; the server's events add what the loaded window
- * lacks. Tasks and events without a start are left out.
+ * lacks, a series the occurrence it has next. Tasks and events without a start are left out.
  */
 export function orderSearchResults(
   local: CalendarEvent[],
@@ -78,7 +114,12 @@ export function orderSearchResults(
   for (const event of remote) {
     if (!event.start) continue;
     const key = seriesKey(event);
-    if (!bySeries.has(key)) bySeries.set(key, event);
+    const kept = bySeries.get(key);
+    if (event.recurrenceRules?.length && !event.recurrenceId && !isServerRecurrenceInstance(event)) {
+      if (!kept || ends(kept) < now) bySeries.set(key, shownOccurrence(event, now) ?? kept ?? event);
+    } else if (!kept) {
+      bySeries.set(key, event);
+    }
   }
   const upcoming: CalendarEvent[] = [];
   const past: CalendarEvent[] = [];

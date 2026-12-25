@@ -40,4 +40,20 @@ describe('calendar search', () => {
     expect(upcoming.map((e) => e.id)).toEqual(['s:11']);
     expect(past.map((e) => e.id)).toEqual(['old']);
   });
+
+  it('shows a series by its next occurrence when none, or only past ones, are loaded', () => {
+    const now = new Date('2026-12-10T12:00:00').getTime();
+    const series = (id: string, rule: object, start: string) =>
+      ev({ id, uid: id, title: id, start, recurrenceRules: [{ '@type': 'RecurrenceRule', ...rule }] as never });
+    const server = [
+      series('birthday', { frequency: 'yearly' }, '2019-05-04T09:00:00'),
+      series('leap', { frequency: 'yearly' }, '2024-02-29T09:00:00'),
+      series('standup', { frequency: 'daily' }, '2026-01-05T09:00:00'),
+      series('course', { frequency: 'weekly', count: 3 }, '2026-01-05T09:00:00'),
+    ];
+    const loaded = ev({ id: 'standup:x', uid: 'standup', title: 'standup', start: '2026-12-09T09:00:00', recurrenceId: '2026-12-09T09:00:00' });
+    const { upcoming, past } = orderSearchResults([loaded], server, now);
+    expect(upcoming.map((e) => e.start)).toEqual(['2026-12-11T09:00:00', '2027-05-04T09:00:00', '2028-02-29T09:00:00']);
+    expect(past.map((e) => e.start)).toEqual(['2026-01-19T09:00:00']);
+  });
 });
