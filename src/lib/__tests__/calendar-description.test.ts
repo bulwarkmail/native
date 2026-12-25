@@ -37,7 +37,7 @@ describe('event descriptions stored as HTML', () => {
     const read = (rel: string) => readFileSync(join(__dirname, '../../components/calendar', rel), 'utf-8');
     expect(read('EventDetailSheet.tsx')).toMatch(/text=\{descriptionAsText\(event\)\}/);
     const modal = read('EventModal.tsx');
-    expect(modal).toMatch(/setDescription\(descriptionAsText\(event\)\);/);
+    expect(modal).toMatch(/setDescription\(descriptionAsText\(shown\)\);/);
     expect(modal).toMatch(/\.\.\.descriptionFieldsToSave\(event, description, isEdit\),/);
     expect(modal).not.toMatch(/description: description\.trim\(\)/);
   });
