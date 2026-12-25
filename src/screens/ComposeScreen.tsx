@@ -136,7 +136,7 @@ import {
   assertComposerLogin, ComposerLoginMovedError, loginMovedFrom, uploadBytesForLogin, uploadFileForLogin,
 } from '../lib/compose-login';
 import {
-  initialDraftPartBlobState, liveBlobId, rebaseDraftPartBlobs, withSnapshotBody,
+  initialDraftPartBlobState, liveBlobId, rebaseDraftPartBlobs, withSnapshotAttachment, withSnapshotBody,
 } from '../lib/draft-part-blobs';
 import {
   signatureIdentityFor, buildEmbeddedSignatureHtml, containsEmbeddedSignature, spliceSignature,
@@ -978,7 +978,14 @@ export default function ComposeScreen({ route, navigation }: Props) {
         try {
           const buf = await jmapClient.fetchBlobArrayBuffer(a.blobId, a.name, a.type, seedOwnerAccountId);
           const up = await uploadBytesForLogin(ownerLoginRef.current, new Uint8Array(buf), a.type || 'application/octet-stream');
-          if (!cancelled) updateAttachment(localId, { blobId: up.blobId, size: up.size, uploading: false });
+          if (cancelled) return;
+          // The copy is no edit. A draft saved since it was opened, though,
+          // may lack this file and is saved again.
+          baselineRef.current = withSnapshotAttachment(baselineRef.current, localId, up.blobId);
+          if (lastSavedRef.current && draft && draftIdRef.current === draft.id) {
+            lastSavedRef.current = withSnapshotAttachment(lastSavedRef.current, localId, up.blobId);
+          }
+          updateAttachment(localId, { blobId: up.blobId, size: up.size, uploading: false });
         } catch (e) {
           if (!cancelled) {
             updateAttachment(localId, {
@@ -1551,9 +1558,7 @@ export default function ComposeScreen({ route, navigation }: Props) {
         const next = placeSignaturePlain(latestRef.current.plainBody, null, signatureIdentity);
         plainSignatureAtEndRef.current = !isReplyLike || signaturePosition !== 'above_quote';
         setPlainBody(next);
-        baselineRef.current = snapshotOf({
-          to: initialTo, cc: initialCc, bcc: initialBcc, subject: initialSubject, body: next, attachments: initialAttachments,
-        });
+        baselineRef.current = withSnapshotBody(baselineRef.current, next);
         // After the new text has rendered.
         setTimeout(focusReplyBody, 0);
       } else {
@@ -1576,10 +1581,7 @@ export default function ComposeScreen({ route, navigation }: Props) {
             settled = (await editorRef.current?.getHtml()) ?? settled;
           } catch { /* keep the built string */ }
           if (latestRef.current.bodyHtml === next) setBodyHtml(settled);
-          baselineRef.current = snapshotOf({
-            to: initialTo, cc: initialCc, bcc: initialBcc, subject: initialSubject,
-            body: settled, attachments: initialAttachments,
-          });
+          baselineRef.current = withSnapshotBody(baselineRef.current, settled);
           // The baseline is a ref: re-render so "edited" is worked out again.
           bumpBaseline();
           focusReplyBody();

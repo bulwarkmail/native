@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import {
-  initialDraftPartBlobState, liveBlobId, matchDraftParts, rebaseDraftPartBlobs, withSnapshotBody,
+  initialDraftPartBlobState, liveBlobId, matchDraftParts, rebaseDraftPartBlobs, withSnapshotAttachment, withSnapshotBody,
 } from '../draft-part-blobs';
 import type { OutgoingAttachment } from '../../api/email';
 
@@ -82,6 +82,14 @@ describe('rebaseDraftPartBlobs (webmail #849, second half)', () => {
     const state = initialDraftPartBlobState();
     const next = rebaseDraftPartBlobs(state, [inline('d0-img', 'img@x')], []);
     expect(liveBlobId(next, 'd0-img')).toBe('d0-img');
+  });
+});
+
+describe('withSnapshotAttachment', () => {
+  it('leaves an untouched message equal once its attachment has been copied', () => {
+    const make = (att: string[]) => JSON.stringify({ to: [], subject: 'S', body: '<p>x</p>', att, pri: 'normal' });
+    expect(withSnapshotAttachment(make(['seed-b1', 'b2']), 'seed-b1', 'copy-1')).toBe(make(['copy-1', 'b2']));
+    expect(withSnapshotAttachment(make(['b2']), 'seed-b1', 'copy-1')).toBe(make(['b2']));
   });
 });
 
