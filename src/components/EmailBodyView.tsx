@@ -817,9 +817,9 @@ export default function EmailBodyView({
       + (prepared.isHtml ? buildQuoteCollapseScript(quoteLabels) : '')
       + (prepared.isHtml ? IMG_FIXUP_SCRIPT : '')
       + (prepared.isHtml && reduceMotion ? buildPauseAnimatedImagesScript(pauseLabels) : '')
-      + (prepared.recolorDark ? buildEmailDarkModeScript({ remoteContentAllowed: !shouldBlock, canvas: emailDarkCanvas(darkCanvas) }) : '')
+      + (prepared.recolorDark ? buildEmailDarkModeScript({ remoteContentAllowed: !shouldBlock, canvas: emailDarkCanvas(darkCanvas), ownDarkStyles: prepared.hasNativeDark }) : '')
       + buildHeightReporterScript(baseZoom) + SWIPE_DETECTOR + PINCH_ZOOM + LINK_HOLD_SCRIPT,
-    [prepared.isHtml, prepared.recolorDark, shouldBlock, darkCanvas, quoteLabels, textFactor, reduceMotion, pauseLabels, baseZoom],
+    [prepared.isHtml, prepared.recolorDark, shouldBlock, darkCanvas, quoteLabels, textFactor, reduceMotion, pauseLabels, baseZoom, prepared.hasNativeDark],
   );
 
   React.useEffect(() => {

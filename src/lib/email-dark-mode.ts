@@ -86,6 +86,12 @@ export interface EmailDarkModeOptions {
    */
   remoteContentAllowed?: boolean;
   canvas?: Rgba;
+  /**
+   * The mail has dark styles of its own and they are on. Dark fills right on
+   * its page are then its dark page, and stay one colour with the dark tables
+   * inside them.
+   */
+  ownDarkStyles?: boolean;
 }
 
 /** What EMAIL_DARK_MODE_LIB evaluates to. */
@@ -1128,6 +1134,7 @@ export function buildEmailDarkModeScript(options: EmailDarkModeOptions = {}): st
   const opts = JSON.stringify({
     remoteContentAllowed: !!options.remoteContentAllowed,
     canvas: options.canvas ?? emailDarkCanvas(),
+    ownDarkStyles: !!options.ownDarkStyles,
   });
   return `
 (function () {
