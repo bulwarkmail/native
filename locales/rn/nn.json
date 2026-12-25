@@ -590,6 +590,7 @@
       "signed": "Gyldig signatur ({kind})",
       "signed_by": "Gyldig signatur ({kind}) frå {signer}",
       "signer_mismatch": "Den som har signert, er ikkje avsendaren som står i Frå.",
+      "signer_unnamed": "Nøkkelen eller sertifikatet til underskrivaren har inga e-postadresse og kan difor ikkje knytast til avsendaren som er vist under Frå.",
       "signer_unverified": "Signaturen stemmer, underskrivaren er ikkje stadfesta",
       "too_large": "Meldinga er større enn {size}, så appen dekrypterer ho ikkje og sjekkar ikkje signaturen.",
       "trust": "Stol på",

@@ -105,6 +105,15 @@ describe('PGP/MIME', () => {
     expect(res?.status).toMatchObject({ signature: 'valid', signerMismatch: true });
   }, 30_000);
 
+  it('says when the key that signed names no address', async () => {
+    const { privateKey, publicKey } = await openpgp.generateKey({ type: 'ecc', curve: 'curve25519Legacy', userIDs: [{ name: 'Alice' }], format: 'armored' });
+    const raw = await buildSecureMessage(input(alice.email, bob.email), { mode: 'pgp', sign: true, encrypt: false }, {
+      pgp: { signingKey: await openpgp.readPrivateKey({ armoredKey: privateKey }) },
+    });
+    const res = await openSecureMessage(raw, alice.email, pgpAccess([], [publicKey]));
+    expect(res?.status).toMatchObject({ signature: 'valid', signerUnnamed: true });
+  }, 30_000);
+
   it('reads inline PGP: an encrypted body and a cleartext-signed one, even quoted-printable', async () => {
     const armored = await openpgp.encrypt({ message: await openpgp.createMessage({ text: 'inline secret' }), encryptionKeys: await openpgp.readKey({ armoredKey: bob.publicKey }) });
     const inlineEnc = encode(`From: ${alice.email}\r\nSubject: x\r\nContent-Type: text/plain\r\n\r\n${armored}`);

@@ -28,6 +28,8 @@ export interface SecureStatus {
   signerEmail?: string;
   /** The signer's address differs from From. */
   signerMismatch?: boolean;
+  /** The signer's key or certificate names no address to compare with From. */
+  signerUnnamed?: boolean;
   /**
    * S/MIME: the signature is valid and the user trusts the signer's
    * certificate. The app checks no issuer, so without that trust a valid
@@ -260,6 +262,8 @@ function applyPgpSignature(status: SecureStatus, sig: PgpSignatureSummary, fromE
   if (sig.signerEmail) {
     status.signerEmail = sig.signerEmail;
     if (fromEmail && sig.status === 'valid' && sig.signerEmails && !sig.signerEmails.includes(fromEmail.toLowerCase())) status.signerMismatch = true;
+  } else if (sig.status === 'valid') {
+    status.signerUnnamed = true;
   }
   if (sig.status === 'invalid' && sig.error) status.error = sig.error;
 }
@@ -362,6 +366,7 @@ function applySmimeSignature(status: SecureStatus, sig: SmimeSignatureStatus, fr
     if (!status.signerVerified && from && emails.includes(from)) status.offeredCertificate = { certificate, fingerprint, emails, email: from };
   }
   if (sig.signerEmailMatch === false) status.signerMismatch = true;
+  if (sig.signatureValid && emails.length === 0) status.signerUnnamed = true;
   if (!sig.signatureValid && sig.signatureError) status.error = sig.signatureError;
 }
 

@@ -1726,7 +1726,8 @@
       "signer_unverified": "Podpis odpovídá, podepisující neověřen",
       "trust_title": "Důvěřovat tomuto certifikátu?",
       "trust_message": "Zprávy podepsané tímto certifikátem se zobrazí jako ověřené, pokud přijdou z {emails}. Aplikace jím také šifruje zprávy na tyto adresy. Nejdřív porovnejte otisk s odesílatelem.\n\nSHA-256: {fingerprint}",
-      "trust": "Důvěřovat"
+      "trust": "Důvěřovat",
+      "signer_unnamed": "Klíč nebo certifikát podepisujícího neobsahuje e-mailovou adresu, takže ho nelze přiřadit k odesílateli uvedenému v poli Od."
     },
     "check_description": "Spustí v tomto zařízení všechny algoritmy, které používají PGP a S/MIME.",
     "check_run": "Spustit kontrolu",

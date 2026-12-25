@@ -627,6 +627,7 @@
       "signed": "Gültige Signatur ({kind})",
       "signed_by": "Gültige Signatur ({kind}) von {signer}",
       "signer_mismatch": "Der Unterzeichner ist nicht der unter „Von“ angezeigte Absender.",
+      "signer_unnamed": "Der Schlüssel oder das Zertifikat des Unterzeichners enthält keine E-Mail-Adresse und lässt sich deshalb nicht dem unter „Von“ angezeigten Absender zuordnen.",
       "signer_unverified": "Signatur stimmt, Unterzeichner nicht verifiziert",
       "too_large": "Die Nachricht ist größer als {size}. Die App entschlüsselt sie daher nicht und prüft ihre Signatur nicht.",
       "trust": "Vertrauen",

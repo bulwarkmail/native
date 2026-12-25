@@ -1722,7 +1722,8 @@
       "signer_unverified": "Az aláírás egyezik, az aláíró nincs ellenőrizve",
       "trust_title": "Megjelöli megbízhatóként ezt a tanúsítványt?",
       "trust_message": "Az ezzel a tanúsítvánnyal aláírt üzenetek ellenőrzöttként jelennek meg, ha innen érkeznek: {emails}. Az alkalmazás ezzel titkosítja az ezekre a címekre küldött üzeneteket is. Előbb vesse össze az ujjlenyomatot a feladóval.\n\nSHA-256: {fingerprint}",
-      "trust": "Megjelölés"
+      "trust": "Megjelölés",
+      "signer_unnamed": "Az aláíró kulcsában vagy tanúsítványában nincs e-mail-cím, ezért nem párosítható a Feladó mezőben látható feladóval."
     },
     "check_description": "Lefuttatja ezen az eszközön az összes algoritmust, amelyet a PGP és az S/MIME használ.",
     "check_run": "Ellenőrzés indítása",

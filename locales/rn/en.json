@@ -774,6 +774,7 @@
       "signed": "Valid signature ({kind})",
       "signed_by": "Valid signature ({kind}) from {signer}",
       "signer_mismatch": "The signer is not the sender shown in From.",
+      "signer_unnamed": "The signer’s key or certificate has no email address, so it can’t be matched to the sender shown in From.",
       "signer_unverified": "Signature matches, signer not verified",
       "too_large": "The message is over {size}, so the app does not decrypt it or check its signature.",
       "trust": "Trust",

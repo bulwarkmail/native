@@ -31,6 +31,13 @@ describe('secureBannerRows', () => {
   });
 });
 
+it('warns when a valid signature names no address', () => {
+  for (const signer of [{ kind: 'pgp' as const }, { kind: 'smime' as const, signerVerified: true }]) {
+    const rows = secureBannerRows({ ...signer, encrypted: false, decrypted: false, signature: 'valid', signerUnnamed: true }, t);
+    expect(rows.map((r) => [r.key, r.tone])).toEqual([['sig', 'warn'], ['unnamed', 'warn']]);
+  }
+});
+
 describe('an S/MIME signature', () => {
   const status = { kind: 'smime' as const, encrypted: false, decrypted: false, signature: 'valid' as const, signerEmail: 'a@example.org' };
 

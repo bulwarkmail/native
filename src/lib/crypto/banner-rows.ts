@@ -18,6 +18,10 @@ export interface BannerRow {
  */
 export function secureBannerRows(status: SecureStatus, t: Translate): BannerRow[] {
   const rows: BannerRow[] = [];
+  const signerRows = () => {
+    if (status.signerMismatch) rows.push({ key: 'mismatch', tone: 'warn', text: t('encryption.banner.signer_mismatch', 'The signer is not the sender shown in From.') });
+    if (status.signerUnnamed) rows.push({ key: 'unnamed', tone: 'warn', text: t('encryption.banner.signer_unnamed', 'The signer’s key or certificate has no email address, so it can’t be matched to the sender shown in From.') });
+  };
   const kind = status.kind === 'pgp' ? 'OpenPGP' : 'S/MIME';
   if (status.encrypted) {
     if (status.decrypted) rows.push({ key: 'dec', tone: 'ok', text: t('encryption.banner.decrypted', 'Decrypted ({kind})', { kind }) });
@@ -28,17 +32,17 @@ export function secureBannerRows(status: SecureStatus, t: Translate): BannerRow[
   }
   if (status.signature === 'valid' && status.kind === 'smime' && !status.signerVerified) {
     rows.push({ key: 'sig', tone: 'warn', text: t('encryption.banner.signer_unverified', 'Signature matches, signer not verified') });
-    if (status.signerMismatch) rows.push({ key: 'mismatch', tone: 'warn', text: t('encryption.banner.signer_mismatch', 'The signer is not the sender shown in From.') });
+    signerRows();
     if (status.selfSigned) rows.push({ key: 'self', tone: 'muted', text: t('encryption.banner.self_signed', 'The certificate is self-signed, not issued by a known authority.') });
   } else if (status.signature === 'valid') {
     rows.push({
       key: 'sig',
-      tone: status.signerMismatch ? 'warn' : 'ok',
+      tone: status.signerMismatch || status.signerUnnamed ? 'warn' : 'ok',
       text: status.signerEmail
         ? t('encryption.banner.signed_by', 'Valid signature ({kind}) from {signer}', { kind, signer: status.signerEmail })
         : t('encryption.banner.signed', 'Valid signature ({kind})', { kind }),
     });
-    if (status.signerMismatch) rows.push({ key: 'mismatch', tone: 'warn', text: t('encryption.banner.signer_mismatch', 'The signer is not the sender shown in From.') });
+    signerRows();
   } else if (status.signature === 'invalid') {
     rows.push({
       key: 'sig',

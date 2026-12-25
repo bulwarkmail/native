@@ -569,6 +569,7 @@
       "signed": "Chữ ký hợp lệ ({kind})",
       "signed_by": "Chữ ký hợp lệ ({kind}) của {signer}",
       "signer_mismatch": "Người ký không phải là người gửi hiển thị ở mục Từ.",
+      "signer_unnamed": "Khóa hoặc chứng chỉ của người ký không có địa chỉ email nên không thể đối chiếu với người gửi hiển thị ở mục “Từ”.",
       "signer_unverified": "Chữ ký khớp, người ký chưa được xác minh",
       "too_large": "Thư lớn hơn {size} nên ứng dụng không giải mã và không kiểm tra chữ ký của thư.",
       "trust": "Tin cậy",

@@ -1732,7 +1732,8 @@
       "signer_unverified": "La firma coincide, firmante no verificado",
       "trust_title": "¿Confiar en este certificado?",
       "trust_message": "Los mensajes firmados con este certificado se mostrarán como verificados cuando vengan de {emails}. La aplicación también lo usa para cifrar los mensajes a estas direcciones. Compara antes la huella digital con el remitente.\n\nSHA-256: {fingerprint}",
-      "trust": "Confiar"
+      "trust": "Confiar",
+      "signer_unnamed": "La clave o el certificado del firmante no tiene dirección de correo electrónico, por lo que no se puede asociar al remitente que aparece en «De»."
     },
     "check_description": "Ejecuta en este dispositivo todos los algoritmos que usan PGP y S/MIME.",
     "check_run": "Ejecutar comprobación",

@@ -1727,7 +1727,8 @@
       "signer_unverified": "Handtekening klopt, ondertekenaar niet geverifieerd",
       "trust_title": "Dit certificaat vertrouwen?",
       "trust_message": "Berichten die met dit certificaat zijn ondertekend, worden als geverifieerd getoond als ze van {emails} komen. De app versleutelt er ook berichten aan deze adressen mee. Vergelijk eerst de vingerafdruk met de afzender.\n\nSHA-256: {fingerprint}",
-      "trust": "Vertrouwen"
+      "trust": "Vertrouwen",
+      "signer_unnamed": "De sleutel of het certificaat van de ondertekenaar heeft geen e-mailadres en is daarom niet te koppelen aan de afzender die bij ‘Van’ staat."
     },
     "check_description": "Test op dit apparaat elk algoritme dat PGP en S/MIME gebruiken.",
     "check_run": "Controle starten",
