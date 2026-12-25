@@ -200,11 +200,13 @@ export function FilterSettings({ onOpenVacation }: FilterSettingsProps = {}) {
   );
 
   const persist = useCallback(async (rollback: () => void): Promise<boolean> => {
+    const account = useFilterStore.getState().selectedAccountId;
     try {
       await saveFilters();
       return true;
     } catch {
-      rollback();
+      // Another account's filters may show by now.
+      if (useFilterStore.getState().selectedAccountId === account) rollback();
       Alert.alert(t('settings.filters.save_failed', 'Failed to save filters'));
       return false;
     }
@@ -266,15 +268,16 @@ export function FilterSettings({ onOpenVacation }: FilterSettingsProps = {}) {
     });
   }, [editingRule, updateRule, addRule, persist, inboxOffer, t]);
 
-  const handleSaveSieve = useCallback((content: string) => {
+  const handleSaveSieve = useCallback(async (content: string) => {
     const previous = useFilterStore.getState();
     setOpaqueScript(content);
-    setShowSieveEditor(false);
-    void persist(() => useFilterStore.setState({
+    const saved = await persist(() => useFilterStore.setState({
       isOpaque: previous.isOpaque,
       rules: previous.rules,
       rawScript: previous.rawScript,
     }));
+    // The editor stays open with what was typed when the save fails.
+    if (saved) setShowSieveEditor(false);
   }, [setOpaqueScript, persist]);
 
   const handleResetToVisual = useCallback(() => {

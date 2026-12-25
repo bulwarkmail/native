@@ -102,6 +102,16 @@ describe('filter-store account selection', () => {
     expect(api.validateSieveScript).toHaveBeenCalledWith('keep;', 'team');
   });
 
+  it('keeps the loaded filters when a save fails, without calling them unavailable', async () => {
+    serveScript([makeRule()]);
+    await useFilterStore.getState().selectAccount(null);
+    api.updateSieveScript.mockRejectedValueOnce(new Error('invalid script'));
+
+    await expect(useFilterStore.getState().saveFilters()).rejects.toThrow('invalid script');
+    expect(useFilterStore.getState()).toMatchObject({ error: null, isSaving: false });
+    expect(useFilterStore.getState().rules).toHaveLength(1);
+  });
+
   it('creates the script in the selected account when it has none', async () => {
     api.getSieveScripts.mockResolvedValue([]);
     api.createSieveScript.mockResolvedValue({ id: 'new', name: 'filters', blobId: 'b', isActive: true });

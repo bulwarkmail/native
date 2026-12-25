@@ -215,7 +215,7 @@ export const useFilterStore = create<FilterStore>()((set, get) => ({
   },
 
   saveFilters: async () => {
-    set({ isSaving: true, error: null });
+    set({ isSaving: true });
     try {
       const {
         isOpaque, rawScript, rules, activeScriptId, vacationSettings, externalRequires, includeVacation,
@@ -247,10 +247,9 @@ export const useFilterStore = create<FilterStore>()((set, get) => ({
 
       set({ isSaving: false, rawScript: content });
     } catch (error) {
-      set({
-        isSaving: false,
-        error: error instanceof Error ? error.message : 'Failed to save filters',
-      });
+      // `error` says the filters could not be loaded. A failed save is
+      // reported by the caller, which puts its change back.
+      set({ isSaving: false });
       throw error;
     }
   },

@@ -17,7 +17,8 @@ import { seedsOnRender } from '../../lib/sieve/editor-seed';
 interface SieveEditorSheetProps {
   visible: boolean;
   content: string;
-  onSave: (content: string) => void;
+  /** Settles when the save is done; the editor stays open until the parent closes it. */
+  onSave: (content: string) => Promise<void>;
   onClose: () => void;
   onValidate: (content: string) => Promise<{ isValid: boolean; errors?: string[] }>;
 }
@@ -33,6 +34,7 @@ export function SieveEditorSheet({ visible, content, onSave, onClose, onValidate
   const [isValidating, setIsValidating] = useState(false);
   const [validationResult, setValidationResult] = useState<{ isValid: boolean; errors?: string[] } | null>(null);
   const [showSaveWarning, setShowSaveWarning] = useState(false);
+  const [isSaving, setIsSaving] = useState(false);
 
   // Seed the editor when it opens, with the script as it is then. A new
   // `content` while it is open (a store refresh) must not wipe what was
@@ -62,12 +64,17 @@ export function SieveEditorSheet({ visible, content, onSave, onClose, onValidate
     }
   }, [script, onValidate, t]);
 
-  const handleSave = useCallback(() => {
+  const handleSave = useCallback(async () => {
     if (!showSaveWarning) {
       setShowSaveWarning(true);
       return;
     }
-    onSave(script);
+    setIsSaving(true);
+    try {
+      await onSave(script);
+    } finally {
+      setIsSaving(false);
+    }
   }, [script, showSaveWarning, onSave]);
 
   return (
@@ -108,6 +115,7 @@ export function SieveEditorSheet({ visible, content, onSave, onClose, onValidate
                   setShowSaveWarning(false);
                 }}
                 style={styles.editor}
+                editable={!isSaving}
                 multiline
                 autoCapitalize="none"
                 autoCorrect={false}
@@ -174,7 +182,7 @@ export function SieveEditorSheet({ visible, content, onSave, onClose, onValidate
             <Button variant="outline" onPress={onClose}>
               {t('settings.filters.sieve_editor.cancel', 'Cancel')}
             </Button>
-            <Button onPress={handleSave} disabled={!script.trim()}>
+            <Button onPress={() => { void handleSave(); }} disabled={!script.trim()} loading={isSaving}>
               {showSaveWarning
                 ? t('settings.filters.sieve_editor.confirm_save', 'Confirm save')
                 : t('settings.filters.sieve_editor.save', 'Save')}
