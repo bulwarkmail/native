@@ -572,6 +572,7 @@ export async function syncVacationWithFilters(
     vacationScriptName: scriptName,
     vacationAudienceIdle,
     serverRules: parsed?.serverRules,
+    pluginSections: parsed?.pluginSections,
     vacationForward: nextForward,
     vacationAudience: nextAudience,
     extensions: capabilities?.sieveExtensions,

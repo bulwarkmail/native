@@ -193,6 +193,16 @@ describe('filter-store and the server vacation script', () => {
       expect(api.updateSieveScript.mock.calls[0][3]).toBe('team');
     });
 
+    it('keeps the sections plugins manage', async () => {
+      const text = '# BEGIN tabs (managed by Tabs)\nif header :contains "Subject" "Sale" {\n    fileinto "Offers";\n}\n# END tabs';
+      serve(false, true);
+      api.getSieveScriptContent.mockResolvedValue(generateScript([makeRule()], undefined, {
+        includeVacation: true, pluginSections: [{ id: 'tabs', text, requires: ['fileinto'] }],
+      }));
+      await syncVacationWithFilters(false);
+      expect(api.updateSieveScript.mock.calls[0][1]).toContain(text);
+    });
+
     // The client here serves no login (it never connected), as after a
     // switch to a login that is still connecting.
     it('writes nothing once the client serves another login than the vacation was saved in', async () => {
