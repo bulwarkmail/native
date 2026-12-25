@@ -32,6 +32,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useAuthStore } from '../auth-store';
 import { useAccountStore, type AccountEntry } from '../account-store';
 import { useSettingsStore, resetPolicyRulesForTests } from '../settings-store';
+import { useNetworkStore } from '../network-store';
 import { useToastStore } from '../toast-store';
 import { noThirdPartyTraffic, startPolicySync, usePolicyStore, settingKeyFor } from '../policy-store';
 
@@ -201,6 +202,31 @@ describe('startPolicySync', () => {
     useAuthStore.setState({ activeAccountId: BOB, session: { apiUrl: 'y' } as never });
     await vi.waitFor(() => expect(usePolicyStore.getState().byAccount[BOB]).toBeDefined());
     expect(usePolicyStore.getState().accountId).toBe(BOB);
+    stop();
+  });
+
+  it('asks again when the network comes back after the webmail did not answer', async () => {
+    const answer = mockFetch.getMockImplementation()!;
+    mockFetch.mockRejectedValue(new Error('Network request failed'));
+    const stop = startPolicySync();
+    useAuthStore.setState({ session: { apiUrl: 'x' } as never });
+    await vi.waitFor(() => expect(mockFetch).toHaveBeenCalledTimes(2));
+    await usePolicyStore.getState().refresh(ADA);
+
+    mockFetch.mockImplementation(answer);
+    const back = async () => {
+      useNetworkStore.setState({ online: false });
+      useNetworkStore.setState({ online: true });
+      await new Promise((resolve) => { setTimeout(resolve, 0); });
+    };
+    await back();
+    await vi.waitFor(() => expect(usePolicyStore.getState().byAccount[ADA]).toBeDefined());
+    expect(noThirdPartyTraffic(usePolicyStore.getState())).toBe(false);
+
+    // Once it has answered, it isn't asked every time.
+    const calls = mockFetch.mock.calls.length;
+    await back();
+    expect(mockFetch).toHaveBeenCalledTimes(calls);
     stop();
   });
 
