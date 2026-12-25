@@ -387,6 +387,7 @@
     "save_draft": "儲存草稿",
     "save_failed_no_drafts": "沒有可儲存這份草稿的草稿信件匣。",
     "save_failed_no_identity": "無法載入您的寄件身分，因此無法儲存這份草稿。請檢查連線，或在關閉前先複製您的文字。",
+    "save_without_failed_files": "草稿會在不含無法上傳檔案的情況下儲存。",
     "schedule_custom": "選擇日期與時間…",
     "schedule_in_1h": "1 小時後",
     "schedule_in_3h": "3 小時後",

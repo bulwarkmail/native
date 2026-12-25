@@ -1,5 +1,6 @@
 import type { EmailAddress, Identity } from '../api/types';
-import { generateSubAddress } from './sub-addressing';
+import { findDraftIdentityId } from './reply-identity';
+import { extractDomain, generateSubAddress, parseSubAddress } from './sub-addressing';
 import { sanitizeDisplayName } from './rfc5322-mailbox';
 
 export interface FromOverride {
@@ -49,4 +50,50 @@ export function composeSenderAddress(
   }
   const envelopeMailFrom = from.email.toLowerCase() !== identity.email.toLowerCase() ? identity.email : undefined;
   return { from, envelopeMailFrom };
+}
+
+/** What the composer's From starts from when a saved message is opened. */
+export interface DraftSender {
+  /** Null when no identity fits: the caller's default sends it. */
+  identityId: string | null;
+  /** Set when the saved From is the identity's address with this tag. */
+  subAddressTag?: string;
+  /** Set when the saved From is not one of the identity's own addresses. */
+  fromOverride?: FromOverride;
+}
+
+/**
+ * The identity and the From options a reopened draft (or an undone send) was
+ * written with, so it goes out from the address it was saved with: the
+ * identity of that address, else the one it is a sub-address of, else a
+ * custom From, sent through an identity of the same domain. What the
+ * organisation turned off is not brought back.
+ */
+export function draftSender(
+  identities: Identity[],
+  from: { email?: string | null; name?: string | null } | null | undefined,
+  opts: { customFromEnabled: boolean; subAddressingEnabled: boolean; subAddressDelimiter?: string },
+): DraftSender {
+  const email = from?.email?.trim() ?? '';
+  const matchedId = findDraftIdentityId(identities, from);
+  if (!email) return { identityId: matchedId };
+  const wanted = email.toLowerCase();
+  const matched = identities.find((i) => i.id === matchedId);
+  if (matched?.email.trim().toLowerCase() === wanted) return { identityId: matched.id };
+
+  if (opts.subAddressingEnabled) {
+    const tag = parseSubAddress(email, opts.subAddressDelimiter).tag;
+    const tagged = tag
+      ? [...(matched ? [matched] : []), ...identities]
+        .find((i) => generateSubAddress(i.email, tag, opts.subAddressDelimiter).toLowerCase() === wanted)
+      : undefined;
+    if (tag && tagged) return { identityId: tagged.id, subAddressTag: tag };
+  }
+  if (!opts.customFromEnabled) return { identityId: matchedId };
+  const domain = extractDomain(email);
+  const sameDomain = domain ? identities.find((i) => extractDomain(i.email) === domain) : undefined;
+  return {
+    identityId: matchedId ?? sameDomain?.id ?? null,
+    fromOverride: { name: from?.name?.trim() ?? '', email },
+  };
 }

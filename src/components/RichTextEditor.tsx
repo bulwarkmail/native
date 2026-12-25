@@ -131,17 +131,23 @@ const RichTextEditor = React.forwardRef<RichTextEditorHandle, Props>(function Ri
   onFocusRef.current = onFocus;
   onBlurRef.current = onBlur;
 
-  // Build the source HTML once. Theming changes won't auto-rebuild the page,
-  // which is fine: themes change rarely and the user can recompose if needed.
+  // What the editor holds as far as this side knows: the seed, then the last
+  // content the page reported or was given.
+  const lastHtmlRef = React.useRef(initialHtml);
+  // The system can end the page's web process, usually while other apps are
+  // in front. A new WebView then takes the text over.
+  const [pageGeneration, setPageGeneration] = React.useState(0);
+  // Build the source HTML once per page. Theming changes won't auto-rebuild
+  // it, which is fine: themes change rarely and the user can recompose if needed.
   const html = React.useMemo(
     () => buildEditorHtml({
-      initialHtml, placeholder, c, blockRemoteImages, pinVisualViewport: Platform.OS === 'android',
+      initialHtml: lastHtmlRef.current, placeholder, c, blockRemoteImages, pinVisualViewport: Platform.OS === 'android',
       collapseQuote, quoteToggleLabels, mentions,
     }),
     // c reference changes per theme switch but we don't want to lose user
     // edits on a theme change. Bake in the initial colors only.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [],
+    [pageGeneration],
   );
 
   // Scripts injected before the page has run its inline script are lost, and
@@ -150,6 +156,17 @@ const RichTextEditor = React.forwardRef<RichTextEditorHandle, Props>(function Ri
   // posts its first message, then replay in order.
   const readyRef = React.useRef(false);
   const queuedRef = React.useRef<string[]>([]);
+  // A page that ends its process again and again right after it started is
+  // left alone after the third time.
+  const lastEndRef = React.useRef({ at: 0, inARow: 0 });
+  const onWebProcessEnded = React.useCallback(() => {
+    const now = Date.now();
+    const inARow = now - lastEndRef.current.at < 10_000 ? lastEndRef.current.inARow + 1 : 1;
+    lastEndRef.current = { at: now, inARow };
+    readyRef.current = false;
+    if (inARow > 3) return;
+    setPageGeneration((n) => n + 1);
+  }, []);
   // Focusing the editor in the page only moves the caret there. Android
   // takes key focus off the composer's first button (Close: a hardware Space
   // shut the composer) only for a WebView that holds native focus, and opens
@@ -226,6 +243,7 @@ const RichTextEditor = React.forwardRef<RichTextEditorHandle, Props>(function Ri
       call(`window.__rne && window.__rne.insertMention(${JSON.stringify(label)}, ${JSON.stringify(href)})`);
     },
     setHtml: (next) => {
+      lastHtmlRef.current = next;
       call(`window.__rne && window.__rne.setHtml(${JSON.stringify(next)})`);
     },
     getHtml: (timeoutMs = 2000) =>
@@ -270,7 +288,8 @@ const RichTextEditor = React.forwardRef<RichTextEditorHandle, Props>(function Ri
     }
     switch (data.type) {
       case 'change':
-        onChangeRef.current?.(typeof data.payload === 'string' ? data.payload : '');
+        lastHtmlRef.current = typeof data.payload === 'string' ? data.payload : '';
+        onChangeRef.current?.(lastHtmlRef.current);
         break;
       case 'height': {
         const h = typeof data.payload === 'number' ? data.payload : Number(data.payload);
@@ -279,6 +298,7 @@ const RichTextEditor = React.forwardRef<RichTextEditorHandle, Props>(function Ri
       }
       case 'htmlSnapshot': {
         const p = data.payload as { id?: number; html?: string } | null;
+        if (typeof p?.html === 'string') lastHtmlRef.current = p.html;
         const entry = typeof p?.id === 'number' ? pendingSnapshots.current.get(p.id) : undefined;
         if (entry) {
           pendingSnapshots.current.delete(p!.id!);
@@ -310,6 +330,7 @@ const RichTextEditor = React.forwardRef<RichTextEditorHandle, Props>(function Ri
   return (
     <View style={[styles.container, { height }]}>
       <WebView
+        key={pageGeneration}
         ref={webViewRef}
         originWhitelist={WEBVIEW_ORIGIN_WHITELIST}
         source={{ html }}
@@ -334,6 +355,8 @@ const RichTextEditor = React.forwardRef<RichTextEditorHandle, Props>(function Ri
         androidLayerType={Platform.OS === 'android' ? 'hardware' : undefined}
         style={styles.webview}
         containerStyle={styles.webviewContainer}
+        onContentProcessDidTerminate={onWebProcessEnded}
+        onRenderProcessGone={onWebProcessEnded}
         onShouldStartLoadWithRequest={(request) => isEditorNavigationAllowed(request.url)}
       />
       {Platform.OS === 'android' ? (

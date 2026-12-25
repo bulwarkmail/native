@@ -778,8 +778,13 @@ export default function EmailBodyView({
   const [webviewGen, setWebviewGen] = React.useState(0);
   const retriedRenderRef = React.useRef<string | null>(null);
   const renderKey = `${email.id}:${source.html.length}:${source.html.slice(0, 64)}`;
+  // iOS ends the process of a page whenever it needs the memory, so a
+  // message that had been on screen for a while is loaded again each time.
+  const loadedAtRef = React.useRef(0);
   const handleRenderProcessGone = React.useCallback(() => {
-    if (retriedRenderRef.current === renderKey) return;
+    const stoodAWhile = Platform.OS === 'ios' && loadedAtRef.current > 0 && Date.now() - loadedAtRef.current > 5000;
+    loadedAtRef.current = 0;
+    if (retriedRenderRef.current === renderKey && !stoodAWhile) return;
     retriedRenderRef.current = renderKey;
     setWebviewGen((g) => g + 1);
   }, [renderKey]);
@@ -972,6 +977,7 @@ export default function EmailBodyView({
           onMessage={onMessage}
           onLoadEnd={() => {
             perfLap('open-message', 'webview-loaded');
+            loadedAtRef.current = Date.now();
             // A (re)load resets the page's zoom state to 1 — drop any host-side
             // scroll locks so they can't go stale (e.g. cid images arriving
             // reload the source mid-zoom).
@@ -1008,6 +1014,7 @@ export default function EmailBodyView({
           mixedContentMode="never"
           overScrollMode="never"
           onRenderProcessGone={handleRenderProcessGone}
+          onContentProcessDidTerminate={handleRenderProcessGone}
           style={[styles.webview, Platform.OS === 'android' && { opacity: 0.99 }]}
           containerStyle={styles.webviewContainer}
           // A long press on a link opens the app's sheet, not iOS's preview.

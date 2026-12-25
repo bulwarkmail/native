@@ -293,6 +293,7 @@ export default function ContactFormScreen() {
   const allContacts = useContactsStore((s) => s.contacts);
   const createContact = useContactsStore((s) => s.createContact);
   const updateContact = useContactsStore((s) => s.updateContact);
+  const moveContactsToAddressBook = useContactsStore((s) => s.moveContactsToAddressBook);
   const fetchContactMedia = useContactsStore((s) => s.fetchContactMedia);
   const getDefaultAddressBookId = useContactsStore((s) => s.getDefaultAddressBookId);
   const existing = React.useMemo(
@@ -413,7 +414,7 @@ export default function ContactFormScreen() {
   // back and the modal's swipe-down. Only the header back did before.
   const allowLeaveRef = React.useRef(false);
   const pendingLeaveRef = React.useRef<(() => void) | null>(null);
-  usePreventRemove(dirty, ({ data }) => {
+  usePreventRemove(dirty || !!keywordInput.trim(), ({ data }) => {
     if (allowLeaveRef.current) {
       navigation.dispatch(data.action);
       return;
@@ -502,7 +503,10 @@ export default function ContactFormScreen() {
     Keyboard.dismiss();
     setSaving(true);
     try {
-      const patch = formToPatch(form, existing, !!asGroup || existing?.kind === 'group', allContacts, filledForm.current);
+      // A category still in its field counts as entered.
+      const typed = keywordInput.trim();
+      const entered = typed && !form.keywords.includes(typed) ? { ...form, keywords: [...form.keywords, typed] } : form;
+      const patch = formToPatch(entered, existing, !!asGroup || existing?.kind === 'group', allContacts, filledForm.current);
       // `media` goes out only when the photo changed, built on the card as the
       // server has it now: a blobId from an older copy of the card, say of a
       // logo changed elsewhere since, makes Stalwart 1.0 refuse the whole
@@ -528,7 +532,20 @@ export default function ContactFormScreen() {
       const options = photoKey ? { photoKey } : undefined;
       if (isEdit && existing) {
         await updateContact(existing.id, patch, options);
-        leave(() => navigation.goBack());
+        const from = filledForm.current?.addressBookId;
+        if (from && form.addressBookId !== from) {
+          if (!isSameLoginEpoch(originRef.current.login, originRef.current.epoch, useAuthStore.getState().activeAccountId)) {
+            toast.error(t('account.not_connected', "This account isn't connected"));
+            return;
+          }
+          await moveContactsToAddressBook([existing.id], form.addressBookId);
+        }
+        // In another account's book the card has a new id: the detail screen
+        // underneath shows one that is gone, so it closes too.
+        const gone = !useContactsStore.getState().contacts.some((card) => card.id === existing.id);
+        const { routes, index } = navigation.getState();
+        const under = routes[index - 1]?.name;
+        leave(() => (gone && (under === 'ContactDetail' || under === 'GroupDetail') ? navigation.pop(2) : navigation.goBack()));
       } else {
         const created = await createContact(patch, form.addressBookId, options);
         if (asGroup) leave(() => navigation.replace('GroupDetail', { groupId: created.id }));

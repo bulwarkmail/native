@@ -23,6 +23,7 @@ describe('Android WebView surface and pager width (#225)', () => {
     const src = read('components/EmailBodyView.tsx');
     expect(src).not.toMatch(/androidLayerType\s*=\s*\{[^}]*hardware/);
     expect(src).toMatch(/onRenderProcessGone=\{handleRenderProcessGone\}/);
+    expect(src).toMatch(/onContentProcessDidTerminate=\{handleRenderProcessGone\}/);
     expect(src).toMatch(/retriedRenderRef\.current === renderKey/);
     expect(src).toMatch(/key=\{webviewGen\}/);
     expect(src).toMatch(/let androidWebViewWarmed = false;/);

@@ -390,6 +390,7 @@
     "save_draft": "Salva bozza",
     "save_failed_no_drafts": "Non c'è una cartella Bozze in cui salvare questa bozza.",
     "save_failed_no_identity": "Impossibile caricare le tue identità mittente, quindi questa bozza non può essere salvata. Controlla la connessione o copia il testo prima di chiudere.",
+    "save_without_failed_files": "La bozza viene salvata senza i file che non è stato possibile caricare.",
     "schedule_custom": "Scegli data e ora…",
     "schedule_in_1h": "Tra 1 ora",
     "schedule_in_3h": "Tra 3 ore",

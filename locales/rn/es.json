@@ -394,6 +394,7 @@
     "save_draft": "Guardar borrador",
     "save_failed_no_drafts": "No hay ninguna carpeta Borradores donde guardar este borrador.",
     "save_failed_no_identity": "No se pudieron cargar tus identidades de remitente, así que este borrador no se puede guardar. Comprueba tu conexión o copia tu texto antes de cerrar.",
+    "save_without_failed_files": "El borrador se guarda sin los archivos que no se pudieron subir.",
     "schedule_custom": "Elegir fecha y hora…",
     "schedule_in_1h": "En 1 hora",
     "schedule_in_3h": "En 3 horas",

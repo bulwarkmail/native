@@ -12,7 +12,9 @@ import {
   insertSignatureAboveQuote,
   signatureIdentityFor,
   signPlainTextReply,
+  insertBeforePlainTextSignature,
   signatureHasOwnDelimiter,
+  swapPlainTextSignature,
 } from '../signature-utils';
 
 describe('sanitizeSignatureHtml', () => {
@@ -153,5 +155,43 @@ describe('a signature with its own "-- " line', () => {
     expect(appendPlainTextSignature('Hi', plain, { separator: true })).toBe('Hi\n\n-- \nUser A\nstw-test');
     expect(buildEmbeddedSignatureHtml(own, { separator: true })).not.toContain('="separator"');
     expect(buildEmbeddedSignatureHtml(plain, { separator: true })).toContain('="separator"');
+  });
+});
+
+describe('swapPlainTextSignature', () => {
+  const work = { textSignature: 'Jane Doe\nExample Ltd' };
+  const team = { textSignature: 'The support team' };
+  const opts = { separator: true, aboveQuote: 'On Friday, Bob wrote:' };
+  const quote = '\n\nOn Friday, Bob wrote:\n> Hi\n>\n> Jane Doe';
+
+  it('signs a reply above the quote, below everything the user wrote', () => {
+    expect(swapPlainTextSignature(quote, null, work, opts)).toBe(`\n\n-- \nJane Doe\nExample Ltd${quote}`);
+    expect(swapPlainTextSignature(`One\n\nTwo${quote}`, null, work, opts)).toBe(`One\n\nTwo\n\n-- \nJane Doe\nExample Ltd${quote}`);
+  });
+
+  it('replaces the signature above the quote when another identity sends', () => {
+    const signed = `One\n\nTwo\n\n-- \nJane Doe\nExample Ltd${quote}`;
+    expect(swapPlainTextSignature(signed, work, team, opts)).toBe(`One\n\nTwo\n\n-- \nThe support team${quote}`);
+    expect(swapPlainTextSignature(signed, work, null, opts)).toBe(`One\n\nTwo${quote}`);
+  });
+
+  it('leaves a signature inside a forwarded message alone', () => {
+    const forwarded = '\n\n--- Forwarded ---\nHello\n\n-- \nJane Doe\nExample Ltd';
+    const fwd = { separator: true, aboveQuote: '--- Forwarded ---' };
+    expect(swapPlainTextSignature(`Look${forwarded}`, work, team, fwd)).toBe(`Look\n\n-- \nThe support team${forwarded}`);
+  });
+
+  it('replaces it at the end of a message without a quote, blank lines in the text kept', () => {
+    expect(swapPlainTextSignature('One\n\n\n\nTwo\n\n-- \nJane Doe\nExample Ltd', work, team, { separator: true }))
+      .toBe('One\n\n\n\nTwo\n\n-- \nThe support team');
+  });
+});
+
+describe('insertBeforePlainTextSignature', () => {
+  const signature = { textSignature: 'Jane Doe' };
+
+  it('adds text above the signature the message ends with', () => {
+    expect(insertBeforePlainTextSignature('\n\n-- \nJane Doe', 'Template', signature)).toBe('Template\n\n-- \nJane Doe');
+    expect(insertBeforePlainTextSignature('Hello', ' there', signature)).toBe('Hello there');
   });
 });

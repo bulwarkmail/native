@@ -389,6 +389,7 @@
     "save_draft": "Taslağı kaydet",
     "save_failed_no_drafts": "Bu taslağın kaydedileceği bir Taslaklar klasörü yok.",
     "save_failed_no_identity": "Gönderen kimlikleriniz yüklenemediği için bu taslak kaydedilemiyor. Bağlantınızı kontrol edin veya kapatmadan önce metninizi kopyalayın.",
+    "save_without_failed_files": "Taslak, yüklenemeyen dosyalar olmadan kaydedilir.",
     "schedule_custom": "Tarih ve saat seç…",
     "schedule_in_1h": "1 saat sonra",
     "schedule_in_3h": "3 saat sonra",

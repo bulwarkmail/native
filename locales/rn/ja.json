@@ -388,6 +388,7 @@
     "save_draft": "下書きを保存",
     "save_failed_no_drafts": "この下書きを保存する下書きフォルダーがありません。",
     "save_failed_no_identity": "送信者情報を読み込めなかったため、この下書きを保存できません。接続を確認するか、閉じる前にテキストをコピーしてください。",
+    "save_without_failed_files": "アップロードできなかったファイルを除いて下書きを保存します。",
     "schedule_custom": "日時を選択…",
     "schedule_in_1h": "1時間後",
     "schedule_in_3h": "3時間後",

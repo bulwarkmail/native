@@ -31,6 +31,18 @@ export function initialPlainTextMode(
   return plainTextSetting;
 }
 
+/**
+ * What a plain-text reply or forward starts with: the text typed before the
+ * composer opened (the quick reply's), then the original under its header,
+ * `> `-prefixed for a reply.
+ */
+export function plainQuoteSeed(typed: string | undefined, header: string, original: string, forward: boolean): string {
+  const own = typed ?? '';
+  if (!original) return own;
+  if (forward) return `${own}\n\n${header}\n${original}`;
+  return `${own}\n\n${header}${original.split('\n').map((line) => `> ${line}`).join('\n')}`;
+}
+
 /** Plain text as editor HTML: a paragraph per blank line, `<br>` per newline. */
 export function plainTextToComposerHtml(text: string): string {
   if (!text) return '';
@@ -101,4 +113,23 @@ export function plainComposeBodyToHtml(
     }
   }
   return plainTextToComposerHtml(text) || empty;
+}
+
+/**
+ * The attachment list after a switch to plain text: the pictures of the text
+ * (`inText`, and the ones listed as inline) become ordinary files, since the
+ * text can't show them any more. Pictures of a quoted original (`quoted`, by
+ * Content-ID) are left out.
+ */
+export function picturesToFiles<T extends { inline: boolean; cid?: string }>(
+  attachments: T[],
+  inText: readonly T[],
+  quoted: ReadonlySet<string>,
+): T[] {
+  const isQuoted = (a: T) => !!a.cid && quoted.has(a.cid);
+  const listed = new Set(attachments.map((a) => a.cid).filter(Boolean));
+  return [
+    ...attachments.filter((a) => !(a.inline && isQuoted(a))).map((a) => (a.inline ? { ...a, inline: false } : a)),
+    ...inText.filter((a) => !listed.has(a.cid) && !isQuoted(a)).map((a) => ({ ...a, inline: false })),
+  ];
 }

@@ -378,6 +378,7 @@
     "save_draft": "Lưu bản nháp",
     "save_failed_no_drafts": "Không có thư mục Bản nháp để lưu bản nháp này.",
     "save_failed_no_identity": "Không tải được danh tính gửi thư của bạn nên không thể lưu bản nháp này. Hãy kiểm tra kết nối, hoặc sao chép văn bản trước khi đóng.",
+    "save_without_failed_files": "Bản nháp được lưu mà không có các tệp không tải lên được.",
     "schedule_custom": "Chọn ngày và giờ…",
     "schedule_in_1h": "Sau 1 giờ",
     "schedule_in_3h": "Sau 3 giờ",

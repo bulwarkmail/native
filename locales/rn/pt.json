@@ -391,6 +391,7 @@
     "save_draft": "Salvar rascunho",
     "save_failed_no_drafts": "Não há uma pasta Rascunhos para salvar este rascunho.",
     "save_failed_no_identity": "Não foi possível carregar suas identidades de remetente, então este rascunho não pode ser salvo. Verifique sua conexão ou copie seu texto antes de fechar.",
+    "save_without_failed_files": "O rascunho é salvo sem os arquivos que não puderam ser enviados.",
     "schedule_custom": "Escolher data e hora…",
     "schedule_in_1h": "Em 1 hora",
     "schedule_in_3h": "Em 3 horas",

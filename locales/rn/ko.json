@@ -386,6 +386,7 @@
     "save_draft": "임시 저장",
     "save_failed_no_drafts": "이 메일을 저장할 임시보관함이 없어요.",
     "save_failed_no_identity": "보내는 사람 정보를 불러올 수 없어 이 메일을 임시 저장할 수 없어요. 연결 상태를 확인하거나, 닫기 전에 텍스트를 복사해 두세요.",
+    "save_without_failed_files": "업로드하지 못한 파일을 빼고 메일을 저장해요.",
     "schedule_custom": "날짜 및 시간 선택…",
     "schedule_in_1h": "1시간 후",
     "schedule_in_3h": "3시간 후",

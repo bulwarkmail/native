@@ -421,6 +421,7 @@
     "save_draft": "Entwurf speichern",
     "save_failed_no_drafts": "Es gibt keinen Entwürfe-Ordner, in dem dieser Entwurf gespeichert werden kann.",
     "save_failed_no_identity": "Ihre Absenderidentitäten konnten nicht geladen werden, daher kann dieser Entwurf nicht gespeichert werden. Prüfen Sie Ihre Verbindung oder kopieren Sie Ihren Text vor dem Schließen.",
+    "save_without_failed_files": "Der Entwurf wird ohne die Dateien gespeichert, die nicht hochgeladen werden konnten.",
     "schedule_custom": "Datum & Uhrzeit wählen…",
     "schedule_in_1h": "In 1 Stunde",
     "schedule_in_3h": "In 3 Stunden",

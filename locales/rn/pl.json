@@ -388,6 +388,7 @@
     "save_draft": "Zapisz szkic",
     "save_failed_no_drafts": "Brak folderu Szkice, w którym można zapisać ten szkic.",
     "save_failed_no_identity": "Nie udało się wczytać Twoich tożsamości nadawcy, więc nie można zapisać tego szkicu. Sprawdź połączenie lub skopiuj tekst przed zamknięciem.",
+    "save_without_failed_files": "Szkic zostanie zapisany bez plików, których nie udało się przesłać.",
     "schedule_custom": "Wybierz datę i godzinę…",
     "schedule_in_1h": "Za 1 godzinę",
     "schedule_in_3h": "Za 3 godziny",

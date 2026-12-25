@@ -388,6 +388,7 @@
     "save_draft": "Uložit koncept",
     "save_failed_no_drafts": "Chybí složka Koncepty, do které by šlo koncept uložit.",
     "save_failed_no_identity": "Vaše identity odesílatele se nepodařilo načíst, takže tento koncept nelze uložit. Zkontrolujte připojení nebo si před zavřením zkopírujte text.",
+    "save_without_failed_files": "Koncept se uloží bez souborů, které se nepodařilo nahrát.",
     "schedule_custom": "Vybrat datum a čas…",
     "schedule_in_1h": "Za 1 hodinu",
     "schedule_in_3h": "Za 3 hodiny",

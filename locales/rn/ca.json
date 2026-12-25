@@ -388,6 +388,7 @@
     "save_draft": "Desa l'esborrany",
     "save_failed_no_drafts": "No hi ha cap carpeta Esborranys on desar aquest esborrany.",
     "save_failed_no_identity": "No s'han pogut carregar les vostres identitats de remitent, per tant no es pot desar aquest esborrany. Comproveu la connexió o copieu el text abans de tancar.",
+    "save_without_failed_files": "L'esborrany es desa sense els fitxers que no s'han pogut pujar.",
     "schedule_custom": "Tria la data i l'hora…",
     "schedule_in_1h": "D'aquí a 1 hora",
     "schedule_in_3h": "D'aquí a 3 hores",

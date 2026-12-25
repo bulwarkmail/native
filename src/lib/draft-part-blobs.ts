@@ -91,6 +91,21 @@ export function rebaseDraftPartBlobs(
 }
 
 /**
+ * The composer's dirty snapshot with one attachment under another id: a part
+ * copied from another account counts under its blobId from then on, and
+ * having it copied is not an edit.
+ */
+export function withSnapshotAttachment(snapshot: string, from: string, to: string): string {
+  try {
+    const parsed = JSON.parse(snapshot) as Record<string, unknown>;
+    if (!Array.isArray(parsed.att)) return snapshot;
+    return JSON.stringify({ ...parsed, att: parsed.att.map((id) => (id === from ? to : id)) });
+  } catch {
+    return snapshot;
+  }
+}
+
+/**
  * The composer's dirty snapshot with its body replaced. Opening a draft whose
  * inline images get hydrated rewrites the editor body (normalised DOM HTML,
  * data URLs for `cid:` images); that rewrite is not an edit, so the baseline

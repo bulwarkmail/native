@@ -387,6 +387,7 @@
     "save_draft": "Uložiť koncept",
     "save_failed_no_drafts": "Chýba priečinok Koncepty, do ktorého by sa dal koncept uložiť.",
     "save_failed_no_identity": "Vaše identity odosielateľa sa nepodarilo načítať, preto tento koncept nemožno uložiť. Skontrolujte pripojenie alebo si pred zatvorením skopírujte text.",
+    "save_without_failed_files": "Koncept sa uloží bez súborov, ktoré sa nepodarilo nahrať.",
     "schedule_custom": "Vybrať dátum a čas…",
     "schedule_in_1h": "O 1 hodinu",
     "schedule_in_3h": "O 3 hodiny",
