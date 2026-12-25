@@ -1998,6 +1998,17 @@ function useLastShown<T>(value: T | null): T | null {
 }
 
 /**
+ * What a menu does once it is gone, unless another account was opened while
+ * it slid out: the row is one of the drive the menu was opened in.
+ */
+function inThisAccount(action: () => void): () => void {
+  const account = useAuthStore.getState().activeAccountId;
+  return () => {
+    if (useAuthStore.getState().activeAccountId === account) action();
+  };
+}
+
+/**
  * The menu of a row. It closes first and then runs what was picked: a dialog
  * or sheet the action opens only shows on iOS once this one is gone.
  */
@@ -2018,7 +2029,7 @@ function ActionsSheet({
   const { target, access, starred } = shown;
   const pick = (action: (r: FileRow) => void) => () => {
     onClose();
-    afterDismiss.run(() => action(target));
+    afterDismiss.run(inThisAccount(() => action(target)));
   };
   const isDir = isFolder(target);
   // A symlink (Stalwart 1.0) has no content: it can be renamed, moved and
@@ -2195,7 +2206,7 @@ function PlaceActionsSheet({ menu, t, onClose }: { menu: PlaceMenu | null; t: Tr
                     key={a.key}
                     style={styles.action}
                     accessibilityRole="button"
-                    onPress={() => { onClose(); afterDismiss.run(a.onPress); }}
+                    onPress={() => { onClose(); afterDismiss.run(inThisAccount(a.onPress)); }}
                   >
                     <Icon size={18} color={c.text} />
                     <Text style={styles.actionLabel}>{a.label}</Text>

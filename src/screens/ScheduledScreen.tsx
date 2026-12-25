@@ -85,6 +85,14 @@ export default function ScheduledScreen({ navigation }: Props) {
     );
     return true;
   }, [t]);
+  // For what is picked in a menu or confirmed in a question: it is about a row
+  // of the login on screen now, and is dropped once another login's rows are.
+  const inThisLogin = (action: () => void) => {
+    const owner = ownerRef.current;
+    return () => {
+      if (ownerRef.current === owner) action();
+    };
+  };
   const openView = React.useCallback((item: ScheduledEmail) => {
     if (refuseOtherLogin()) return;
     const seq = ++viewSeq.current;
@@ -251,7 +259,7 @@ export default function ScheduledScreen({ navigation }: Props) {
         {
           text: t('email_list.cancel_scheduled_send', 'Cancel send'),
           style: 'destructive',
-          onPress: () => {
+          onPress: inThisLogin(() => {
             void runAction(item, async () => {
               const { inDrafts, moveError } = await cancelScheduledToDrafts(item, mailboxes, jmapClient.accountId);
               clearUndoFor(item);
@@ -271,7 +279,7 @@ export default function ScheduledScreen({ navigation }: Props) {
                   : undefined,
               );
             }, t('scheduled.cancel_failed', 'Cancel failed'));
-          },
+          }),
         },
       ],
     );
@@ -536,7 +544,7 @@ export default function ScheduledScreen({ navigation }: Props) {
               <Pressable
                 key={row.label}
                 style={styles.cardRow}
-                onPress={() => { setActionsFor(null); afterDismiss.run(row.onPress); }}
+                onPress={() => { setActionsFor(null); afterDismiss.run(inThisLogin(row.onPress)); }}
               >
                 <Text style={[styles.cardRowLabel, row.destructive && { color: c.error }]}>{row.label}</Text>
               </Pressable>

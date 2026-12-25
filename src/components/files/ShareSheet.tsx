@@ -20,6 +20,8 @@ import { fileErrorMessage } from '../../lib/file-errors';
 import { spacing, radius, typography, type ThemePalette } from '../../theme/tokens';
 import { useColors } from '../../theme/colors';
 import { useLocaleStore } from '../../stores/locale-store';
+import { useAuthStore } from '../../stores/auth-store';
+import { loginMovedFrom } from '../../lib/compose-login';
 import { MODAL_ORIENTATIONS } from '../../lib/modal-orientations';
 import { unknownPersonLabel } from '../sharing/unknown-person';
 import { useSheetInsets } from '../../lib/use-layout';
@@ -132,6 +134,12 @@ export default function ShareSheet({ node, onClose, onChanged }: ShareSheetProps
   const applyShare = useCallback(
     async (principalId: string, rights: FileNodeRights | null) => {
       if (!node || savingId) return;
+      // Node ids repeat across logins, and the client serves the next account
+      // a moment before this sheet closes.
+      if (loginMovedFrom(useAuthStore.getState().activeAccountId)) {
+        Alert.alert(t('email_composer.login_switched_title', 'Account switched'));
+        return;
+      }
       setSavingId(principalId);
       try {
         await setFileNodeShare(node.id, principalId, rights);
