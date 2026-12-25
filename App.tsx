@@ -33,14 +33,19 @@ import {
   addMessageListener,
   addNotificationTapListener,
   addTokenRefreshListener,
-  getInitialNotificationTap,
   getStoredRelayBaseUrl,
-  notificationTapJmapAccountId,
   renewOtherPushAccounts,
   resyncPushNotifications,
   teardownPushNotificationsForAccount,
   type NotificationTapPayload,
 } from './src/lib/push-notifications';
+import {
+  beginNotificationOpen,
+  consumeInitialNotificationTap,
+  isNotificationOpenActive,
+  waitForNotificationOpen,
+} from './src/lib/notification-launch';
+import { prefetchNotificationMessage } from './src/lib/notification-open';
 import { addUnifiedPushEndpointListener } from './src/lib/unified-push';
 
 // Pause between a mute change and the push-filter update it sends (#78).
@@ -59,7 +64,7 @@ import { useAuthStore } from './src/stores/auth-store';
 import { useCalendarStore } from './src/stores/calendar-store';
 import { useContactsStore } from './src/stores/contacts-store';
 import { useEmailStore } from './src/stores/email-store';
-import { loadDetail, prefetchMessage } from './src/lib/email-detail-cache';
+import { loadDetail } from './src/lib/email-detail-cache';
 import { useHasCalendar, useHasContacts, useHasFiles } from './src/lib/capabilities';
 import { useSettingsStore } from './src/stores/settings-store';
 import { startPolicySync, usePolicyFeature } from './src/stores/policy-store';
@@ -130,27 +135,46 @@ async function switchToAccount(accountId: string): Promise<AccountSwitchResult> 
   return useAuthStore.getState().activeAccountId === accountId ? 'switched' : false;
 }
 
+async function switchToNotificationAccount(accountId: string): Promise<AccountSwitchResult> {
+  const auth = useAuthStore.getState();
+  if (auth.activeAccountId === accountId) return true;
+  if (!useAccountStore.getState().getAccountById(accountId)) return false;
+  await auth.switchAccount(accountId, { preferCache: true, deferSync: true });
+  return useAuthStore.getState().activeAccountId === accountId ? 'switched' : false;
+}
+
 async function navigateToNotificationTap(payload: NotificationTapPayload): Promise<void> {
-  if (!navigationRef.isReady()) return;
+  const finishOpen = isNotificationOpenActive() ? null : beginNotificationOpen();
+  try {
+    if (!(await waitForNavigationReady(navigationRef))) {
+      finishOpen?.();
+      return;
+    }
 
-  // The notification carries the account it was generated for. If the user
-  // has since switched to a different account (or had a different one active
-  // when the notification arrived), opening EmailThread under the active
-  // account would fetch the email from the wrong server and fail. After a
-  // switch the stack starts over on that account's inbox, so Back from the
-  // message lands there instead of on the old account's screens.
-  if (!(await enterLinkAccount(navigationRef, payload.accountId, switchToAccount))) return;
+    // The notification carries the account it was generated for. If the user
+    // has since switched to a different account (or had a different one active
+    // when the notification arrived), opening EmailThread under the active
+    // account would fetch the email from the wrong server and fail. After a
+    // switch the stack starts over on that account's inbox, so Back from the
+    // message lands there instead of on the old account's screens.
+    if (!(await enterLinkAccount(navigationRef, payload.accountId, switchToNotificationAccount))) {
+      finishOpen?.();
+      return;
+    }
 
-  const jmapAccountId = notificationTapJmapAccountId(payload);
-  prefetchMessage({ id: payload.emailId, threadId: payload.threadId }, jmapAccountId);
-  openMessage(navigationRef, {
-    emailId: payload.emailId,
-    threadId: payload.threadId,
-    emailIds: [payload.emailId],
-    subject: payload.subject,
-    jmapAccountId,
-    ...(payload.action === 'reply' ? { action: 'reply' as const } : {}),
-  });
+    const jmapAccountId = prefetchNotificationMessage(payload);
+    openMessage(navigationRef, {
+      emailId: payload.emailId,
+      threadId: payload.threadId,
+      emailIds: [payload.emailId],
+      subject: payload.subject,
+      jmapAccountId,
+      ...(payload.action === 'reply' ? { action: 'reply' as const } : {}),
+    });
+  } catch (err) {
+    finishOpen?.();
+    throw err;
+  }
 }
 
 // A tapped calendar reminder opens its event (or task) in the Calendar tab,
@@ -729,7 +753,7 @@ export default function App() {
     beginLaunchCheck();
     void (async () => {
       try {
-        const initial = await getInitialNotificationTap();
+        const initial = await consumeInitialNotificationTap();
         if (cancelled || !initial) return;
         claimExternalLaunch();
         await navigateToNotificationTap(initial);
@@ -898,6 +922,8 @@ export default function App() {
 
     let cancelled = false;
     const doSetup = async () => {
+      await waitForNotificationOpen();
+      if (cancelled) return;
       if (!emailNotificationsEnabled) {
         if (activeAccountId) {
           await teardownPushNotificationsForAccount(activeAccountId).catch(
@@ -1064,13 +1090,17 @@ export default function App() {
       },
     });
 
-    void start();
-    // Stalwart 1.0 stops accepting sends once an account holds
-    // `maxSubmissions` submission records, so remove the ones that can no
-    // longer be cancelled (throttled per account; a resume or a send runs it
-    // again).
-    void pruneEmailSubmissions();
+    void waitForNotificationOpen().then(() => {
+      if (!mounted) return;
+      void start();
+      // Stalwart 1.0 stops accepting sends once an account holds
+      // `maxSubmissions` submission records, so remove the ones that can no
+      // longer be cancelled (throttled per account; a resume or a send runs it
+      // again).
+      void pruneEmailSubmissions();
+    });
 
+    let resumes = 0;
     const subscription = AppState.addEventListener('change', (state) => {
       const nowActive = state === 'active';
       if (nowActive === appActive) return;
@@ -1080,12 +1110,18 @@ export default function App() {
         handle = null;
         return;
       }
-      // Coming back: reconnect and catch up on what was missed at once;
-      // one echo alongside checks the server for the connection dot.
-      if (!handle) void start();
-      else handle.reconnect();
-      refreshAfterResume();
-      void liveness.check();
+      const resumed = ++resumes;
+      void (async () => {
+        await new Promise((resolve) => setTimeout(resolve, 50));
+        await waitForNotificationOpen();
+        if (!mounted || !appActive || resumed !== resumes) return;
+        // Coming back: reconnect and catch up on what was missed at once;
+        // one echo alongside checks the server for the connection dot.
+        if (!handle) void start();
+        else handle.reconnect();
+        refreshAfterResume();
+        void liveness.check();
+      })();
     });
 
     // Reconnect when the network comes back while foregrounded.

@@ -54,6 +54,12 @@ import {
   teardownPushNotifications,
   teardownPushNotificationsForAccount,
 } from '../lib/push-notifications';
+import {
+  beginNotificationOpen,
+  peekInitialNotificationTap,
+  waitForNotificationOpen,
+} from '../lib/notification-launch';
+import { prefetchNotificationMessage } from '../lib/notification-open';
 import { reconcileServerFingerprint } from '../lib/server-change';
 import { readServerFingerprint, sessionFingerprint } from '../lib/server-fingerprint';
 import { deviceSyncSignedIn, releaseDeviceSyncBeforeSignOut } from '../device-sync/app/lifecycle';
@@ -156,7 +162,7 @@ export interface AuthState {
    * and the drafts kept on the device wait for the next sign-in.
    */
   logoutAll: (opts?: { keepUnsent?: boolean }) => Promise<boolean>;
-  switchAccount: (accountId: string) => Promise<void>;
+  switchAccount: (accountId: string, opts?: { preferCache?: boolean; deferSync?: boolean }) => Promise<void>;
   /** Sign a non-active account out and drop its caches; the active one stays. */
   removeAccount: (accountId: string) => Promise<void>;
   restoreSession: () => Promise<boolean>;
@@ -1251,7 +1257,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     return true;
   },
 
-  switchAccount: async (accountId) => {
+  switchAccount: async (accountId, opts) => {
     // A cold start's restore lands first, so there is an account to put back
     // (see restoreUnderWay). It waits for nothing a switch holds.
     while (restoreUnderWay) await restoreUnderWay;
@@ -1308,8 +1314,17 @@ export const useAuthStore = create<AuthState>((set, get) => ({
         // Back to the account the switches under way left: its session is
         // still in the snapshot taken then, and its server was checked.
         jmapClient.restoreSnapshot(origin.client);
-        if (origin.live) refetchFeatureStores(accountId);
-        else if (unconfirmedStart === accountId) void startRevalidation(accountId);
+        if (origin.live) {
+          if (opts?.deferSync) {
+            void waitForNotificationOpen().then(() => {
+              if (isCurrent()) refetchFeatureStores(accountId);
+            });
+          } else {
+            refetchFeatureStores(accountId);
+          }
+        } else if (unconfirmedStart === accountId) {
+          void startRevalidation(accountId);
+        }
         set({ isLoading: false });
         return;
       }
@@ -1327,6 +1342,49 @@ export const useAuthStore = create<AuthState>((set, get) => ({
           void startRevalidation(origin.accountId);
         }
       };
+
+      if (opts?.preferCache && !target.needsSignIn) {
+        let fromCache = false;
+        try {
+          fromCache = await jmapClient.loadAccountFromCache(accountId);
+        } catch (err) {
+          if (!isCurrent() || err instanceof SessionSupersededError) return;
+          fromCache = false;
+        }
+        if (!isCurrent()) return;
+        if (fromCache) {
+          accountStore.setActiveAccount(accountId);
+          followStoredServer(accountId);
+          set({
+            isAuthenticated: true,
+            isLoading: false,
+            hasRestoredSession: true,
+            error: null,
+            serverUrl: target.serverUrl,
+            username: target.username,
+            session: null,
+            accountId: jmapClient.accountId,
+            activeAccountId: accountId,
+            client: jmapClient,
+            reauth: null,
+          });
+          unconfirmedStart = accountId;
+          const runAfter = async () => {
+            if (opts.deferSync) await waitForNotificationOpen();
+            if (!isCurrent() || get().activeAccountId !== accountId) return;
+            await reloadFeatureStores();
+          };
+          const reads = runAfter();
+          unconfirmedStartReads = { accountId, promise: reads };
+          void (opts.deferSync ? waitForNotificationOpen() : Promise.resolve()).then(() => {
+            if (!isCurrent() || get().activeAccountId !== accountId || unconfirmedStart !== accountId) return;
+            void startRevalidation(accountId, reads);
+            void syncAccountDisplayName(accountId);
+          });
+          return;
+        }
+      }
+
       try {
         const ok = await jmapClient.loadAccount(accountId);
         if (!isCurrent()) return;
@@ -1382,8 +1440,16 @@ export const useAuthStore = create<AuthState>((set, get) => ({
         lastLoginAt: Date.now(),
       });
       applyConnectedState(set, session, target.serverUrl, target.username, accountId);
-      refetchFeatureStores(accountId);
-      void syncAccountDisplayName(accountId);
+      if (opts?.deferSync) {
+        void waitForNotificationOpen().then(() => {
+          if (!isCurrent() || get().activeAccountId !== accountId) return;
+          refetchFeatureStores(accountId);
+          void syncAccountDisplayName(accountId);
+        });
+      } else {
+        refetchFeatureStores(accountId);
+        void syncAccountDisplayName(accountId);
+      }
     } finally {
       if (pendingSwitch === mine) pendingSwitch = null;
       settle();
@@ -1421,12 +1487,18 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       // login screen - and the feature stores don't have their cached data
       // yet when refetchFeatureStores() checks currentMailboxId / loadedRange
       // at the end of this function.
-      await Promise.all([
-        waitForHydration(useAccountStore),
-        waitForHydration(useEmailStore),
-        waitForHydration(useCalendarStore),
-        waitForHydration(useContactsStore),
+      const accountHydration = waitForHydration(useAccountStore);
+      const emailHydration = waitForHydration(useEmailStore);
+      const calendarHydration = waitForHydration(useCalendarStore);
+      const contactsHydration = waitForHydration(useContactsStore);
+      const [, , initialTap] = await Promise.all([
+        accountHydration,
+        emailHydration,
+        peekInitialNotificationTap(),
       ]);
+      if (!initialTap) {
+        await Promise.all([calendarHydration, contactsHydration]);
+      }
       perfMark('restore-hydrated');
       const accountStore = useAccountStore.getState();
 
@@ -1449,11 +1521,16 @@ export const useAuthStore = create<AuthState>((set, get) => ({
         }
       }
 
-      const target = accountStore.getActiveAccount() ?? accountStore.getDefaultAccount();
+      const tapTarget = initialTap?.accountId
+        ? accountStore.getAccountById(initialTap.accountId)
+        : undefined;
+      const target = (tapTarget?.needsSignIn ? undefined : tapTarget) ?? accountStore.getActiveAccount() ?? accountStore.getDefaultAccount();
       if (!target) {
         set({ isLoading: false, hasRestoredSession: true });
         return false;
       }
+      const openingTap = initialTap && (!initialTap.accountId || initialTap.accountId === target.id) ? initialTap : null;
+      if (initialTap && !openingTap) await Promise.all([calendarHydration, contactsHydration]);
 
       // The organisation's idle or session limit ran out while the app was
       // closed: sign out instead of restoring (webmail 6e5d8faec).
@@ -1493,6 +1570,10 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       if (fromCache) {
         accountStore.setActiveAccount(target.id);
         followStoredServer(target.id);
+        if (openingTap) {
+          beginNotificationOpen();
+          prefetchNotificationMessage(openingTap);
+        }
         // The client serves the saved session, so the reads go out now. The
         // session here stays null until the server confirmed it: what waits
         // for a live one (push setup, the offline sync, the outbox) waits
@@ -1512,10 +1593,25 @@ export const useAuthStore = create<AuthState>((set, get) => ({
         });
         unconfirmedStart = target.id;
         perfMark('restore-done', { cached: true });
-        const reads = reloadFeatureStores();
-        unconfirmedStartReads = { accountId: target.id, promise: reads };
-        void startRevalidation(target.id, reads);
-        void syncAccountDisplayName(target.id);
+        if (openingTap) {
+          const reads = waitForNotificationOpen().then(async () => {
+            if (get().activeAccountId !== target.id || !jmapClient.isConnected) return;
+            await Promise.all([calendarHydration, contactsHydration]);
+            if (get().activeAccountId !== target.id || !jmapClient.isConnected) return;
+            await reloadFeatureStores();
+          });
+          unconfirmedStartReads = { accountId: target.id, promise: reads };
+          void waitForNotificationOpen().then(() => {
+            if (get().activeAccountId !== target.id || unconfirmedStart !== target.id) return;
+            void startRevalidation(target.id, reads);
+            void syncAccountDisplayName(target.id);
+          });
+        } else {
+          const reads = reloadFeatureStores();
+          unconfirmedStartReads = { accountId: target.id, promise: reads };
+          void startRevalidation(target.id, reads);
+          void syncAccountDisplayName(target.id);
+        }
         return true;
       }
 
@@ -1591,13 +1687,27 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       const session = jmapClient.currentSession!;
       followStoredServer(target.id);
       await checkServerChange(target.id, session);
+      if (openingTap) {
+        beginNotificationOpen();
+        prefetchNotificationMessage(openingTap);
+      }
       applyConnectedState(set, session, target.serverUrl, target.username, target.id);
       perfMark('restore-done');
-      // Refresh the cached mailbox list + current folder now that the session
-      // is live. Feature stores show persisted data immediately; this swaps
-      // in fresh data once the network round-trip completes.
-      refetchFeatureStores(target.id);
-      void syncAccountDisplayName(target.id);
+      if (openingTap) {
+        void waitForNotificationOpen().then(async () => {
+          if (get().activeAccountId !== target.id || !jmapClient.isConnected) return;
+          await Promise.all([calendarHydration, contactsHydration]);
+          if (get().activeAccountId !== target.id || !jmapClient.isConnected) return;
+          refetchFeatureStores(target.id);
+          void syncAccountDisplayName(target.id);
+        });
+      } else {
+        // Refresh the cached mailbox list + current folder now that the session
+        // is live. Feature stores show persisted data immediately; this swaps
+        // in fresh data once the network round-trip completes.
+        refetchFeatureStores(target.id);
+        void syncAccountDisplayName(target.id);
+      }
       return true;
     } catch {
       set({ isLoading: false, hasRestoredSession: true });

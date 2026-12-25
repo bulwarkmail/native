@@ -1,7 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { NativeModules } from 'react-native';
 import * as Notifications from 'expo-notifications';
-import { jmapClient, type StoredCredentials } from '../api/jmap-client';
+import { jmapClient, possibleCredentialsKeys, storedCredentialsKey, type StoredCredentials } from '../api/jmap-client';
 import { CAPABILITIES } from '../api/types';
 import type { Email, JMAPMethodCall, JMAPSession, Mailbox } from '../api/types';
 import { detectDeviceLocale, isSupportedLocale, translate, type LocaleCode } from '../i18n';
@@ -28,6 +28,12 @@ import { shownName } from './bidi';
 import { singleLine, subjectLine } from './single-line';
 import { cleanPreview } from './preview-text';
 import { makeKeyedLane } from './lane';
+import {
+  PUSHED_BODY_PROPERTIES,
+  PUSHED_BODY_VALUE_BYTES,
+  clearPushedBodies,
+  savePushedBody,
+} from './pushed-body';
 import { isMailboxMuted, normalizeNotificationMutes } from './notification-mutes';
 import {
   lastNotifiedKey,
@@ -124,6 +130,9 @@ interface ShowNotificationOptions {
   emailId: string;
   threadId: string;
   subject?: string;
+  senderName?: string;
+  senderEmail?: string;
+  receivedAt?: string;
   // Left out for a notification that names no login (showPlainNotification).
   accountId?: string;
   // The JMAP account the message lives in - a group or shared mailbox's
@@ -432,6 +441,14 @@ function methodResult(
   return body ?? {};
 }
 
+const PUSHED_BODY_BATCH = 5;
+const PUSHED_BODY_ARGS = {
+  properties: PUSHED_BODY_PROPERTIES,
+  fetchTextBodyValues: true,
+  fetchHTMLBodyValues: true,
+  maxBodyValueBytes: PUSHED_BODY_VALUE_BYTES,
+};
+
 async function jmapPost(
   session: DetachedSession,
   methodCalls: JMAPMethodCall[],
@@ -653,7 +670,10 @@ async function notifyForPush(accountId: string, session: DetachedSession, payloa
   // The login's organisation wants notifications that say only that there
   // is new mail: sender, subject and preview are not even fetched.
   const withoutContent = await pushWithoutContentFor(accountId, session.accounts, session.jmapAccountId, session.username);
-  if (withoutContent) await clearShownMessageNotifications(alreadyNotified);
+  if (withoutContent) {
+    await clearShownMessageNotifications(alreadyNotified);
+    await clearPushedBodies(possibleCredentialsKeys(accountId));
+  }
   const properties = withoutContent ? CONTENT_FREE_EMAIL_PROPERTIES : EMAIL_PROPERTIES;
   let candidates: Email[];
   let hasTrash = false;
@@ -720,6 +740,8 @@ async function notifyForPush(accountId: string, session: DetachedSession, payloa
 
   // Bounded body fetch for fresh messages whose subject/preview had no code (non-fatal).
   const bodyCodes = new Map<string, string>();
+  const saved = new Set<string>();
+  const bodySource = { owner: storedCredentialsKey(accountId), jmapAccountId: emailAccountId };
   if (showVerificationCodes) {
     const needBodyIds = unmuted
       .filter((email) => !notificationCode(email, true) && isFreshForVerificationCode(email.receivedAt))
@@ -732,15 +754,14 @@ async function notifyForPush(accountId: string, session: DetachedSession, payloa
           {
             accountId: emailAccountId,
             ids: needBodyIds,
-            properties: ['id', 'textBody', 'htmlBody', 'bodyValues'],
-            fetchTextBodyValues: true,
-            fetchHTMLBodyValues: true,
-            maxBodyValueBytes: 65_536,
+            ...PUSHED_BODY_ARGS,
           },
           'b0',
         ]]);
         const list = (bodyRes.find(([name, , id]) => name === 'Email/get' && id === 'b0')?.[1]?.list as Email[] | undefined) ?? [];
         for (const item of list) {
+          saved.add(item.id);
+          await savePushedBody(bodySource, item);
           const text = verificationCodeBodyText(item);
           if (!text) continue;
           const orig = unmuted.find((e) => e.id === item.id);
@@ -782,6 +803,9 @@ async function notifyForPush(accountId: string, session: DetachedSession, payloa
       emailId: email.id,
       threadId: email.threadId,
       subject: email.subject ?? undefined,
+      senderName: name || undefined,
+      senderEmail: address || undefined,
+      receivedAt: email.receivedAt ?? undefined,
       accountId,
       jmapAccountId: emailAccountId,
       mailboxIds: Object.keys(email.mailboxIds ?? {}),
@@ -800,6 +824,18 @@ async function notifyForPush(accountId: string, session: DetachedSession, payloa
         }
         : {}),
     });
+  }
+
+  const unsaved = unmuted.filter((email) => !saved.has(email.id)).slice(-PUSHED_BODY_BATCH).map((email) => email.id);
+  if (unsaved.length === 0) return;
+  try {
+    const responses = await jmapPost(session, [
+      ['Email/get', { accountId: emailAccountId, ids: unsaved, ...PUSHED_BODY_ARGS }, 'b1'],
+    ]);
+    const list = (methodResult(responses, 'Email/get').list as Email[] | undefined) ?? [];
+    for (const item of list) await savePushedBody(bodySource, item);
+  } catch {
+    return;
   }
 }
 

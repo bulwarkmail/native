@@ -51,6 +51,13 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         "UIApplicationLaunchOptionsUserActivityKey": activity,
       ] as [String: Any]
     }
+    if let response = connectionOptions.notificationResponse {
+      UNUserNotificationCenter.current().delegate?.userNotificationCenter?(
+        UNUserNotificationCenter.current(),
+        didReceive: response,
+        withCompletionHandler: {}
+      )
+    }
     factory.startReactNative(
       withModuleName: "main",
       in: window,
@@ -96,7 +103,10 @@ function moveStartToSceneDelegate(contents) {
       throw new Error(`ios-scene-lifecycle: AppDelegate.swift has no ${what}; the Expo template changed`);
     }
   }
-  return contents
+  const withImport = /^import UserNotifications\b/m.test(contents)
+    ? contents
+    : `import UserNotifications\n${contents}`;
+  return withImport
     .replace(WINDOW_RE, '    // The window and React Native start in SceneDelegate (plugins/ios-scene-lifecycle).\n    self.launchOptions = launchOptions\n')
     .replace(START_RE, '')
     .replace(WINDOW_PROPERTY, `${WINDOW_PROPERTY}  var launchOptions: [UIApplication.LaunchOptionsKey: Any]?\n`)

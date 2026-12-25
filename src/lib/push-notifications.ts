@@ -12,8 +12,9 @@ import { loadedMailboxes } from './mailbox-source';
 import { jmapClient, JMAPClient } from '../api/jmap-client';
 import { isJMAPSetError, JMAPMethodError, requireMethodResult } from '../api/jmap-result';
 import { CAPABILITIES } from '../api/types';
-import type { EmailPushConfig, JMAPAccountInfo, JMAPSession, Mailbox, PushSubscription } from '../api/types';
+import type { Email, EmailPushConfig, JMAPAccountInfo, JMAPSession, Mailbox, PushSubscription } from '../api/types';
 import { generateAccountId } from './account-utils';
+import { clearPushedBodies, type PushedBodySource } from './pushed-body';
 import {
   EMPTY_NOTIFICATION_MUTES,
   isAccountMuted,
@@ -32,7 +33,7 @@ import {
 import { CALENDAR_AUTHORITY, CONTACTS_AUTHORITY, type Authority } from '../device-sync/types';
 import * as Clipboard from 'expo-clipboard';
 import * as Notifications from 'expo-notifications';
-import { storedCredentialsKey } from '../api/jmap-client';
+import { possibleCredentialsKeys, storedCredentialsKey } from '../api/jmap-client';
 import { apnsEnvironment, removeIosPushAccount, writeIosPushAccount } from './ios-push-shared';
 import { readArchiveEnabledFor } from './archive-gate';
 import { policySubjectFromSession, pushRuleEmails, pushWithoutContent, sanitizePolicy } from './org-policy';
@@ -1254,6 +1255,7 @@ export async function shareAccountWithExtension(
     }
     if (!apiUrl) return;
     const withoutContent = await pushWithoutContentFor(accountId, session?.accounts, jmapAccountId, session?.username);
+    if (withoutContent) await clearPushedBodies(possibleCredentialsKeys(accountId));
     await writeIosPushAccount(jmapAccountId, {
       credentialsKey: await storedCredentialsKey(accountId),
       apiUrl,
@@ -1274,6 +1276,7 @@ export async function shareAccountWithExtension(
       return;
     }
     if (await pushWithoutContentFor(accountId, session?.accounts, jmapAccountId, session?.username)) {
+      await clearPushedBodies(possibleCredentialsKeys(accountId));
       native?.removePushAccount?.(jmapAccountId);
       return;
     }
@@ -2020,6 +2023,7 @@ async function clearAccountPushKeys(accountId: string): Promise<void> {
  * Without that module (iOS) nothing posts through it, and they go here.
  */
 async function forgetNotifiedIds(accountId: string): Promise<void> {
+  await clearPushedBodies(possibleCredentialsKeys(accountId));
   const native = (NativeModules as Record<string, unknown>).BulwarkFcm as {
     forgetNotifiedIds?: (id: string) => Promise<void>;
   } | undefined;
@@ -2621,6 +2625,10 @@ export interface NotificationTapPayload {
   emailId: string;
   threadId: string;
   subject?: string;
+  senderName?: string;
+  senderEmail?: string;
+  preview?: string;
+  receivedAt?: string;
   // Identifies which logged-in account the notification was generated for.
   // Optional for back-compat: older notifications already on the system tray
   // won't carry this and will fall back to the active account on tap.
@@ -2630,6 +2638,27 @@ export interface NotificationTapPayload {
   jmapAccountId?: string;
   // Notification action tapped (e.g. 'reply' to jump straight to Compose)
   action?: 'reply';
+}
+
+export function seedEmailFromNotificationTap(
+  payload: NotificationTapPayload,
+): Pick<Email, 'id' | 'threadId'> & Partial<Email> {
+  const from = payload.senderName || payload.senderEmail
+    ? [{ ...(payload.senderName ? { name: payload.senderName } : {}), email: payload.senderEmail ?? '' }]
+    : undefined;
+  return {
+    id: payload.emailId,
+    threadId: payload.threadId,
+    ...(payload.subject !== undefined ? { subject: payload.subject } : {}),
+    ...(from ? { from } : {}),
+    ...(payload.preview !== undefined ? { preview: payload.preview } : {}),
+    ...(payload.receivedAt ? { receivedAt: payload.receivedAt } : {}),
+  };
+}
+
+export function pushedBodySource(payload: NotificationTapPayload): PushedBodySource | undefined {
+  if (!payload.accountId || !payload.jmapAccountId) return undefined;
+  return { owner: storedCredentialsKey(payload.accountId), jmapAccountId: payload.jmapAccountId };
 }
 
 /**
@@ -2649,6 +2678,8 @@ export function notificationTapJmapAccountId(payload: NotificationTapPayload): s
   return payload.jmapAccountId === primary ? undefined : payload.jmapAccountId;
 }
 
+let lastHandledIosResponseId: string | null = null;
+
 // Returns - and clears - any pending "notification tap" that launched the app
 // before JS was ready to handle it. Subsequent taps while running are delivered
 // via addNotificationTapListener.
@@ -2659,9 +2690,17 @@ export async function getInitialNotificationTap(): Promise<NotificationTapPayloa
     const handledKey = 'push:lastHandledResponse:v1';
     const id = response.notification.request.identifier;
     // The last response survives app restarts; open it once.
-    if ((await AsyncStorage.getItem(handledKey)) === id) return null;
-    const payload = await iosTapPayload(response.notification.request.content.data);
-    if (payload) await AsyncStorage.setItem(handledKey, id);
+    if (lastHandledIosResponseId === id) return null;
+    const [handled, byLocal] = await Promise.all([
+      AsyncStorage.getItem(handledKey).catch(() => null),
+      readPushJmapAccountIds().catch(() => ({} as Record<string, string>)),
+    ]);
+    if (handled === id) return null;
+    const payload = await iosTapPayload(response.notification.request.content.data, byLocal);
+    if (payload) {
+      lastHandledIosResponseId = id;
+      void AsyncStorage.setItem(handledKey, id).catch(() => undefined);
+    }
     return payload;
   }
   if (Platform.OS !== 'android') return null;
@@ -2698,9 +2737,11 @@ export function addNotificationTapListener(
       }
       if (response.actionIdentifier !== Notifications.DEFAULT_ACTION_IDENTIFIER) return;
       const id = response.notification.request.identifier;
+      if (lastHandledIosResponseId === id) return;
       void iosTapPayload(response.notification.request.content.data).then((payload) => {
-        if (!payload) return;
-        void AsyncStorage.setItem('push:lastHandledResponse:v1', id);
+        if (!payload || lastHandledIosResponseId === id) return;
+        lastHandledIosResponseId = id;
+        void AsyncStorage.setItem('push:lastHandledResponse:v1', id).catch(() => undefined);
         listener(payload);
       });
     });
@@ -2719,7 +2760,10 @@ export function addNotificationTapListener(
  * the message (and thread) it showed. Calendar reminders and other local
  * notifications carry no `kind` and are left to their own handlers.
  */
-export async function iosTapPayload(data: unknown): Promise<NotificationTapPayload | null> {
+export async function iosTapPayload(
+  data: unknown,
+  preloadedJmapAccountIds?: Record<string, string>,
+): Promise<NotificationTapPayload | null> {
   if (!data || typeof data !== 'object') return null;
   const d = data as Record<string, unknown>;
   if (d.kind !== 'jmap-email-push' && d.kind !== 'jmap-state-change') return null;
@@ -2734,7 +2778,7 @@ export async function iosTapPayload(data: unknown): Promise<NotificationTapPaylo
   // message on a guess. A single login has to fit the label too: the push
   // may be for another login's group account, whose id comes from the same
   // short pool.
-  const byLocal = await readPushJmapAccountIds();
+  const byLocal = preloadedJmapAccountIds ?? await readPushJmapAccountIds();
   let candidates = Object.keys(byLocal).filter((local) => byLocal[local] === jmapAccountId);
   const label = typeof d.accountLabel === 'string' ? d.accountLabel : '';
   if (candidates.length > 1 || (label && candidates.length === 1)) {
@@ -2742,9 +2786,20 @@ export async function iosTapPayload(data: unknown): Promise<NotificationTapPaylo
     if (candidates.length !== 1) return null;
   }
   const accountId = candidates[0];
+  const nonEmpty = (v: unknown) => (typeof v === 'string' && v.trim() ? v.trim() : undefined);
+  const subject = nonEmpty(d.subject);
+  const senderName = nonEmpty(d.senderName);
+  const senderEmail = nonEmpty(d.senderEmail);
+  const preview = nonEmpty(d.preview);
+  const receivedAt = nonEmpty(d.receivedAt);
   return {
     emailId,
     threadId: typeof d.threadId === 'string' ? d.threadId : '',
+    ...(subject ? { subject } : {}),
+    ...(senderName ? { senderName } : {}),
+    ...(senderEmail ? { senderEmail } : {}),
+    ...(preview ? { preview } : {}),
+    ...(receivedAt ? { receivedAt } : {}),
     accountId,
     jmapAccountId: jmapAccountId || undefined,
   };

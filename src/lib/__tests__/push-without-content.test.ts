@@ -8,6 +8,8 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
 vi.mock('../../api/jmap-client', () => ({
+  storedCredentialsKey: async (id: string) => `jmap_credentials__${id}`,
+  possibleCredentialsKeys: (id: string) => [`jmap_credentials__${id}`],
   jmapClient: {
     accountId: 'jmap-primary',
     getStoredCredentials: vi.fn(async () => null),

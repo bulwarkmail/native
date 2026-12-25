@@ -21,6 +21,7 @@ import { sanitizeDisplayName } from '../lib/rfc5322-mailbox';
 import { generateMessageId, isThreadingMessageId, stripMessageIdBrackets } from '../lib/email-threading';
 import { buildMdnMessage, type MdnOptions } from '../lib/mdn';
 import { hasTruncatedDisplayedBody } from '../lib/email-body';
+import type { RequestPriority } from './request-slots';
 import { withInlineBodyParts } from '../lib/email-inline-parts';
 import { stalwartStateWentBack } from './stalwart-state';
 import { isTransientNetworkError } from '../lib/network-error';
@@ -1186,9 +1187,11 @@ export async function getFullEmail(id: string, accountIdOverride?: string): Prom
   // `accountIdOverride` lets the unified inbox open a message that lives under
   // a group/shared account in the same session instead of the user's own.
   const accountId = accountIdOverride ?? jmapClient.accountId;
-  const res = await jmapClient.request([
-    ['Email/get', { accountId, ids: [id], ...FULL_BODY_ARGS }, '0'],
-  ]);
+  const res = await jmapClient.request(
+    [['Email/get', { accountId, ids: [id], ...FULL_BODY_ARGS }, '0']],
+    undefined,
+    { priority: 'high' },
+  );
   const body = requireMethodResult(res, '0', 'Email/get');
   const fetched = (body.list as Email[] | undefined)?.[0];
   if (!fetched) throw new Error(`Email ${id} not found`);
@@ -1219,14 +1222,17 @@ export interface EmailGetResult<T> {
 export async function getFullEmailsWithState(
   ids: string[],
   accountIdOverride?: string,
+  priority: RequestPriority = 'normal',
 ): Promise<EmailGetResult<Email>> {
   if (ids.length === 0) return { list: [], notFound: [] };
   const accountId = accountIdOverride ?? jmapClient.accountId;
   const out: EmailGetResult<Email> = { list: [], notFound: [] };
   for (const slice of batched(ids, maxInGet())) {
-    const res = await jmapClient.request([
-      ['Email/get', { accountId, ids: slice, ...FULL_BODY_ARGS }, '0'],
-    ]);
+    const res = await jmapClient.request(
+      [['Email/get', { accountId, ids: slice, ...FULL_BODY_ARGS }, '0']],
+      undefined,
+      { priority },
+    );
     const body = requireMethodResult(res, '0', 'Email/get');
     out.list.push(...((body.list as Email[]) ?? []).map(withInlineBodyParts));
     out.notFound.push(...((body.notFound as string[] | undefined) ?? []));
@@ -1246,14 +1252,17 @@ export type EmailFlags = Pick<Email, 'id' | 'keywords' | 'mailboxIds'>;
 export async function getEmailFlags(
   ids: string[],
   accountIdOverride?: string,
+  priority: RequestPriority = 'normal',
 ): Promise<EmailGetResult<EmailFlags>> {
   if (ids.length === 0) return { list: [], notFound: [] };
   const accountId = accountIdOverride ?? jmapClient.accountId;
   const out: EmailGetResult<EmailFlags> = { list: [], notFound: [] };
   for (const slice of batched(ids, maxInGet())) {
-    const res = await jmapClient.request([
-      ['Email/get', { accountId, ids: slice, properties: ['id', 'keywords', 'mailboxIds'] }, '0'],
-    ]);
+    const res = await jmapClient.request(
+      [['Email/get', { accountId, ids: slice, properties: ['id', 'keywords', 'mailboxIds'] }, '0']],
+      undefined,
+      { priority },
+    );
     const body = requireMethodResult(res, '0', 'Email/get');
     out.list.push(...((body.list as EmailFlags[]) ?? []));
     out.notFound.push(...((body.notFound as string[] | undefined) ?? []));
@@ -1280,17 +1289,22 @@ export interface ThreadHeaders {
 export async function getThreadsHeaders(
   threadIds: string[],
   accountIdOverride?: string,
+  priority: RequestPriority = 'normal',
 ): Promise<{ threads: Record<string, ThreadHeaders>; notFound: string[]; state?: string }> {
   const accountId = accountIdOverride ?? jmapClient.accountId;
   const ids = Array.from(new Set(threadIds));
-  const res = await jmapClient.request([
-    ['Thread/get', { accountId, ids }, '0'],
-    ['Email/get', {
-      accountId,
-      '#ids': { resultOf: '0', name: 'Thread/get', path: '/list/*/emailIds' },
-      properties: THREAD_HEADER_PROPERTIES,
-    }, '1'],
-  ]);
+  const res = await jmapClient.request(
+    [
+      ['Thread/get', { accountId, ids }, '0'],
+      ['Email/get', {
+        accountId,
+        '#ids': { resultOf: '0', name: 'Thread/get', path: '/list/*/emailIds' },
+        properties: THREAD_HEADER_PROPERTIES,
+      }, '1'],
+    ],
+    undefined,
+    { priority },
+  );
   const found = (requireMethodResult(res, '0', 'Thread/get').list as Thread[] | undefined) ?? [];
   const body = requireMethodResult(res, '1', 'Email/get');
   const byId = new Map(((body.list as Email[]) ?? []).map((e) => [e.id, e]));

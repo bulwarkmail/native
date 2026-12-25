@@ -91,6 +91,7 @@ object BulwarkNativePushFetcher {
     private const val ACTION_BUDGET_MS = 15_000L
     /** Sender icons are fetched only with this much of the budget left (3 s connect + 3 s read). */
     const val FAVICON_MIN_LEFT_MS = 6_000L
+    const val BODY_MIN_LEFT_MS = 2_000L
 
     // The cookie store of the app's own requests, set up as React Native's
     // networking module does: an authenticating proxy in front of the server
@@ -419,20 +420,15 @@ object BulwarkNativePushFetcher {
 
     /** Bounded Email/get body fetch for fresh messages whose subject and preview had no code. */
     fun buildJmapBodyFetchRequest(jmapAccountId: String, emailIds: List<String>): JSONObject {
-        val idsJson = JSONArray().apply { emailIds.take(5).forEach { put(it) } }
-        val props = JSONArray().apply {
-            put("id")
-            put("textBody")
-            put("htmlBody")
-            put("bodyValues")
-        }
+        val idsJson = JSONArray().apply { emailIds.take(PushedBody.BATCH).forEach { put(it) } }
+        val props = JSONArray(PushedBody.PROPERTIES)
         val args = JSONObject().apply {
             put("accountId", jmapAccountId)
             put("ids", idsJson)
             put("properties", props)
             put("fetchTextBodyValues", true)
             put("fetchHTMLBodyValues", true)
-            put("maxBodyValueBytes", 65_536)
+            put("maxBodyValueBytes", PushedBody.VALUE_BYTES)
         }
         return JSONObject().apply {
             put("using", JSONArray().apply {
@@ -1112,6 +1108,17 @@ object BulwarkNativePushFetcher {
         }
     }
 
+    private fun savePushedBodies(
+        context: Context,
+        responseBody: String,
+        credentialsKey: String,
+        jmapAccountId: String,
+    ): Set<String> {
+        val items = PushedBody.items(responseBody, credentialsKey, jmapAccountId)
+        writeAsyncStorageItems(context, items.values.toList())
+        return items.keys
+    }
+
     private fun readNotifiedIds(context: Context, localAccountId: String): List<String> {
         val rawRing = readAsyncStorageItem(context, notifiedIdsKeyFor(localAccountId))
         val legacySingle = if (rawRing.isNullOrBlank()) {
@@ -1504,6 +1511,7 @@ object BulwarkNativePushFetcher {
                     } else {
                         emptyList()
                     }
+                    val savedBodies = mutableSetOf<String>()
                     val bodyCodes: Map<String, String> = if (needBodyIds.isNotEmpty()) {
                         try {
                             val bodyResp = executeAuthenticatedJmapPost(
@@ -1514,6 +1522,7 @@ object BulwarkNativePushFetcher {
                                 bodyJson = buildJmapBodyFetchRequest(jmapAccountId, needBodyIds),
                                 deadlineMs = deadlineMs,
                             )
+                            if (bodyResp != null) savedBodies += savePushedBodies(context, bodyResp, credentialsKey, jmapAccountId)
                             val texts = if (bodyResp != null) parseJmapBodyTexts(bodyResp) else emptyMap()
                             unmutedEmails.mapNotNull { em ->
                                 val txt = texts[em.id] ?: return@mapNotNull null
@@ -1570,6 +1579,9 @@ object BulwarkNativePushFetcher {
                             copyCode = (email.verificationCode ?: bodyCodes[email.id])?.takeIf { codesShown }?.let {
                                 NotificationCopyCode(it, strings.copyCode.replace("{code}", it), strings.codeCopied)
                             },
+                            senderName = email.senderName.ifBlank { null },
+                            senderEmail = email.senderEmail.ifBlank { null },
+                            receivedAt = email.receivedAtEpochMs.takeIf { it > 0L }?.let { Instant.ofEpochMilli(it).toString() },
                         )
                         if (shown) posted++
                     }
@@ -1577,6 +1589,22 @@ object BulwarkNativePushFetcher {
                     // Each notification posted recorded its id in the shared ring
                     // (postNotificationNatively); one already posted by another push was skipped.
                     Log.i(TAG, "Native push: successfully posted $posted notification(s)")
+
+                    val unsaved = unmutedEmails.map { it.id }.filterNot { it in savedBodies }.takeLast(PushedBody.BATCH)
+                    if (unsaved.isNotEmpty() && deadlineMs - System.currentTimeMillis() >= BODY_MIN_LEFT_MS) {
+                        try {
+                            executeAuthenticatedJmapPost(
+                                context = context,
+                                apiUrl = apiUrl,
+                                credentialsKey = credentialsKey,
+                                creds = readCredentialsFromSecureStore(context, credentialsKey) ?: creds,
+                                bodyJson = buildJmapBodyFetchRequest(jmapAccountId, unsaved),
+                                deadlineMs = deadlineMs,
+                            )?.let { savePushedBodies(context, it, credentialsKey, jmapAccountId) }
+                        } catch (e: Exception) {
+                            Log.w(TAG, "Message prefetch failed (non-fatal): ${e.message}")
+                        }
+                    }
                     return true
                 }
             }

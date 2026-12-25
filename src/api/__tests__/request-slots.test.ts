@@ -93,4 +93,24 @@ describe('RequestSlots', () => {
     await Promise.all(runs);
     expect(slots.running).toBe(0);
   });
+
+  it('runs high-priority waiters ahead of normal waiters while keeping FIFO per priority', async () => {
+    const slots = new RequestSlots(() => 1);
+    const first = deferred();
+    const order: string[] = [];
+
+    const a = slots.run(async () => { order.push('active'); await first.promise; });
+    const n1 = slots.run(async () => { order.push('normal-1'); }, 'normal');
+    const n2 = slots.run(async () => { order.push('normal-2'); }, 'normal');
+    const h1 = slots.run(async () => { order.push('high-1'); }, 'high');
+    const h2 = slots.run(async () => { order.push('high-2'); }, 'high');
+
+    await tick();
+    expect(order).toEqual(['active']);
+    first.resolve();
+    await Promise.all([a, n1, n2, h1, h2]);
+
+    expect(order).toEqual(['active', 'high-1', 'high-2', 'normal-1', 'normal-2']);
+    expect(slots.running).toBe(0);
+  });
 });

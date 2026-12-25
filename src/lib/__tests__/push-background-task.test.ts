@@ -1,6 +1,8 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
 vi.mock('../../api/jmap-client', () => ({
+  storedCredentialsKey: async (id: string) => `jmap_credentials__${id}`,
+  possibleCredentialsKeys: (id: string) => [`jmap_credentials__${id}`],
   jmapClient: {
     accountId: 'jmap-primary',
     getStoredCredentials: vi.fn(async () => null),
@@ -26,6 +28,7 @@ import {
 } from '../push-background-task';
 import type { Email } from '../../api/types';
 import { showNotificationOnce } from './native-notified-ids';
+import { takePushedBody } from '../pushed-body';
 
 describe('parseRelayPushData', () => {
   it('decodes the relay FCM data payload (all values are strings)', () => {
@@ -269,6 +272,45 @@ describe('pushBackgroundTask notifications', () => {
     await pushBackgroundTask({ kind: 'jmap-email-push', accountLabel: 'alice', accountId: 'jmap-primary', emailIds: '["m1"]' });
 
     expect(showNotification).toHaveBeenCalledWith(expect.objectContaining({ emailId: 'm1', deleteNeedsUnlock: needsUnlock }));
+  });
+
+  it('keeps the message on the device after notifying it, so the tap needs no download', async () => {
+    const bodies = { textBody: [], htmlBody: [{ partId: '1', type: 'text/html' }], bodyValues: { 1: { value: '<p>Hi there</p>' } } };
+    const order: string[] = [];
+    showNotification.mockImplementationOnce(async (options) => { order.push('shown'); return showNotificationOnce(options); });
+    (secureFetch as ReturnType<typeof vi.fn>).mockImplementation(async (url: string, init?: { body?: string }) => {
+      if (url.endsWith('/.well-known/jmap')) {
+        return {
+          ok: true,
+          json: async () => ({
+            apiUrl: 'https://mail.example.com/jmap/',
+            primaryAccounts: { 'urn:ietf:params:jmap:mail': 'jmap-primary' },
+            accounts: { 'jmap-primary': {} },
+          }),
+        };
+      }
+      const calls = JSON.parse(init?.body ?? '{}').methodCalls as Array<[string, Record<string, unknown>, string]>;
+      return {
+        ok: true,
+        json: async () => ({
+          methodResponses: calls.map(([name, args, id]) => {
+            if (name !== 'Email/get') return [name, { list: [] }, id];
+            if (args.fetchHTMLBodyValues) order.push('body');
+            return [name, { list: [{
+              id: 'm1', threadId: 't1', keywords: {}, mailboxIds: { in: true }, receivedAt: '2026-09-01T10:00:00Z',
+              subject: 'Hi', from: [{ email: 'bob@example.com' }],
+              ...(args.fetchHTMLBodyValues ? bodies : {}),
+            }] }, id];
+          }),
+        }),
+      };
+    });
+
+    await pushBackgroundTask({ kind: 'jmap-email-push', accountLabel: 'alice', accountId: 'jmap-primary', emailIds: '["m1"]' });
+
+    expect(order).toEqual(['shown', 'body']);
+    const kept = await takePushedBody({ owner: `jmap_credentials__${LOCAL}`, jmapAccountId: 'jmap-primary' }, 'm1');
+    expect(kept?.bodyValues?.[1]?.value).toBe('<p>Hi there</p>');
   });
 
   it('shows a generic notification when the lookup fails, not none (#1041)', async () => {
@@ -1005,14 +1047,14 @@ describe('pushBackgroundTask keeps the push subscription alive', () => {
     await recorded(2 * DAY);
     await push();
     expect(showNotification).toHaveBeenCalled();
-    expect(server.calls).toEqual(['Email/get', 'Mailbox/get', 'PushSubscription/get', 'PushSubscription/set', 'PushSubscription/get']);
+    expect(server.calls).toEqual(['Email/get', 'Mailbox/get', 'Email/get', 'PushSubscription/get', 'PushSubscription/set', 'PushSubscription/get']);
     expect(await AsyncStorage.getItem(`push:subscriptionExpires:v1:${LOCAL}`)).toBe(server.expires);
 
     // Recorded now: the next pushes leave it alone for a day.
     server.calls = [];
     await AsyncStorage.multiRemove([`push:notifiedIds:v1:${LOCAL}`, `push:lastNotifiedEmailId:v2:${LOCAL}`]);
     await push();
-    expect(server.calls).toEqual(['Email/get', 'Mailbox/get']);
+    expect(server.calls).toEqual(['Email/get', 'Mailbox/get', 'Email/get']);
   });
 
   it('extends it also when the push brings nothing new to show', async () => {
@@ -1033,7 +1075,7 @@ describe('pushBackgroundTask keeps the push subscription alive', () => {
       await AsyncStorage.multiRemove([`push:notifiedIds:v1:${LOCAL}`, `push:lastNotifiedEmailId:v2:${LOCAL}`]);
       await setup();
       await push();
-      expect(server.calls).toEqual(['Email/get', 'Mailbox/get', 'PushSubscription/get', 'PushSubscription/set', 'PushSubscription/get']);
+      expect(server.calls).toEqual(['Email/get', 'Mailbox/get', 'Email/get', 'PushSubscription/get', 'PushSubscription/set', 'PushSubscription/get']);
       expect(await AsyncStorage.getItem(`push:subscriptionExpires:v1:${LOCAL}`)).toBe(server.expires);
 
       // The server's copy has a week left: recorded, not written.
@@ -1042,7 +1084,7 @@ describe('pushBackgroundTask keeps the push subscription alive', () => {
       await AsyncStorage.multiRemove([`push:notifiedIds:v1:${LOCAL}`, `push:lastNotifiedEmailId:v2:${LOCAL}`]);
       await setup();
       await push();
-      expect(server.calls).toEqual(['Email/get', 'Mailbox/get', 'PushSubscription/get']);
+      expect(server.calls).toEqual(['Email/get', 'Mailbox/get', 'Email/get', 'PushSubscription/get']);
       expect(await AsyncStorage.getItem(`push:subscriptionExpires:v1:${LOCAL}`)).toBe(serverExpires);
     }
   });
@@ -1060,7 +1102,7 @@ describe('pushBackgroundTask keeps the push subscription alive', () => {
       await AsyncStorage.removeItem(`push:optedOut:v1:${LOCAL}`);
       await setup();
       await push();
-      expect(server.calls).toEqual(['Email/get', 'Mailbox/get']);
+      expect(server.calls).toEqual(['Email/get', 'Mailbox/get', 'Email/get']);
     }
   });
 
@@ -1068,7 +1110,7 @@ describe('pushBackgroundTask keeps the push subscription alive', () => {
     await recorded(2 * DAY);
     server.deviceClientId = 'dcid-someone-else';
     await push();
-    expect(server.calls).toEqual(['Email/get', 'Mailbox/get', 'PushSubscription/get']);
+    expect(server.calls).toEqual(['Email/get', 'Mailbox/get', 'Email/get', 'PushSubscription/get']);
   });
 
   it('still notifies when the server cannot be asked about the subscription', async () => {
@@ -1240,7 +1282,7 @@ describe('pushBackgroundTask DND, mutes and body-code fallback', () => {
         json: async () => ({
           methodResponses: reqCalls.map(([name, args, id]) => {
             if (name === 'Email/get' && id === 'b0') {
-              expect(args.maxBodyValueBytes).toBe(65_536);
+              expect(args.maxBodyValueBytes).toBe(200_000);
               return [name, {
                 list: [{
                   id: 'm1',

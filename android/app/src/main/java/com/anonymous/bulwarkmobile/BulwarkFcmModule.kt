@@ -94,6 +94,9 @@ class BulwarkFcmModule(reactContext: ReactApplicationContext)
         val emailId = options.getString("emailId")
         val threadId = options.getString("threadId")
         val subject = options.takeIf { it.hasKey("subject") }?.getString("subject")
+        val senderName = options.takeIf { it.hasKey("senderName") }?.getString("senderName")
+        val senderEmail = options.takeIf { it.hasKey("senderEmail") }?.getString("senderEmail")
+        val receivedAt = options.takeIf { it.hasKey("receivedAt") }?.getString("receivedAt")
         val accountId = options.takeIf { it.hasKey("accountId") }?.getString("accountId")
         val jmapAccountId = options.takeIf { it.hasKey("jmapAccountId") }?.getString("jmapAccountId")
         val mailboxIds = options.takeIf { it.hasKey("mailboxIds") }?.getArray("mailboxIds")
@@ -149,6 +152,9 @@ class BulwarkFcmModule(reactContext: ReactApplicationContext)
                         emailId, threadId, subject, accountId, jmapAccountId, mailboxIds, groupKey,
                         groupTitle, markReadLabel, deleteLabel, replyLabel, deleteNeedsUnlock,
                         archiveLabel, copyCode,
+                        if (withoutContent) null else senderName,
+                        if (withoutContent) null else senderEmail,
+                        if (withoutContent) null else receivedAt,
                     )
                     if (groupKey != null) {
                         postGroupSummary(reactApplicationContext, groupKey, groupTitle, bgColorHex, accountId, withoutContent)
@@ -221,6 +227,9 @@ class BulwarkFcmModule(reactContext: ReactApplicationContext)
         deleteNeedsUnlock: Boolean,
         archiveLabel: String?,
         copyCode: NotificationCopyCode?,
+        senderName: String? = null,
+        senderEmail: String? = null,
+        receivedAt: String? = null,
     ) {
         val intent = Intent(ctx, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
@@ -228,6 +237,10 @@ class BulwarkFcmModule(reactContext: ReactApplicationContext)
             if (emailId != null) putExtra(NotificationTapStore.EXTRA_EMAIL_ID, emailId)
             if (threadId != null) putExtra(NotificationTapStore.EXTRA_THREAD_ID, threadId)
             if (subject != null) putExtra(NotificationTapStore.EXTRA_SUBJECT, subject)
+            if (senderName != null) putExtra(NotificationTapStore.EXTRA_SENDER_NAME, senderName)
+            if (senderEmail != null) putExtra(NotificationTapStore.EXTRA_SENDER_EMAIL, senderEmail)
+            if (preview != null) putExtra(NotificationTapStore.EXTRA_PREVIEW, preview)
+            if (receivedAt != null) putExtra(NotificationTapStore.EXTRA_RECEIVED_AT, receivedAt)
             if (accountId != null) putExtra(NotificationTapStore.EXTRA_ACCOUNT_ID, accountId)
             if (jmapAccountId != null) putExtra(NotificationTapStore.EXTRA_JMAP_ACCOUNT_ID, jmapAccountId)
         }
@@ -689,6 +702,9 @@ class BulwarkFcmModule(reactContext: ReactApplicationContext)
             deleteNeedsUnlock: Boolean = true,
             archiveLabel: String? = null,
             copyCode: NotificationCopyCode? = null,
+            senderName: String? = null,
+            senderEmail: String? = null,
+            receivedAt: String? = null,
         ): Boolean {
             val largeIcon = iconUrl?.let { fetchBitmap(it) }
                 ?: makeLetterAvatar(initials, bgColorHex)
@@ -697,7 +713,7 @@ class BulwarkFcmModule(reactContext: ReactApplicationContext)
                     context, notificationId, title, body, preview, largeIcon, bgColorHex,
                     emailId, threadId, subject, accountId, jmapAccountId, mailboxIds, groupKey,
                     groupTitle, markReadLabel, deleteLabel, replyLabel, deleteNeedsUnlock,
-                    archiveLabel, copyCode,
+                    archiveLabel, copyCode, senderName, senderEmail, receivedAt,
                 )
                 if (groupKey != null) {
                     postGroupSummary(context, groupKey, groupTitle ?: "Bulwark Mail", bgColorHex, accountId)

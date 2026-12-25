@@ -30,6 +30,7 @@ import {
 } from '../lib/settings-sync';
 import { serverHostLabel } from '../lib/account-utils';
 import { onStateChangeType } from '../lib/state-change-bus';
+import { isNotificationOpenActive, waitForNotificationOpen } from '../lib/notification-launch';
 import { useAccountStore } from './account-store';
 import { useNetworkStore } from './network-store';
 import { usePolicyStore } from './policy-store';
@@ -412,6 +413,10 @@ async function round(): Promise<void> {
   if (!useNetworkStore.getState().online) {
     store.setState({ status: 'unreachable' });
     return;
+  }
+  if (isNotificationOpenActive()) {
+    await waitForNotificationOpen();
+    if (moved(registryId)) return;
   }
   store.setState({ status: 'syncing' });
 

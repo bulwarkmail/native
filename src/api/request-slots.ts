@@ -7,9 +7,12 @@
  * request, so it follows the session; a limit that is not a positive number
  * means none.
  */
+export type RequestPriority = 'high' | 'normal';
+
 export class RequestSlots {
   private active = 0;
-  private readonly waiting: (() => void)[] = [];
+  private readonly highWaiting: (() => void)[] = [];
+  private readonly normalWaiting: (() => void)[] = [];
 
   constructor(private readonly limit: () => number | undefined) {}
 
@@ -19,8 +22,8 @@ export class RequestSlots {
   }
 
   /** Runs `send` once a slot is free and frees the slot when it settles. */
-  async run<T>(send: () => Promise<T>): Promise<T> {
-    await this.acquire();
+  async run<T>(send: () => Promise<T>, priority: RequestPriority = 'normal'): Promise<T> {
+    await this.acquire(priority);
     try {
       return await send();
     } finally {
@@ -33,12 +36,16 @@ export class RequestSlots {
     return this.active;
   }
 
-  private acquire(): Promise<void> {
-    if (this.active < this.max && this.waiting.length === 0) {
+  private acquire(priority: RequestPriority): Promise<void> {
+    const hasAhead = priority === 'high'
+      ? this.highWaiting.length > 0
+      : this.highWaiting.length > 0 || this.normalWaiting.length > 0;
+    if (this.active < this.max && !hasAhead) {
       this.active += 1;
       return Promise.resolve();
     }
-    return new Promise((resolve) => this.waiting.push(resolve));
+    const queue = priority === 'high' ? this.highWaiting : this.normalWaiting;
+    return new Promise((resolve) => queue.push(resolve));
   }
 
   private release(): void {
@@ -47,9 +54,10 @@ export class RequestSlots {
     // else runs), so a request that comes in meanwhile cannot take it as
     // well. A limit that went down drops slots; one that went up (a new
     // session) lets more of the line through.
-    while (this.waiting.length > 0 && this.active < this.max) {
+    while ((this.highWaiting.length > 0 || this.normalWaiting.length > 0) && this.active < this.max) {
       this.active += 1;
-      this.waiting.shift()!();
+      const next = this.highWaiting.length > 0 ? this.highWaiting.shift()! : this.normalWaiting.shift()!;
+      next();
     }
   }
 }
