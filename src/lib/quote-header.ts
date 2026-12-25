@@ -128,7 +128,8 @@ export function formatQuoteSender(
 }
 
 function fillReplyLine(template: string, vars: { date: string; from: string }): string {
-  const line = template.replace('{date}', vars.date).replace('{from}', vars.from).replace('{sender}', vars.from);
+  // In one pass and by function: "$&" or "{sender}" in a name is text.
+  const line = template.replace(/\{(date|from|sender)\}/g, (_, key) => (key === 'date' ? vars.date : vars.from));
   // A missing date leaves "On , X wrote:" - collapse the dangling comma.
   return vars.date ? line : line.replace(/^\S+\s*,\s*/, '');
 }

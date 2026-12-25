@@ -590,6 +590,20 @@ describe.each<[string, Version]>([['1.0', '1.0'], ['0.16', '0.16']])('overrides 
     }, { sendSchedulingMessages: true });
     expect(deps.deleteEvent).not.toHaveBeenCalled();
   });
+
+  it('ends the series at the occurrence it was opened on when an earlier one was moved onto its time', async () => {
+    const master = {
+      ...sixWeeks({ '2026-12-11T10:00:00': { start: '2026-12-18T10:00:00' } } as never),
+      start: '2026-12-04T10:00:00',
+    } as CalendarEvent;
+    const deps = actions(master);
+
+    await deleteOccurrence('this_and_future', { event: occurrenceOf(master, '2026-12-18T10:00:00'), userEmails: [ORGANIZER] }, deps);
+
+    expect(deps.updateEvent).toHaveBeenCalledWith('b', {
+      recurrenceRules: [{ '@type': 'RecurrenceRule', frequency: 'weekly', count: null, until: '2026-12-18T09:59:59' }],
+    }, { sendSchedulingMessages: true });
+  });
 });
 
 // The move of an "all" edit was measured on the calendar's clock. In the week

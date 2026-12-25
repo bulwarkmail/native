@@ -14,6 +14,14 @@ describe('quote header', () => {
     expect(h.text).toMatch(/Alice <a@b\.com> wrote:\n$/);
   });
 
+  it.each(['Ca$$h Shop', 'Shop $& Co', '{sender} Shop'])('keeps the name %s as it is', (name) => {
+    const h = buildQuoteHeader({
+      mode: 'reply', email: { from: { name, email: 'a@b.com' } }, timeFormat: '24h', unknownLabel: 'Unknown',
+    });
+    expect(h.text).toBe(`${name} <a@b.com> wrote:\n`);
+    expect(h.html).toBe(`<div>${name.replace('&', () => '&amp;')} &lt;a@b.com&gt; wrote:<br></div>`);
+  });
+
   it('uses localized labels', () => {
     const h = buildQuoteHeader({
       mode: 'forward',

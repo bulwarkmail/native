@@ -57,15 +57,16 @@ describe('server recurrence instances', () => {
       .toBe('m:2026-03-02T09:00:00');
   });
 
-  it('finds a moved occurrence\'s override by its new start on older servers', () => {
-    const overrides = { '2026-03-02T09:00:00': { start: '2026-03-02T11:00:00' } };
-    expect(resolveOverrideKey({ recurrenceId: '2026-03-02T09:00:00', start: '2026-03-02T11:00:00' }, overrides))
-      .toBe('2026-03-02T09:00:00');
-    expect(resolveOverrideKey({ recurrenceId: '2026-03-02T11:00:00', start: '2026-03-02T11:00:00' }, overrides))
-      .toBe('2026-03-02T09:00:00');
-    expect(resolveOverrideKey({ recurrenceId: '2026-03-04T09:00:00', start: '2026-03-04T09:00:00' }, overrides))
-      .toBe('2026-03-04T09:00:00');
-    expect(resolveOverrideKey({ start: '2026-03-04T09:00:00' }, overrides)).toBeNull();
+  it('keys an occurrence by its recurrence id, also when another one was moved onto its time', () => {
+    // Daily at 10:00, the Monday moved to the Tuesday's time.
+    const recurrenceOverrides = { '2026-03-02T10:00:00': { start: '2026-03-03T10:00:00' } };
+    const tuesday = ev({
+      id: 'm:2026-03-03T10:00:00', originalId: 'm', recurrenceId: '2026-03-03T10:00:00', start: '2026-03-03T10:00:00', recurrenceOverrides,
+    });
+    expect(resolveOverrideKey(tuesday)).toBe('2026-03-03T10:00:00');
+    expect(buildFallbackExcludePatch(tuesday)).toEqual({ 'recurrenceOverrides/2026-03-03T10:00:00': { excluded: true } });
+    expect(resolveOverrideKey({ ...tuesday, recurrenceId: '2026-03-02T10:00:00' })).toBe('2026-03-02T10:00:00');
+    expect(resolveOverrideKey({})).toBeNull();
   });
 
   it('completes an override\'s participants from the series', () => {

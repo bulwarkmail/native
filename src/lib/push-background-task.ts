@@ -546,6 +546,8 @@ export async function pushBackgroundTask(data: unknown): Promise<void> {
     if (carriesNoMail(payload)) return;
 
     if (!(await emailNotificationsAllowed())) return;
+    // Nothing is shown then, but the subscriptions are still extended.
+    const quiet = isNotificationQuietNow(await notificationActionSettings());
 
     await migrateLegacyPushKeys();
 
@@ -558,7 +560,7 @@ export async function pushBackgroundTask(data: unknown): Promise<void> {
     setKnownAccounts(registry.filter((a): a is KnownAccount => !!a.username && !!a.serverUrl));
     const jmapAccountIds = await readPushJmapAccountIds();
     const match = matchAccountsForPush(payload, accountIds, jmapAccountIds, registry);
-    if (match.ambiguous) await showPlainNotification(payload, match.accountIds, registry);
+    if (match.ambiguous && !quiet) await showPlainNotification(payload, match.accountIds, registry);
 
     for (const accountId of match.accountIds) {
       try {
@@ -572,7 +574,7 @@ export async function pushBackgroundTask(data: unknown): Promise<void> {
         // Something arrived; say so even though the lookup couldn't say what.
         // Under the organisation's rule (without the session, any scope that
         // turns it on counts) the group summary takes no lines either.
-        if (!match.ambiguous && !(payload.kind === 'jmap-state-change' && payload.emailIds.length === 0 && payload.changed && !Object.values(payload.changed).some((entry) => !!entry && typeof entry === 'object' && 'EmailDelivery' in entry))) {
+        if (!quiet && !match.ambiguous && !(payload.kind === 'jmap-state-change' && payload.emailIds.length === 0 && payload.changed && !Object.values(payload.changed).some((entry) => !!entry && typeof entry === 'object' && 'EmailDelivery' in entry))) {
           const withoutContent = await pushWithoutContentFor(accountId, null).catch(() => true);
           await showAccountNotification(accountId, payload, registry, withoutContent).catch(() => undefined);
         }

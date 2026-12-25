@@ -98,21 +98,12 @@ export function stableOccurrenceKey(
 type OverrideMap = NonNullable<CalendarEvent['recurrenceOverrides']>;
 
 /**
- * Given an expanded occurrence, find the key of its entry in the base
- * event's `recurrenceOverrides`. Normally that is `recurrenceId`; a
- * pre-0.16.20 server reports a moved occurrence's *new* start as its
- * recurrenceId, in which case the entry is found by that start instead.
+ * The key of an expanded occurrence's entry in the base event's
+ * `recurrenceOverrides`: its recurrenceId, never its start, which another
+ * occurrence may have been moved onto.
  */
-export function resolveOverrideKey(
-  instance: Pick<CalendarEvent, 'start' | 'recurrenceId'>,
-  overrides: OverrideMap | null | undefined,
-): string | null {
-  if (!instance.recurrenceId) return null;
-  if (!overrides || instance.recurrenceId in overrides) return instance.recurrenceId;
-  for (const [key, override] of Object.entries(overrides)) {
-    if (override && override.start === instance.start) return key;
-  }
-  return instance.recurrenceId;
+export function resolveOverrideKey(instance: Partial<Pick<CalendarEvent, 'recurrenceId'>>): string | null {
+  return instance.recurrenceId || null;
 }
 
 /** `value` as JSON with the members of every object in a fixed order: equal values, equal strings. */
@@ -260,7 +251,7 @@ function collapseDuplicateInstances(
   const collapse = (group: CalendarEvent[]): CalendarEvent => {
     const first = group[0];
     const base = first.baseEventId ? bases.get(first.baseEventId) : undefined;
-    const key = base ? resolveOverrideKey(first, base.recurrenceOverrides) : null;
+    const key = base ? resolveOverrideKey(first) : null;
     const entry = key ? base?.recurrenceOverrides?.[key] as Record<string, unknown> | undefined : undefined;
     if (!entry) {
       return group.reduce((a, b) => (Object.keys(b).length > Object.keys(a).length ? b : a));
@@ -386,8 +377,7 @@ export function hydrateRecurrenceInstances(
     }
     if (hydrated.privacy == null && base.privacy) hydrated.privacy = base.privacy;
 
-    const overrideKey = resolveOverrideKey(instance, base.recurrenceOverrides);
-    if (overrideKey) hydrated.recurrenceId = overrideKey;
+    const overrideKey = resolveOverrideKey(instance);
     const override = overrideKey ? base.recurrenceOverrides?.[overrideKey] : undefined;
     fillReplyStub(hydrated, base, override);
     if (override && override.duration == null && base.duration && hydrated.duration !== base.duration) {
@@ -591,7 +581,7 @@ function knownOverrides(occurrence: Partial<CalendarEvent>): OverrideMap | null 
 export function createsOverride(occurrence: Partial<CalendarEvent>): boolean {
   const overrides = knownOverrides(occurrence);
   if (overrides === undefined || !occurrence.recurrenceId) return false;
-  const key = resolveOverrideKey({ start: occurrence.start ?? '', recurrenceId: occurrence.recurrenceId }, overrides);
+  const key = resolveOverrideKey(occurrence);
   return !!key && !(overrides && key in overrides);
 }
 
@@ -627,7 +617,7 @@ export function buildFallbackOverridePatch(
   instance: OccurrenceOverrideContext & Pick<CalendarEvent, 'duration'>,
   patch: Partial<CalendarEvent>,
 ): Record<string, unknown> | null {
-  const key = resolveOverrideKey(instance, instance.recurrenceOverrides);
+  const key = resolveOverrideKey(instance);
   if (!key) return null;
   const existing = (instance.recurrenceOverrides?.[key] ?? {}) as Record<string, unknown>;
   const { updated: _updated, ...kept } = existing;
@@ -642,7 +632,7 @@ export function buildFallbackOverridePatch(
 export function buildFallbackExcludePatch(
   instance: OccurrenceOverrideContext,
 ): Record<string, unknown> | null {
-  const key = resolveOverrideKey(instance, instance.recurrenceOverrides);
+  const key = resolveOverrideKey(instance);
   if (!key) return null;
   return overrideEntryPatch(instance, key, { excluded: true });
 }
@@ -700,7 +690,7 @@ export interface OverridePatchOptions {
 function withOverrideOrganizer(occurrence: Partial<CalendarEvent>, patch: Partial<CalendarEvent>): Partial<CalendarEvent> {
   if (!occurrence.organizerCalendarAddress || 'organizerCalendarAddress' in patch || !occurrence.recurrenceId) return patch;
   const overrides = knownOverrides(occurrence);
-  const key = resolveOverrideKey({ start: occurrence.start ?? '', recurrenceId: occurrence.recurrenceId }, overrides);
+  const key = resolveOverrideKey(occurrence);
   const entry = key ? overrides?.[key] : undefined;
   if (!entry || 'organizerCalendarAddress' in entry) return patch;
   return { ...patch, organizerCalendarAddress: occurrence.organizerCalendarAddress };
@@ -776,7 +766,7 @@ export function buildOverrideInTwoSteps(
   instance: OccurrenceOverrideContext & Pick<CalendarEvent, 'duration'>,
   patch: Partial<CalendarEvent>,
 ): { quiet: Record<string, unknown>; change: Record<string, unknown> } | null {
-  const key = resolveOverrideKey(instance, instance.recurrenceOverrides);
+  const key = resolveOverrideKey(instance);
   if (!key) return null;
   const entry = mergeOverrideEntry({}, {
     start: instance.start,

@@ -240,6 +240,19 @@ describe('decodeCssEscapes / stripExternalStyleSheetCss', () => {
     expect(stripExternalStyleSheetCss(css)).toBe(String.raw`a{b:image-set("\"")} c{d:image-set("" 1x)}`);
   });
 
+  it.each([
+    ['/* url( */ .a{background:url(https://t/x.png)}', '/* url( */ .a{background:url()}'],
+    ['.a{content:"url("} .b{background:url("https://t/x.png")}', '.a{content:"url("} .b{background:url()}'],
+    ['/* url( */ .a{background:\\75rl(//t/x.png', '/* url( */ .a{background:url()'],
+  ])('finds an address after a url( in a comment or a string: %s', (css, expected) => {
+    expect(stripExternalStyleSheetCss(css)).toBe(expected);
+  });
+
+  it('leaves nothing of an @import that starts inside a url( and ends after it', () => {
+    const css = `/*url(*/@foo url(//t/x @import '//t/a)'\n{} @import "//t/b";.c{color:red}`;
+    expect(stripExternalStyleSheetCss(css)).toBe('/*url(*/@foo url().c{color:red}');
+  });
+
   it('returns the identical string when nothing is external', () => {
     const css = '.a{background:url(data:image/png;base64,AA)}';
     expect(stripExternalStyleSheetCss(css)).toBe(css);

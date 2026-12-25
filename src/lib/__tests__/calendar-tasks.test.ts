@@ -25,6 +25,12 @@ describe('repeating tasks on the calendar', () => {
     expect(targets.get(events[1].id)).toEqual({ taskId: 't1', recurrenceId: '2026-11-09T09:00:00', completed: false });
   });
 
+  it('shows a task that is due twice a day at both times', () => {
+    const task = { ...weekly, recurrenceRules: [{ frequency: 'daily', byHour: [9, 17], count: 3 }] } as unknown as CalendarEvent;
+    expect(expandTaskOccurrences([task], ...range).map((o) => o.recurrenceId))
+      .toEqual(['2026-11-02T09:00:00', '2026-11-02T17:00:00', '2026-11-03T09:00:00']);
+  });
+
   it('honours overrides: a moved day, a done day, an excluded day', () => {
     const task = {
       ...weekly,
