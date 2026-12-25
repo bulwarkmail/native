@@ -153,7 +153,7 @@ function isCopyOfEmbeddedImage(att: PartLike, referencedCids: ReadonlySet<string
 }
 
 /** Two parts that are the same image: Content-ID, type and size alike. */
-function isSameImage(a: PartLike, b: PartLike): boolean {
+export function isSameImage(a: PartLike, b: PartLike): boolean {
   if (a === b || !a.cid || !b.cid || typeof a.size !== 'number' || a.size <= 0) return false;
   const type = baseType(a.type);
   return type.startsWith('image/')
