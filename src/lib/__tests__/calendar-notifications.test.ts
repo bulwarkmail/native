@@ -123,6 +123,7 @@ beforeEach(async () => {
   h.lastResponse = null;
   h.responseListener = null;
   h.settings = { hydrated: true, calendarNotificationsEnabled: true, enableCalendarTasks: false };
+  h.calendar.calendars = [{ id: 'cal-1', name: 'Personal' }];
   h.calendar.events = [];
   h.calendar.tasks = [];
   h.calendar.loadedRange = null;
@@ -323,6 +324,70 @@ describe('reminders of events synced to the device (#34)', () => {
     h.reminderListener!();
     await vi.advanceTimersByTimeAsync(1500);
     expect(h.loadEventsInRange).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('reminders long before their event', () => {
+  const DAY = 24 * 3600_000;
+  /** An event `days` ahead at 10:00 UTC with a reminder `offset` before it. */
+  const ahead = (days: number, offset: string) => {
+    const utcStart = new Date(Date.parse('2026-09-24T10:00:00Z') + days * DAY).toISOString();
+    return {
+      ...upcoming, timeZone: 'Etc/UTC', start: utcStart.slice(0, 19), utcStart, utcEnd: utcStart,
+      alerts: { a1: { trigger: { '@type': 'OffsetTrigger', offset }, action: 'display' } },
+    };
+  };
+  // As a server: the events that start in the asked-for window.
+  function serve(...events: (Record<string, unknown> & { utcStart: string })[]) {
+    h.loadEventsInRange.mockImplementation(async (_c: unknown, _i: unknown, after: string, before: string) =>
+      events.filter((e) => e.utcStart >= after && e.utcStart < before));
+  }
+  const dates = () => vi.mocked(N.scheduleNotificationAsync).mock.calls
+    .map(([request]) => (request.trigger as unknown as { date: Date }).date.toISOString());
+
+  it.each([
+    [15, '-P2W', '2026-09-25T10:00:00.000Z'],
+    [20, '-P2W', '2026-09-30T10:00:00.000Z'],
+    [31, '-P30D', '2026-09-25T10:00:00.000Z'],
+  ])('sets one for an event %i days ahead with %s', async (days, offset, due) => {
+    serve(ahead(days, offset));
+    await mod.rescheduleCalendarNotifications();
+    expect(dates()).toEqual([due]);
+  });
+
+  // The clocks go back on 25 October 2026 in Berlin, on 1 November in New York.
+  it.each([
+    ['Europe/Berlin', '2026-10-26T09:00:00Z', '-P30D', '2026-09-26T08:00:00.000Z'],
+    ['America/New_York', '2026-11-02T15:00:00Z', '-P5W', '2026-09-28T14:00:00.000Z'],
+  ])('keeps the time of day across a clock change in %s', async (timeZone, utcStart, offset, due) => {
+    serve({ ...ahead(0, offset), timeZone, utcStart, utcEnd: utcStart });
+    await mod.rescheduleCalendarNotifications();
+    expect(dates()).toEqual([due]);
+  });
+
+  it('sets one months before an event once the calendar showed it', async () => {
+    const far = ahead(80, '-P10W');
+    serve(far);
+    h.calendar.events = [far];
+    await mod.rescheduleCalendarNotifications();
+    // Due in 10 days: not among the pending ones yet.
+    expect(N.scheduleNotificationAsync).not.toHaveBeenCalled();
+
+    // The calendar shows another month by then.
+    h.calendar.events = [];
+    vi.setSystemTime(NOW + 5 * DAY);
+    await mod.rescheduleCalendarNotifications();
+    expect(dates()).toEqual(['2026-10-04T10:00:00.000Z']);
+  });
+
+  it('reaches as far as the default reminders of the calendars', async () => {
+    h.calendar.calendars = [{
+      id: 'cal-1', name: 'Personal',
+      defaultAlertsWithTime: { d1: { trigger: { '@type': 'OffsetTrigger', offset: '-P8W' }, action: 'display' } },
+    }] as unknown as typeof h.calendar.calendars;
+    serve({ ...ahead(58, '-P8W'), alerts: undefined, useDefaultAlerts: true } as never);
+    await mod.rescheduleCalendarNotifications();
+    expect(dates()).toEqual(['2026-09-26T10:00:00.000Z']);
   });
 });
 

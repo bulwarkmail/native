@@ -11,10 +11,13 @@ import { hasCalendarCapability } from './capabilities';
 import { onStateChangeType } from './state-change-bus';
 import { alertBody, getUpcomingAlerts, type ScheduledAlert } from './calendar-alert-scheduler';
 import {
+  farReminders,
+  longestLead,
   nextReminders,
   planForLogins,
   readReminderPlan,
   writeReminderPlan,
+  type FarReminder,
   type LoginReminders,
   type ReminderPlan,
 } from './calendar-reminder-plan';
@@ -51,10 +54,9 @@ const IOS_SOUND = 'involved_notification.wav';
 const DAY_MS = 24 * 60 * 60 * 1000;
 const HORIZON_MS = 7 * DAY_MS;
 // The events loaded for the horizon: from a day back (an end-relative alert
-// of an event that already started) to a week past it (alerts set up to a
-// week before the start).
+// of an event that already started) to as long past it as a reminder due by
+// then may come before its event (longestLead).
 const LOOKBEHIND_MS = DAY_MS;
-const LOOKAHEAD_MS = 7 * DAY_MS;
 // iOS keeps at most 64 pending local notifications per app; leave room for
 // the rest of the app. All accounts share it.
 const MAX_SCHEDULED = 48;
@@ -249,25 +251,32 @@ function primaryJmapAccountId(): string | null {
 
 /**
  * The events whose alerts can fire within the horizon, straight from the
- * server. `null` when that can't be known (offline, no session yet, the
+ * server, and the far reminders on them and on the events the calendar
+ * shows. `null` when that can't be known (offline, no session yet, the
  * request failed): the caller then leaves the scheduled reminders alone
  * instead of cancelling what it can't re-derive.
  */
-async function loadUpcomingEvents(now: number): Promise<CalendarEvent[] | null> {
+async function loadUpcomingEvents(
+  now: number,
+  knownFar: FarReminder[] | undefined,
+): Promise<{ events: CalendarEvent[]; far: FarReminder[]; until: number } | null> {
   if (!jmapClient.isConnected) return null;
-  if (!hasCalendarCapability()) return [];
+  if (!hasCalendarCapability()) return { events: [], far: [], until: now };
   if (useCalendarStore.getState().calendars.length === 0) {
     await useCalendarStore.getState().fetchCalendars();
   }
-  const { calendars } = useCalendarStore.getState();
+  const { calendars, events: shown } = useCalendarStore.getState();
   if (calendars.length === 0) return null;
+  const far = farReminders(knownFar, shown, calendars, now);
+  const until = now + HORIZON_MS + longestLead(far, calendars, { now, horizonMs: HORIZON_MS });
   try {
-    return await loadEventsInRange(
+    const events = await loadEventsInRange(
       calendars,
       calendars.map((c) => c.id),
       new Date(now - LOOKBEHIND_MS).toISOString(),
-      new Date(now + HORIZON_MS + LOOKAHEAD_MS).toISOString(),
+      new Date(until).toISOString(),
     );
+    return { events, far: farReminders(far, events, calendars, now), until };
   } catch {
     return null;
   }
@@ -295,22 +304,27 @@ async function ensureTasksLoaded(): Promise<void> {
  * they can't be known now, or an account switch overtook the read: the
  * client serves one login at a time.
  */
-async function loadReminders(login: string, now: number): Promise<LoginReminders | null> {
+async function loadReminders(
+  login: string,
+  known: LoginReminders | undefined,
+  now: number,
+): Promise<LoginReminders | null> {
   const moved = () => composerLoginMoved(login, {
     activeAccountId: useAuthStore.getState().activeAccountId,
     servedLogin: servedLoginOf(jmapClient),
   });
   if (moved()) return null;
-  const events = await loadUpcomingEvents(now);
-  if (!events) return null;
+  const upcoming = await loadUpcomingEvents(now, known?.far);
+  if (!upcoming) return null;
   await ensureTasksLoaded();
   if (moved()) return null;
   const { tasks, calendars } = useCalendarStore.getState();
   return {
     jmapAccountId: primaryJmapAccountId(),
-    alerts: getUpcomingAlerts(events, tasks, calendars, {
+    far: upcoming.far,
+    alerts: getUpcomingAlerts(upcoming.events, tasks, calendars, {
       now,
-      horizonMs: HORIZON_MS + LOOKAHEAD_MS,
+      horizonMs: Math.max(HORIZON_MS, upcoming.until - now),
       limit: MAX_REMEMBERED,
     }, useLocaleStore.getState().t),
   };
@@ -401,7 +415,7 @@ export async function rescheduleCalendarNotifications(): Promise<void> {
       await ensureChannel();
 
       const login = useAuthStore.getState().activeAccountId;
-      const fresh = login && signedIn?.has(login) ? await loadReminders(login, Date.now()) : null;
+      const fresh = login && signedIn?.has(login) ? await loadReminders(login, plan[login], Date.now()) : null;
       if (login && fresh) {
         plan = { ...plan, [login]: fresh };
         await writeReminderPlan(plan);
