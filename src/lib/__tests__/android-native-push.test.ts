@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import * as SecureStore from 'expo-secure-store';
 import { NativeModules, Platform } from 'react-native';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -55,6 +56,14 @@ describe('shareAccountWithExtension on Android', () => {
     expect(parsed.password).toBeUndefined();
     expect(parsed.accessToken).toBeUndefined();
     expect(parsed.refreshToken).toBeUndefined();
+  });
+
+  it("shares the account's own relay label next to the username to show", async () => {
+    vi.mocked(SecureStore.getItemAsync).mockResolvedValueOnce(
+      JSON.stringify({ id: 'f'.repeat(64), secret: 's'.repeat(43), label: 'L'.repeat(22) }),
+    );
+    await shareAccountWithExtension('ada@mail.example.org', 'c', API, 'ada');
+    expect(JSON.parse(savePushAccount.mock.calls[0][1])).toMatchObject({ label: 'L'.repeat(22), username: 'ada' });
   });
 
   it('tells the native path when the organisation turned archiving off', async () => {

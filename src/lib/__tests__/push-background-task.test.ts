@@ -11,6 +11,7 @@ vi.mock('../client-cert', () => ({ secureFetch: vi.fn(async () => ({ ok: false, 
 vi.mock('../oauth', () => ({ refreshOAuthAccessToken: vi.fn(async (t: unknown) => t) }));
 
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import * as SecureStore from 'expo-secure-store';
 import { NativeModules } from 'react-native';
 import { jmapClient } from '../../api/jmap-client';
 import { secureFetch } from '../client-cert';
@@ -84,6 +85,16 @@ describe('matchAccountsForPush', () => {
     const payload = parseRelayPushData({ accountId: 'c', accountLabel: 'bob', emailIds: '["m1"]' });
     expect(matchAccountsForPush(payload, accounts, { 'alice@mail.example.com': 'c', 'bob@mail.example.com': 'b' }, registry))
       .toMatchObject({ ambiguous: true });
+  });
+
+  it("tells logins apart by the label of their own, and still by the username", () => {
+    const ids = { 'alice@mail.example.com': 'b', 'bob@mail.example.com': 'b' };
+    const labels = { 'alice@mail.example.com': 'A'.repeat(22), 'bob@mail.example.com': 'B'.repeat(22) };
+    for (const accountLabel of ['B'.repeat(22), 'bob']) {
+      const payload = parseRelayPushData({ accountId: 'b', accountLabel, emailIds: '["m1"]' });
+      expect(matchAccountsForPush(payload, accounts, ids, registry, labels))
+        .toEqual({ accountIds: ['bob@mail.example.com'], ambiguous: false });
+    }
   });
 
   it('falls back to the relay accountLabel (username)', () => {
@@ -269,6 +280,19 @@ describe('pushBackgroundTask notifications', () => {
     await pushBackgroundTask({ kind: 'jmap-email-push', accountLabel: 'alice', accountId: 'jmap-primary', emailIds: '["m1"]' });
 
     expect(showNotification).toHaveBeenCalledWith(expect.objectContaining({ emailId: 'm1', deleteNeedsUnlock: needsUnlock }));
+  });
+
+  it("shows the account's name for a push that carries a label of its own", async () => {
+    const label = 'Zm9vYmFyYmF6cXV4cXV1eA';
+    (SecureStore.getItemAsync as ReturnType<typeof vi.fn>).mockResolvedValueOnce(
+      JSON.stringify({ id: 'f'.repeat(64), secret: 's'.repeat(43), label }),
+    );
+    (secureFetch as ReturnType<typeof vi.fn>).mockImplementation(async () => ({ ok: false, status: 503 }));
+
+    await pushBackgroundTask({ kind: 'jmap-email-push', accountLabel: label, accountId: 'jmap-primary', emailIds: '["m1"]' });
+
+    expect(showNotification).toHaveBeenCalledTimes(1);
+    expect((showNotification.mock.calls[0] as unknown[])[0]).toMatchObject({ body: 'alice', groupTitle: 'alice' });
   });
 
   it('shows a generic notification when the lookup fails, not none (#1041)', async () => {

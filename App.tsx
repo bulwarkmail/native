@@ -909,10 +909,7 @@ export default function App() {
       const relayBaseUrl = await getStoredRelayBaseUrl();
       if (!relayBaseUrl) return;
       try {
-        await resyncPushNotifications({
-          relayBaseUrl,
-          accountLabel: client.username ?? undefined,
-        });
+        await resyncPushNotifications({ relayBaseUrl });
       } catch (error) {
         console.warn(
           '[push] relay setup failed:',
@@ -966,7 +963,7 @@ export default function App() {
       const relayBaseUrl = await getStoredRelayBaseUrl();
       if (!relayBaseUrl || cancelled) return;
       try {
-        await resyncPushNotifications({ relayBaseUrl, accountLabel: client.username ?? undefined });
+        await resyncPushNotifications({ relayBaseUrl });
       } catch (error) {
         console.warn('[push] mute update failed:', error instanceof Error ? error.message : error);
       }

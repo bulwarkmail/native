@@ -207,6 +207,11 @@ describe('an account set up without a secret', () => {
     expect(old.length).toBeGreaterThan(0);
     expect(old.every((r) => r.body?.secret === undefined)).toBe(true);
 
+    // Both ids go by one label, which says nothing about whose they are.
+    const labels = new Set(relay.requests.flatMap((r) => (r.path === '/api/push/register' ? [r.body?.accountLabel] : [])));
+    expect(labels.size).toBe(1);
+    expect([...labels][0]).toMatch(/^[A-Za-z0-9_-]{22}$/);
+
     // Once: the next run renews the registration it finds.
     expect(await setup()).toEqual({ subscriptionId: 'sub-1', verified: true });
     expect(createPushSubscription).toHaveBeenCalledTimes(1);

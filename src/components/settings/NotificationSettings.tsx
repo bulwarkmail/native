@@ -97,7 +97,6 @@ export function NotificationSettings() {
   const styles = React.useMemo(() => makeStyles(c), [c]);
   const t = useLocaleStore((s) => s.t);
   const locale = useLocaleStore((s) => s.locale);
-  const username = useAuthStore((s) => s.username);
   const activeAccountId = useAuthStore((s) => s.activeAccountId);
   const client = useAuthStore((s) => s.client);
 
@@ -304,7 +303,6 @@ export function NotificationSettings() {
     // mail server refuses the new one's address: the field follows it.
     const outcome = await enablePushFromSettings({
       relayBaseUrl: trimmed,
-      accountLabel: username ?? undefined,
       forceRecreate,
     });
     showRelayUrl(outcome.relayBaseUrl);

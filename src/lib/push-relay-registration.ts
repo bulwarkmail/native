@@ -20,7 +20,15 @@ export interface RelayRegistration {
   ownedAt?: string;
 }
 
-export type OwnRelayRegistration = RelayRegistration & { secret: string };
+export interface OwnRelayRegistration extends RelayRegistration {
+  secret: string;
+  /**
+   * What the relay sends along with every push of the account, whichever id
+   * it is registered under, so the app can tell whose it is. Random: the push
+   * services read it.
+   */
+  label: string;
+}
 
 export function relayRegistrationKey(accountId: string): string {
   return `bulwark_push_relay__${sha256Hex(new TextEncoder().encode(accountId))}`;
@@ -42,9 +50,9 @@ export async function readRelayRegistration(accountId: string): Promise<OwnRelay
   const raw = await SecureStore.getItemAsync(relayRegistrationKey(accountId), options());
   if (!raw) return null;
   try {
-    const { id, secret, ownedAt } = JSON.parse(raw) as Record<string, unknown>;
-    if (typeof id !== 'string' || !id || typeof secret !== 'string' || !secret) return null;
-    return { id, secret, ...(typeof ownedAt === 'string' ? { ownedAt } : {}) };
+    const { id, secret, label, ownedAt } = JSON.parse(raw) as Record<string, unknown>;
+    if (typeof id !== 'string' || !id || typeof secret !== 'string' || !secret || typeof label !== 'string' || !label) return null;
+    return { id, secret, label, ...(typeof ownedAt === 'string' ? { ownedAt } : {}) };
   } catch {
     return null;
   }
@@ -55,13 +63,23 @@ export async function saveRelayRegistration(accountId: string, registration: Own
 }
 
 /**
- * Make and store a new id and secret for the account. The relay binds a
- * secret only to an id of 40 characters or more; these have 64.
+ * Make and store a new id and secret for the account, and a label unless it
+ * has one. The relay binds a secret only to an id of 40 characters or more;
+ * these have 64.
  */
-export async function createRelayRegistration(accountId: string): Promise<OwnRelayRegistration> {
-  const registration = { id: randomHex(32), secret: base64UrlEncode(randomBytes(32)) };
+export async function createRelayRegistration(accountId: string, label?: string): Promise<OwnRelayRegistration> {
+  const registration = {
+    id: randomHex(32),
+    secret: base64UrlEncode(randomBytes(32)),
+    label: label ?? base64UrlEncode(randomBytes(16)),
+  };
   await saveRelayRegistration(accountId, registration);
   return registration;
+}
+
+/** The account's own registration, made now if it has none. */
+export async function ensureRelayRegistration(accountId: string): Promise<OwnRelayRegistration> {
+  return (await readRelayRegistration(accountId)) ?? createRelayRegistration(accountId);
 }
 
 export async function removeRelayRegistration(accountId: string): Promise<void> {
@@ -75,6 +93,21 @@ export async function removeRelayRegistration(accountId: string): Promise<void> 
 export async function relayRegistrationFor(accountId: string, id: string): Promise<RelayRegistration> {
   const own = await readRelayRegistration(accountId).catch(() => null);
   return own?.id === id ? own : { id };
+}
+
+/** The label of each account that has one. */
+export async function readRelayLabels(accountIds: readonly string[]): Promise<Record<string, string>> {
+  const out: Record<string, string> = {};
+  for (const accountId of accountIds) {
+    const label = (await readRelayRegistration(accountId).catch(() => null))?.label;
+    if (label) out[accountId] = label;
+  }
+  return out;
+}
+
+/** Whether a push's label has the form of the random ones, which say nothing to a person. */
+export function isRelayLabel(label: string): boolean {
+  return /^[A-Za-z0-9_-]{22}$/.test(label);
 }
 
 /** The key the mail server's push URL carries, by the rule in the relay's README. */

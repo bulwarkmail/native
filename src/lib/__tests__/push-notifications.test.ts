@@ -147,7 +147,7 @@ vi.mock('expo-secure-store', () => ({
     const prefix = 'push:deviceClientId:v2:';
     for (const name of await storage.getAllKeys()) {
       if (name.startsWith(prefix) && relayRegistrationKey(name.slice(prefix.length)) === key) {
-        return JSON.stringify({ id: await storage.getItem(name), secret: 's'.repeat(43) });
+        return JSON.stringify({ id: await storage.getItem(name), secret: 's'.repeat(43), label: 'l'.repeat(22) });
       }
     }
     return null;
@@ -1738,7 +1738,7 @@ describe('setupPushNotifications over UnifiedPush', () => {
       secret: 's'.repeat(43),
       endpoint: 'https://ntfy.sh/upAbCdEf?up=1',
       keys: { p256dh: 'B'.repeat(87), auth: 'a'.repeat(22) },
-      accountLabel: undefined,
+      accountLabel: 'l'.repeat(22),
     });
     // The JMAP subscription flow is transport-independent.
     expect(createMock).toHaveBeenCalledTimes(1);
@@ -2163,7 +2163,7 @@ describe('renewOtherPushAccounts (#1054)', () => {
       subscriptionId: OTHER_DCID,
       secret: 's'.repeat(43),
       fcmToken: 'fcm-token-xyz',
-      accountLabel: 'bob',
+      accountLabel: 'l'.repeat(22),
     });
   });
 

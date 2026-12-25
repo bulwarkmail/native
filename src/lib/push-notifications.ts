@@ -38,7 +38,8 @@ import { readArchiveEnabledFor } from './archive-gate';
 import { policySubjectFromSession, pushRuleEmails, pushWithoutContent, sanitizePolicy } from './org-policy';
 import {
   createRelayRegistration,
-  readRelayRegistration,
+  ensureRelayRegistration,
+  readRelayLabels,
   relayAuthorization,
   relayPushKey,
   relayRegistrationFor,
@@ -823,7 +824,6 @@ export async function getEffectivePushTransport(): Promise<PushTransport> {
 export interface PushSetupParams {
   // Optional - falls back to the hosted relay if omitted.
   relayBaseUrl?: string;
-  accountLabel?: string;
   // Destroy the recorded server-side subscription and create a brand-new one
   // instead of refreshing the existing record's expiry. Stalwart binds the set
   // of accounts a subscription fans out to at creation time, so a subscription
@@ -1148,7 +1148,7 @@ async function registerWithRelay(params: {
   subscriptionId: string;
   secret?: string;
   fcmToken: string;
-  accountLabel?: string;
+  accountLabel: string;
 }): Promise<boolean> {
   let res: Response;
   try {
@@ -1181,7 +1181,7 @@ async function registerWithRelayApns(params: {
   subscriptionId: string;
   secret?: string;
   deviceToken: string;
-  accountLabel?: string;
+  accountLabel: string;
 }): Promise<boolean> {
   let res: Response;
   try {
@@ -1229,11 +1229,12 @@ async function registerWithRelayApns(params: {
  * placeholder says there is new mail, where one login's credentials would
  * fetch and show a message of the other's server. Run again for the login
  * that is left once the other is gone (the next resync does). The entry also
- * names the username, which the extension compares with the push's label: a
- * group account of another login can have this login's id. While the login's
- * organisation wants notifications without content (pushWithoutContentFor),
- * the entry says so and the extension fetches nothing; the policy store runs
- * this again when a new policy for the login is cached.
+ * names the account's label at the relay and its username, one of which the
+ * push's label has to be: a group account of another login can have this
+ * login's id. While the login's organisation wants notifications without
+ * content (pushWithoutContentFor), the entry says so and the extension fetches
+ * nothing; the policy store runs this again when a new policy for the login is
+ * cached.
  *
  * Without `apiUrl` the entry takes the live client's, while that client
  * serves the account.
@@ -1253,6 +1254,11 @@ export async function shareAccountWithExtension(
   if (!jmapAccountId) return;
   const byLocal = await readPushJmapAccountIds();
   const duplicate = Object.keys(byLocal).some((local) => local !== accountId && byLocal[local] === jmapAccountId);
+  const relayLabel = (await readRelayLabels([accountId]))[accountId];
+  // Without a label of its own, the account is registered under the username.
+  const names = relayLabel
+    ? { label: relayLabel, username: username || accountId.split('@')[0] }
+    : username ? { label: username } : {};
 
   if (Platform.OS === 'ios') {
     if (duplicate) {
@@ -1264,7 +1270,7 @@ export async function shareAccountWithExtension(
     await writeIosPushAccount(jmapAccountId, {
       credentialsKey: await storedCredentialsKey(accountId),
       apiUrl,
-      ...(username ? { label: username } : {}),
+      ...names,
       ...(withoutContent ? { withoutContent: true } : {}),
       ...(await sharedSubscription(accountId)),
     }).catch(() => undefined);
@@ -1293,7 +1299,7 @@ export async function shareAccountWithExtension(
         credentialsKey: await storedCredentialsKey(accountId),
         accountId,
         apiUrl,
-        ...(username ? { label: username } : {}),
+        ...names,
         archiveEnabled,
         strings: {
           newEmail: t('notifications.new_email', 'New email'),
@@ -1334,10 +1340,17 @@ async function sharedSubscription(
 }
 
 /**
- * Whether a local account (username@host) is the login a relay label names.
- * The label is the username the account registered with the relay.
+ * Whether a local account (username@host) is the login a relay label names:
+ * the account's own label (`relayLabel`), or the username, which an account
+ * registered without a label of its own has there.
  */
-export function accountMatchesPushLabel(localAccountId: string, label: string, username?: string): boolean {
+export function accountMatchesPushLabel(
+  localAccountId: string,
+  label: string,
+  username?: string,
+  relayLabel?: string,
+): boolean {
+  if (relayLabel !== undefined && relayLabel === label) return true;
   const wanted = label.toLowerCase();
   return username?.toLowerCase() === wanted || localAccountId.toLowerCase().startsWith(`${wanted}@`);
 }
@@ -1347,7 +1360,7 @@ async function registerWithRelayUnifiedPush(params: {
   subscriptionId: string;
   secret?: string;
   endpoint: UnifiedPushEndpoint;
-  accountLabel?: string;
+  accountLabel: string;
 }): Promise<boolean> {
   const { endpoint } = params;
   let res: Response;
@@ -1389,7 +1402,7 @@ async function registerDevice(
   relayBaseUrl: string,
   registration: RelayRegistration,
   target: DeviceTarget,
-  accountLabel?: string,
+  accountLabel: string,
 ): Promise<void> {
   const params = { relayBaseUrl, subscriptionId: registration.id, secret: registration.secret, accountLabel };
   const owned = await ('endpoint' in target
@@ -1634,7 +1647,7 @@ async function setupPushNotificationsInner(
 
   const activeId = await AsyncStorage.getItem(deviceClientIdKey(accountId));
   // The registration a new subscription is made with.
-  let own = (await readRelayRegistration(accountId)) ?? (await createRelayRegistration(accountId));
+  let own = await ensureRelayRegistration(accountId);
   if (!activeId) await AsyncStorage.setItem(deviceClientIdKey(accountId), own.id);
   // The one in use. Set up without a secret, it can't be given one in place:
   // it keeps delivering until a subscription under the account's own id is
@@ -1656,7 +1669,7 @@ async function setupPushNotificationsInner(
   logPhase('relay', relayBaseUrl);
   const registerWith = (relay: string, endpoint: UnifiedPushEndpoint | null, registration: RelayRegistration) => {
     const target: DeviceTarget = apnsToken ? { deviceToken: apnsToken } : endpoint ? { endpoint } : { fcmToken: fcmToken! };
-    return registerDevice(accountId, relay, registration, target, params.accountLabel);
+    return registerDevice(accountId, relay, registration, target, own.label);
   };
   // Undo this run's relay steps once a move to another relay fails. The new
   // URL may be another name of the relay in use, so the record dropped from
@@ -1683,6 +1696,9 @@ async function setupPushNotificationsInner(
       if (previousRelayBaseUrl) await restoreRelay(previousRelayBaseUrl, !!match).catch(() => undefined);
     };
   }
+  // Before the pushes carry the label: the native side goes by it.
+  const recordedJmapId = (await readPushJmapAccountIds())[accountId] ?? null;
+  if (servedAccountId() === accountId) await shareAccountWithExtension(accountId, recordedJmapId);
   for (let attempt = 0; ; attempt++) {
     try {
       await registerWith(relayBaseUrl, upEndpoint, current);
@@ -1692,7 +1708,7 @@ async function setupPushNotificationsInner(
       if (current.secret) {
         // The relay may have the id without its secret, from before it knew
         // secrets: go on as with any id set up without one.
-        own = await createRelayRegistration(accountId);
+        own = await createRelayRegistration(accountId, own.label);
         current = { id: current.id };
       } else {
         foreign = true;
@@ -1874,7 +1890,7 @@ async function setupPushNotificationsInner(
       } catch (err) {
         if (!(err instanceof RelayRefusedError)) throw err;
         // Left there without its secret by an earlier run: start over once.
-        own = await createRelayRegistration(accountId);
+        own = await createRelayRegistration(accountId, own.label);
         await registerWith(relayBaseUrl, upEndpoint, own);
       }
     }
@@ -2464,8 +2480,23 @@ async function renewPushAccount(accountId: string, relayBaseUrl: string | null):
   const deviceClientId = await AsyncStorage.getItem(deviceClientIdKey(accountId));
   const client = new JMAPClient();
   if (!(await client.loadAccount(accountId))) return;
+  let jmapAccountId: string | null = null;
+  try {
+    jmapAccountId = client.accountId;
+  } catch {
+    jmapAccountId = null;
+  }
+  const share = () =>
+    shareAccountWithExtension(accountId, jmapAccountId, client.currentSession?.apiUrl, client.username, client.currentSession);
   if (relayBaseUrl && deviceClientId) {
-    await registerDeviceWithRelay(accountId, relayBaseUrl, deviceClientId, client.username ?? undefined).catch(() => undefined);
+    try {
+      const { label } = await ensureRelayRegistration(accountId);
+      // Before the pushes carry the label: the native side goes by it.
+      await share();
+      await registerDeviceWithRelay(accountId, relayBaseUrl, deviceClientId, label);
+    } catch {
+      // The next launch tries again.
+    }
   }
   const using = [CAPABILITIES.CORE];
   const properties = ['id', 'deviceClientId', 'expires'];
@@ -2491,13 +2522,7 @@ async function renewPushAccount(accountId: string, relayBaseUrl: string | null):
     expires = ownIn(res, '1')?.expires ?? expires;
   }
   if (expires) await AsyncStorage.setItem(subscriptionExpiresKey(accountId), expires);
-  let jmapAccountId: string | null = null;
-  try {
-    jmapAccountId = client.accountId;
-  } catch {
-    jmapAccountId = null;
-  }
-  await shareAccountWithExtension(accountId, jmapAccountId, client.currentSession?.apiUrl, client.username, client.currentSession);
+  await share();
 }
 
 /**
@@ -2509,7 +2534,7 @@ async function registerDeviceWithRelay(
   accountId: string,
   relayBaseUrl: string,
   deviceClientId: string,
-  accountLabel?: string,
+  accountLabel: string,
 ): Promise<void> {
   const transport = await getEffectivePushTransport();
   let target: DeviceTarget;
@@ -2832,7 +2857,7 @@ export async function iosTapPayload(data: unknown): Promise<NotificationTapPaylo
   if (!emailId) return null;
   // The local account the subscription belongs to: the one whose push
   // setup recorded this JMAP account id. Ids repeat across servers: with
-  // more than one such login the relay's label (the username) picks one, and
+  // more than one such login the relay's label picks one, and
   // when it can't, the app just opens rather than show another login's
   // message on a guess. A single login has to fit the label too: the push
   // may be for another login's group account, whose id comes from the same
@@ -2841,7 +2866,10 @@ export async function iosTapPayload(data: unknown): Promise<NotificationTapPaylo
   let candidates = Object.keys(byLocal).filter((local) => byLocal[local] === jmapAccountId);
   const label = typeof d.accountLabel === 'string' ? d.accountLabel : '';
   if (candidates.length > 1 || (label && candidates.length === 1)) {
-    candidates = label ? candidates.filter((local) => accountMatchesPushLabel(local, label)) : [];
+    const relayLabels = label ? await readRelayLabels(candidates) : {};
+    candidates = label
+      ? candidates.filter((local) => accountMatchesPushLabel(local, label, undefined, relayLabels[local]))
+      : [];
     if (candidates.length !== 1) return null;
   }
   const accountId = candidates[0];
