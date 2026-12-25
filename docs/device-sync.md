@@ -1313,7 +1313,7 @@ map (a patch below a missing property fails).
 | `organizerCalendarAddress` | `ORGANIZER` when the event has participants; otherwise unset (the provider uses the owner, which keeps the event editable) |
 | — | `HAS_ATTENDEE_DATA=1`; `SELF_ATTENDEE_STATUS` is never written (the provider derives it and throws on update) |
 | alerts with an offset before start (`relativeTo` start or absent, offset ≤ 0) | Reminders: `MINUTES` = −offset, `METHOD` = EMAIL for `action: email`, else ALERT |
-| alerts relative to the end, absolute alerts, offsets after the start | preserved, not shown |
+| alerts relative to the end, absolute alerts, offsets after the start | preserved, not shown; Bulwark's own scheduler reminds of them, whoever the reminder owner is |
 | `useDefaultAlerts: true` | the calendar's `defaultAlertsWithTime`/`WithoutTime` become the reminders (as the app's own scheduler does); a device edit uploads `useDefaultAlerts: false` plus explicit `alerts`; an edit of one occurrence's reminders does so in that occurrence's override only (Stalwart keeps an override's `useDefaultAlerts` as a JSPROP), so the series and its other occurrences stay on the defaults |
 | `uid` | `UID_2445` |
 | `keywords`, `categories`, `priority`, `virtualLocations`, `links`, `relatedTo`, `sequence`, `locale`, `replyTo`, locations after the first, participants without a `mailto:` address | preserved only |
@@ -1354,8 +1354,8 @@ app asks who should remind the user, per account:
 
 - **the calendar app** (default when Bulwark's reminders are off): Reminders
   rows are written, and Bulwark's own scheduler skips events of the synced
-  calendars of that account (tasks keep their reminders) while the device
-  calendar receives them. It does not while the account's calendar sync is
+  calendars of that account (tasks, and alerts a Reminders row can't hold, keep
+  their reminders) while the device calendar receives them. It does not while the account's calendar sync is
   paused in Android settings, Android's auto-sync is off (Android then runs
   manual syncs only, and the periodic, pushed and app-triggered syncs are not
   manual) or the calendar permission is revoked, nor before the app read
