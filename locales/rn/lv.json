@@ -387,6 +387,7 @@
     "save_draft": "Saglabāt melnrakstu",
     "save_failed_no_drafts": "Nav mapes Melnraksti, kurā saglabāt šo melnrakstu.",
     "save_failed_no_identity": "Neizdevās ielādēt jūsu sūtītāja identitātes, tāpēc šo melnrakstu nevar saglabāt. Pārbaudiet savienojumu vai pirms aizvēršanas nokopējiet tekstu.",
+    "save_without_failed_files": "Melnraksts tiek saglabāts bez failiem, kurus neizdevās augšupielādēt.",
     "schedule_custom": "Izvēlēties datumu un laiku…",
     "schedule_in_1h": "Pēc 1 stundas",
     "schedule_in_3h": "Pēc 3 stundām",

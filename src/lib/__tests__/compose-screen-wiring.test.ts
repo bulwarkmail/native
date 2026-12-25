@@ -31,6 +31,15 @@ describe('ComposeScreen wiring', () => {
     expect(saved).toMatch(/return snapshot === lastSavedRef\.current;/);
   });
 
+  it('counts a file that is uploading or failed as missing from the saved draft', () => {
+    const saved = source.slice(source.indexOf('const savedAlready'), source.indexOf('usePreventRemove('));
+    expect(saved).toMatch(/if \(latestRef\.current\.attachments\.some\(\(a\) => a\.uploading \|\| !!a\.error\)\) return false;/);
+    const close = source.slice(source.indexOf('const saveAndClose'), source.indexOf('const announceKeptDraft'));
+    expect(close.indexOf('await uploadsSettled()')).toBeGreaterThan(-1);
+    expect(close.indexOf('await uploadsSettled()')).toBeLessThan(close.indexOf('await savesWithoutFailedFiles()'));
+    expect(close.indexOf('await savesWithoutFailedFiles()')).toBeLessThan(close.indexOf('await saveDraftRef.current('));
+  });
+
   it('offers Discard, which deletes a re-opened draft too', () => {
     const discard = source.slice(source.indexOf('const discardAndClose'), source.indexOf('const showCloseDialog'));
     expect(discard).toMatch(/if \(autosaved && !loginMoved\(\)\) \{/);

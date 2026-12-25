@@ -388,6 +388,7 @@
     "save_draft": "Salvați ciorna",
     "save_failed_no_drafts": "Nu există un folder Ciorne în care să fie salvată această ciornă.",
     "save_failed_no_identity": "Identitățile dvs. de expeditor nu au putut fi încărcate, așa că această ciornă nu poate fi salvată. Verificați conexiunea sau copiați textul înainte de a închide.",
+    "save_without_failed_files": "Ciorna este salvată fără fișierele care nu au putut fi încărcate.",
     "schedule_custom": "Alegeți data și ora…",
     "schedule_in_1h": "Peste 1 oră",
     "schedule_in_3h": "Peste 3 ore",

@@ -392,6 +392,7 @@
     "save_draft": "Enregistrer le brouillon",
     "save_failed_no_drafts": "Il n'y a aucun dossier Brouillons où enregistrer ce brouillon.",
     "save_failed_no_identity": "Vos identités d'expéditeur n'ont pas pu être chargées, ce brouillon ne peut donc pas être enregistré. Vérifiez votre connexion ou copiez votre texte avant de fermer.",
+    "save_without_failed_files": "Le brouillon est enregistré sans les fichiers qui n'ont pas pu être téléversés.",
     "schedule_custom": "Choisir la date et l'heure…",
     "schedule_in_1h": "Dans 1 heure",
     "schedule_in_3h": "Dans 3 heures",

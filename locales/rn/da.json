@@ -385,6 +385,7 @@
     "save_draft": "Gem kladde",
     "save_failed_no_drafts": "Der er ingen Kladder-mappe at gemme denne kladde i.",
     "save_failed_no_identity": "Dine afsenderidentiteter kunne ikke indlæses, så denne kladde kan ikke gemmes. Tjek din forbindelse, eller kopiér din tekst, før du lukker.",
+    "save_without_failed_files": "Kladden gemmes uden de filer, der ikke kunne uploades.",
     "schedule_custom": "Vælg dato og tid…",
     "schedule_in_1h": "Om 1 time",
     "schedule_in_3h": "Om 3 timer",

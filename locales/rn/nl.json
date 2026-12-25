@@ -388,6 +388,7 @@
     "save_draft": "Concept opslaan",
     "save_failed_no_drafts": "Er is geen map Concepten om dit concept in op te slaan.",
     "save_failed_no_identity": "Je afzenderidentiteiten konden niet worden geladen, dus dit concept kan niet worden opgeslagen. Controleer je verbinding of kopieer je tekst voordat je sluit.",
+    "save_without_failed_files": "Het concept wordt opgeslagen zonder de bestanden die niet konden worden geüpload.",
     "schedule_custom": "Datum en tijd kiezen…",
     "schedule_in_1h": "Over 1 uur",
     "schedule_in_3h": "Over 3 uur",

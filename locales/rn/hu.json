@@ -384,6 +384,7 @@
     "save_draft": "Piszkozat mentése",
     "save_failed_no_drafts": "Nincs Piszkozatok mappa, ahová ezt a piszkozatot menteni lehetne.",
     "save_failed_no_identity": "Nem sikerült betölteni a feladói azonosságaidat, ezért ez a piszkozat nem menthető. Ellenőrizd a kapcsolatot, vagy bezárás előtt másold ki a szöveget.",
+    "save_without_failed_files": "A piszkozat a sikertelenül feltöltött fájlok nélkül lesz mentve.",
     "schedule_custom": "Dátum és idő kiválasztása…",
     "schedule_in_1h": "1 óra múlva",
     "schedule_in_3h": "3 óra múlva",

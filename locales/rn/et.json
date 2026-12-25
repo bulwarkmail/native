@@ -1280,6 +1280,7 @@
     "save_draft": "Salvesta mustand",
     "save_failed_no_drafts": "Pole kausta Mustandid, kuhu see mustand salvestada.",
     "save_failed_no_identity": "Sinu saatja identiteete ei õnnestunud laadida, seega seda mustandit ei saa salvestada. Kontrolli ühendust või kopeeri oma tekst enne sulgemist.",
+    "save_without_failed_files": "Mustand salvestatakse ilma failideta, mida ei õnnestunud üles laadida.",
     "schedule_custom": "Vali kuupäev ja kellaaeg…",
     "schedule_in_1h": "1 tunni pärast",
     "schedule_in_3h": "3 tunni pärast",

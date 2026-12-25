@@ -1419,8 +1419,8 @@ export default function ComposeScreen({ route, navigation }: Props) {
 
   // Latest state for callbacks that outlive a render (autosave timer,
   // beforeRemove listener, hydration).
-  const latestRef = React.useRef({ bodyHtml, plainBody, isDirty, needsSave, currentSnapshot });
-  latestRef.current = { bodyHtml, plainBody, isDirty, needsSave, currentSnapshot };
+  const latestRef = React.useRef({ bodyHtml, plainBody, isDirty, needsSave, currentSnapshot, attachments });
+  latestRef.current = { bodyHtml, plainBody, isDirty, needsSave, currentSnapshot, attachments };
 
   // ── Signature ────────────────────────────────────────────────────────
 
@@ -1939,7 +1939,55 @@ export default function ComposeScreen({ route, navigation }: Props) {
       ? t('email_composer.save_failed_no_drafts', 'There is no Drafts folder to save this draft to.')
       : null;
 
+  // Settles once no attachment is uploading any more: uploaded, failed or
+  // removed.
+  const uploadWaitersRef = React.useRef<Array<() => void>>([]);
+  React.useEffect(() => {
+    if (hasUploadInFlight) return;
+    for (const settled of uploadWaitersRef.current.splice(0)) settled();
+  }, [hasUploadInFlight]);
+  const uploadsSettled = (): Promise<void> => (
+    latestRef.current.attachments.some((a) => a.uploading)
+      ? new Promise((resolve) => { uploadWaitersRef.current.push(resolve); })
+      : Promise.resolve()
+  );
+
+  // A file whose upload failed can't go into the draft: the user decides.
+  const savesWithoutFailedFiles = (): Promise<boolean> => {
+    const failed = latestRef.current.attachments.filter((a) => !!a.error);
+    if (failed.length === 0) return Promise.resolve(true);
+    return new Promise((resolve) => {
+      Alert.alert(
+        t('email_composer.upload_failed', 'Failed to upload {filename}', { filename: failed.map((a) => a.name).join(', ') }),
+        t('email_composer.save_without_failed_files', 'The draft is saved without the files that could not be uploaded.'),
+        [
+          { text: t('email_composer.cancel', 'Cancel'), style: 'cancel', onPress: () => resolve(false) },
+          { text: t('email_composer.save_draft', 'Save draft'), onPress: () => resolve(true) },
+        ],
+        { cancelable: true, onDismiss: () => resolve(false) },
+      );
+    });
+  };
+
+  // Another login is active: saving writes nothing (saveDraftOnce), so
+  // closing now would drop the text as if it had been saved.
+  const refuseSaveAfterSwitch = (): boolean => {
+    if (!loginMoved()) return false;
+    Alert.alert(
+      t('email_composer.login_switched_title', 'Account switched'),
+      t(
+        'email_composer.login_switched_save_body',
+        'You started this message in {account}. Switch back to that account to save it.',
+        { account: ownerAccountLabel() },
+      ),
+    );
+    return true;
+  };
+
+  /** Save draft was picked and is still at it (it waits for uploads). */
+  const closingRef = React.useRef(false);
   const saveAndClose = async (proceed: () => void) => {
+    if (closingRef.current) return;
     if (saveTimerRef.current) {
       clearTimeout(saveTimerRef.current);
       saveTimerRef.current = null;
@@ -1950,22 +1998,15 @@ export default function ComposeScreen({ route, navigation }: Props) {
       Alert.alert(t('email_composer.save_failed', 'Failed to save'), draftUnsavableReason);
       return;
     }
-    // Another login is active: saving writes nothing (saveDraftOnce), so
-    // closing now would drop the text as if it had been saved.
-    if (loginMoved()) {
-      Alert.alert(
-        t('email_composer.login_switched_title', 'Account switched'),
-        t(
-          'email_composer.login_switched_save_body',
-          'You started this message in {account}. Switch back to that account to save it.',
-          { account: ownerAccountLabel() },
-        ),
-      );
-      return;
-    }
+    if (refuseSaveAfterSwitch()) return;
+    closingRef.current = true;
     setSavingDraft(true);
     try {
-      await saveDraft({ live: true });
+      // A file still on its way is part of the draft.
+      await uploadsSettled();
+      if (discardedRef.current || !(await savesWithoutFailedFiles())) return;
+      if (discardedRef.current || refuseSaveAfterSwitch()) return;
+      await saveDraftRef.current({ live: true });
       allowLeaveRef.current = true;
       announceKeptDraft();
       proceed();
@@ -1988,6 +2029,7 @@ export default function ComposeScreen({ route, navigation }: Props) {
         err instanceof Error ? err.message : String(err),
       );
     } finally {
+      closingRef.current = false;
       setSavingDraft(false);
     }
   };
@@ -2066,6 +2108,8 @@ export default function ComposeScreen({ route, navigation }: Props) {
   // whose change messages can lag the last keystrokes.
   const savedAlready = async (): Promise<boolean> => {
     if (!draftIdRef.current || !lastSavedRef.current || draftStatus === 'failed') return false;
+    // The saved draft lacks a file that is still uploading or failed to.
+    if (latestRef.current.attachments.some((a) => a.uploading || !!a.error)) return false;
     let html = latestRef.current.bodyHtml;
     if (!plainTextMode) {
       try {
@@ -2259,6 +2303,8 @@ export default function ComposeScreen({ route, navigation }: Props) {
         ? t('email_composer.upload_login_switched', 'Not uploaded: the account was switched')
         : e instanceof Error ? e.message : t('email_composer.upload_failed_short', 'Upload failed');
       updateAttachment(entry.localId, { uploading: false, progress: undefined, error: message });
+      // Save draft is waiting for this upload and asks about it itself.
+      if (closingRef.current) return;
       Alert.alert(
         t('email_composer.upload_failed', 'Failed to upload {filename}', { filename: entry.name }),
         message,

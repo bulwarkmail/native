@@ -395,6 +395,7 @@
     "save_draft": "Lagre utkast",
     "save_failed_no_drafts": "Det finnes ingen Utkast-mappe å lagre dette utkastet i.",
     "save_failed_no_identity": "Avsenderidentitetene dine kunne ikke lastes inn, så dette utkastet kan ikke lagres. Sjekk tilkoblingen, eller kopier teksten før du lukker.",
+    "save_without_failed_files": "Utkastet lagres uten filene som ikke kunne lastes opp.",
     "schedule_custom": "Velg dato og klokkeslett…",
     "schedule_in_1h": "Om 1 time",
     "schedule_in_3h": "Om 3 timer",

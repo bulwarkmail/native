@@ -387,6 +387,7 @@
     "save_draft": "保存草稿",
     "save_failed_no_drafts": "没有可用于保存此草稿的“草稿”文件夹。",
     "save_failed_no_identity": "无法加载您的发件身份，因此无法保存此草稿。请检查网络连接，或在关闭前复制您的文本。",
+    "save_without_failed_files": "草稿将在不包含上传失败文件的情况下保存。",
     "schedule_custom": "选择日期和时间…",
     "schedule_in_1h": "1 小时后",
     "schedule_in_3h": "3 小时后",
