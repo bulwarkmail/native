@@ -512,6 +512,27 @@ describe('buildEmailDarkModeScript', () => {
     expect(page(false)).not.toBe('as sent');
   });
 
+  it("shows the mail's own colours while text is copied, then the dark ones again", () => {
+    const doc = makeDoc([el('P', { color: hex('#222') }, 'p')]);
+    const listeners: Array<() => void> = [];
+    const frames: Array<() => void> = [];
+    Object.assign(doc, { addEventListener: (type: string, fn: () => void) => { if (type === 'copy') listeners.push(fn); } });
+    vi.stubGlobal('requestAnimationFrame', (fn: () => void) => frames.push(fn));
+    try {
+      inject(buildEmailDarkModeScript({ canvas: SURFACE }), doc);
+      const color = () => doc.byId('p').style.getPropertyValue('color');
+      const dark = color();
+      expect(dark).not.toBe('');
+      expect(listeners).toHaveLength(1);
+      listeners[0]();
+      expect(color()).toBe('');
+      frames.forEach((fn) => fn());
+      expect(color()).toBe(dark);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it('runs the pass on the page once, however often the view injects it', () => {
     const doc = makeDoc([el('TD', { backgroundColor: GREY_PAGE }, 'a')]);
     const script = buildEmailDarkModeScript({ remoteContentAllowed: false, canvas: SURFACE });
