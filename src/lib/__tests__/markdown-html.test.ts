@@ -25,6 +25,7 @@ describe('markdownToHtml', () => {
     expect(body('```js\nconst a = "<b>";\n**not bold**\n```')).toBe(
       '<pre><code class="language-js">const a = &quot;&lt;b&gt;&quot;;\n**not bold**</code></pre>',
     );
+    expect(body('```npm i```\n\n# Next')).toBe('<p><code>npm i</code></p>\n<h1>Next</h1>');
     expect(body('    x < 1')).toBe('<pre><code>x &lt; 1</code></pre>');
   });
 
