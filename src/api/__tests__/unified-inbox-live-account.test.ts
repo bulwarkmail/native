@@ -87,6 +87,22 @@ describe('the live account in the unified views', () => {
     }
   });
 
+  it('goes on through its own sign-in when a request is overtaken by a switch', async () => {
+    const served = jmapClient as unknown as { username: string };
+    client.request.mockImplementationOnce(async () => {
+      served.username = 'someone-else';
+      throw Object.assign(new Error('Another account was opened'), { name: 'SessionSupersededError' });
+    });
+    try {
+      // No sign-in is stored for it here, which is what the view then says.
+      const { errors } = await fetchUnifiedInbox([LIVE_8016], 25, {});
+      expect(client.getStoredCredentials).toHaveBeenCalledWith(LIVE_8016);
+      expect(errors[LIVE_8016]).not.toBe('Another account was opened');
+    } finally {
+      served.username = 'me';
+    }
+  });
+
   it('is the account with the port the client is signed in to', async () => {
     const result = await fetchUnifiedInbox([LIVE_8016], 25, {});
     expect(client.getStoredCredentials).not.toHaveBeenCalled();

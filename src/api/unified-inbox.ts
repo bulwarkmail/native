@@ -294,7 +294,15 @@ async function entryFor(accountId: string): Promise<AccountEntry> {
           // is emptied, and the ids in `calls` are this one's: from then on it
           // is read like every other account of the view.
           if (!isLiveAccount(accountId)) return (await entryFor(accountId)).transport.post(calls);
-          return (await jmapClient.request(calls)).methodResponses as MethodResponses;
+          try {
+            return (await jmapClient.request(calls)).methodResponses as MethodResponses;
+          } catch (err) {
+            // It went there while the request waited to go out, so it is still
+            // to be made.
+            const overtaken = err instanceof Error && err.name === 'SessionSupersededError';
+            if (!overtaken || isLiveAccount(accountId)) throw err;
+            return (await entryFor(accountId)).transport.post(calls);
+          }
         },
       },
       maxObjectsInGet: jmapClient.getMaxObjectsInGet?.() ?? DEFAULT_MAX_OBJECTS,
