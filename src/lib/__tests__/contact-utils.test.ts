@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import {
+  copiedContactName,
   deriveFullName,
   findContactPhotoEntry,
   getContactDisplayName,
@@ -14,6 +15,18 @@ import {
   stringToPartialDate,
 } from '../contact-utils';
 import type { ContactCard } from '../../api/types';
+
+describe('copiedContactName', () => {
+  const label = (name: string) => `${name} (Copy)`;
+  const shown = (name: ContactCard['name']) => getContactDisplayName({ id: 'c', addressBookIds: {}, name });
+
+  it('marks the copy in the name the lists show', () => {
+    const name = { full: 'Ann Smith', components: [{ kind: 'given', value: 'Ann' }, { kind: 'surname', value: 'Smith' }] };
+    expect(shown(copiedContactName(name, 'Ann Smith', label))).toBe('Ann Smith (Copy)');
+    expect(shown(copiedContactName({ components: [{ kind: 'given', value: 'Ann' }] }, 'Ann', label))).toBe('Ann (Copy)');
+    expect(shown(copiedContactName(undefined, 'Example Ltd', label))).toBe('Example Ltd (Copy)');
+  });
+});
 
 describe('getContactDisplayName', () => {
   it('joins given + surname only, like the webmail', () => {

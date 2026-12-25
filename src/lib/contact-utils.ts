@@ -36,6 +36,23 @@ export function getContactDisplayName(contact: ContactCard): string {
   return '';
 }
 
+/**
+ * The name of a duplicated contact: `label` marks the copy ("Smith (Copy)")
+ * in the part the lists read, the surname or else the given name, and in the
+ * display name. `displayName` is what an unnamed card is shown as.
+ */
+export function copiedContactName(
+  name: ContactCard['name'],
+  displayName: string,
+  label: (name: string) => string,
+): NonNullable<ContactCard['name']> {
+  const full = label(name?.full || displayName);
+  const components = name?.components;
+  const shown = components?.find((c) => c.kind === 'surname' && c.value) ?? components?.find((c) => c.kind === 'given' && c.value);
+  if (!shown) return { ...name, full };
+  return { ...name, components: components!.map((c) => (c === shown ? { ...c, value: label(c.value) } : c)), full };
+}
+
 // Name used to order (and letter-group) the contact list. With `byLastName`
 // the surname leads ("Smith, Alice") so family members sit together (#963).
 // Contacts without a structured surname fall back to the last word of

@@ -27,7 +27,7 @@ import {
   getContactDisplayName, getContactPrimaryEmail, getContactPhotoRef,
   getPrimaryOrg, formatPartialDate, formatAddress,
   getContactKeywords, isGroup, getCompletedYears, getPhoneFeatures,
-  getActiveContexts, getPrimaryNickname,
+  getActiveContexts, getPrimaryNickname, copiedContactName,
 } from '../lib/contact-utils';
 import { inlineContactMedia, inlineContactMediaForExport } from '../lib/contact-media';
 import { contactToVCard } from '../lib/vcard';
@@ -334,11 +334,9 @@ export default function ContactDetailScreen() {
       updated: _updated,
       ...rest
     } = contact;
-    const baseName =
-      t('contacts.detail.copy_name', '{name} (Copy)', { name: rest.name?.full || name });
     const draft: Partial<ContactCard> = {
       ...rest,
-      name: rest.name ? { ...rest.name, full: baseName } : { full: baseName },
+      name: copiedContactName(rest.name, name, (original) => t('contacts.detail.copy_name', '{name} (Copy)', { name: original })),
     };
     try {
       // A blobId names the bytes embedded in the source card (Stalwart 1.0);
