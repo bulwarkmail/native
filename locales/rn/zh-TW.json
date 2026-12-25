@@ -1769,6 +1769,7 @@
     "wrong_passphrase": "密碼片語不正確。"
   },
   "notifications": {
+    "none_in_spam": "未變更：這些郵件都不在垃圾郵件中。",
     "vacation_filters_off": "外出設定已儲存，但您的篩選規則已關閉。再次儲存即可重新開啟。"
   },
   "offlineWipe": {

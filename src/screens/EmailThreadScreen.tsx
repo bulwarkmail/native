@@ -41,7 +41,7 @@ import { useNetworkStore } from '../stores/network-store';
 import { viewerLoadFailure } from '../lib/friendly-error';
 import { cleanPreview } from '../lib/preview-text';
 import { formatListDate } from '../lib/date-format';
-import { useEmailStore, listRowsOfAccount } from '../stores/email-store';
+import { useEmailStore, effectiveFolderScope, listRowsOfAccount } from '../stores/email-store';
 import { toast } from '../stores/toast-store';
 import {
   useSettingsStore,
@@ -77,7 +77,7 @@ import {
   findArchiveMailbox, findTrashMailbox, mailboxAccountId, mailboxesOfAccount, mailboxOfEmail,
 } from '../lib/mailbox-tree';
 import { deletePolicyFor, destroysOnDelete, partitionDelete } from '../lib/delete-messages';
-import { rowMessages } from '../lib/conversation-row';
+import { listFolder, rowMessages } from '../lib/conversation-row';
 import { replyComposeParams } from '../lib/reply-compose';
 import { heldReplyDraftContext, prepareReplyDrafts, resumableReplyDraftIds } from '../lib/reply-draft-resume';
 import { singleLine } from '../lib/single-line';
@@ -699,12 +699,18 @@ function EmailViewer({ route, navigation, embedded = false, onActiveChange }: Pr
   const conversationWhere = React.useCallback(() => {
     const sentIds = new Set(scopedMailboxes.filter((m) => m.role === 'sent').map((m) => m.originalId ?? m.id));
     const draftIds = new Set(scopedMailboxes.filter((m) => m.role === 'drafts').map((m) => m.originalId ?? m.id));
+    const junkIds = new Set(scopedMailboxes.filter((m) => m.role === 'junk' || m.role === 'spam').map((m) => m.originalId ?? m.id));
+    // The list's folder counts only when the message is filed in it: opened
+    // from a notification, the Unified Inbox or a search, it can be anywhere.
+    const { searchQuery, filters } = useEmailStore.getState();
+    const shownFolder = listFolder(effectiveFolderScope(searchQuery, filters, currentMailboxRole), currentMailboxId, mailboxes);
     return {
-      folderRole: currentMailboxRole ?? sourceMailbox?.role ?? null,
+      folderRole: shownFolder && shownFolder.id === sourceMailbox?.id ? shownFolder.role : null,
       inSent: (e: Email) => Object.keys(e.mailboxIds ?? {}).some((id) => e.mailboxIds[id] && sentIds.has(id)),
       inDrafts: (e: Email) => Object.keys(e.mailboxIds ?? {}).some((id) => e.mailboxIds[id] && draftIds.has(id)),
+      inJunk: (e: Email) => Object.keys(e.mailboxIds ?? {}).some((id) => e.mailboxIds[id] && junkIds.has(id)),
     };
-  }, [scopedMailboxes, currentMailboxRole, sourceMailbox]);
+  }, [scopedMailboxes, mailboxes, currentMailboxId, currentMailboxRole, sourceMailbox]);
   const conversationMembers = React.useCallback((): Email[] => {
     if (!activeThreadId) return email ? [email] : [];
     const members: Email[] = [];
@@ -715,7 +721,7 @@ function EmailViewer({ route, navigation, embedded = false, onActiveChange }: Pr
     if (members.length === 0 && email) return [email];
     return members;
   }, [activeThreadId, activeThreadIds, memberOf, email]);
-  const sayNothingTaken = React.useCallback((action: 'spam' | 'archive' | 'delete' | 'move', members: Email[]) => {
+  const sayNothingTaken = React.useCallback((action: 'spam' | 'notSpam' | 'archive' | 'delete' | 'move', members: Email[]) => {
     const where = conversationWhere();
     const onlyDrafts = members.length > 0 && members.every((e) => e.keywords?.$draft === true || where.inDrafts(e));
     if (onlyDrafts) {
@@ -724,6 +730,8 @@ function EmailViewer({ route, navigation, embedded = false, onActiveChange }: Pr
       toast.info(t('notifications.spam_own_copies', '{count, plural, one {Not reported as spam: you sent this message.} other {Not reported as spam: you sent these messages.}}', { count: members.length }));
     } else if (action === 'archive') {
       toast.info(t('notifications.archive_own_copies', '{count, plural, one {Not archived: you sent this message, so it stays in Sent.} other {Not archived: you sent these messages, so they stay in Sent.}}', { count: members.length }));
+    } else if (action === 'notSpam') {
+      toast.info(t('notifications.none_in_spam', 'Not changed: none of these messages is in Spam.'));
     }
   }, [conversationWhere, t]);
   const refreshAfterConversationAction = () => {
@@ -744,7 +752,7 @@ function EmailViewer({ route, navigation, embedded = false, onActiveChange }: Pr
       const action = isInJunk ? 'notSpam' : 'spam';
       const targets = rowMessages(members, action, conversationWhere());
       if (targets.length === 0) {
-        sayNothingTaken('spam', members);
+        sayNothingTaken(action, members);
         return;
       }
       const ids = targets.map((m) => m.id);
@@ -1535,10 +1543,11 @@ function EmailPane({
   const activeAccount = accounts.find((a) => a.id === activeAccountId);
   const activeAccountName = activeAccount?.displayName || activeAccount?.email || authUsername || '';
   const activeAccountEmail = activeAccount?.email || authUsername || '';
-  const [replyDocked, setReplyDocked] = React.useState(false);
+  // The message the open quick reply answers, null while none is open.
+  const [replyStartedOn, setReplyStartedOn] = React.useState<string | null>(null);
   const [showDockedMessage, setShowDockedMessage] = React.useState(false);
   React.useEffect(() => {
-    setReplyDocked(false);
+    setReplyStartedOn(null);
     setShowDockedMessage(false);
   }, [id]);
   const layout = useLayout();
@@ -1740,7 +1749,10 @@ function EmailPane({
   // and WebView stay mounted when a conversation arrives around it.
   const members = conversation ?? [shown];
   const firstOpenId = conversation?.find((m) => expanded?.has(m.id) ?? m.id === id)?.id;
-  const newest = quickReplyTarget(conversation ?? (email ? [email] : []), scheduledIds);
+  const newest = quickReplyTarget(conversation ?? (email ? [email] : []), scheduledIds, replyStartedOn);
+  // Closed when its message left the conversation, so the text never goes to
+  // another one unasked.
+  const replyDocked = !!newest && newest.id === replyStartedOn;
   // The quick reply quotes the message, so it waits for the newest one's body.
   const newestLoaded = !!newest && !!peekDetail(newest.id, jmapAccountId);
   const onPaneZoom = (z: { pinching: boolean; zoomed: boolean }) => {
@@ -1883,7 +1895,7 @@ function EmailPane({
         {canQuickReply && newest && !replyDocked && (
           <Pressable
             onPress={() => {
-              setReplyDocked(true);
+              setReplyStartedOn(newest.id);
               setShowDockedMessage(false);
             }}
             style={styles.replyPromptBar}
@@ -1917,17 +1929,17 @@ function EmailPane({
               autoFocus={!showDockedMessage}
               docked
               onCancel={() => {
-                setReplyDocked(false);
+                setReplyStartedOn(null);
                 setShowDockedMessage(false);
               }}
               // The text typed so far moves into the full composer.
               onMoreOptions={(draft) => {
-                setReplyDocked(false);
+                setReplyStartedOn(null);
                 setShowDockedMessage(false);
                 onReply('reply', newest, draft);
               }}
               onSent={(sent) => {
-                setReplyDocked(false);
+                setReplyStartedOn(null);
                 setShowDockedMessage(false);
                 onEmailPatched(sent);
               }}

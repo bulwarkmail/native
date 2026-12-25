@@ -1,5 +1,5 @@
 import React from 'react';
-import { View, Text, StyleSheet, FlatList, Pressable, TextInput, Image, ActivityIndicator, Modal, Platform, ScrollView, TouchableWithoutFeedback, Alert, useWindowDimensions } from 'react-native';
+import { View, Text, StyleSheet, FlatList, Pressable, TextInput, Image, ActivityIndicator, Modal, Platform, ScrollView, TouchableWithoutFeedback, Alert, Keyboard, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import DateTimePicker, { type DateTimePickerEvent } from '@react-native-community/datetimepicker';
 import * as DocumentPicker from 'expo-document-picker';
@@ -90,11 +90,12 @@ import {
 } from '../lib/thread-utils';
 import { confirmPermanentDelete } from '../lib/delete-confirm';
 import { confirmMailRemoval } from '../lib/mail-removal-confirm';
-import { rowMessages, starToggleTarget, type RowAction } from '../lib/conversation-row';
+import { listFolder, rowMessages, selectionMessages, starToggleTarget, type RowAction } from '../lib/conversation-row';
 import { patchUnloadedThreadMembers } from '../lib/complete-thread-selection';
 import { emptyFolderPrompt } from '../lib/empty-folder-text';
 import { moveSheetCurrentId } from '../lib/move-targets';
 import { listViewKey } from '../lib/list-view-key';
+import { dayStart, localDay } from '../lib/calendar-day';
 import { searchScopeFolders } from '../lib/search-scope-folders';
 import {
   SIZE_PRESETS_MB, sizeFilterBytes, sizePresetOf, sizeChipLabel, filterButtonLabel, keepCustomSize, filterSheetFrame,
@@ -239,7 +240,7 @@ const EmailRow = React.memo(function EmailRow({
   const nestedTags = useKeywordsStore((s) => s.nested);
   const tags = React.useMemo(() => {
     if (!tagIds) return [];
-    return tagIds.split(',').map((id) => {
+    return tagIds.split(' ').map((id) => {
       const def = keywordDefs.find((k) => k.id === id);
       return def
         ? { id, label: formatKeyword(id, keywordDefs, nestedTags), dot: c.tags[def.color]?.dot ?? c.textMuted, text: c.tags[def.color]?.text ?? c.textSecondary, bg: c.tags[def.color]?.bg ?? c.muted }
@@ -490,11 +491,14 @@ const EmailListItem = React.memo(function EmailListItem({
 function DebouncedFilterInput({
   value,
   onCommit,
+  waiting,
   accessibilityLabel,
   ...props
 }: Omit<React.ComponentProps<typeof TextInput>, 'value' | 'onChangeText' | 'accessibilityLabel'> & {
   value: string;
   onCommit: (value: string) => void;
+  /** Commits of the text still waiting for its pause: closing the sheet runs them. */
+  waiting: React.RefObject<Set<() => void>>;
   /** The field's name for screen readers: its label sits beside it as separate Text. */
   accessibilityLabel: string;
 }) {
@@ -504,9 +508,15 @@ function DebouncedFilterInput({
   commitRef.current = onCommit;
   React.useEffect(() => {
     if (text === value) return undefined;
-    const id = setTimeout(() => commitRef.current(text), 600);
-    return () => clearTimeout(id);
-  }, [text, value]);
+    const commits = waiting.current;
+    const commit = () => commitRef.current(text);
+    const id = setTimeout(commit, 600);
+    commits.add(commit);
+    return () => {
+      clearTimeout(id);
+      commits.delete(commit);
+    };
+  }, [text, value, waiting]);
   return (
     <TextInput
       {...props}
@@ -768,10 +778,11 @@ export default function EmailListScreen({
   }, [disableThreading, threadGroups, serverThreadCounts]);
 
   // Tags per row: the union of every loaded message of the thread (the row
-  // stands in for all of them), joined so the memoized row keeps its identity.
+  // stands in for all of them), joined so the memoized row keeps its identity:
+  // by a space, which a keyword can't hold, as it can a comma.
   const rowTagIds = React.useMemo(() => {
     const out = new Map<string, string>();
-    for (const [key, list] of threadGroups) out.set(key, getThreadTagIds(list).join(','));
+    for (const [key, list] of threadGroups) out.set(key, getThreadTagIds(list).join(' '));
     return out;
   }, [threadGroups]);
   const rowFlags = React.useMemo(() => {
@@ -951,11 +962,13 @@ export default function EmailListScreen({
     const sentIds = new Set(mailboxes.filter((m) => m.role === 'sent').map((m) => m.originalId ?? m.id));
     const draftIds = new Set(mailboxes.filter((m) => m.role === 'drafts').map((m) => m.originalId ?? m.id));
     return {
-      folderRole: currentRole,
+      folderRole: listFolder(rowScope, currentMailboxId, mailboxes)?.role ?? null,
       inSent: (e: Email) => Object.keys(e.mailboxIds ?? {}).some((id) => e.mailboxIds[id] && sentIds.has(id)),
       inDrafts: (e: Email) => Object.keys(e.mailboxIds ?? {}).some((id) => e.mailboxIds[id] && draftIds.has(id)),
+      inJunk: (e: Email) => mailboxesOfAccount(mailboxes, accountIdOfRow(e))
+        .some((m) => (m.role === 'junk' || m.role === 'spam') && !!e.mailboxIds?.[m.originalId ?? m.id]),
     };
-  }, [mailboxes, currentRole]);
+  }, [mailboxes, rowScope, currentMailboxId]);
   const rowWhereRef = React.useRef(rowWhere);
   React.useEffect(() => { rowWhereRef.current = rowWhere; }, [rowWhere]);
   const idsForRow = React.useCallback(
@@ -976,6 +989,8 @@ export default function EmailListScreen({
       toast.info(t('notifications.spam_own_copies', '{count, plural, one {Not reported as spam: you sent this message.} other {Not reported as spam: you sent these messages.}}', { count }));
     } else if (action === 'archive') {
       toast.info(t('notifications.archive_own_copies', '{count, plural, one {Not archived: you sent this message, so it stays in Sent.} other {Not archived: you sent these messages, so they stay in Sent.}}', { count }));
+    } else if (action === 'notSpam') {
+      toast.info(t('notifications.none_in_spam', 'Not changed: none of these messages is in Spam.'));
     }
   }, [t]);
 
@@ -1049,8 +1064,13 @@ export default function EmailListScreen({
         // Sent/Drafts); inside Junk the same swipe means "not spam".
         if (currentRole === 'sent' || currentRole === 'drafts') break;
         if (inJunk) {
+          const allKeys = idsForRow(id);
           const ids = idsForRow(id, 'notSpam');
-          if (ids.length > 0) reportFailure(leave(unmarkSpam(ids)));
+          if (ids.length === 0) {
+            sayNothingTaken('notSpam', allKeys.length, emailsRef.current.filter((e) => allKeys.includes(rowKeyOf(e))));
+            break;
+          }
+          reportFailure(leave(unmarkSpam(ids)));
         } else if (junkMailboxId) {
           const allKeys = idsForRow(id);
           const ids = idsForRow(id, 'spam');
@@ -1171,10 +1191,12 @@ export default function EmailListScreen({
     });
   }, [visibleEmails]);
 
-  // Clear selection when mailbox changes
+  // Clear selection when mailbox changes. The account counts on its own:
+  // folder and message ids repeat across the accounts of a server.
   React.useEffect(() => {
     setSelectedIds(new Set());
-  }, [currentMailboxId]);
+    setPendingMoveId(null);
+  }, [listAccountId, currentMailboxId]);
 
   // `selectedIds` holds the representative rows' keys (`rowKeyOf`, unique
   // across the accounts of a list spanning accounts); every action expands to
@@ -1249,7 +1271,7 @@ export default function EmailListScreen({
       );
       return;
     }
-    const ids = rowMessages(selectedEmails, 'delete', rowWhere).map(rowKeyOf);
+    const ids = selectionMessages(selectedEmails, 'delete', rowWhere, disableThreading).map(rowKeyOf);
     if (ids.length === 0) {
       sayNothingTaken('delete', selectedEmails.length, selectedEmails);
       return;
@@ -1265,7 +1287,7 @@ export default function EmailListScreen({
   };
 
   const handleBulkArchive = async () => {
-    const ids = rowMessages(selectedEmails, 'archive', rowWhere).map(rowKeyOf);
+    const ids = selectionMessages(selectedEmails, 'archive', rowWhere, disableThreading).map(rowKeyOf);
     if (ids.length === 0) {
       sayNothingTaken('archive', selectedEmails.length, selectedEmails);
       return;
@@ -1277,7 +1299,7 @@ export default function EmailListScreen({
 
   const handleBulkSpam = async () => {
     const action: RowAction = inJunk ? 'notSpam' : 'spam';
-    const ids = rowMessages(selectedEmails, action, rowWhere).map(rowKeyOf);
+    const ids = selectionMessages(selectedEmails, action, rowWhere, disableThreading).map(rowKeyOf);
     if (ids.length === 0) {
       sayNothingTaken(action, selectedEmails.length, selectedEmails);
       return;
@@ -1293,8 +1315,12 @@ export default function EmailListScreen({
     currentRole !== 'sent' && currentRole !== 'drafts' && (inJunk || junkMailboxId != null);
 
   const handleBatchMovePick = (toId: string) => {
-    const ids = selectedMessageIds;
+    const ids = selectionMessages(selectedEmails, 'move', rowWhere, disableThreading).map(rowKeyOf);
     setBatchMoveOpen(false);
+    if (ids.length === 0) {
+      sayNothingTaken('move', selectedEmails.length, selectedEmails);
+      return;
+    }
     clearSelection();
     reportFailure(moveEmailsToMailbox(ids, toId));
   };
@@ -1478,13 +1504,59 @@ export default function EmailListScreen({
   };
 
   const setFilterField = (key: keyof EmailFilters, value: string | undefined) => {
-    const updated: EmailFilters = { ...filters };
+    // Read now: closing the sheet can set several fields in one go.
+    const updated: EmailFilters = { ...useEmailStore.getState().filters };
     if (!value) delete updated[key];
     else (updated as Record<string, unknown>)[key] = value;
     setFilters(updated);
   };
 
   const [datePickerField, setDatePickerField] = React.useState<'dateAfter' | 'dateBefore' | null>(null);
+  const openDatePicker = (field: 'dateAfter' | 'dateBefore') => {
+    // The iOS picker sits at the bottom, where the keyboard would cover it.
+    Keyboard.dismiss();
+    setDatePickerField(field);
+  };
+  // iOS presents one Modal at a time from a screen, so the picker is drawn
+  // inside the filter sheet's. Android has its own dialog.
+  const renderDatePicker = () => {
+    if (datePickerField === null) return null;
+    const current = filters[datePickerField];
+    const value = (current && dayStart(current)) || new Date();
+    const close = () => setDatePickerField(null);
+    const onChange = (event: DateTimePickerEvent, selected?: Date) => {
+      if (Platform.OS === 'android') close();
+      if (event.type === 'dismissed' || !selected) return;
+      setFilterField(datePickerField, localDay(selected));
+    };
+    if (Platform.OS !== 'ios') {
+      return <DateTimePicker value={value} mode="date" display="default" onChange={onChange} />;
+    }
+    // The wheels report only a turn: Done also takes the day they start on.
+    const done = () => {
+      if (!current) setFilterField(datePickerField, localDay(value));
+      close();
+    };
+    return (
+      <View style={StyleSheet.absoluteFill}>
+        <Pressable style={styles.pickerOverlay} onPress={close} />
+        <View style={styles.pickerSheet}>
+          <View style={styles.pickerHeader}>
+            <Pressable onPress={done} hitSlop={8}>
+              <Text style={styles.pickerDone}>{t('common.done', 'Done')}</Text>
+            </Pressable>
+          </View>
+          <DateTimePicker value={value} mode="date" display="spinner" onChange={onChange} />
+        </View>
+      </View>
+    );
+  };
+  const waitingFilterCommits = React.useRef(new Set<() => void>());
+  const closeFilterMenu = () => {
+    for (const commit of [...waitingFilterCommits.current]) commit();
+    setDatePickerField(null);
+    setFilterMenuOpen(false);
+  };
   // "Custom size" with nothing typed yet has no value to tell it from "Any
   // size" (webmail search-filter-panel).
   const [customSize, setCustomSize] = React.useState(false);
@@ -2302,9 +2374,9 @@ export default function EmailListScreen({
         visible={filterMenuOpen}
         transparent
         animationType="fade"
-        onRequestClose={() => setFilterMenuOpen(false)}
+        onRequestClose={closeFilterMenu}
       >
-        <TouchableWithoutFeedback accessible={false} onPress={() => setFilterMenuOpen(false)}>
+        <TouchableWithoutFeedback accessible={false} onPress={closeFilterMenu}>
           <View
             style={[styles.filterBackdrop, { paddingTop: filterFrame.paddingTop, paddingBottom: filterFrame.paddingBottom }]}
             onLayout={(e) => onFilterBackdropLayout(e.nativeEvent.layout.height)}
@@ -2324,7 +2396,7 @@ export default function EmailListScreen({
                       <Text style={styles.filterMenuHeaderBtnText}>{t('advanced_search.clear', 'Clear')}</Text>
                     </Pressable>
                     <Pressable
-                      onPress={() => setFilterMenuOpen(false)}
+                      onPress={closeFilterMenu}
                       style={styles.filterMenuClose}
                       hitSlop={10}
                       accessibilityRole="button"
@@ -2348,6 +2420,7 @@ export default function EmailListScreen({
                       <DebouncedFilterInput
                         value={filters.from ?? ''}
                         onCommit={(v) => setFilterField('from', v)}
+                        waiting={waitingFilterCommits}
                         accessibilityLabel={t('advanced_search.from', 'From')}
                         placeholder={t('advanced_search.from_placeholder', 'Sender email or name')}
                         placeholderTextColor={c.textMuted}
@@ -2361,6 +2434,7 @@ export default function EmailListScreen({
                       <DebouncedFilterInput
                         value={filters.to ?? ''}
                         onCommit={(v) => setFilterField('to', v)}
+                        waiting={waitingFilterCommits}
                         accessibilityLabel={t('advanced_search.to', 'To')}
                         placeholder={t('advanced_search.to_placeholder', 'Recipient email or name')}
                         placeholderTextColor={c.textMuted}
@@ -2376,6 +2450,7 @@ export default function EmailListScreen({
                     <DebouncedFilterInput
                       value={filters.subject ?? ''}
                       onCommit={(v) => setFilterField('subject', v)}
+                      waiting={waitingFilterCommits}
                       accessibilityLabel={t('advanced_search.subject', 'Subject')}
                       placeholder={t('advanced_search.subject_placeholder', 'Subject contains...')}
                       placeholderTextColor={c.textMuted}
@@ -2388,6 +2463,7 @@ export default function EmailListScreen({
                     <DebouncedFilterInput
                       value={filters.body ?? ''}
                       onCommit={(v) => setFilterField('body', v)}
+                      waiting={waitingFilterCommits}
                       accessibilityLabel={t('advanced_search.body', 'Body')}
                       placeholder={t('advanced_search.body_placeholder', 'Body contains...')}
                       placeholderTextColor={c.textMuted}
@@ -2435,7 +2511,7 @@ export default function EmailListScreen({
                       <Text style={styles.filterFieldLabel}>{t('advanced_search.date_after', 'After')}</Text>
                       <Pressable
                         style={styles.filterDateButton}
-                        onPress={() => setDatePickerField('dateAfter')}
+                        onPress={() => openDatePicker('dateAfter')}
                       >
                         <Calendar size={14} color={c.textMuted} />
                         <Text style={[styles.filterDateText, !filters.dateAfter && styles.filterDateTextEmpty]}>
@@ -2457,7 +2533,7 @@ export default function EmailListScreen({
                       <Text style={styles.filterFieldLabel}>{t('advanced_search.date_before', 'Before')}</Text>
                       <Pressable
                         style={styles.filterDateButton}
-                        onPress={() => setDatePickerField('dateBefore')}
+                        onPress={() => openDatePicker('dateBefore')}
                       >
                         <Calendar size={14} color={c.textMuted} />
                         <Text style={[styles.filterDateText, !filters.dateBefore && styles.filterDateTextEmpty]}>
@@ -2507,6 +2583,7 @@ export default function EmailListScreen({
                           <DebouncedFilterInput
                             value={filters.minSizeKb ?? ''}
                             onCommit={(v) => setFilterField('minSizeKb', v.trim())}
+                            waiting={waitingFilterCommits}
                             placeholder={t('advanced_search.size_min', 'Larger than (KB)')}
                             accessibilityLabel={t('advanced_search.size_min', 'Larger than (KB)')}
                             placeholderTextColor={c.textMuted}
@@ -2520,6 +2597,7 @@ export default function EmailListScreen({
                           <DebouncedFilterInput
                             value={filters.maxSizeKb ?? ''}
                             onCommit={(v) => setFilterField('maxSizeKb', v.trim())}
+                            waiting={waitingFilterCommits}
                             placeholder={t('advanced_search.size_max', 'Smaller than (KB)')}
                             accessibilityLabel={t('advanced_search.size_max', 'Smaller than (KB)')}
                             placeholderTextColor={c.textMuted}
@@ -2564,48 +2642,9 @@ export default function EmailListScreen({
             </TouchableWithoutFeedback>
           </View>
         </TouchableWithoutFeedback>
+        {Platform.OS === 'ios' && renderDatePicker()}
       </Modal>
-
-      {datePickerField !== null && (() => {
-        const current = filters[datePickerField];
-        const initial = current ? new Date(current) : new Date();
-        const onChange = (event: DateTimePickerEvent, selected?: Date) => {
-          if (Platform.OS === 'android') {
-            setDatePickerField(null);
-          }
-          if (event.type === 'dismissed' || !selected) return;
-          const iso = selected.toISOString().slice(0, 10);
-          setFilterField(datePickerField, iso);
-        };
-        if (Platform.OS === 'ios') {
-          return (
-            <Modal supportedOrientations={MODAL_ORIENTATIONS} transparent animationType="fade" onRequestClose={() => setDatePickerField(null)}>
-              <Pressable style={styles.pickerOverlay} onPress={() => setDatePickerField(null)} />
-              <View style={styles.pickerSheet}>
-                <View style={styles.pickerHeader}>
-                  <Pressable onPress={() => setDatePickerField(null)} hitSlop={8}>
-                    <Text style={styles.pickerDone}>{t('common.done', 'Done')}</Text>
-                  </Pressable>
-                </View>
-                <DateTimePicker
-                  value={initial}
-                  mode="date"
-                  display="spinner"
-                  onChange={onChange}
-                />
-              </View>
-            </Modal>
-          );
-        }
-        return (
-          <DateTimePicker
-            value={initial}
-            mode="date"
-            display="default"
-            onChange={onChange}
-          />
-        );
-      })()}
+      {Platform.OS !== 'ios' && renderDatePicker()}
 
       {/* Every account's folders are offered: a move into another account's
           folder is a copy+delete through the blob (webmail 1.7.2). */}
@@ -2618,9 +2657,11 @@ export default function EmailListScreen({
           const id = pendingMoveId;
           setPendingMoveId(null);
           if (id && currentMailboxId && toId !== pendingMoveCurrentId) {
-            const ids = idsForRow(id);
-            if (ids.length > 1) reportFailure(moveEmailsToMailbox(ids, toId));
-            else reportFailure(moveToMailboxAction(id, currentMailboxId, toId));
+            const allKeys = idsForRow(id);
+            const ids = idsForRow(id, 'move');
+            if (ids.length === 0) sayNothingTaken('move', allKeys.length, emails.filter((e) => allKeys.includes(rowKeyOf(e))));
+            else if (ids.length > 1) reportFailure(moveEmailsToMailbox(ids, toId));
+            else reportFailure(moveToMailboxAction(ids[0], currentMailboxId, toId));
           }
         }}
       />

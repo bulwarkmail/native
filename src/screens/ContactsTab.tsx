@@ -10,6 +10,7 @@ import type { ContactCard } from '../api/types';
 import { isGroup } from '../lib/contact-utils';
 import { paneLayoutFor, usePaneArea } from '../lib/use-layout';
 import { PaneScreen, type PaneTarget } from '../navigation/pane';
+import { useEmailStore } from '../stores/email-store';
 import { useLocaleStore } from '../stores/locale-store';
 import { useColors } from '../theme/colors';
 import { spacing, typography, type ThemePalette } from '../theme/tokens';
@@ -38,6 +39,10 @@ export default function ContactsTab() {
   const area = usePaneArea(true);
   const { isSplit, listWidth } = paneLayoutFor(area.window, area.contentWidth);
   const [open, setOpen] = React.useState<Open | null>(null);
+
+  // Another account: its contacts can have the same ids as the open one.
+  const mailAccountId = useEmailStore((s) => s.activeAccountId);
+  React.useEffect(() => setOpen(null), [mailAccountId]);
 
   // Narrowed with a contact open: hand it to the stack.
   const openRef = React.useRef(open);

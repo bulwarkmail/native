@@ -898,6 +898,7 @@
     "empty_folder_title": "{folder} leeren?"
   },
   "notifications": {
+    "none_in_spam": "Nicht geändert: Keine dieser Nachrichten liegt im Spam-Ordner.",
     "archive_own_copies": "{count, plural, one {Nicht archiviert: Sie haben diese Nachricht gesendet, sie bleibt in Gesendet.} other {Nicht archiviert: Sie haben diese Nachrichten gesendet, sie bleiben in Gesendet.}}",
     "row_only_drafts": "{count, plural, one {Nicht geändert: Dies ist ein Entwurf. Öffnen Sie Entwürfe, um ihn zu ändern.} other {Nicht geändert: Dies sind Entwürfe. Öffnen Sie Entwürfe, um sie zu ändern.}}",
     "spam_own_copies": "{count, plural, one {Nicht als Spam gemeldet: Sie haben diese Nachricht gesendet.} other {Nicht als Spam gemeldet: Sie haben diese Nachrichten gesendet.}}",

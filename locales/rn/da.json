@@ -1767,6 +1767,7 @@
     "wrong_passphrase": "Adgangssætningen er forkert."
   },
   "notifications": {
+    "none_in_spam": "Ikke ændret: Ingen af disse beskeder ligger i Spam.",
     "vacation_filters_off": "Fraværsindstillinger gemt, men dine filtre er slået fra. Gem igen for at slå dem til igen."
   },
   "offlineWipe": {

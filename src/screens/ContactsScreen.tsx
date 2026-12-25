@@ -56,6 +56,7 @@ import { toast } from '../stores/toast-store';
 import ContactsSidebarDrawer from '../components/contacts/ContactsSidebarDrawer';
 import { DirectoryBrowser } from '../components/contacts/DirectoryBrowser';
 import { supportsSharing } from '../api/files';
+import { useEmailStore } from '../stores/email-store';
 import { useSettingsStore } from '../stores/settings-store';
 import { useLocaleStore, type TranslateFn } from '../stores/locale-store';
 import { spacing, radius, typography, componentSizes, type ThemePalette } from '../theme/tokens';
@@ -163,6 +164,8 @@ export default function ContactsScreen({ onOpenContact, activeContactId = null }
   // The company directory shows in place of the list (#1253). Not a stored
   // category: it is the server's list, not the user's contacts.
   const [showDirectory, setShowDirectory] = React.useState(false);
+  // A pick in the drawer, also of the category it had, shows that list.
+  React.useEffect(() => setShowDirectory(false), [selectedCategory]);
   // Users and admins can turn the Directory entry off (#1457).
   const showContactsDirectory = useSettingsStore((s) => s.showContactsDirectory);
   const directoryAvailable = supportsSharing() && showContactsDirectory;
@@ -179,6 +182,21 @@ export default function ContactsScreen({ onOpenContact, activeContactId = null }
   const [importOpen, setImportOpen] = React.useState(false);
   const [importTargetOpen, setImportTargetOpen] = React.useState(false);
   const [importTargetBookId, setImportTargetBookId] = React.useState<string | null>(null);
+
+  // Contact and address book ids repeat across accounts, so what was ticked
+  // or opened in one account must not carry over to the next. The mail store
+  // follows a switch at once, before the new session is loaded.
+  const mailAccountId = useEmailStore((s) => s.activeAccountId);
+  React.useEffect(() => {
+    setSelection(new Set());
+    setConfirmBulkDelete(false);
+    setGroupSheetOpen(false);
+    setBulkMoreOpen(false);
+    setMoveSheetOpen(false);
+    setTagSheetOpen(false);
+    setImportOpen(false);
+    setImportTargetOpen(false);
+  }, [mailAccountId]);
 
   React.useEffect(() => {
     void hydrate();
@@ -677,7 +695,15 @@ export default function ContactsScreen({ onOpenContact, activeContactId = null }
         targetBookName={importTargetName}
         onChangeTarget={addressBooks.length > 1 ? () => setImportTargetOpen(true) : undefined}
         onImported={() => { void fetchContacts(); }}
-      />
+      >
+        <AddressBookPickerSheet
+          visible={importTargetOpen}
+          onClose={() => setImportTargetOpen(false)}
+          currentBookId={importTargetBookId}
+          title={t('contacts.import.into_address_book', 'Import into address book')}
+          onPick={(id) => { setImportTargetBookId(id); setImportTargetOpen(false); }}
+        />
+      </ContactImportSheet>
 
       <ActionListSheet
         visible={groupSheetOpen}
@@ -775,14 +801,6 @@ export default function ContactsScreen({ onOpenContact, activeContactId = null }
             destructive: true,
           },
         ]}
-      />
-
-      <AddressBookPickerSheet
-        visible={importTargetOpen}
-        onClose={() => setImportTargetOpen(false)}
-        currentBookId={importTargetBookId}
-        title={t('contacts.import.into_address_book', 'Import into address book')}
-        onPick={(id) => { setImportTargetBookId(id); setImportTargetOpen(false); }}
       />
     </SafeAreaView>
   );

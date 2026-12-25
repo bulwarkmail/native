@@ -1770,6 +1770,7 @@
     "wrong_passphrase": "La contrasenya no és correcta."
   },
   "notifications": {
+    "none_in_spam": "Sense canvis: cap d'aquests missatges és a Correu brossa.",
     "vacation_filters_off": "S'ha desat la configuració d'absència, però els filtres estan desactivats. Torneu a desar per activar-los de nou."
   },
   "offlineWipe": {

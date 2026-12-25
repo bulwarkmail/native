@@ -445,15 +445,15 @@ export function ContactsSettings() {
         targetBookName={importTargetName}
         onChangeTarget={books.length > 1 ? () => setImportTargetOpen(true) : undefined}
         onImported={() => { void fetchContacts(); }}
-      />
-
-      <AddressBookPickerSheet
-        visible={importTargetOpen}
-        onClose={() => setImportTargetOpen(false)}
-        currentBookId={resolvedImportTarget}
-        title={t('contacts.import.into_address_book', 'Import into address book')}
-        onPick={(id) => { setImportTargetBookId(id); setImportTargetOpen(false); }}
-      />
+      >
+        <AddressBookPickerSheet
+          visible={importTargetOpen}
+          onClose={() => setImportTargetOpen(false)}
+          currentBookId={resolvedImportTarget}
+          title={t('contacts.import.into_address_book', 'Import into address book')}
+          onPick={(id) => { setImportTargetBookId(id); setImportTargetOpen(false); }}
+        />
+      </ContactImportSheet>
 
       <AddressBookShareSheet
         book={shareTarget}

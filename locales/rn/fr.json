@@ -1774,6 +1774,7 @@
     "wrong_passphrase": "Cette phrase secrète est incorrecte."
   },
   "notifications": {
+    "none_in_spam": "Aucun changement : aucun de ces messages ne se trouve dans Spam.",
     "vacation_filters_off": "Paramètres d'absence enregistrés, mais vos filtres sont désactivés. Enregistrez à nouveau pour les réactiver."
   },
   "offlineWipe": {

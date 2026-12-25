@@ -1854,6 +1854,7 @@
     "wrong_passphrase": "Passordfrasen er feil."
   },
   "notifications": {
+    "none_in_spam": "Ikke endret: Ingen av disse meldingene ligger i Søppelpost.",
     "vacation_filters_off": "Fraværsinnstillingene er lagret, men filtrene dine er slått av. Lagre på nytt for å slå dem på igjen.",
     "archive_own_copies": "{count, plural, one {Ikke arkivert: Du sendte denne meldingen, så den blir liggende i Sendt.} other {Ikke arkivert: Du sendte disse meldingene, så de blir liggende i Sendt.}}",
     "row_only_drafts": "{count, plural, one {Ikke endret: Dette er et utkast. Åpne Utkast for å endre det.} other {Ikke endret: Dette er utkast. Åpne Utkast for å endre dem.}}",

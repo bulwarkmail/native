@@ -1771,6 +1771,7 @@
     "wrong_passphrase": "Die wachtwoordzin klopt niet."
   },
   "notifications": {
+    "none_in_spam": "Niet gewijzigd: geen van deze berichten staat in Spam.",
     "vacation_filters_off": "Afwezigheidsinstellingen opgeslagen, maar je filters staan uit. Sla opnieuw op om ze weer in te schakelen."
   },
   "offlineWipe": {

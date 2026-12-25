@@ -45,6 +45,7 @@ import { isTransientNetworkError } from '../lib/network-error';
 import {
   mailboxesForSiblingOf, mailboxesOfAccount, findJunkMailbox, findArchiveMailbox, findTrashMailbox, ownMailboxes,
 } from '../lib/mailbox-tree';
+import { dayEnd, dayStart } from '../lib/calendar-day';
 import { sizeFilterBytes, textConditions } from '../lib/search-utils';
 import { filterHasSnippetTerms, withSearchSnippets, type SnippetBatch } from '../lib/search-snippet';
 import { collapseThreads, rowKeyOf } from '../lib/thread-utils';
@@ -608,15 +609,12 @@ function buildJmapFilter(
   if (filters.body) conditions.push(...textConditions(filters.body, 'body'));
 
   if (filters.dateAfter) {
-    const d = new Date(filters.dateAfter);
-    if (!isNaN(d.getTime())) conditions.push({ after: d.toISOString() });
+    const start = dayStart(filters.dateAfter);
+    if (start) conditions.push({ after: start.toISOString() });
   }
   if (filters.dateBefore) {
-    const d = new Date(filters.dateBefore);
-    if (!isNaN(d.getTime())) {
-      d.setHours(23, 59, 59, 999);
-      conditions.push({ before: d.toISOString() });
-    }
+    const end = dayEnd(filters.dateBefore);
+    if (end) conditions.push({ before: end.toISOString() });
   }
 
   if (filters.hasAttachment === true) conditions.push({ hasAttachment: true });

@@ -1770,6 +1770,7 @@
     "wrong_passphrase": "パスフレーズが正しくありません。"
   },
   "notifications": {
+    "none_in_spam": "変更されませんでした: 迷惑メールに入っているメッセージはありません。",
     "vacation_filters_off": "不在の設定を保存しましたが、フィルターがオフになっています。オンに戻すには、もう一度保存してください。"
   },
   "offlineWipe": {

@@ -1,5 +1,5 @@
-import type { Email } from '../api/types';
-import { rowKeyOf } from './thread-utils';
+import type { Email, Mailbox } from '../api/types';
+import { groupByThread, rowKeyOf } from './thread-utils';
 
 export type RowAction =
   | 'delete'
@@ -19,15 +19,32 @@ export interface RowWhere {
   folderRole: string | null | undefined;
   inSent: (email: Email) => boolean;
   inDrafts: (email: Email) => boolean;
+  inJunk: (email: Email) => boolean;
+}
+
+/**
+ * The folder a list shows, given its scope (`effectiveFolderScope`): the open
+ * one, the one picked in the filters, or none when it spans the folders.
+ */
+export function listFolder(
+  scope: string,
+  openMailboxId: string | null,
+  mailboxes: readonly Mailbox[],
+): Mailbox | undefined {
+  if (scope === 'all') return undefined;
+  const id = scope === 'current' ? openMailboxId : scope;
+  return mailboxes.find((m) => m.id === id);
 }
 
 /**
  * Rule for acting on a conversation row or the whole open conversation:
  * - No action touches a draft outside Drafts.
  * - Archive and Spam leave the user's Sent copies in Sent (unless Sent itself is open).
- * - Single-message actions act on the message as it is.
+ * - Not spam takes only what is in Junk, also of a single message: the rest stays where it is filed.
+ * - Every other action on a single message acts on it as it is.
  */
 export function rowMessages(members: Email[], action: RowAction, where: RowWhere): Email[] {
+  if (action === 'notSpam') return members.filter(where.inJunk);
   if (members.length < 2) return members;
   return members.filter((email) => {
     const draft = email.keywords?.$draft === true || where.inDrafts(email);
@@ -37,6 +54,21 @@ export function rowMessages(members: Email[], action: RowAction, where: RowWhere
     }
     return true;
   });
+}
+
+/**
+ * The messages a selection-bar action takes: each ticked conversation goes by
+ * the rule for its row, so a message with a row of its own is taken as it is
+ * (webmail rowSelection).
+ */
+export function selectionMessages(
+  selected: Email[],
+  action: RowAction,
+  where: RowWhere,
+  disableThreading: boolean,
+): Email[] {
+  return [...groupByThread(selected, disableThreading).values()]
+    .flatMap((members) => rowMessages(members, action, where));
 }
 
 export function sentCopiesOutsideFolder(

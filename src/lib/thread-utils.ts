@@ -194,12 +194,16 @@ export function isReplyableMember(
 /**
  * The message the quick reply answers: the newest member that can be
  * replied to, so it never quotes the user's own draft or scheduled reply.
- * Null when there is none.
+ * Null when there is none. A reply under way keeps the message it was
+ * started on (`startedOn`) when a newer one arrives.
  */
 export function quickReplyTarget<T extends Pick<Email, 'id' | 'keywords'>>(
   members: readonly T[],
   scheduledIds: ReadonlySet<string>,
+  startedOn: string | null = null,
 ): T | null {
+  const started = startedOn ? members.find((m) => m.id === startedOn) : undefined;
+  if (started && isReplyableMember(started, scheduledIds)) return started;
   for (let i = members.length - 1; i >= 0; i--) {
     if (isReplyableMember(members[i], scheduledIds)) return members[i];
   }

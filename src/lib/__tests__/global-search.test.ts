@@ -2,10 +2,10 @@ import { describe, it, expect, vi } from 'vitest';
 import { accountMatches, hasRemoteQuery, matchesTerms, parseSearchQuery } from '../global-search/query-parser';
 import { mergeHits, rankHits } from '../global-search/rank';
 import { localOutcome, runGlobalSearch } from '../global-search/run';
-import { calendarFilterFor, mailFilterFor, pathOfNode } from '../global-search/filters';
+import { calendarFilterFor, emailMatchesFilters, mailFilterFor, pathOfNode } from '../global-search/filters';
 import { scopedQuery } from '../global-search/use-global-search';
 import type { GlobalSearchHit, SearchAccount, SearchOutcome, SearchProvider } from '../global-search/types';
-import type { FileNode } from '../../api/types';
+import type { Email, FileNode } from '../../api/types';
 
 // Ported from the webmail's lib/global-search/__tests__ (query-parser,
 // rank, run-global-search), on the app's types.
@@ -106,12 +106,38 @@ describe('server filters', () => {
     });
   });
 
-  it('bounds the calendar search by whole days, one AND group for several parts', () => {
-    expect(calendarFilterFor(parseSearchQuery('standup after:2026-03-01'))).toEqual({ text: 'standup', after: '2026-03-01T00:00:00Z' });
-    expect(calendarFilterFor(parseSearchQuery('"team sync" weekly before:2026-03-31'))).toEqual({
-      operator: 'AND',
-      conditions: [{ before: '2026-03-31T23:59:59Z' }, { text: '"team sync"' }, { text: 'weekly' }],
-    });
+  it('bounds the mail search by whole days of the device', () => {
+    const tz = process.env.TZ;
+    process.env.TZ = 'America/New_York';
+    try {
+      const parsed = parseSearchQuery('after:2026-12-10 before:2026-12-10');
+      expect(mailFilterFor(parsed, [])).toEqual({
+        operator: 'AND',
+        conditions: [{ after: '2026-12-10T05:00:00.000Z' }, { before: '2026-12-11T04:59:59.999Z' }],
+      });
+      // 21:00 on the 10th in New York.
+      expect(emailMatchesFilters({ receivedAt: '2026-12-11T02:00:00Z' } as Email, parsed)).toBe(true);
+      expect(emailMatchesFilters({ receivedAt: '2026-12-10T02:00:00Z' } as Email, parsed)).toBe(false);
+    } finally {
+      if (tz === undefined) delete process.env.TZ;
+      else process.env.TZ = tz;
+    }
+  });
+
+  it('bounds the calendar search by whole days of the device, one AND group for several parts', () => {
+    const tz = process.env.TZ;
+    process.env.TZ = 'America/New_York';
+    try {
+      // Five hours behind on the 1st, four on the 31st.
+      expect(calendarFilterFor(parseSearchQuery('standup after:2026-03-01'))).toEqual({ text: 'standup', after: '2026-03-01T05:00:00Z' });
+      expect(calendarFilterFor(parseSearchQuery('"team sync" weekly before:2026-03-31'))).toEqual({
+        operator: 'AND',
+        conditions: [{ before: '2026-04-01T03:59:59Z' }, { text: '"team sync"' }, { text: 'weekly' }],
+      });
+    } finally {
+      if (tz === undefined) delete process.env.TZ;
+      else process.env.TZ = tz;
+    }
   });
 
   it('finds the folder path of a file', () => {

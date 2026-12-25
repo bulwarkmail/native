@@ -1769,6 +1769,7 @@
     "wrong_passphrase": "Toto heslo nie je správne."
   },
   "notifications": {
+    "none_in_spam": "Bez zmeny: žiadna z týchto správ nie je v priečinku Spam.",
     "vacation_filters_off": "Nastavenia neprítomnosti boli uložené, ale vaše filtre sú vypnuté. Ak ich chcete znova zapnúť, uložte ešte raz."
   },
   "offlineWipe": {
