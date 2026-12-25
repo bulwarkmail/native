@@ -2129,6 +2129,7 @@ export default function ComposeScreen({ route, navigation }: Props) {
     if (!id || loginMoved() || sendingRef.current) return;
     const account = draftAccountRef.current;
     showDraftSavedNotice({
+      loginMoved,
       open: () => {
         getFullEmail(id, account)
           .then((full) => navigation.navigate('Compose', { draft: draftContextFromEmail(full, account) }))

@@ -21,7 +21,7 @@ describe('draft saved notice', () => {
 
   it('offers Open and Discard', () => {
     const open = vi.fn();
-    showDraftSavedNotice({ open, discard: vi.fn() }, t);
+    showDraftSavedNotice({ open, discard: vi.fn(), loginMoved: () => false }, t);
     const [shown] = useToastStore.getState().toasts;
     expect(shown.title).toBe('Draft saved');
     expect(shown.secondaryAction?.label).toBe('Open');
@@ -32,7 +32,7 @@ describe('draft saved notice', () => {
 
   it('deletes the draft once "Draft discarded" goes without an Undo', () => {
     const discard = vi.fn();
-    showDraftSavedNotice({ open: vi.fn(), discard }, t);
+    showDraftSavedNotice({ open: vi.fn(), discard, loginMoved: () => false }, t);
     useToastStore.getState().toasts[0].action!.onPress();
     const undoToast = useToastStore.getState().toasts.find((x) => x.title === 'Draft discarded')!;
     expect(undoToast.action?.label).toBe('Undo');
@@ -43,11 +43,29 @@ describe('draft saved notice', () => {
 
   it('keeps the draft when Undo is pressed', () => {
     const discard = vi.fn();
-    showDraftSavedNotice({ open: vi.fn(), discard }, t);
+    showDraftSavedNotice({ open: vi.fn(), discard, loginMoved: () => false }, t);
     useToastStore.getState().toasts[0].action!.onPress();
     useToastStore.getState().toasts.find((x) => x.title === 'Draft discarded')!.action!.onPress();
     vi.advanceTimersByTime(120_000);
     expect(discard).not.toHaveBeenCalled();
+  });
+
+  it('leaves the draft alone, and says so, once another account is active', () => {
+    const open = vi.fn();
+    const discard = vi.fn();
+    let moved = false;
+    showDraftSavedNotice({ open, discard, loginMoved: () => moved }, t);
+    const [saved] = useToastStore.getState().toasts;
+    saved.action!.onPress();
+    // The account is switched while "Draft discarded" still offers Undo.
+    moved = true;
+    useToastStore.getState().clearToasts();
+    vi.advanceTimersByTime(120_000);
+    expect(discard).not.toHaveBeenCalled();
+    expect(useToastStore.getState().toasts).toMatchObject([{ title: 'Account switched', message: 'Draft saved' }]);
+
+    saved.secondaryAction!.onPress();
+    expect(open).not.toHaveBeenCalled();
   });
 
   // No RN renderer in the suite: the wiring, read from the source.
