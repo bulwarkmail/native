@@ -54,6 +54,13 @@ describe.skipIf(!HAVE)('decrypting what OpenSSL writes', () => {
     expect(res?.body?.text).toContain(PLAINTEXT);
   });
 
+  it('ECDH to an elliptic-curve certificate', async () => {
+    const ec = await makeSmimeCert('ec@example.org', { curve: 'P-256' });
+    const cms = openssl(['cms', '-encrypt', '-binary', '-outform', 'DER', '-aes256', '-in', 'plain.eml', '-out', 'out.p7m', 'ec.pem'], { 'plain.eml': CRLF_MESSAGE, 'ec.pem': ec.certPem }, 'out.p7m');
+    const res = await smimeDecrypt(cms, [{ id: 'ec', certificate: ec.certificate, pkcs8: ec.pkcs8 }]);
+    expect(decode(res.mimeBytes)).toContain(PLAINTEXT);
+  }, 30_000);
+
   it('says the key is locked rather than failing', async () => {
     const cms = encryptWithOpenssl(['-aes256', 'cert.pem']);
     await expect(smimeDecrypt(cms, material(false))).rejects.toBeInstanceOf(SmimeKeyLockedError);

@@ -15,6 +15,7 @@ import * as pkijs from 'pkijs';
 import { cbcDecrypt, chacha20Poly1305Decrypt, concatBytes, rsaPkcs1Decrypt, toArrayBuffer, webCrypto } from '../provider';
 import { smimeEngine, UnsupportedAlgorithmError } from './engine';
 import { extractCertificateInfo, parseCertificateDer } from './certificate';
+import { unwrapAgreedKey } from './key-agree';
 
 export { UnsupportedAlgorithmError };
 
@@ -139,10 +140,32 @@ function keyTransInfo(ri: pkijs.RecipientInfo): pkijs.KeyTransRecipientInfo | nu
   return ri.variant === 1 && ri.value instanceof pkijs.KeyTransRecipientInfo ? ri.value : null;
 }
 
-function matchesRecipient(ktri: pkijs.KeyTransRecipientInfo, certificate: Uint8Array): boolean {
+/** One key the message is encrypted to: who it is for, and how that key's PKCS#8 opens the content key. */
+interface Recipient {
+  rid: unknown;
+  unwrap(key: SmimeKeyMaterial, pkcs8: Uint8Array): Promise<Uint8Array>;
+}
+
+function recipientsOf(env: Envelope): Recipient[] {
+  return env.recipientInfos.flatMap((ri): Recipient[] => {
+    const ktri = keyTransInfo(ri);
+    if (ktri) return [{ rid: ktri.rid, unwrap: (_key, pkcs8) => unwrapContentKey(ktri, pkcs8) }];
+    if (ri.variant !== 2 || !(ri.value instanceof pkijs.KeyAgreeRecipientInfo)) return [];
+    const kari = ri.value;
+    return kari.recipientEncryptedKeys.encryptedKeys.map((encryptedKey) => {
+      // issuerAndSerialNumber, or [0] with a subject key id.
+      const { variant, value } = encryptedKey.rid;
+      return {
+        rid: variant === 2 ? (value as pkijs.RecipientKeyIdentifier).subjectKeyIdentifier : value,
+        unwrap: (key, pkcs8) => unwrapAgreedKey(kari, encryptedKey, pkcs8, parseCertificateDer(key.certificate)),
+      };
+    });
+  });
+}
+
+function matchesRecipient({ rid }: Recipient, certificate: Uint8Array): boolean {
   try {
     const cert = parseCertificateDer(certificate);
-    const rid = ktri.rid;
     if (rid instanceof pkijs.IssuerAndSerialNumber) {
       if (!bytesEqual(new Uint8Array(rid.serialNumber.valueBlock.valueHexView), new Uint8Array(cert.serialNumber.valueBlock.valueHexView))) return false;
       return bytesEqual(new Uint8Array(rid.issuer.toSchema().toBER(false)), new Uint8Array(cert.issuer.toSchema().toBER(false)));
@@ -164,10 +187,8 @@ function matchesRecipient(ktri: pkijs.KeyTransRecipientInfo, certificate: Uint8A
 export function matchingKeyIds(cms: Uint8Array, keys: Pick<SmimeKeyMaterial, 'id' | 'certificate'>[]): string[] {
   const env = parseEnvelope(cms);
   const ids: string[] = [];
-  for (const ri of env.recipientInfos) {
-    const ktri = keyTransInfo(ri);
-    if (!ktri) continue;
-    for (const k of keys) if (matchesRecipient(ktri, k.certificate) && !ids.includes(k.id)) ids.push(k.id);
+  for (const recipient of recipientsOf(env)) {
+    for (const k of keys) if (matchesRecipient(recipient, k.certificate) && !ids.includes(k.id)) ids.push(k.id);
   }
   return ids;
 }
@@ -277,20 +298,18 @@ async function decryptContent(env: Envelope, cek: Uint8Array): Promise<Uint8Arra
  */
 export async function smimeDecrypt(cms: Uint8Array, keys: SmimeKeyMaterial[]): Promise<{ mimeBytes: Uint8Array; keyId: string }> {
   const env = parseEnvelope(cms);
-  const matches: Array<{ key: SmimeKeyMaterial; ktri: pkijs.KeyTransRecipientInfo }> = [];
-  for (const ri of env.recipientInfos) {
-    const ktri = keyTransInfo(ri);
-    if (!ktri) continue;
-    for (const key of keys) if (matchesRecipient(ktri, key.certificate)) matches.push({ key, ktri });
+  const matches: Array<{ key: SmimeKeyMaterial; recipient: Recipient }> = [];
+  for (const recipient of recipientsOf(env)) {
+    for (const key of keys) if (matchesRecipient(recipient, key.certificate)) matches.push({ key, recipient });
   }
   if (matches.length === 0) throw new SmimeNoMatchingKeyError();
   assertSupportedContent(env.encryptedContentInfo, !!env.mac);
 
   let lastError: unknown;
-  for (const { key, ktri } of matches) {
+  for (const { key, recipient } of matches) {
     if (!key.pkcs8) continue;
     try {
-      const cek = await unwrapContentKey(ktri, key.pkcs8);
+      const cek = await recipient.unwrap(key, key.pkcs8);
       return { mimeBytes: await decryptContent(env, cek), keyId: key.id };
     } catch (err) {
       if (err instanceof UnsupportedAlgorithmError) throw err;

@@ -371,6 +371,21 @@ describe('S/MIME', () => {
     expect(own?.status.decrypted).toBe(true);
   }, 30_000);
 
+  it('opens a message encrypted to an elliptic-curve certificate, the sender\'s copy included', async () => {
+    const carol = await makeSmimeCert('carol@example.org', { curve: 'P-256' });
+    const dave = await makeSmimeCert('dave@example.org', { curve: 'P-384' });
+    const raw = await buildSecureMessage(input(carol.email, dave.email), { mode: 'smime', sign: false, encrypt: true }, {
+      smime: { recipientCerts: [dave.certificate], senderCert: carol.certificate },
+    });
+    for (const cert of [carol, dave]) {
+      const res = await openSecureMessage(raw, carol.email, smimeAccess([{ cert, unlocked: true }]));
+      expect(res?.status).toMatchObject({ encrypted: true, decrypted: true });
+      expect(res?.body?.text).toContain('Hallo Welt');
+    }
+    const locked = await openSecureMessage(raw, carol.email, smimeAccess([{ cert: dave, unlocked: false }]));
+    expect(locked?.status.lockedKeyIds).toEqual([dave.email]);
+  }, 30_000);
+
   it('reports a locked key and a message no key of ours can open', async () => {
     const raw = await buildSecureMessage(input(alice.email, bob.email), { mode: 'smime', sign: false, encrypt: true }, {
       smime: { recipientCerts: [bob.certificate], senderCert: bob.certificate },

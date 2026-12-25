@@ -42,11 +42,13 @@ export interface TestCert {
 
 const engine = () => new pkijs.CryptoEngine({ name: 'test', crypto: globalThis.crypto });
 
-/** An RSA-2048 S/MIME certificate for `email`, signed with its own key; `issuer` puts another name into the issuer field. */
-export async function makeSmimeCert(email: string, opts: { notAfter?: Date; extraEmails?: string[]; issuer?: string; serial?: number } = {}): Promise<TestCert> {
+/** An RSA-2048 (or, with `curve`, ECDSA) S/MIME certificate for `email`, signed with its own key; `issuer` puts another name into the issuer field. */
+export async function makeSmimeCert(email: string, opts: { notAfter?: Date; extraEmails?: string[]; issuer?: string; serial?: number; curve?: 'P-256' | 'P-384' } = {}): Promise<TestCert> {
   const subtle = globalThis.crypto.subtle;
   const keys = await subtle.generateKey(
-    { name: 'RSASSA-PKCS1-v1_5', modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: 'SHA-256' },
+    opts.curve
+      ? { name: 'ECDSA', namedCurve: opts.curve }
+      : { name: 'RSASSA-PKCS1-v1_5', modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: 'SHA-256' },
     true,
     ['sign', 'verify'],
   ) as CryptoKeyPair;
@@ -61,8 +63,8 @@ export async function makeSmimeCert(email: string, opts: { notAfter?: Date; extr
   cert.issuer.typesAndValues.push(...name(opts.issuer ?? email));
   cert.notBefore.value = new Date(Date.now() - 86400_000);
   cert.notAfter.value = opts.notAfter ?? new Date(Date.now() + 365 * 86400_000);
-  // keyUsage: digitalSignature + keyEncipherment; SAN rfc822Name.
-  const ku = new asn1js.BitString({ valueHex: new Uint8Array([0xa0]).buffer, unusedBits: 5 });
+  // keyUsage: digitalSignature + keyEncipherment (keyAgreement for a curve); SAN rfc822Name.
+  const ku = new asn1js.BitString({ valueHex: new Uint8Array([opts.curve ? 0x88 : 0xa0]).buffer, unusedBits: opts.curve ? 3 : 5 });
   cert.extensions = [
     new pkijs.Extension({ extnID: '2.5.29.15', critical: true, extnValue: ku.toBER(false), parsedValue: ku }),
     new pkijs.Extension({
