@@ -10,6 +10,11 @@ const { client, mockFetch } = vi.hoisted(() => ({
     username: 'ada@example.com' as string | null,
     usesBearerAuth: true,
     authHeader: 'Bearer test-token',
+    get login() { return this.username; },
+    authHeaderFor(login: unknown) {
+      if (login !== this.username) throw new Error('Another account was opened');
+      return this.authHeader;
+    },
     currentSession: null as unknown,
     ensureFreshToken: vi.fn(async () => undefined),
   },
@@ -111,6 +116,17 @@ describe('fetching the policy', () => {
     const call = mockFetch.mock.calls.find(([url]) => url === `${WEBMAIL}/api/admin/policy`)!;
     expect(call[1].headers).toEqual({ Accept: 'application/json' });
     expect(usePolicyStore.getState().byAccount[ADA].partial).toBe(true);
+  });
+
+  it('keeps a request with the account it was started for', async () => {
+    client.ensureFreshToken.mockImplementationOnce(async () => {
+      client.serverUrl = 'https://mail.other.org';
+      client.username = 'bob@other.org';
+      return undefined;
+    });
+    await usePolicyStore.getState().refresh(ADA);
+    const call = mockFetch.mock.calls.find(([url]) => url === `${WEBMAIL}/api/admin/policy`)!;
+    expect(call[1].headers).toEqual({ Accept: 'application/json' });
   });
 
   it('never sends the token to a plain-http webmail', async () => {

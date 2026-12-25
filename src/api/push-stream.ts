@@ -345,6 +345,16 @@ export async function startLiveUpdates(opts: LiveUpdatesOptions): Promise<LiveUp
 
   const session = jmapClient.currentSession;
   const template = session?.eventSourceUrl;
+  const { login } = jmapClient;
+  /** The stream's header, null while the client holds another login. */
+  const authHeader = (): string | null => {
+    try {
+      return jmapClient.authHeaderFor(login);
+    } catch {
+      return null;
+    }
+  };
+  let connects = 0;
   const certAlias = await getClientCertAlias().catch(() => null);
 
   const clearTimers = () => {
@@ -417,16 +427,24 @@ export async function startLiveUpdates(opts: LiveUpdatesOptions): Promise<LiveUp
   const connect = async () => {
     if (closed || !template) return;
     if (!isActive()) return; // resumed later by reconnect()
+    const own = ++connects;
     dropStream();
+    // An account change under way: one that goes through closes this handle,
+    // one that doesn't leaves the stream to come back.
+    if (authHeader() === null) {
+      scheduleReconnect();
+      return;
+    }
     try {
       await jmapClient.ensureFreshToken();
     } catch {
       // the 401 path below handles a stale token
     }
-    let authHeader: string;
-    try {
-      authHeader = jmapClient.authHeader;
-    } catch {
+    // Closed, or connected again (onTokenRefresh), meanwhile.
+    if (closed || own !== connects) return;
+    const authorization = authHeader();
+    if (authorization === null) {
+      scheduleReconnect();
       return;
     }
     const url = buildEventSourceUrl(template);
@@ -436,7 +454,7 @@ export async function startLiveUpdates(opts: LiveUpdatesOptions): Promise<LiveUp
       // pollingInterval 0 disables the library's own re-poll on DONE; every
       // reconnect goes through scheduleReconnect so headers stay fresh.
       source = new Impl(url, {
-        headers: { Authorization: authHeader },
+        headers: { Authorization: authorization },
         pollingInterval: 0,
         timeoutBeforeConnection: 0,
       });
@@ -455,8 +473,9 @@ export async function startLiveUpdates(opts: LiveUpdatesOptions): Promise<LiveUp
     };
 
     on('open', () => {
+      if (closed || es !== source) return;
       consecutiveFailures = 0;
-      streamOpen = es === source;
+      streamOpen = true;
       armWatchdog();
       void catchUp();
       if (recycleTimer) clearTimeout(recycleTimer);
@@ -466,8 +485,12 @@ export async function startLiveUpdates(opts: LiveUpdatesOptions): Promise<LiveUp
         void connect();
       }, RECYCLE_MS);
     });
-    on('ping', () => armWatchdog());
+    on('ping', () => {
+      if (closed || es !== source) return;
+      armWatchdog();
+    });
     on('state', (event) => {
+      if (closed || es !== source) return;
       armWatchdog();
       try {
         const data: StateChange = JSON.parse(typeof event === 'string' ? event : event.data ?? '');
@@ -489,7 +512,7 @@ export async function startLiveUpdates(opts: LiveUpdatesOptions): Promise<LiveUp
       const status = event?.xhrStatus ?? 0;
       if (status === 401) {
         // Stale bearer: refresh and come straight back with the new header.
-        void jmapClient.forceRefreshToken().then(
+        void jmapClient.forceRefreshToken(login).then(
           (refreshed) => {
             if (closed) return;
             if (refreshed) {
@@ -528,7 +551,7 @@ export async function startLiveUpdates(opts: LiveUpdatesOptions): Promise<LiveUp
     stopPolling = startPolling(safeOnStateChange, POLL_INTERVAL_MS, isActive);
   } else {
     unsubscribeTokenRefresh = jmapClient.onTokenRefresh(() => {
-      if (closed || mode !== 'sse') return;
+      if (closed || mode !== 'sse' || authHeader() === null) return;
       // New bearer: the open stream still carries the old one for its
       // lifetime, which is fine, but every reconnect from now on must use
       // the new header - recycle now so a pending stale retry can't loop.

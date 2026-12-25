@@ -114,6 +114,12 @@ vi.mock('../client-cert', () => ({
 const { jmapClientMock } = vi.hoisted(() => ({
   jmapClientMock: {
     authHeader: 'Bearer token',
+    login: { serverUrl: 'https://mail.example.com', username: 'user' },
+    // As the client does: only for the login it holds now.
+    authHeaderFor(login: unknown) {
+      if (login !== this.login) throw Object.assign(new Error('Another account was opened'), { name: 'SessionSupersededError' });
+      return this.authHeader;
+    },
     ensureFreshToken: vi.fn(async () => undefined),
     forceRefreshToken: vi.fn(async () => false),
   },
@@ -195,8 +201,25 @@ describe('shareAttachment (preview)', () => {
 
     expect(jmapClientMock.ensureFreshToken).toHaveBeenCalledTimes(1);
     expect(jmapClientMock.forceRefreshToken).toHaveBeenCalledTimes(1);
+    expect(jmapClientMock.forceRefreshToken).toHaveBeenCalledWith(jmapClientMock.login);
     expect(File.downloadFileAsync).toHaveBeenCalledTimes(2);
     expect(IntentLauncher.startActivityAsync).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps a download with the account it was started for', async () => {
+    const { File } = await import('expo-file-system');
+    vi.mocked(File.downloadFileAsync).mockClear();
+    const { login } = jmapClientMock;
+    jmapClientMock.ensureFreshToken.mockImplementationOnce(async () => {
+      jmapClientMock.login = { serverUrl: 'https://mail.example.net', username: 'other' };
+      return undefined;
+    });
+    try {
+      await expect(shareAttachment('blob-8', 'x.pdf', 'application/pdf')).rejects.toMatchObject({ name: 'SessionSupersededError' });
+    } finally {
+      jmapClientMock.login = login;
+    }
+    expect(File.downloadFileAsync).not.toHaveBeenCalled();
   });
 
   it('gives up when the 401 persists after a refresh', async () => {

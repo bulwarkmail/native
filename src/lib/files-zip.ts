@@ -1,0 +1,30 @@
+// The zip Files makes of a selection to share.
+
+import JSZip from 'jszip';
+import { getFileNodeDownloadUrl } from '../api/files';
+import { jmapClient } from '../api/jmap-client';
+import type { FileNode } from '../api/types';
+import { secureFetch } from './client-cert';
+
+/**
+ * The files of `entries` in one zip, each under its `path`. `onFile` is
+ * called with the number of the file being fetched. Every file comes from the
+ * account the zip was started for; with another one opened meanwhile this
+ * throws SessionSupersededError.
+ */
+export async function zipFiles(
+  entries: ReadonlyArray<{ node: FileNode; path: string }>,
+  onFile: (count: number) => void,
+): Promise<Uint8Array> {
+  const { login } = jmapClient;
+  const zip = new JSZip();
+  let count = 0;
+  for (const { node, path } of entries) {
+    onFile(++count);
+    const headers = { Authorization: jmapClient.authHeaderFor(login) };
+    const res = await secureFetch(getFileNodeDownloadUrl(node), { headers });
+    if (!res.ok) throw new Error(`${node.name}: ${res.status}`);
+    zip.file(path, await res.arrayBuffer());
+  }
+  return zip.generateAsync({ type: 'uint8array' });
+}

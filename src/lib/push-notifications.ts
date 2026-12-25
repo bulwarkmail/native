@@ -1226,6 +1226,9 @@ async function registerWithRelayApns(params: {
  * the entry says so and the extension fetches nothing; the policy store runs
  * this again when a new policy for the login is cached.
  *
+ * Without `apiUrl` the entry takes the live client's, while that client
+ * serves the account.
+ *
  * On Android the entry goes to the native lookup (BulwarkNativePushFetcher),
  * which fetches and shows sender and subject and can't read the policy. While
  * the rule is on, the account has no entry there: the lookup declines its
@@ -1234,7 +1237,7 @@ async function registerWithRelayApns(params: {
 export async function shareAccountWithExtension(
   accountId: string,
   jmapAccountId: string | null,
-  apiUrl: string | undefined = jmapClient.currentSession?.apiUrl,
+  apiUrl: string | undefined = servedAccountId() === accountId ? jmapClient.currentSession?.apiUrl : undefined,
   username: string | null | undefined = jmapClient.username,
   session: Pick<JMAPSession, 'accounts' | 'username'> | null | undefined = jmapClient.currentSession,
 ): Promise<void> {

@@ -18,6 +18,7 @@ import {
   NetworkError,
   RateLimitError,
   RequestTimeoutError,
+  SessionSupersededError,
   TotpRequiredError,
   JMAPMethodError,
   requireMethodResult,
@@ -28,6 +29,7 @@ import {
   batched,
 } from '../jmap-client';
 import { TransientRefreshError } from '../../lib/oauth';
+import { isTransientNetworkError } from '../../lib/network-error';
 import { FirstTouchGate, gateKeysFor } from '../first-touch-gate';
 import type { JMAPSession } from '../types';
 
@@ -761,6 +763,236 @@ describe('JMAPClient hardening', () => {
     client.restoreSnapshot(snap);
     expect(client.isConnected).toBe(true);
     expect(client.accountId).toBe('acc-1');
+  });
+});
+
+describe('requests and account changes', () => {
+  const A_URL = 'https://a.example.com';
+  const B_URL = 'https://b.example.net';
+  const A_ID = 'ann@a.example.com';
+  const B_ID = 'bob@b.example.net';
+  const TOKENS = { tokenEndpoint: `${A_URL}/auth/token`, clientId: 'app' };
+  const READ = [['Mailbox/get', { accountId: 'acc-1' }, '0']] as Parameters<JMAPClient['request']>[0];
+  const WRITE = [['Email/set', { accountId: 'acc-1', update: {} }, '0']] as Parameters<JMAPClient['request']>[0];
+  const basic = (user: string) => `Basic ${btoa(`${user}:pw`)}`;
+  const keyOf = (id: string) => `jmap_credentials__${id.replace(/[^a-zA-Z0-9._-]/g, '_')}`;
+
+  let stored: Record<string, string>;
+  /** Every request in order, as `<server> <header>`. */
+  let sent: string[];
+  /** Answers the API requests; session documents answer by themselves. */
+  let api: (url: string, init?: RequestInit) => Promise<Resp>;
+
+  beforeEach(async () => {
+    vi.restoreAllMocks();
+    mockRefresh.mockReset();
+    stored = {
+      [keyOf(A_ID)]: JSON.stringify({ serverUrl: A_URL, username: 'ann', password: 'pw' }),
+      [keyOf(B_ID)]: JSON.stringify({ serverUrl: B_URL, username: 'bob', password: 'pw' }),
+    };
+    const SecureStore = await import('expo-secure-store');
+    vi.mocked(SecureStore.getItemAsync).mockImplementation(async (key: string) => stored[key] ?? null);
+    vi.mocked(SecureStore.setItemAsync).mockImplementation(async (key: string, value: string) => { stored[key] = value; });
+    sent = [];
+    api = async () => ({ status: 200, json: { methodResponses: [['Mailbox/get', { list: [] }, '0']] } });
+    global.fetch = (async (url: string, init?: RequestInit) => {
+      const origin = new URL(url).origin;
+      sent.push(`${origin} ${(init?.headers as Record<string, string>).Authorization}`);
+      if (!url.endsWith('/jmap/session')) {
+        const resp = await api(url, init);
+        if (resp.throw) throw resp.throw;
+        return makeResponse(resp);
+      }
+      return makeResponse({
+        status: 200,
+        json: {
+          ...SESSION,
+          apiUrl: `${origin}/jmap/`,
+          capabilities: { ...SESSION.capabilities, 'urn:ietf:params:jmap:core': { maxConcurrentRequests: 1 } },
+        },
+      });
+    }) as unknown as typeof fetch;
+  });
+  afterEach(async () => {
+    vi.useRealTimers();
+    const SecureStore = await import('expo-secure-store');
+    vi.mocked(SecureStore.getItemAsync).mockReset();
+    vi.mocked(SecureStore.setItemAsync).mockReset();
+  });
+
+  async function serving(id: string): Promise<JMAPClient> {
+    const client = new JMAPClient();
+    expect(await client.loadAccount(id)).toBe(true);
+    return client;
+  }
+  const oauth = (accessToken: string, expiresIn: number) => JSON.stringify({
+    serverUrl: A_URL, username: 'ann', password: '', accessToken, refreshToken: 'r1', expiresAt: Date.now() + expiresIn, ...TOKENS,
+  });
+  /** Holds the API answers back until the returned function gives one. */
+  function heldApi(): (resp: Resp) => void {
+    let answer!: (resp: Resp) => void;
+    const first = new Promise<Resp>((resolve) => { answer = resolve; });
+    const usual = api;
+    let held = true;
+    api = (url, init) => {
+      if (!held) return usual(url, init);
+      held = false;
+      return first;
+    };
+    return answer;
+  }
+  const FINE: Resp = { status: 200, json: { methodResponses: [['Mailbox/get', { list: [] }, '0']] } };
+  const expectUsual = () => {
+    for (const line of sent) expect([`${A_URL} ${basic('ann')}`, `${B_URL} ${basic('bob')}`]).toContain(line);
+  };
+
+  it('keeps a waiting request with the account it was started for', async () => {
+    const client = await serving(A_ID);
+    const answer = heldApi();
+    const running = client.request(READ);
+    const waiting = client.request(WRITE).catch((e) => e);
+    await vi.waitFor(() => expect(sent).toHaveLength(2));
+    const toB = client.loadAccount(B_ID);
+    await vi.waitFor(() => expect(client.username).toBe('bob'));
+    answer(FINE);
+
+    // What was out already still answers; the other is left for its account.
+    await expect(running).resolves.toBeTruthy();
+    const err = await waiting;
+    expect(err).toBeInstanceOf(SessionSupersededError);
+    expect(isTransientNetworkError(err)).toBe(true);
+    expect(await toB).toBe(true);
+    await client.request(READ);
+    expectUsual();
+    expect(sent.filter((line) => line.startsWith(A_URL))).toHaveLength(2);
+  });
+
+  it('keeps a request with its account over a dropped connection', async () => {
+    const client = await serving(A_ID);
+    api = async () => ({ status: 0, throw: new TypeError('Network request failed') });
+    const read = client.request(READ).catch((e) => e);
+    await vi.waitFor(() => expect(sent).toHaveLength(2));
+    expect(await client.loadAccount(B_ID)).toBe(true);
+
+    expect(await read).toBeInstanceOf(SessionSupersededError);
+    expectUsual();
+    expect(sent.filter((line) => line.startsWith(A_URL))).toHaveLength(2);
+  });
+
+  it('keeps a request with its account over the back-off', async () => {
+    const client = await serving(A_ID);
+    api = async () => ({
+      status: 400, json: { type: 'urn:ietf:params:jmap:error:limit', limit: 'maxConcurrentRequests' },
+    });
+    const write = client.request(WRITE).catch((e) => e);
+    await vi.waitFor(() => expect(sent).toHaveLength(2));
+    expect(await client.loadAccount(B_ID)).toBe(true);
+
+    expect(await write).toBeInstanceOf(SessionSupersededError);
+    expectUsual();
+  });
+
+  it('keeps a refused request with its account', async () => {
+    stored[keyOf(B_ID)] = JSON.stringify({
+      ...JSON.parse(oauth('b-token', 3_600_000)), serverUrl: B_URL, username: 'bob', tokenEndpoint: `${B_URL}/auth/token`,
+    });
+    const client = await serving(A_ID);
+    const onAuthFailure = vi.fn();
+    client.onAuthFailure(onAuthFailure);
+    const answer = heldApi();
+    const read = client.request(READ).catch((e) => e);
+    await vi.waitFor(() => expect(sent).toHaveLength(2));
+    const toB = client.loadAccount(B_ID);
+    await vi.waitFor(() => expect(client.username).toBe('bob'));
+    answer({ status: 401 });
+
+    expect(await read).toBeInstanceOf(SessionSupersededError);
+    expect(await toB).toBe(true);
+    expect(onAuthFailure).not.toHaveBeenCalled();
+    expect(mockRefresh).not.toHaveBeenCalled();
+    expect(sent).toEqual([
+      `${A_URL} ${basic('ann')}`, `${A_URL} ${basic('ann')}`, `${B_URL} Bearer b-token`,
+    ]);
+  });
+
+  it('keeps a request with its account over a token renewal', async () => {
+    stored[keyOf(A_ID)] = oauth('a-1', 3_600_000);
+    const client = await serving(A_ID);
+    let renewed!: (value: unknown) => void;
+    mockRefresh.mockImplementationOnce(() => new Promise((resolve) => { renewed = resolve; }));
+    vi.useFakeTimers({ toFake: ['Date'], now: Date.now() + 3_590_000 });
+    const read = client.request(READ).catch((e) => e);
+    await vi.waitFor(() => expect(mockRefresh).toHaveBeenCalled());
+    const toB = client.loadAccount(B_ID);
+    await vi.waitFor(() => expect(client.username).toBe('bob'));
+    renewed({ accessToken: 'a-2', refreshToken: 'r2', expiresAt: Date.now() + 3_600_000, ...TOKENS });
+
+    expect(await read).toBeInstanceOf(SessionSupersededError);
+    expect(await toB).toBe(true);
+    expect(sent).toEqual([`${A_URL} Bearer a-1`, `${B_URL} ${basic('bob')}`]);
+    expect(JSON.parse(stored[keyOf(A_ID)])).toMatchObject({ accessToken: 'a-2', refreshToken: 'r2' });
+  });
+
+  it('leaves the account in use as it was when adding another one is given up', async () => {
+    const client = await serving(A_ID);
+    const before = client.snapshot();
+    const answer = heldApi();
+    const running = client.request(READ);
+    const waiting = client.request(WRITE);
+    await vi.waitFor(() => expect(sent).toHaveLength(2));
+    // The session of the account being added waits behind them.
+    const adding = client.connect(B_URL, 'bob', 'pw').catch((e) => e);
+    client.restoreSnapshot(before);
+    answer(FINE);
+
+    await expect(running).resolves.toBeTruthy();
+    await expect(waiting).resolves.toBeTruthy();
+    expect(await adding).toBeInstanceOf(SessionSupersededError);
+    await client.request(READ);
+    expect(sent).toEqual(Array(4).fill(`${A_URL} ${basic('ann')}`));
+  });
+
+  it('sends a waiting request after its own account was loaded again or renewed its token', async () => {
+    stored[keyOf(A_ID)] = oauth('a-1', 3_600_000);
+    const client = await serving(A_ID);
+    const answer = heldApi();
+    mockRefresh.mockResolvedValue({ accessToken: 'a-2', refreshToken: 'r2', expiresAt: Date.now() + 3_600_000, ...TOKENS });
+    const refused = client.request(READ);
+    const waiting = client.request(WRITE);
+    await vi.waitFor(() => expect(sent).toHaveLength(2));
+    const again = client.loadAccount(A_ID);
+    answer({ status: 401 });
+
+    await expect(refused).resolves.toBeTruthy();
+    await expect(waiting).resolves.toBeTruthy();
+    expect(await again).toBe(true);
+    expect(sent[0]).toBe(`${A_URL} Bearer a-1`);
+    expect(sent.slice(-3)).toEqual(Array(3).fill(`${A_URL} Bearer a-2`));
+  });
+
+  it('stores a changed password with the account it was changed for', async () => {
+    const client = await serving(A_ID);
+    const { login } = client;
+    expect(await client.loadAccount(B_ID)).toBe(true);
+    await client.updatePassword('new', login);
+
+    expect(JSON.parse(stored[keyOf(A_ID)])).toEqual({ serverUrl: A_URL, username: 'ann', password: 'new' });
+    expect(JSON.parse(stored[keyOf(B_ID)])).toEqual({ serverUrl: B_URL, username: 'bob', password: 'pw' });
+    expect(client.authHeader).toBe(basic('bob'));
+    // Signed out meanwhile: nothing comes back.
+    delete stored[keyOf(A_ID)];
+    await client.updatePassword('newer', login);
+    expect(stored[keyOf(A_ID)]).toBeUndefined();
+  });
+
+  it('serves two accounts on one server each with its own sign-in', async () => {
+    const CY = 'cy@a.example.com';
+    stored[keyOf(CY)] = JSON.stringify({ serverUrl: A_URL, username: 'cy', password: 'pw' });
+    const client = await serving(A_ID);
+    await client.request(READ);
+    expect(await client.loadAccount(CY)).toBe(true);
+    await client.request(READ);
+    expect(sent).toEqual([basic('ann'), basic('ann'), basic('cy'), basic('cy')].map((auth) => `${A_URL} ${auth}`));
   });
 });
 

@@ -139,6 +139,46 @@ describe('applyOrQueue', () => {
   });
 });
 
+describe('switching accounts while an action is on its way', () => {
+  const OTHER = 'user4@mail.example.org';
+  const switchTo = async (account: string) => {
+    client.served = null;
+    await useOutboxStore.getState().setAccount(account);
+    client.served = account;
+    await useOutboxStore.getState().resume(account);
+  };
+  /** An action whose request ends as `fail` says. */
+  const underWay = (op: Parameters<typeof applyOrQueue>[0]) => {
+    let fail!: (name: string) => void;
+    const action = applyOrQueue(op, () => new Promise<void>((_, reject) => {
+      fail = (name) => reject(Object.assign(new Error('Did not go out'), { name }));
+    }));
+    return { action, fail };
+  };
+
+  it.each(['SessionSupersededError', 'NetworkError'])('keeps an action for the account it was made in after a %s', async (name) => {
+    const { action, fail } = underWay({ kind: 'mailboxes', emailId: 'e1', mailboxIds: { trash: true } });
+    await switchTo(OTHER);
+    fail(name);
+
+    expect(await action).toEqual({ queued: true });
+    expect(useOutboxStore.getState().entries).toEqual([]);
+    expect(setEmailMailboxes).not.toHaveBeenCalled();
+
+    await switchTo(ACCOUNT);
+    await vi.waitFor(() => expect(setEmailMailboxes.mock.calls).toEqual([['e1', { trash: true }, undefined]]));
+  });
+
+  it('leaves nothing behind for an account signed out meanwhile', async () => {
+    const { action, fail } = underWay({ kind: 'destroy', emailId: 'e1' });
+    await switchTo(OTHER);
+    await useOutboxStore.getState().clearAccount(ACCOUNT);
+    fail('SessionSupersededError');
+    await action;
+    expect(await AsyncStorage.getItem(`webmail:outbox:v1:${ACCOUNT}`)).toBeNull();
+  });
+});
+
 describe('flush', () => {
   it('replays queued ops in order and clears them', async () => {
     useNetworkStore.setState({ online: false });
