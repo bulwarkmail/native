@@ -104,8 +104,8 @@ function deleteStaleFiles(dir: Directory, now: number, maxAgeMs: number): void {
  * still be reading them), so anything that slipped through is collected here,
  * including preview folders whose file went to another app. Also removes the
  * cache copies of shared files that an earlier run was killed while uploading
- * (`api/blob`). Runs once per process, lazily before the first export, and is
- * also safe to call at launch.
+ * (`api/blob`), and on iOS files left in the documents folder. Runs once per
+ * process, lazily before the first export, and is also safe to call at launch.
  */
 let sweptThisProcess = false;
 export async function sweepStaleExportFiles(maxAgeMs = STALE_EXPORT_MS): Promise<void> {
@@ -116,6 +116,15 @@ export async function sweepStaleExportFiles(maxAgeMs = STALE_EXPORT_MS): Promise
       if (entry instanceof File && isStaleUploadCopy(entry.name)) deleteQuietly(entry);
     }
   } catch { /* housekeeping only */ }
+  if (Platform.OS === 'ios') {
+    try {
+      // Copies earlier versions kept of saved files. What the app keeps in
+      // the documents folder is all in folders of its own (offline mail).
+      for (const entry of Paths.document.list()) {
+        if (entry instanceof File) deleteQuietly(entry);
+      }
+    } catch { /* housekeeping only */ }
+  }
   try {
     const dir = exportsDir();
     if (!dir.exists) return;
@@ -324,8 +333,7 @@ export async function shareAttachment(
 
 // Save-to-disk variant. Android saves into a folder the user picks
 // (saveIntoPickedFolder). iOS has no user-visible "Downloads" folder, so the
-// file lands in the document directory and goes to the share sheet, whose
-// "Save to Files" keeps it.
+// file goes to the share sheet, whose "Save to Files" keeps it.
 export async function downloadAttachment(
   blobId: string,
   name: string | undefined,
@@ -349,10 +357,7 @@ export async function downloadAttachment(
     }
     return;
   }
-  const dest = new File(Paths.document, filename);
-  const url = getDownloadUrl(blobId, filename, mimeType, accountId);
-  const downloaded = await downloadInto(url, dest, Paths.document);
-  await offerSavedFile(downloaded, filename, mimeType);
+  await offerFileToSave(await cacheBlobFile(blobId, filename, mimeType, accountId), filename, mimeType);
 }
 
 // The folder Download saved into last, where the folder picker opens next.
@@ -385,14 +390,19 @@ async function saveIntoPickedFolder(filename: string, mimeType: string, read: ()
   toast.success(t('files.saved', 'Saved {name}', { name: filename }));
 }
 
-async function offerSavedFile(file: File, filename: string, mimeType: string): Promise<void> {
-  if (!(await Sharing.isAvailableAsync())) {
-    throw new Error(t('files.share_unavailable', 'Sharing is not available on this device'));
+/** iOS's Download: the share sheet for a temp file, which is deleted afterwards. */
+async function offerFileToSave(file: File, filename: string, mimeType: string): Promise<void> {
+  try {
+    if (!(await Sharing.isAvailableAsync())) {
+      throw new Error(t('files.share_unavailable', 'Sharing is not available on this device'));
+    }
+    await Sharing.shareAsync(file.uri, {
+      mimeType: handoffMimeType(filename, mimeType),
+      dialogTitle: filename,
+    });
+  } finally {
+    discardPreviewFile(file);
   }
-  await Sharing.shareAsync(file.uri, {
-    mimeType: handoffMimeType(filename, mimeType),
-    dialogTitle: filename,
-  });
 }
 
 /**
@@ -404,10 +414,11 @@ export async function saveLocalFileCopy(file: File, mimeType: string, filename =
   const name = safeAttachmentName(filename, mimeType);
   if (!(await confirmHandoff(name, mimeType))) return;
   if (Platform.OS === 'android') return saveIntoPickedFolder(name, mimeType, async () => file);
-  const dest = new File(Paths.document, name);
-  if (dest.exists) dest.delete();
-  file.copy(dest);
-  await offerSavedFile(dest, name, mimeType);
+  const dir = newPreviewDir();
+  ensureDir(dir);
+  const copy = new File(dir, name);
+  file.copy(copy);
+  await offerFileToSave(copy, name, mimeType);
 }
 
 // ─── In-app preview files ───────────────────────────────────────────────

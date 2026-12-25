@@ -92,7 +92,7 @@ vi.mock('expo-file-system', () => {
     Directory,
     Paths: {
       cache: { uri: 'file:///cache/', list: () => fsState.listings.get('file:///cache/') ?? [] },
-      document: { uri: 'file:///documents/' },
+      document: { uri: 'file:///documents/', list: () => fsState.listings.get('file:///documents/') ?? [] },
     },
   };
 });
@@ -283,10 +283,12 @@ describe('downloadAttachment (save a copy)', () => {
 
     expect(fsState.picker.asked).toEqual([]);
     expect(fsState.saved).toEqual([]);
-    expect(Sharing.shareAsync).toHaveBeenCalledWith('file:///documents/report.pdf', {
+    expect(Sharing.shareAsync).toHaveBeenCalledWith('file:///cache/bulwark-exports/report.pdf', {
       mimeType: 'application/pdf',
       dialogTitle: 'report.pdf',
     });
+    // The app keeps no copy of its own.
+    expect(fsState.deleted).toEqual(['file:///cache/bulwark-exports/report.pdf']);
   });
 });
 
@@ -402,19 +404,24 @@ describe('saveLocalFileCopy (Download from a preview)', () => {
     expect(fsState.saved).toEqual([{ folder: 'content://tree/Download/', name: 'report.pdf', mimeType: 'application/pdf', bytes: 3 }]);
   });
 
-  it('copies the file into documents and offers the share sheet on iOS without downloading again', async () => {
+  it('offers a temporary copy in the share sheet on iOS without downloading again', async () => {
     const preview = await cachePreviewFile('blob-s', 'report.pdf', 'application/pdf');
     vi.mocked(File.downloadFileAsync).mockClear();
+    fsState.deleted.length = 0;
 
     await saveLocalFileCopy(preview, 'application/pdf');
 
-    expect(fsState.copies).toEqual([[preview.uri, 'file:///documents/report.pdf']]);
+    const [[from, copy]] = fsState.copies;
+    expect(from).toBe(preview.uri);
+    expect(copy).toMatch(/^file:\/\/\/cache\/bulwark-exports\/preview-[^/]+\/report\.pdf$/);
     expect(File.downloadFileAsync).not.toHaveBeenCalled();
     expect(IntentLauncher.startActivityAsync).not.toHaveBeenCalled();
-    expect(Sharing.shareAsync).toHaveBeenCalledWith('file:///documents/report.pdf', {
+    expect(Sharing.shareAsync).toHaveBeenCalledWith(copy, {
       mimeType: 'application/pdf',
       dialogTitle: 'report.pdf',
     });
+    // Only the copy goes: the preview still shows its own file.
+    expect(fsState.deleted).toEqual([copy.replace(/report\.pdf$/, '')]);
   });
 });
 
@@ -567,5 +574,23 @@ describe('sweepStaleExportFiles', () => {
     await sweepStaleExportFiles();
 
     expect(fsState.deleted).toEqual(['file:///cache/upload-old-1']);
+  });
+
+  it('removes files left in the documents folder on iOS, and keeps the folders there', async () => {
+    vi.resetModules();
+    platform.OS = 'ios';
+    const fsMod = await import('expo-file-system');
+    const { sweepStaleExportFiles } = await import('../email-export');
+    fsState.deleted.length = 0;
+    fsState.listings.clear();
+    const documents = { uri: 'file:///documents/' };
+    fsState.listings.set(documents.uri, [
+      new fsMod.File(documents as never, 'report.pdf'),
+      new fsMod.Directory(documents as never, 'offline-attachments'),
+    ]);
+
+    await sweepStaleExportFiles();
+
+    expect(fsState.deleted).toEqual(['file:///documents/report.pdf']);
   });
 });
