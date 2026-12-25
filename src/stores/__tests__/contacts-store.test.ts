@@ -72,6 +72,7 @@ import {
   isTrustedSenderOnlyContact,
   normalizeSuggestions,
   selectVisibleContacts,
+  memberKeyMatchesContact,
   selectGroupMembers,
   sortContactsByName,
   selectCreateTargetBookId,
@@ -1103,6 +1104,12 @@ describe('helpers', () => {
       selectedCategory: { type: 'uncategorized' as const },
     };
     expect(selectVisibleContacts(state, '').map((c) => c.id)).toEqual(['c2']);
+  });
+
+  it('matches a member key with a shared card by the id its own account gives it', () => {
+    const shared = { id: 'acc-team:c9', originalId: 'c9', accountId: 'acc-team', isShared: true, addressBookIds: {} };
+    expect(memberKeyMatchesContact('c9', shared)).toBe(true);
+    expect(memberKeyMatchesContact('c8', shared)).toBe(false);
   });
 
   it('selectGroupMembers resolves shared cards by originalId', () => {

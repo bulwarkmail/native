@@ -34,6 +34,10 @@ describe('stripSubjectPrefixes', () => {
     expect(stripSubjectPrefixes('Re：foo')).toBe('foo');
   });
 
+  it('keeps "PR:", which starts ordinary subjects', () => {
+    expect(stripSubjectPrefixes('Re: PR: press release for Friday')).toBe('PR: press release for Friday');
+  });
+
   it('still does not strip a bare single-letter "R:"', () => {
     expect(stripSubjectPrefixes('R: budget 2024')).toBe('R: budget 2024');
   });

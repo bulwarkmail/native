@@ -421,8 +421,12 @@ function loadCalendarList(): Promise<boolean> {
   const set = useCalendarStore.setState;
   calendarsInFlight = (async () => {
     try {
-      const calendars = sortCalendars((await fetchCalendars()) ?? []);
+      const failed = new Set<string>();
+      const loaded = (await fetchCalendars((accountId) => failed.add(accountId))) ?? [];
       if (generation !== storeGeneration) return false;
+      // A shared account that did not answer this time keeps its calendars.
+      const kept = useCalendarStore.getState().calendars.filter((c) => c.isShared && !!c.accountId && failed.has(c.accountId));
+      const calendars = sortCalendars([...loaded, ...kept]);
       set({ calendars });
       return true;
     } catch (err) {

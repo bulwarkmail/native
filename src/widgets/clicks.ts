@@ -27,7 +27,9 @@ export function action(name: WidgetActionName, data: Record<string, unknown> = {
  * A task tick. It names the state the user asked for, not "the opposite of
  * now": a second tap on a drawing that has not caught up yet would otherwise
  * undo the first. It carries the task's account and server id so it acts on
- * that task even when the widgets have moved on to another account.
+ * that task even when the widgets have moved on to another account, and the
+ * occurrence it was drawn with, so a second tap on a repeating task does not
+ * tick off the next one.
  */
 export function toggleTask(task: TaskItem): WidgetClick {
   return action('toggleTask', {
@@ -35,6 +37,7 @@ export function toggleTask(task: TaskItem): WidgetClick {
     done: !task.done,
     serverId: task.serverId,
     title: task.title,
+    ...(task.occurrence ? { occurrence: task.occurrence } : {}),
     ...(task.accountId ? { accountId: task.accountId } : {}),
     ...(task.jmapAccountId ? { jmapAccountId: task.jmapAccountId } : {}),
   });

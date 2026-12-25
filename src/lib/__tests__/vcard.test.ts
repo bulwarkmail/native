@@ -300,12 +300,26 @@ describe('anniversary dates (issue #224)', () => {
     expect(Object.keys(card.anniversaries || {})).toHaveLength(2);
   });
 
-  it('keeps the wedding anniversary when there is a birthplace and no birthday', () => {
-    const card = parseOne('ANNIVERSARY:20100601', 'BIRTHPLACE:Berlin');
-    expect(Object.values(card.anniversaries || {})).toMatchObject([
+  it('keeps a birthplace or place of death without its date in the notes', () => {
+    const card = parseOne('ANNIVERSARY:20100601', 'BIRTHPLACE:Berlin', 'DEATHPLACE:Rome');
+    expect(Object.values(card.anniversaries || {})).toEqual([
       { kind: 'wedding', date: { year: 2010, month: 6, day: 1 } },
-      { kind: 'birth', place: { fullAddress: 'Berlin' } },
     ]);
+    expect(Object.values(card.notes || {})).toEqual([{ note: 'Birthplace: Berlin' }, { note: 'Place of death: Rome' }]);
+  });
+
+  it('joins the lines of a quoted-printable note in the short form', () => {
+    const card = parseOne('NOTE;QUOTED-PRINTABLE:first=0D=0A=', 'second half =', 'and the end');
+    expect(Object.values(card.notes ?? {})).toEqual([{ note: 'first\r\nsecond half and the end' }]);
+  });
+
+  it('keeps an inline PGP key with its type through an export', () => {
+    for (const line of ['KEY;ENCODING=b;TYPE=PGP:mQENBF+/AAA=', 'KEY;PGP;ENCODING=BASE64:mQENBF+/AAA=']) {
+      const parsed = parseOne(line);
+      const key = { uri: 'data:application/pgp-keys;base64,mQENBF+/AAA=', mediaType: 'application/pgp-keys' };
+      expect(parsed.cryptoKeys).toEqual({ k0: key });
+      expect(parseVCard(generateVCard([parsed]))[0].cryptoKeys).toEqual({ k0: key });
+    }
   });
 
   it('round-trips a birthday through generateVCard', () => {

@@ -202,6 +202,16 @@ describe('quote collapse for iPhone Mail and Outlook (#1476)', () => {
     expect(hidden(original)).toBe(true);
   });
 
+  it('folds an iPhone Mail reply with a hidden tracking image after the quotes', () => {
+    const attribution = el('blockquote', { type: 'cite' }, 'On 10 Nov 2026, at 09:00, Bob wrote:');
+    const original = el('blockquote', { type: 'cite' }, el('div', {}, 'the original'));
+    const pixel = el('img', { src: 'https://example.com/t.gif' });
+    pixel.style.display = 'none';
+    run(el('body', {}, el('div', {}, 'Sounds good'), attribution, original, pixel));
+    expect(hidden(attribution)).toBe(true);
+    expect(hidden(original)).toBe(true);
+  });
+
   it('still leaves an interleaved reply alone', () => {
     const quote = el('blockquote', { type: 'cite' }, 'question?');
     const body = el('body', {}, el('p', {}, 'Hi'), quote, el('p', {}, 'my answer'));

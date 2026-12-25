@@ -166,11 +166,11 @@ function HubTaskLine({ p, f, task, now }: { p: WidgetPalette; f: Fmt; task: Task
   );
 }
 
-export const TodayHubLayout: Layout = ({ s, p, f, now, height }) => {
-  const next = s.calendar.supported ? nextEvent(s.calendar.events, now) : null;
+export const TodayHubLayout: Layout = ({ s, p, f, calendarF, now, calendarNow, height }) => {
+  const next = s.calendar.supported ? nextEvent(s.calendar.events, calendarNow) : null;
   const unreadMail = s.mail.inbox.filter((m) => m.unread);
   const unreadCount = Math.max(inboxUnread(s), unreadMail.length);
-  const tasks = s.tasks.supported ? hubTasks(s.tasks.items, now) : { list: [], open: 0 };
+  const tasks = s.tasks.supported ? hubTasks(s.tasks.items, calendarNow) : { list: [], open: 0 };
 
   // Each section first gets its label and one row, in order; what is left
   // then goes to a second message and more tasks in turn.
@@ -211,10 +211,10 @@ export const TodayHubLayout: Layout = ({ s, p, f, now, height }) => {
   let nextLabel = '';
   if (next) {
     const start = next.event.start;
-    const tomorrow = sameDay(start, addDays(startOfDay(now), 1));
+    const tomorrow = sameDay(start, addDays(startOfDay(calendarNow), 1));
     nextLabel = next.running
       ? f.t('widgets.hub.now', 'Now')
-      : sameDay(start, now)
+      : sameDay(start, calendarNow)
         ? f.t('widgets.hub.next', 'Next')
         : f.t('widgets.hub.next_on', 'Next · {day}', {
           day: tomorrow ? f.t('widgets.calendar.tomorrow', 'Tomorrow') : f.weekdayDayMonth(start),
@@ -239,7 +239,7 @@ export const TodayHubLayout: Layout = ({ s, p, f, now, height }) => {
           <Txt text={f.t('widgets.calendar.today', 'Today')} color={p.today} size={14} weight="600" />
           <Spacer size={8} horizontal />
           <FlexWidget style={{ flex: 1 }}>
-            <Txt text={longDate(f, now)} color={p.muted} size={12} />
+            <Txt text={longDate(f, calendarNow)} color={p.muted} size={12} />
           </FlexWidget>
         </FlexWidget>
         <Divider p={p} />
@@ -257,7 +257,7 @@ export const TodayHubLayout: Layout = ({ s, p, f, now, height }) => {
           <FlexWidget {...open(links.calendar())} style={{ width: 'match_parent' }}>
             <SectionLabel p={p} text={nextLabel} />
           </FlexWidget>
-          <AgendaRow p={p} f={f} e={next.event} last={mailRows === 0 && taskRows === 0} />
+          <AgendaRow p={p} f={calendarF} e={next.event} last={mailRows === 0 && taskRows === 0} />
         </FlexWidget>
       ) : null}
       {mailRows > 0 ? (
@@ -275,7 +275,7 @@ export const TodayHubLayout: Layout = ({ s, p, f, now, height }) => {
         <FlexWidget style={{ width: 'match_parent' }}>
           <SectionLabel p={p} text={f.t('widgets.hub.tasks_due', 'Tasks · {count} due', { count: tasks.open })} />
           {taskList.map((task) => (
-            <HubTaskLine key={task.id} p={p} f={f} task={task} now={now} />
+            <HubTaskLine key={task.id} p={p} f={f} task={task} now={calendarNow} />
           ))}
         </FlexWidget>
       ) : null}
@@ -287,7 +287,7 @@ export const TodayHubLayout: Layout = ({ s, p, f, now, height }) => {
 /* Mail and next event                                                      */
 /* ------------------------------------------------------------------------ */
 
-export const MailAndNextLayout: Layout = ({ s, p, f, now, width, height }) => {
+export const MailAndNextLayout: Layout = ({ s, p, f, calendarF, calendarNow, width, height }) => {
   const tight = height < 140;
   const pad = tight ? 10 : 14;
   const unreadMail = s.mail.inbox.filter((m) => m.unread);
@@ -300,13 +300,13 @@ export const MailAndNextLayout: Layout = ({ s, p, f, now, width, height }) => {
   const unreadLabel = f.t('widgets.mail.unread', 'unread');
   const labelBeside = digits * big * 0.6 + 4 + textWidth(unreadLabel, 13) <= (width - 2) / 2 - 2 * pad;
 
-  const upcoming = s.calendar.supported ? upcomingTimed(s.calendar.events, now) : [];
+  const upcoming = s.calendar.supported ? upcomingTimed(s.calendar.events, calendarNow) : [];
   const event = upcoming[0];
   const following = upcoming[1];
-  const running = !!event && event.start <= now;
-  const when = event ? (running ? f.t('widgets.hub.now', 'Now') : capitalize(f.relative(event.start, now))) : '';
+  const running = !!event && event.start <= calendarNow;
+  const when = event ? (running ? f.t('widgets.hub.now', 'Now') : capitalize(f.relative(event.start, calendarNow))) : '';
   const range = event
-    ? `${sameDay(event.start, now) ? '' : `${f.weekdayShort(event.start)} `}${f.time(event.start)} – ${f.time(event.end)}`
+    ? `${sameDay(event.start, calendarNow) ? '' : `${f.weekdayShort(event.start)} `}${calendarF.time(event.start)} – ${calendarF.time(event.end)}`
     : '';
 
   return (
@@ -372,7 +372,7 @@ export const MailAndNextLayout: Layout = ({ s, p, f, now, width, height }) => {
             {following ? (
               <EventChip
                 title={following.title || f.t('widgets.calendar.untitled', '(no title)')}
-                time={startLabel(f, following, now)}
+                time={startLabel(calendarF, following, calendarNow)}
                 color={following.color}
                 click={open(links.event(following))}
               />

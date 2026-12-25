@@ -135,14 +135,28 @@ export const useVacationStore = create<VacationState>((set, get) => ({
     // A reply for an account the user already switched away from is dropped.
     const started = generation;
     const stale = () => started !== generation || get().accountId !== target;
+    const login = servedLoginOf(jmapClient);
+    // Another login took the client over and the store is not reset yet.
+    const loginMoved = () => {
+      const served = servedLoginOf(jmapClient);
+      return login !== null && served !== null && served !== login;
+    };
     try {
       const vacation = await getVacationResponse(accountId);
       if (stale()) return;
+      if (loginMoved()) {
+        set({ isLoading: false });
+        return;
+      }
       let isEnabled = vacation.isEnabled;
       let filters: VacationFilters | null = null;
       if (isSieveSupported(accountId)) {
         filters = await readVacationFilters(accountId).catch(() => null);
         if (stale()) return;
+        if (loginMoved()) {
+          set({ isLoading: false });
+          return;
+        }
         // Running from the filters script leaves the vacation script itself
         // inactive, so VacationResponse reports it as off.
         if (filters) isEnabled = isEnabled || filters.includesVacation;
@@ -161,7 +175,7 @@ export const useVacationStore = create<VacationState>((set, get) => ({
       });
       // The reply may have been set in another client: its busy event follows.
       const loadedReply = replyOf(get());
-      void import('../lib/vacation-calendar').then((m) => m.vacationReplyLoaded(accountId, loadedReply), () => undefined);
+      void import('../lib/vacation-calendar').then((m) => m.vacationReplyLoaded(login, accountId, loadedReply), () => undefined);
     } catch (err) {
       if (stale()) return;
       set({
@@ -275,7 +289,7 @@ export const useVacationStore = create<VacationState>((set, get) => ({
     // Block my calendar: the busy event follows the switch, the dates and the subject.
     if (!superseded()) {
       const after = replyOf(get());
-      void import('../lib/vacation-calendar').then((m) => m.vacationReplySaved(accountId, before, after), () => undefined);
+      void import('../lib/vacation-calendar').then((m) => m.vacationReplySaved(login, accountId, before, after), () => undefined);
     }
     // The reply itself is saved even when its filters part failed.
     if (filtersError) throw filtersError;

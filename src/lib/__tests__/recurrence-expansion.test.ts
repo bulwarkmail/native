@@ -567,6 +567,17 @@ describe('occurrencesBefore', () => {
   });
 });
 
+describe('a long series with a count', () => {
+  it('still has its occurrences after more than 2000 periods', () => {
+    const daily = { frequency: 'daily', count: 3000 } as RecurrenceRule;
+    const shown = expandRecurringEvents(
+      [ev({ start: '2018-01-01T09:00:00', recurrenceRules: [daily] })], '2026-03-01T00:00:00', '2026-03-03T00:00:00',
+    );
+    expect(shown.map((e) => e.start.slice(0, 10))).toEqual(['2026-03-01', '2026-03-02']);
+    expect(occurrencesBefore('2018-01-01T09:00:00', daily, '2025-01-01T09:00:00')).toBe(2557);
+  });
+});
+
 describe('seriesOccursAt', () => {
   const weekly: RecurrenceRule[] = [{ '@type': 'RecurrenceRule', frequency: 'weekly', count: 5 }];
 

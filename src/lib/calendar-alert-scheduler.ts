@@ -1,8 +1,9 @@
 import { parseISO } from 'date-fns';
 import type { Alert, Calendar, CalendarEvent } from '../api/types';
 import { formatMessage, type MessageParams } from '../i18n/format';
-import { getTaskDueDate, parseDuration } from './calendar-utils';
-import { seriesIdOf, stableOccurrenceKey } from './recurrence-instances';
+import { getDeviceTimeZone, getEffectiveTimeZone, isValidTimeZone, shiftInstant } from './calendar-timezone';
+import { getTaskDueDate, isDateOnlyDue } from './calendar-utils';
+import { parseDurationParts, seriesIdOf, stableOccurrenceKey } from './recurrence-instances';
 
 // Pure alert maths for calendar reminders. Port of the webmail's
 // lib/calendar-alerts.ts (computeFireTime / getEffectiveAlerts /
@@ -32,8 +33,11 @@ export interface ScheduledAlert {
 
 const DURATION_RE = /^(-?)P(?:(\d+)W)?(?:(\d+)D)?(?:T(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?)?$/;
 
-/** ISO 8601 duration offset ("-PT15M") to signed milliseconds. */
-export function parseAlertOffset(offset: string): number | null {
+/**
+ * ISO 8601 duration offset ("-P1DT15M") as signed calendar days and the
+ * signed seconds beside them. Days follow the clock (see shiftInstant).
+ */
+export function parseAlertOffset(offset: string): { days: number; seconds: number } | null {
   const match = DURATION_RE.exec(offset);
   if (!match) return null;
   const negative = match[1] === '-';
@@ -42,8 +46,16 @@ export function parseAlertOffset(offset: string): number | null {
   const hours = parseInt(match[4] || '0', 10);
   const minutes = parseInt(match[5] || '0', 10);
   const seconds = parseInt(match[6] || '0', 10);
-  const ms = ((weeks * 7 * 24 * 60 * 60) + (days * 24 * 60 * 60) + (hours * 60 * 60) + (minutes * 60) + seconds) * 1000;
-  return negative ? -ms : ms;
+  const sign = negative ? -1 : 1;
+  return {
+    days: sign * (weeks * 7 + days) || 0,
+    seconds: sign * (hours * 60 * 60 + minutes * 60 + seconds) || 0,
+  };
+}
+
+/** The zone whose clock counts an item's days: its own, else the calendar's. */
+function zoneOf(item: Pick<CalendarEvent, 'timeZone' | 'showWithoutTime'>): string {
+  return !item.showWithoutTime && isValidTimeZone(item.timeZone) ? item.timeZone : getEffectiveTimeZone();
 }
 
 export function computeFireTime(event: CalendarEvent, trigger: Alert['trigger']): number | null {
@@ -53,25 +65,20 @@ export function computeFireTime(event: CalendarEvent, trigger: Alert['trigger'])
     return Number.isNaN(t) ? null : t;
   }
   if (trigger.offset === undefined) return null;
-  const offsetMs = parseAlertOffset(trigger.offset);
-  if (offsetMs === null) return null;
+  const offset = parseAlertOffset(trigger.offset);
+  if (offset === null) return null;
 
-  let baseTime: number;
-  if (trigger.relativeTo === 'end') {
-    if (event.utcEnd) {
-      baseTime = new Date(event.utcEnd).getTime();
-    } else {
-      const startMs = parseISO(event.start).getTime();
-      if (Number.isNaN(startMs)) return null;
-      baseTime = startMs + parseDuration(event.duration);
-    }
-  } else {
-    baseTime = event.utcStart
-      ? new Date(event.utcStart).getTime()
-      : parseISO(event.start).getTime();
+  const atEnd = trigger.relativeTo === 'end';
+  const utc = atEnd ? event.utcEnd : event.utcStart;
+  // Without the server's UTC time the start is read on the device's clock.
+  const zone = utc ? zoneOf(event) : getDeviceTimeZone();
+  let base = utc ? new Date(utc) : parseISO(event.start);
+  if (atEnd && !utc) {
+    const length = parseDurationParts(event.duration);
+    if (length) base = shiftInstant(base, length.days, length.seconds, zone);
   }
-  if (Number.isNaN(baseTime)) return null;
-  return baseTime + offsetMs;
+  if (Number.isNaN(base.getTime())) return null;
+  return shiftInstant(base, offset.days, offset.seconds, zone).getTime();
 }
 
 export function computeTaskFireTime(task: CalendarEvent, trigger: Alert['trigger']): number | null {
@@ -81,21 +88,25 @@ export function computeTaskFireTime(task: CalendarEvent, trigger: Alert['trigger
     return Number.isNaN(t) ? null : t;
   }
   if (trigger.offset === undefined) return null;
-  const offsetMs = parseAlertOffset(trigger.offset);
-  if (offsetMs === null) return null;
+  const offset = parseAlertOffset(trigger.offset);
+  if (offset === null) return null;
   // RFC 8984 §4.5.2: relativeTo defaults to "start", which for a Task is its
   // start; "end" is its due. A task without a start counts from its due
   // (#83, webmail #1328).
   if (trigger.relativeTo !== 'end' && task.start) {
-    const start = task.utcStart
-      ? new Date(task.utcStart)
-      // The start read like a due: in the task's zone, or a calendar date.
-      : getTaskDueDate({ due: task.start, timeZone: task.timeZone, showWithoutTime: task.showWithoutTime });
-    if (start && !Number.isNaN(start.getTime())) return start.getTime() + offsetMs;
+    // The start read like a due: in the task's zone, or a calendar date.
+    const asDue = { due: task.start, timeZone: task.timeZone, showWithoutTime: task.showWithoutTime };
+    const start = task.utcStart ? new Date(task.utcStart) : getTaskDueDate(asDue);
+    if (start && !Number.isNaN(start.getTime())) {
+      // A calendar date is midnight on the device's clock.
+      const zone = !task.utcStart && isDateOnlyDue(asDue) ? getDeviceTimeZone() : zoneOf(task);
+      return shiftInstant(start, offset.days, offset.seconds, zone).getTime();
+    }
   }
   const due = getTaskDueDate(task);
   if (!due) return null;
-  return due.getTime() + offsetMs;
+  const zone = isDateOnlyDue(task) ? getDeviceTimeZone() : zoneOf(task);
+  return shiftInstant(due, offset.days, offset.seconds, zone).getTime();
 }
 
 /** The event's own alerts, or the calendar defaults when `useDefaultAlerts` is set. */

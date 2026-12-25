@@ -161,7 +161,7 @@ export async function handleWidgetAction(name: string, data: Data, widgetId: num
       const title = str(data.title) ?? shown?.title ?? '';
       await apply('toggleTask', data, title, { kind: 'task', id, done, accountId: accountId ?? undefined }, async () => {
         const client = await clientFor(accountId);
-        if (!client || !(await setTaskDone(client, serverId, done, jmapAccountId))) return false;
+        if (!client || !(await setTaskDone(client, serverId, done, jmapAccountId, str(data.occurrence)))) return false;
         // In the live app the snapshot's tasks come from the calendar store,
         // which did not see this change; reload it before the refresh that
         // follows reads it, or that refresh would undo the tick.

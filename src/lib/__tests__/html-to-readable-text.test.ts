@@ -50,6 +50,11 @@ describe('htmlToReadableText', () => {
     expect(htmlToReadableText('<pre>a  b\n  c</pre>')).toBe('a  b\n  c');
     expect(htmlToReadableText('<p>On Monday Bob wrote:</p><blockquote>hi</blockquote>')).toBe('On Monday Bob wrote:\n\n> hi');
   });
+
+  it('marks every line of a quote, also of one inside another', () => {
+    expect(htmlToReadableText('<p>Yes.</p><blockquote><p>One<br>two</p><p>Three</p><blockquote><p>Older</p></blockquote></blockquote><p>End</p>'))
+      .toBe('Yes.\n\n> One\n> two\n>\n> Three\n>\n> > Older\n\nEnd');
+  });
 });
 
 describe('plainTextReading', () => {

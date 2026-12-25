@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { Email, Mailbox } from '../../api/types';
-import { folderCounts, rankPeople, setTaskDone, toMailItem } from '../jmap';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { folderCounts, moveTo, rankPeople, setTaskDone, toMailItem } from '../jmap';
 import type { JMAPClient } from '../../api/jmap-client';
 
 function email(id: string, from: string, name: string, seen: boolean, receivedAt = '2026-09-28T08:00:00Z'): Email {
@@ -63,6 +64,34 @@ describe('folderCounts', () => {
   });
 });
 
+describe('moveTo', () => {
+  it('archives into the folder of the year when the archive is kept by year', async () => {
+    await AsyncStorage.setItem('webmail:settings:v1', JSON.stringify({ archiveMode: 'year' }));
+    const updates: unknown[] = [];
+    const answers: Record<string, unknown> = {
+      'Mailbox/get': { list: [
+        { id: 'i', name: 'Inbox', role: 'inbox' },
+        { id: 'a', name: 'Archive', role: 'archive' },
+        { id: 'y', name: '2026', parentId: 'a' },
+      ] },
+      'Email/get': { list: [{ id: 'm1', mailboxIds: { i: true }, receivedAt: '2026-09-15T08:00:00Z' }] },
+      'Email/set': { updated: { m1: null } },
+    };
+    const request = vi.fn(async (calls: Array<[string, Record<string, any>, string]>) => ({
+      methodResponses: calls.map(([method, args, id]) => {
+        if (method === 'Email/set') updates.push(args.update);
+        return [method, answers[method], id];
+      }),
+    }));
+    try {
+      expect(await moveTo({ request, accountId: 'acc' } as unknown as JMAPClient, 'm1', 'archive')).toBe(true);
+      expect(updates).toEqual([{ m1: { mailboxIds: { y: true } } }]);
+    } finally {
+      await AsyncStorage.clear();
+    }
+  });
+});
+
 describe('setTaskDone', () => {
   function client(task: Record<string, unknown> | null) {
     const sets: unknown[] = [];
@@ -82,6 +111,17 @@ describe('setTaskDone', () => {
     });
     expect(await setTaskDone(c, 't1', true)).toBe(true);
     expect(sets).toEqual([{ t1: { progress: 'needs-action', due: '2026-11-13T09:00:00' } }]);
+  });
+
+  it('leaves a repeating task alone that has moved past the occurrence of the tap', async () => {
+    const { client: c, sets } = client({
+      id: 't1', progress: 'needs-action', due: '2026-11-13T09:00:00',
+      recurrenceRule: { '@type': 'RecurrenceRule', frequency: 'daily' },
+    });
+    expect(await setTaskDone(c, 't1', true, undefined, '2026-11-12T09:00:00')).toBe(true);
+    expect(sets).toEqual([]);
+    expect(await setTaskDone(c, 't1', true, undefined, '2026-11-13T09:00:00')).toBe(true);
+    expect(sets).toHaveLength(1);
   });
 
   it('writes a counted rule back in the singular, one occurrence shorter', async () => {

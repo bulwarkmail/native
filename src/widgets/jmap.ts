@@ -7,9 +7,10 @@
 
 import { AuthenticationError, JMAPClient, NetworkError } from '../api/jmap-client';
 import { CAPABILITIES, type Attachment, type CalendarEvent, type Email, type Mailbox } from '../api/types';
-import { seriesCompletionUpdates } from '../lib/calendar-tasks';
+import { seriesCompletionUpdates } from '../lib/calendar-tasks';
 import { normalizeRecurrenceProperties, normalizeTaskProgress } from '../api/calendar';
 import { realAttachments } from '../lib/list-attachments';
+import { archiveFromNotification, notificationActionSettings } from '../lib/notification-mail-actions';
 import { findArchiveMailbox, findJunkMailbox, findTrashMailbox } from '../lib/mailbox-tree';
 import { generateEmailAvatarColor, getEmailInitials } from '../lib/avatar-utils';
 import { shownName } from '../lib/bidi';
@@ -387,7 +388,9 @@ export async function markRead(client: JMAPClient, emailId: string, jmapAccountI
 }
 
 /**
- * Move a message out of its mailboxes into the archive (or trash). Reads the
+ * Move a message out of its mailboxes into the archive (or trash). The
+ * archive goes by the archive layout in the settings (one folder, or folders
+ * by year or month), as from a notification. For the trash, reads the
  * message's current mailboxes first so the patch only drops those.
  */
 export async function moveTo(
@@ -397,19 +400,24 @@ export async function moveTo(
   jmapAccountId?: string,
 ): Promise<boolean> {
   const accountId = emailAccount(client, jmapAccountId);
+  if (target === 'archive') {
+    const { archiveMode } = await notificationActionSettings();
+    const post = async (calls: Call[]) => (await client.request(calls)).methodResponses;
+    return (await archiveFromNotification(post, accountId, emailId, archiveMode)) === 'archived';
+  }
   const res = await client.request([
     ['Mailbox/get', { accountId, properties: MAILBOX_PROPERTIES }, 'm'],
     ['Email/get', { accountId, ids: [emailId], properties: ['id', 'mailboxIds'] }, 'e'],
   ]);
   const mailboxes = (responseOf(res, 'm')?.list ?? []) as Mailbox[];
   const email = (responseOf(res, 'e')?.list ?? [])[0] as Pick<Email, 'id' | 'mailboxIds'> | undefined;
-  const destination = target === 'archive' ? findArchiveMailbox(mailboxes) : findTrashMailbox(mailboxes);
+  const destination = findTrashMailbox(mailboxes);
   if (!email || !destination) return false;
   const patch: Record<string, unknown> = { [`mailboxIds/${destination.id}`]: true };
   for (const id of Object.keys(email.mailboxIds ?? {})) {
     if (id !== destination.id) patch[`mailboxIds/${id}`] = null;
   }
-  if (target === 'trash') patch['keywords/$seen'] = true;
+  patch['keywords/$seen'] = true;
   return setEmail(client, accountId, { [emailId]: patch });
 }
 
@@ -436,13 +444,16 @@ export async function rsvp(
  * Same flip as calendar-store's toggleTaskComplete; progressUpdated is left to
  * the server. A repeating task the widget lists is the series: checking it
  * off moves it to its next due date (seriesCompletionUpdates, #1621) instead
- * of completing every occurrence at once.
+ * of completing every occurrence at once. `occurrence` is the due (or start)
+ * the tapped drawing showed: when the series is past it already, an earlier
+ * tap got through and there is nothing left to do.
  */
 export async function setTaskDone(
   client: JMAPClient,
   taskId: string,
   done: boolean,
   jmapAccountId?: string,
+  occurrence?: string,
 ): Promise<boolean> {
   const accountId = jmapAccountId ?? client.getPrimaryAccountId(CAPABILITIES.CALENDARS);
   const using = [CAPABILITIES.CORE, CAPABILITIES.CALENDARS];
@@ -459,7 +470,10 @@ export async function setTaskDone(
       }, 'g'],
     ], using);
     const raw = (responseOf(got, 'g')?.list ?? [])[0] as CalendarEvent | undefined;
-    const next = raw ? seriesCompletionUpdates(normalizeTaskProgress(normalizeRecurrenceProperties(raw))) : null;
+    const task = raw ? normalizeTaskProgress(normalizeRecurrenceProperties(raw)) : null;
+    // LocalDateTimes compare as text.
+    if (task?.recurrenceRules?.length && occurrence && (task.due || task.start || '') > occurrence) return true;
+    const next = task ? seriesCompletionUpdates(task) : null;
     if (next) update = next;
   }
   const { recurrenceRules, ...rest } = update;

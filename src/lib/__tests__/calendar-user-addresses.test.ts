@@ -5,11 +5,13 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 // message opened, invitation or not (PF6).
 
 const request = vi.fn();
+const login = vi.hoisted(() => ({ username: 'me@example.com', serverUrl: 'https://mail.example.com' }));
 vi.mock('../../api/jmap-client', () => ({
   jmapClient: {
     isConnected: true,
     accountId: 'acc-1',
-    serverUrl: 'https://mail.example.com',
+    get username() { return login.username; },
+    get serverUrl() { return login.serverUrl; },
     currentSession: { apiUrl: 'https://mail.example.com/jmap/' },
     hasAccountCapability: () => true,
     request: (...args: unknown[]) => request(...args),
@@ -63,6 +65,34 @@ describe('account aliases for calendar invitations', () => {
     useUserCalendarAddresses(true);
     await expect(fetchPrincipal()).rejects.toThrow('forbidden');
     expect(request).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps the aliases of two logins with the same account id apart', async () => {
+    const answer = (alias: string) => ({ methodResponses: [['x:Account/get', { list: [{ aliases: { a: { name: alias } } }] }, '0']] });
+    const settle = () => new Promise((r) => setTimeout(r, 0));
+    request.mockResolvedValueOnce(answer('first@example.com'));
+    useUserCalendarAddresses(true);
+    await settle();
+    expect(useUserCalendarAddresses(true)).toContain('first@example.com');
+
+    login.serverUrl = 'https://mail.example.net';
+    try {
+      request.mockResolvedValueOnce(answer('second@example.net'));
+      expect(useUserCalendarAddresses(true)).not.toContain('first@example.com');
+      await settle();
+      expect(useUserCalendarAddresses(true)).toContain('second@example.net');
+    } finally {
+      login.serverUrl = 'https://mail.example.com';
+    }
+  });
+
+  it('asks again in the next view after a failure that is not a refusal', async () => {
+    request.mockRejectedValueOnce(new Error('offline'));
+    useUserCalendarAddresses(true);
+    await new Promise((r) => setTimeout(r, 0));
+    request.mockResolvedValueOnce(forbidden);
+    useUserCalendarAddresses(true);
+    expect(request).toHaveBeenCalledTimes(2);
   });
 
   it('keeps asking after a failure that is not a refusal', async () => {

@@ -115,8 +115,9 @@ export function makeFmt(locale: string, hour12: boolean): Fmt {
       if (minutes <= 0) return t('widgets.relative.now', 'now');
       if (minutes < 60) return t('widgets.relative.minutes', 'in {count} min', { count: minutes });
       const hours = Math.round(minutes / 60);
-      if (hours < 24) return t('widgets.relative.hours', 'in {count} h', { count: hours });
       const days = Math.round((startOfDay(ms) - startOfDay(now)) / 86400000);
+      // Late the same day it rounds up to 24 hours, which is no day away yet.
+      if (hours < 24 || days < 1) return t('widgets.relative.hours', 'in {count} h', { count: hours });
       return t('widgets.relative.days', '{count, plural, one {in # day} other {in # days}}', { count: days });
     },
     bytes: (n) => {

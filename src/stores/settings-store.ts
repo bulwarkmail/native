@@ -1007,12 +1007,17 @@ function userChanged(keys: (keyof PersistedSettings)[], reset = false): void {
   userChangeListener?.({ keys, reset });
 }
 
+/** The webmail calls the swipe action "mark as read" `markRead`. */
+const SWIPE_KEYS = ['swipeLeftAction', 'swipeRightAction'] as const;
+
 export function toExportShape(state: PersistedSettings): Record<string, unknown> {
   const out: Record<string, unknown> = {};
   for (const k of PERSIST_KEYS) {
     if (DEVICE_LOCAL_KEYS.has(k)) continue;
     out[SETTINGS_KEY_MAP[k] ?? k] = state[k];
   }
+  for (const k of SWIPE_KEYS) if (out[k] === 'read') out[k] = 'markRead';
+  out.explicitSettings = state.explicitSettings.map((k) => SETTINGS_KEY_MAP[k as keyof PersistedSettings] ?? k);
   return out;
 }
 
@@ -1026,6 +1031,11 @@ export function fromExportShape(input: Record<string, unknown>): Partial<Persist
     const rnKey = reverse.get(key) ?? (PERSIST_KEYS.includes(key as keyof PersistedSettings) ? (key as keyof PersistedSettings) : null);
     if (!rnKey || DEVICE_LOCAL_KEYS.has(rnKey)) continue;
     out[rnKey] = value;
+  }
+  for (const k of SWIPE_KEYS) if (out[k] === 'markRead') out[k] = 'read';
+  if (Array.isArray(out.explicitSettings)) {
+    // Files the app wrote earlier have its own names there.
+    out.explicitSettings = out.explicitSettings.map((k: unknown) => (typeof k === 'string' ? reverse.get(k) ?? k : k));
   }
   return out as Partial<PersistedSettings>;
 }
@@ -1447,12 +1457,20 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
     }
     if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return false;
     let incoming = fromExportShape(parsed as Record<string, unknown>);
+    // A value the app does not know leaves the setting as it is.
+    const refused = new Set<string>();
+    for (const key of Object.keys(incoming) as (keyof PersistedSettings)[]) {
+      if (key === 'explicitSettings' || adoptValue(key, incoming[key]) !== undefined) continue;
+      if (incoming[key] === null && DEFAULT_PERSISTED[key] === null) continue;
+      refused.add(key);
+      delete incoming[key];
+    }
     // A file without explicitSettings (older clients): what it sets to
     // something other than the default was chosen, and what is still at an
     // old default moves to the current one.
     const legacy = !Array.isArray(incoming.explicitSettings);
     const chosen = !legacy
-      ? (incoming.explicitSettings as unknown[]).filter((key): key is string => typeof key === 'string')
+      ? (incoming.explicitSettings as unknown[]).filter((key): key is string => typeof key === 'string' && !refused.has(key))
       : legacyExplicitSettings(incoming as Record<string, unknown>);
     if (legacy) incoming = migrateLegacyDefaults(incoming as Record<string, unknown>) as typeof incoming;
     // Validate against the current state so keys absent from the file keep

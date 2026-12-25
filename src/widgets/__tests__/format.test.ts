@@ -13,3 +13,12 @@ describe('count', () => {
     expect(makeFmt('de', false).count(12345)).toBe('12,3K');
   });
 });
+
+describe('relative', () => {
+  it('counts hours until the end of the same day', () => {
+    const f = makeFmt('en', false);
+    const now = new Date(2026, 8, 28, 0, 5).getTime();
+    expect(f.relative(new Date(2026, 8, 28, 23, 45).getTime(), now)).toBe('in 24 h');
+    expect(f.relative(new Date(2026, 8, 29, 1).getTime(), now)).toBe('in 1 day');
+  });
+});

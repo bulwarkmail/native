@@ -1415,7 +1415,8 @@ function bareContactKey(key: string): string {
   return colonIdx > 0 && !withoutMail.includes('@') ? withoutMail.slice(colonIdx + 1) : withoutMail;
 }
 
-function memberKeyMatchesContact(key: string, contact: ContactCard): boolean {
+/** Whether a group's member key names this card, by its id (also a shared card's own) or uid. */
+export function memberKeyMatchesContact(key: string, contact: ContactCard): boolean {
   const bare = bareContactKey(key);
   if (key === contact.id || bare === contact.id || bare === bareContactKey(contact.id)) return true;
   if (contact.originalId && (key === contact.originalId || bare === contact.originalId)) return true;

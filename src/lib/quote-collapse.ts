@@ -96,6 +96,13 @@ export function buildQuoteCollapseScript(labels: QuoteCollapseLabels): string {
   // with <input name="closest"> has that input as its closest.
   function isText(node) { return nodePart(node, 'nodeType') === Node.TEXT_NODE; }
   function textOf(node) { return (nodePart(node, 'nodeValue') || '').trim(); }
+  // An image counts as content (image-only replies exist), but not a hidden
+  // one or the placeholder of a blocked image.
+  function isVisibleImage(node) {
+    return nodePart(node, 'tagName') === 'IMG'
+      && !nodeCall(node, 'hasAttribute', ['data-blocked-src'])
+      && nodePart(node, 'style').display !== 'none';
+  }
   function hasVisibleContent(marker, side) {
     var bit = side === 'before' ? Node.DOCUMENT_POSITION_PRECEDING : Node.DOCUMENT_POSITION_FOLLOWING;
     var walker = pageCall(doc, 'createTreeWalker', [body, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT]);
@@ -105,8 +112,8 @@ export function buildQuoteCollapseScript(labels: QuoteCollapseLabels): string {
       if (!(rel & bit)) continue;
       if (isText(node)) {
         if (textOf(node) !== '') return true;
-      } else if (nodePart(node, 'tagName') === 'IMG') {
-        if (!nodeCall(node, 'hasAttribute', ['data-blocked-src']) && nodePart(node, 'style').display !== 'none') return true;
+      } else if (isVisibleImage(node)) {
+        return true;
       }
     }
     return false;
@@ -125,7 +132,7 @@ export function buildQuoteCollapseScript(labels: QuoteCollapseLabels): string {
       var text = isText(node);
       var visible = text
         ? textOf(node) !== ''
-        : nodePart(node, 'tagName') === 'IMG' && !nodeCall(node, 'hasAttribute', ['data-blocked-src']);
+        : isVisibleImage(node);
       if (!visible) continue;
       var el = text ? nodePart(node, 'parentElement') : node;
       if (!el || !nodeCall(el, 'closest', [containers])) return false;

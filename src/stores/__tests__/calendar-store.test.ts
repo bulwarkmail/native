@@ -98,6 +98,21 @@ describe('calendar-store', () => {
       expect(useCalendarStore.getState().calendars).toEqual(calendars);
     });
 
+    it('keeps the calendars of a shared account that did not answer, and drops those no longer shared', async () => {
+      const own = { id: 'cal-1', name: 'Personal' };
+      const team = { id: 'team:c1', originalId: 'c1', accountId: 'team', isShared: true, name: 'Team' };
+      const old = { id: 'old:c1', originalId: 'c1', accountId: 'old', isShared: true, name: 'Old' };
+      useCalendarStore.setState({ calendars: [own, team, old] as never });
+      mockGetCalendars.mockImplementationOnce(async (onAccountFailed: (accountId: string) => void) => {
+        onAccountFailed('team');
+        return [own];
+      });
+
+      await useCalendarStore.getState().fetchCalendars();
+
+      expect(useCalendarStore.getState().calendars.map((c) => c.id).sort()).toEqual(['cal-1', 'team:c1']);
+    });
+
     it('should set error on failure', async () => {
       mockGetCalendars.mockRejectedValue(new Error('Timeout'));
 

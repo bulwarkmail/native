@@ -14,6 +14,7 @@ import {
 } from '../../lib/attachment-display';
 import { emailExportFilename } from '../../lib/download-filename';
 import { attachmentKind } from '../../lib/list-attachments';
+import { createUniqueZipPath } from '../../lib/zip-names';
 import { ATTACHMENT_ICONS, attachmentIconColor } from './attachment-icons';
 import { ActionSheet, type ActionSheetItem } from './ActionSheet';
 import { RenameAttachmentPrompt } from './RenameAttachmentPrompt';
@@ -189,14 +190,9 @@ export function AttachmentChips({ email, jmapAccountId, calendarBannerShown, tne
     if (total > MAX_BUNDLE_BYTES) throw new Error(t('email_viewer.bundle_too_large', 'The attachments are too large to bundle.'));
     const { default: JSZip } = await import('jszip');
     const zip = new JSZip();
-    const used = new Set<string>();
+    const uniquePath = createUniqueZipPath();
     for (const item of items) {
-      let name = item.name;
-      if (used.has(name)) {
-        const dot = name.lastIndexOf('.');
-        name = dot > 0 ? `${name.slice(0, dot)} (${used.size})${name.slice(dot)}` : `${name} (${used.size})`;
-      }
-      used.add(name);
+      const name = uniquePath(item.name);
       const bytes = item.kind === 'blob'
         ? await fetchBlobBytes(item.att.blobId, item.att.name, item.att.type, jmapAccountId)
         : item.part.bytes;

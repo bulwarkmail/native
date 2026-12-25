@@ -143,6 +143,37 @@ describe('templates kept in the account (Stalwart 1.0)', () => {
     expect(useTemplatesStore.getState().templates.map((t) => t.name)).toEqual(['Edited in the webmail']);
   });
 
+  it('keeps what is added, edited and deleted while the device list moves into the account', async () => {
+    const device = [template('tpl-a', 'A'), template('tpl-b', 'B'), template('tpl-c', 'C')];
+    useTemplatesStore.setState({ device, templates: device });
+    server.beforeWrite = () => {
+      server.beforeWrite = null;
+      const store = useTemplatesStore.getState();
+      store.addTemplate({ name: 'New', subject: '', body: 'New' });
+      store.updateTemplate('tpl-b', { name: 'B edited' });
+      store.deleteTemplate('tpl-c');
+    };
+
+    await refresh();
+    const names = () => useTemplatesStore.getState().templates.map((t) => t.name).sort();
+    expect(names()).toEqual(['A', 'B edited', 'New']);
+
+    await refresh();
+    expect(names()).toEqual(['A', 'B edited', 'New']);
+    expect(server.entries.m['template.tpl-c']).toBeUndefined();
+    expect(Object.values(server.entries.m).flatMap((e) => (e as EmailTemplate).name ?? []).sort()).toEqual(['A', 'B edited', 'New']);
+  });
+
+  it('keeps a first template added during the first sync with the login it was made in', async () => {
+    server.beforeWrite = () => {
+      server.beforeWrite = null;
+      useTemplatesStore.getState().addTemplate({ name: 'New', subject: '', body: 'New' });
+    };
+    await refresh();
+    expect(useTemplatesStore.getState().templates.map((t) => t.name)).toEqual(['New']);
+    expect(useTemplatesStore.getState().deviceListOwner).toBe(LOGIN);
+  });
+
   it('gives the device list to one login only', async () => {
     useTemplatesStore.setState({ device: [template('tpl-a', 'Mine')] });
     await refresh();

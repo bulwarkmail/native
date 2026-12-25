@@ -169,14 +169,14 @@ function parsePrefParam(params: Record<string, string>): number | undefined {
 // vCard 2.1 quoted-printable soft line breaks: a line ending in `=` continues
 // onto the next line. This is distinct from RFC 5545/6350 line folding (which
 // uses leading whitespace and is already handled in unfoldLines). Only merge
-// when the originating line declares ENCODING=QUOTED-PRINTABLE so we don't
-// accidentally splice unrelated lines.
+// when the originating line declares quoted-printable, as ENCODING=... or in
+// the short form ";QUOTED-PRINTABLE", so we don't splice unrelated lines.
 function joinQpSoftBreaks(lines: string[]): string[] {
   const result: string[] = [];
   let i = 0;
   while (i < lines.length) {
     let line = lines[i];
-    if (/;ENCODING=QUOTED-PRINTABLE/i.test(line)) {
+    if (line.endsWith('=') && /;(?:ENCODING=)?QUOTED-PRINTABLE[;:]/i.test(line.slice(0, findValueColon(line) + 1))) {
       while (line.endsWith('=') && i + 1 < lines.length) {
         i++;
         line = line.slice(0, -1) + lines[i];
@@ -304,7 +304,7 @@ function parseParams(paramStr: string): Record<string, string> {
       const upper = part.toUpperCase();
       if (upper === 'QUOTED-PRINTABLE' || upper === 'BASE64') {
         params.ENCODING = upper;
-      } else if (['WORK', 'HOME', 'CELL', 'FAX', 'VOICE', 'PREF', 'PAGER', 'VIDEO', 'TEXT', 'TEXTPHONE'].includes(upper)) {
+      } else if (['WORK', 'HOME', 'CELL', 'FAX', 'VOICE', 'PREF', 'PAGER', 'VIDEO', 'TEXT', 'TEXTPHONE', 'PGP', 'X509'].includes(upper)) {
         params.TYPE = params.TYPE ? `${params.TYPE},${upper}` : upper;
       }
     }
@@ -579,6 +579,12 @@ export function parseVCard(vcfString: string): ContactCard[] {
 
   return contacts;
 }
+
+/** The key formats vCard 2.1/3.0 name in TYPE, as MIME types. */
+const KEY_FORMATS: Record<string, string | undefined> = {
+  PGP: 'application/pgp-keys',
+  X509: 'application/pkix-cert',
+};
 
 function buildContact(raw: Record<string, string[]>): ContactCard | null {
   const id = `import-${generateUUID()}`;
@@ -894,9 +900,14 @@ function buildContact(raw: Record<string, string[]>): ContactCard | null {
         case 'KEY': {
           if (!card.cryptoKeys) card.cryptoKeys = {};
           const idx = Object.keys(card.cryptoKeys).length;
+          const mediaType = params.MEDIATYPE || (ownType?.includes('/') ? ownType : KEY_FORMATS[ownType?.toUpperCase() ?? '']);
+          const encoding = params.ENCODING?.toUpperCase();
           card.cryptoKeys[`k${idx}`] = {
-            uri: val,
-            mediaType: params.MEDIATYPE || (ownType?.includes('/') ? ownType : undefined),
+            // Inline base64 (vCard 2.1/3.0) becomes a data: URI, as for pictures.
+            uri: encoding === 'B' || encoding === 'BASE64'
+              ? `data:${mediaType ?? 'application/octet-stream'};base64,${rawValue.replace(/\s/g, '')}`
+              : val,
+            mediaType,
             contexts: typeToContext(params.TYPE),
           };
           break;
@@ -1202,29 +1213,20 @@ function buildContact(raw: Record<string, string[]>): ContactCard | null {
     }
   }
 
-  // Attach BIRTHPLACE/DEATHPLACE to the matching anniversary, creating an
-  // anniversary entry if no BDAY/DEATHDATE was present.
-  if (birthPlace || deathPlace) {
-    if (!card.anniversaries) card.anniversaries = {};
-    if (birthPlace) {
-      let birth = Object.values(card.anniversaries).find((a) => a.kind === 'birth');
-      if (!birth) {
-        const key = `a${Object.keys(card.anniversaries).length}`;
-        card.anniversaries[key] = { kind: 'birth', date: '' };
-        birth = card.anniversaries[key];
-      }
-      birth.place = { fullAddress: birthPlace };
+  // Attach BIRTHPLACE/DEATHPLACE to the matching anniversary. A place without
+  // its date goes into the notes: an anniversary needs a date, and the server
+  // refuses a card with one that has none.
+  const attachPlace = (kind: 'birth' | 'death', label: string, place: string) => {
+    const entry = Object.values(card.anniversaries ?? {}).find((a) => a.kind === kind);
+    if (entry) {
+      entry.place = { fullAddress: place };
+      return;
     }
-    if (deathPlace) {
-      let death = Object.values(card.anniversaries).find((a) => a.kind === 'death');
-      if (!death) {
-        const key = `a${Object.keys(card.anniversaries).length}`;
-        card.anniversaries[key] = { kind: 'death', date: '' };
-        death = card.anniversaries[key];
-      }
-      death.place = { fullAddress: deathPlace };
-    }
-  }
+    if (!card.notes) card.notes = {};
+    card.notes[`n${Object.keys(card.notes).length}`] = { note: `${label}: ${place}` };
+  };
+  if (birthPlace) attachPlace('birth', 'Birthplace', birthPlace);
+  if (deathPlace) attachPlace('death', 'Place of death', deathPlace);
 
   // RFC 9553 has no dedicated "maiden name" kind; surname2 is the closest
   // fit and is what the birth name occupies in a two-surname model.

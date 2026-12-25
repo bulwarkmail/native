@@ -92,9 +92,9 @@ describe('widget task ticks and RSVPs', () => {
     await saveSnapshot(s);
     vi.mocked(jmap.openClient).mockClear();
     vi.mocked(jmap.setTaskDone).mockClear();
-    await handleWidgetAction('toggleTask', { id: 'e', done: true, serverId: 'e', accountId: 'acc', title: 'Mine' }, 1);
+    await handleWidgetAction('toggleTask', { id: 'e', done: true, serverId: 'e', accountId: 'acc', title: 'Mine', occurrence: '2026-11-12T09:00:00' }, 1);
     expect(jmap.openClient).toHaveBeenCalledWith('acc');
-    expect(jmap.setTaskDone).toHaveBeenCalledWith(expect.anything(), 'e', true, undefined);
+    expect(jmap.setTaskDone).toHaveBeenCalledWith(expect.anything(), 'e', true, undefined, '2026-11-12T09:00:00');
   });
 
   it('mark a task done on both of two quick taps rather than undoing the first', async () => {

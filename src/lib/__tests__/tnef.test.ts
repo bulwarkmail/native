@@ -35,6 +35,23 @@ describe('parseTnef', () => {
     expect(res.attachments[0].mimeType).toBe('application/octet-stream');
   });
 
+  it.each([
+    ['Windows-1252 without a code page', null, [0xdc, 0x62, 0x65, 0x72], 'Über'],
+    ['the code page of the file', 1251, [0xcf, 0xf0, 0xe8, 0xe2, 0xe5, 0xf2], 'Привет'],
+    ['UTF-8, whatever the code page', 1252, bytes('Über'), 'Über'],
+  ])('reads names and text in %s', (_label, codePage, raw, text) => {
+    const res = parseTnef(new Uint8Array([
+      ...u32(0x223e9f78), 0x00, 0x00,
+      ...(codePage === null ? [] : attr(0x01, 0x00069007, [...u32(codePage), ...u32(0)])),
+      ...attr(0x01, 0x0002800c, raw),
+      ...attr(0x02, 0x00069002, [0, 0]),
+      ...attr(0x02, 0x00018010, [...raw, 0]),
+      ...attr(0x02, 0x0006800f, [1]),
+    ]));
+    expect(res.body).toBe(text);
+    expect(res.attachments[0].name).toBe(text);
+  });
+
   it('reads the HTML body and long filename from MAPI props', () => {
     // One PT_STRING8 property: type 0x001e, id 0x1013 (PR_BODY_HTML), count 1, value.
     const html = [...bytes('<p>hi</p>'), 0];

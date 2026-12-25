@@ -305,6 +305,18 @@ export function parseDurationSeconds(duration: string | null | undefined): numbe
 }
 
 /**
+ * A duration's calendar days and the seconds after them, without its sign;
+ * null when it does not parse. Days follow the clock (see shiftInstant).
+ */
+export function parseDurationParts(duration: string | null | undefined): { days: number; seconds: number } | null {
+  const total = parseDurationSeconds(duration);
+  if (total === null) return null;
+  const [, w, d] = /^-?P(?:(\d+)W)?(?:(\d+)D)?/.exec(duration!)!;
+  const days = Number(w ?? 0) * 7 + Number(d ?? 0);
+  return { days, seconds: total - days * 86400 };
+}
+
+/**
  * Complete an occurrence built from a reply stub. 0.16 stored an attendee's
  * answer to one occurrence as an override holding little more than that
  * attendee - no SUMMARY, LOCATION or DESCRIPTION - and Stalwart 1.0 builds
