@@ -681,6 +681,14 @@ describe('calendar planner: baselines, zones and reminder owners', () => {
     if (before.kind !== 'upload' || after.kind !== 'upload' || after.actions[0].kind !== 'update') throw new Error('not an upload');
     expect(after.actions).toEqual(before.actions);
     expect(Object.keys(after.actions[0].patch).sort()).toEqual(['recurrenceOverrides/2026-10-14T09:00:00', 'title']);
+
+    // Also where the record of what was last written is missing.
+    const t = await synced(single({ alerts: { a: { '@type': 'Alert', trigger: { '@type': 'OffsetTrigger', offset: '-PT10M', relativeTo: 'start' }, action: 'display' } } }));
+    t.h.fake.user.updateEvent(t.id, { [Events.TITLE]: 'Renamed' });
+    const bare = { ...(await t.h.local('e1'))!, baseline: null };
+    await t.h.apply(calendarPlanner.planReminderOwnerChange(bare, { ...t.h.ctx, reminderOwner: 'bulwark' })!);
+    expect(t.h.fake.rows('reminders')).toEqual([]);
+    expect((await t.h.local('e1'))!.baseline?.cells[Events.TITLE]).not.toBe('Renamed');
   });
 });
 

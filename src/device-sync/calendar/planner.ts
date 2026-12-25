@@ -461,8 +461,9 @@ function planReminderOwnerChange(local: LocalEvent, ctx: CalendarContext): OpGro
   for (const { row, isException, wanted } of changing) {
     for (const r of row.reminders) group.write({ op: 'delete', table: 'reminders', id: r.id, expectCount: 1 });
     for (const w of wanted) group.write({ op: 'insert', table: 'reminders', values: { ...w, event_id: row.eventId } });
-    // Without a baseline an occurrence is new: its values are still measured against the series.
-    if (isException && !row.baseline) continue;
+    // Without a baseline an occurrence is new and measured against the series, a waiting event against the
+    // server's version: one made from the row as it is would take its changes for uploaded.
+    if (!row.baseline && (isException || row.dirty)) continue;
     const baseline = row.baseline ?? makeBaseline(row.cells, isException ? EXCEPTION_CELLS : MASTER_CELLS, row.attendees.map((a) => a.cells), []);
     group.write({
       op: 'update',
