@@ -1390,7 +1390,7 @@ export default function ComposeScreen({ route, navigation }: Props) {
   // ended meanwhile.
   const [composeId] = React.useState(() => `compose-${generateUUID()}`);
   const composeIdRef = React.useRef(composeId);
-  /** The last save went to the device, not the server. */
+  /** The last save didn't reach the server: it is on the device, or nowhere when that failed too. */
   const keptOnDeviceRef = React.useRef(false);
   /** Closed with the draft kept on the device: it stays for the Outbox flush. */
   const closedWithKeptDraftRef = React.useRef(false);
@@ -1846,7 +1846,6 @@ export default function ComposeScreen({ route, navigation }: Props) {
       // The server can't be reached or no longer takes the sign-in: keep
       // the draft on the device instead (lib/compose-rescue).
       if (outgoing && ownerLoginRef.current && !loginMoved() && (isAuthError(err) || isTransientNetworkError(err))) {
-        const keptBefore = keptOnDeviceRef.current;
         keptOnDeviceRef.current = true;
         try {
           await rescueDraft(ownerLoginRef.current, {
@@ -1861,8 +1860,8 @@ export default function ComposeScreen({ route, navigation }: Props) {
           });
         } catch (keepErr) {
           // Kept nowhere: a save that failed, so the text stays on screen.
+          // The ref stays set: the save runs again once the session is back.
           console.warn('[compose] keeping the draft on the device failed', keepErr);
-          keptOnDeviceRef.current = keptBefore;
           throw err;
         }
         throw new DraftKeptOnDeviceError(err);
@@ -1918,8 +1917,8 @@ export default function ComposeScreen({ route, navigation }: Props) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [currentSnapshot, draftsMailbox?.id, primaryIdentity?.id]);
 
-  // A draft kept on the device while the composer stayed open goes to the
-  // server once the session (or the connection) is back.
+  // A draft that couldn't reach the server while the composer stayed open
+  // goes there once the session (or the connection) is back.
   React.useEffect(() => {
     if (!sessionUp || !online || !keptOnDeviceRef.current || sendingRef.current) return;
     saveDraftRef.current({ live: true }).catch((err) => {
