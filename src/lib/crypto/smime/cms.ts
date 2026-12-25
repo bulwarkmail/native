@@ -356,7 +356,20 @@ function extractInnerContent(sd: pkijs.SignedData): Uint8Array {
   throw new Error('Unable to extract content from SignedData');
 }
 
-function extractSignerCertificate(sd: pkijs.SignedData): pkijs.Certificate | null {
+/** The bytes of a SignerIdentifier's subjectKeyIdentifier, the [0] alternative, or null. */
+function subjectKeyIdentifier(sid: unknown): Uint8Array | null {
+  if (!isContext(sid, 0)) return null;
+  const el = sid as asn1js.BaseBlock;
+  const block = (el.idBlock.isConstructed ? (el as asn1js.Constructed).valueBlock.value[0]?.valueBlock : el.valueBlock) as { valueHexView?: Uint8Array } | undefined;
+  return block?.valueHexView ? new Uint8Array(block.valueHexView) : null;
+}
+
+/**
+ * The certificate the first SignerInfo names: by issuer and serial number, or
+ * by subject key identifier (RFC 5652 §5.3), matched as pkijs does when it
+ * checks the signature, as the SHA-1 of the certificate's public key.
+ */
+async function extractSignerCertificate(sd: pkijs.SignedData): Promise<pkijs.Certificate | null> {
   if (!sd.signerInfos?.length || !sd.certificates?.length) return null;
   const sid = sd.signerInfos[0].sid;
   if (sid instanceof pkijs.IssuerAndSerialNumber) {
@@ -365,13 +378,20 @@ function extractSignerCertificate(sd: pkijs.SignedData): pkijs.Certificate | nul
       if (!bytesEqual(new Uint8Array(sid.serialNumber.valueBlock.valueHexView), new Uint8Array(c.serialNumber.valueBlock.valueHexView))) continue;
       if (bytesEqual(new Uint8Array(sid.issuer.toSchema().toBER(false)), new Uint8Array(c.issuer.toSchema().toBER(false)))) return c;
     }
+  } else {
+    const keyId = subjectKeyIdentifier(sid);
+    for (const c of keyId ? sd.certificates : []) {
+      if (!(c instanceof pkijs.Certificate)) continue;
+      const digest = await webCrypto().subtle.digest('SHA-1', toArrayBuffer(c.subjectPublicKeyInfo.subjectPublicKey.valueBlock.valueHexView));
+      if (keyId && bytesEqual(new Uint8Array(digest), keyId)) return c;
+    }
   }
   if (sd.certificates.length === 1 && sd.certificates[0] instanceof pkijs.Certificate) return sd.certificates[0];
   return null;
 }
 
 async function verifyStatus(sd: pkijs.SignedData, data: ArrayBuffer | undefined, fromEmail?: string, receivedAt?: string): Promise<SmimeSignatureStatus> {
-  const signer = extractSignerCertificate(sd);
+  const signer = await extractSignerCertificate(sd);
   if (!signer) return { signatureValid: false, cryptoValid: false, signatureError: 'Signer certificate not found in CMS structure' };
   let cryptoValid = false;
   let signatureError: string | undefined;

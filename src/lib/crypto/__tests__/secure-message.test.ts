@@ -371,6 +371,19 @@ describe('S/MIME', () => {
     expect((await smimeVerifyOpaque(cms, named.email)).status).toMatchObject({ signatureValid: false, signerEmail: named.email });
   }, 60_000);
 
+  it('finds the signer by key id among the certificates of the chain', async () => {
+    const asn1js = await import('asn1js');
+    const pkijs = await import('pkijs');
+    const { smimeSignOpaque, smimeVerifyOpaque } = await import('../smime/cms');
+    const der = await smimeSignOpaque(encode('Content-Type: text/plain\r\n\r\nhello'), { ...signer(alice), chain: [bob.certificate] });
+    const sd = new pkijs.SignedData({ schema: new pkijs.ContentInfo({ schema: asn1js.fromBER(der.slice().buffer).result }).content });
+    const cert = new pkijs.Certificate({ schema: asn1js.fromBER(alice.certificate.slice().buffer).result });
+    const keyId = await crypto.subtle.digest('SHA-1', cert.subjectPublicKeyInfo.subjectPublicKey.valueBlock.valueHexView.slice());
+    sd.signerInfos[0].sid = new asn1js.Primitive({ idBlock: { tagClass: 3, tagNumber: 0 }, valueHex: keyId });
+    const cms = new Uint8Array(new pkijs.ContentInfo({ contentType: '1.2.840.113549.1.7.2', content: sd.toSchema(true) }).toSchema().toBER(false));
+    expect((await smimeVerifyOpaque(cms, alice.email)).status).toMatchObject({ signatureValid: true, signerEmail: alice.email });
+  }, 30_000);
+
   it('a signed and encrypted message decrypts for the recipient and verifies the inner signature', async () => {
     const raw = await buildSecureMessage(input(alice.email, bob.email), { mode: 'smime', sign: true, encrypt: true }, {
       smime: { signer: signer(alice), recipientCerts: [bob.certificate], senderCert: alice.certificate },
