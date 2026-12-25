@@ -22,7 +22,7 @@ import { reconcileIcsUtcTimes } from '../lib/ics-utc-times';
 import { publishRemoteFeedMirrorIds } from '../lib/calendar-feed-mirrors';
 import { readServerPrimaryAccountId } from '../lib/server-fingerprint';
 import { useAccountStore } from './account-store';
-import { CalendarAccountChangedError, calendarStoreGeneration, useCalendarStore } from './calendar-store';
+import { CalendarAccountChangedError, calendarStoreGeneration, ImportRefusedError, useCalendarStore } from './calendar-store';
 import { t } from './locale-store';
 
 export interface CalendarSubscription {
@@ -273,7 +273,7 @@ async function fetchAndParseFeed(url: string, scope: SyncScope): Promise<Partial
  * `urlChanged`: the mirror holds the events of another feed, so most of them
  * may go at once.
  * Resolves to what the sync has to say for lastError (events it kept that
- * the feed left out), else null, and whether the mirror holds only this
+ * the feed left out, or the server refused), else null, and whether the mirror holds only this
  * feed's events now (`pruned`).
  */
 async function syncFeedIntoCalendar(
@@ -358,8 +358,19 @@ async function syncFeedIntoCalendar(
 
   assertScope(scope);
   // importEvents shows what it brought in; deletions and changes alone need a reload.
-  if (toImport.length > 0) await useCalendarStore.getState().importEvents(toImport, calendarId);
-  else if (wrote) await useCalendarStore.getState().refresh();
+  let imported = false;
+  if (toImport.length > 0) {
+    try {
+      await useCalendarStore.getState().importEvents(toImport, calendarId);
+      imported = true;
+    } catch (err) {
+      // An event the server never takes is the only new one on every later
+      // sync: the mirror is as far in step as it gets, so the sync is done.
+      if (!linkedBefore || !(err instanceof ImportRefusedError)) throw err;
+      warning ??= err.message;
+    }
+  }
+  if (!imported && wrote) await useCalendarStore.getState().refresh();
   return { warning, pruned };
 }
 

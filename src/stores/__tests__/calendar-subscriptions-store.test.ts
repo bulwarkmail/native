@@ -23,7 +23,8 @@ const calendarStore = vi.hoisted(() => ({
   fetchCalendars: vi.fn(async () => undefined),
   refresh: vi.fn(async () => undefined),
 }));
-const { CalendarAccountChangedError } = vi.hoisted(() => ({
+const { CalendarAccountChangedError, ImportRefusedError } = vi.hoisted(() => ({
+  ImportRefusedError: class ImportRefusedError extends Error {},
   CalendarAccountChangedError: class CalendarAccountChangedError extends Error {
     constructor() {
       super('The account changed while the calendar was loading or saving.');
@@ -34,6 +35,7 @@ vi.mock('../calendar-store', () => ({
   useCalendarStore: { getState: () => calendarStore },
   calendarStoreGeneration: () => calendarStore.generation,
   CalendarAccountChangedError,
+  ImportRefusedError,
 }));
 vi.mock('@react-native-async-storage/async-storage', () => ({
   default: {
@@ -454,6 +456,17 @@ describe('refreshing a subscription', () => {
     expect(calendarApi.getEvents).not.toHaveBeenCalled();
     expect(calendarApi.updateEvent).not.toHaveBeenCalled();
     expect(calendarStore.importEvents).not.toHaveBeenCalled();
+  });
+
+  it('is done when the server takes none of the events still missing, and says so', async () => {
+    calendarStore.importEvents.mockRejectedValueOnce(new ImportRefusedError('The event could not be imported'));
+
+    await useCalendarSubscriptionsStore.getState().syncSubscription('feed');
+
+    expect(only().lastSyncAt).toBeGreaterThan(5);
+    expect(only().lastError).toBe('The event could not be imported');
+    // What the sync changed itself still shows.
+    expect(calendarStore.refresh).toHaveBeenCalled();
   });
 
   it('counts the calendar store stopping for an account switch as no failure of the subscription', async () => {
