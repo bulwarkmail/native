@@ -325,6 +325,11 @@ describe('anniversary dates (issue #224)', () => {
     expect(parseOne(prop).anniversaries).toBeUndefined();
   });
 
+  it('leaves out the placeholder year of a birthday from an iPhone', () => {
+    const [card] = parseVCard('BEGIN:VCARD\r\nVERSION:3.0\r\nFN:Max\r\nBDAY;X-APPLE-OMIT-YEAR=1604:1604-03-12\r\nEND:VCARD');
+    expect(Object.values(card.anniversaries!)[0].date).toEqual({ month: 3, day: 12 });
+  });
+
   it('keeps BDAY and ANNIVERSARY side by side instead of overwriting', () => {
     const card = parseOne('ANNIVERSARY:20100601', 'BDAY:19850412');
     const kinds = Object.values(card.anniversaries || {}).map((a) => a.kind);

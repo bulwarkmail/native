@@ -477,11 +477,14 @@ export function parseVcardDate(value: string, params: Record<string, string>): P
   const datePart = value.trim().split(/[T ]/)[0];
   if (!datePart) return undefined;
 
+  // Apple writes a date without a year with a placeholder and names it here.
+  const placeholderYear = parseInt(params['X-APPLE-OMIT-YEAR'], 10);
+
   const mk = (year?: number, month?: number, day?: number): PartialDate | undefined => {
     if (month !== undefined && (month < 1 || month > 12)) return undefined;
     if (day !== undefined && (day < 1 || day > 31)) return undefined;
     const pd: PartialDate = {};
-    if (year !== undefined) pd.year = year;
+    if (year !== undefined && year !== placeholderYear) pd.year = year;
     if (month !== undefined) pd.month = month;
     if (day !== undefined) pd.day = day;
     return Object.keys(pd).length > 0 ? pd : undefined;
