@@ -154,6 +154,19 @@ const KNOWN_METHODS = new Set<InvitationMethod>([
   'publish', 'request', 'reply', 'add', 'cancel', 'refresh', 'counter', 'declinecounter',
 ]);
 
+/** Methods that ask for a yes, maybe or no; an unnamed one may be such an invitation. */
+export function asksForAnswer(method: InvitationMethod): boolean {
+  return method === 'request' || method === 'unknown';
+}
+
+/**
+ * Methods that only talk about a meeting (an attendee's answer, a proposed
+ * new time): nothing in them to answer or to add to a calendar.
+ */
+export function isResponseOnly(method: InvitationMethod): boolean {
+  return method === 'reply' || method === 'refresh' || method === 'counter' || method === 'declinecounter';
+}
+
 function normalizeMethod(value?: string | null): InvitationMethod {
   if (!value) return 'unknown';
   const v = value.trim().toLowerCase();

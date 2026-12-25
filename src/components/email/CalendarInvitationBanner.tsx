@@ -19,6 +19,7 @@ import { useAuthStore } from '../../stores/auth-store';
 import { toast } from '../../stores/toast-store';
 import { currentStoreEpoch, isSameLoginEpoch } from '../../lib/store-epoch';
 import {
+  asksForAnswer,
   calendarInvitationKey,
   findCalendarAttachment,
   findOwnEventByUid,
@@ -29,6 +30,7 @@ import {
   getOrganizerName,
   invitationZoneLabel,
   isFromOrganizerOf,
+  isResponseOnly,
   storedOrganizerEmail,
   buildReplyTo,
   type InvitationMethod,
@@ -36,7 +38,7 @@ import {
 } from '../../lib/calendar-invitation';
 import { useUserCalendarAddresses } from '../../lib/calendar-user-addresses';
 import { useInternalMailDomains } from '../../lib/avatar-internal-domains';
-import { participantLimitMessage } from '../../lib/calendar-participants';
+import { isOrganizer, participantLimitMessage } from '../../lib/calendar-participants';
 import { canCreateEventsIn } from '../../lib/calendar-editability';
 import { getCalendarColor, timePattern } from '../../lib/calendar-utils';
 import { getDateFnsLocale } from '../../lib/calendar-locale';
@@ -274,7 +276,7 @@ function MessageInvitationBanner({
   const location = event.locations ? Object.values(event.locations)[0]?.name : undefined;
   const videoUri = event.virtualLocations ? Object.values(event.virtualLocations)[0]?.uri : undefined;
   const me = findParticipantByEmail(existing ?? event, currentUserEmails);
-  const canRsvp = method !== 'cancel' && method !== 'reply' && !!me;
+  const canRsvp = asksForAnswer(method) && !!me;
   const myExistingStatus = existing && me ? existing.participants?.[me.id]?.participationStatus : undefined;
   const currentStatus: RsvpStatus | null =
     rsvpStatus
@@ -396,7 +398,7 @@ function MessageInvitationBanner({
 
   const trustColor = trust?.level === 'warning' ? c.error : trust?.level === 'caution' ? c.warning : c.success;
 
-  const isReply = method === 'reply';
+  const isReply = isResponseOnly(method);
 
   return (
     <View style={[styles.banner, !isReply && trust?.level === 'warning' && styles.bannerWarning]}>
@@ -421,6 +423,23 @@ function MessageInvitationBanner({
           )}
           {method === 'reply' && (
             <Text style={styles.subtitle}>{t('calendar.invitation.reply', 'A participant replied to this invitation')}</Text>
+          )}
+          {method === 'counter' && (
+            <Text style={styles.subtitle}>
+              {isOrganizer(existing ?? event, currentUserEmails)
+                ? t('email_viewer.calendar_invitation.counter_info_organizer', 'This attendee proposed changes to your event.')
+                : t('email_viewer.calendar_invitation.counter_info', 'This message proposes changes to an event.')}
+            </Text>
+          )}
+          {method === 'declinecounter' && (
+            <Text style={styles.subtitle}>
+              {t('email_viewer.calendar_invitation.declined_counter_info', 'The organizer declined a counter proposal.')}
+            </Text>
+          )}
+          {method === 'refresh' && (
+            <Text style={styles.subtitle}>
+              {t('email_viewer.calendar_invitation.refresh_info', 'This message requests the latest event details.')}
+            </Text>
           )}
         </View>
       </View>
@@ -461,7 +480,8 @@ function MessageInvitationBanner({
           styles={styles}
         />
       ) : null}
-      {existing && state !== 'done' && (
+      {/* The time above is the proposed one, not the calendar's. */}
+      {existing && state !== 'done' && method !== 'counter' && (
         <Row
           icon={<Check size={16} color={c.success} />}
           text={t('calendar.invitation.already_in_calendar', 'Already in your calendar')}

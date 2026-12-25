@@ -13,7 +13,8 @@ describe('CalendarInvitationBanner presentation (#1688, #1811)', () => {
   });
 
   it('hides trust warnings, pickers, and action buttons for meeting replies', () => {
-    expect(banner).toContain("const isReply = method === 'reply';");
+    expect(banner).toContain('const isReply = isResponseOnly(method);');
+    expect(banner).toContain('const canRsvp = asksForAnswer(method) && !!me;');
     expect(banner).toContain('{trust && !isReply && (');
     expect(banner).toContain("{state !== 'done' && !isReply && (");
     expect(banner).toContain("{!targetCalendar && state !== 'done' && !isReply && (");
