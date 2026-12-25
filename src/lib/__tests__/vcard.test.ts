@@ -7,7 +7,7 @@ import {
 } from '../vcard';
 import { formatAddress } from '../contact-utils';
 import { contactToWire } from '../contact-wire';
-import type { ContactCard } from '../../api/types';
+import type { ContactAddress, ContactCard } from '../../api/types';
 
 describe('parseVCard', () => {
   it('keeps FN as name.full so the written card carries the mandatory FN (#430)', () => {
@@ -249,6 +249,20 @@ describe('the P.O. box and apartment of an address', () => {
       { kind: 'country', value: 'Germany' },
     ]);
     expect(formatAddress(card.addresses!.a0)).toBe('Postfach 1234, Hauptstr. 1, Apt 5, Berlin 10115, Germany');
+  });
+
+  it('are exported, as are the floor and an address held as text', () => {
+    const address = (a: ContactAddress) => contactToVCard({
+      id: 'c', addressBookIds: {}, name: { components: [{ kind: 'given', value: 'Max' }], isOrdered: true }, addresses: { a0: a },
+    });
+    expect(address({
+      components: [
+        { kind: 'name', value: 'Hauptstr.' }, { kind: 'number', value: '1' }, { kind: 'floor', value: '3. OG' }, { kind: 'apartment', value: 'Apt 5' },
+        { kind: 'postOfficeBox', value: 'Postfach 1234' }, { kind: 'locality', value: 'Berlin' },
+      ],
+    })).toContain('\r\nADR:Postfach 1234;Apt 5;1 Hauptstr.\\, 3. OG;Berlin;;;\r\n');
+    const full = 'c/o "Muster": Hauptstr. 1;\n10115 Berlin';
+    expect(parseVCard(address({ full }))[0].addresses?.a0.fullAddress).toBe(full);
   });
 });
 

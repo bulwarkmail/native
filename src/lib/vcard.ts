@@ -1429,24 +1429,34 @@ function generateSingleVCard(contact: ContactCard): string {
       if (type) adrParams.push(`TYPE=${type}`);
       if (addr.countryCode) adrParams.push(`CC=${addr.countryCode}`);
       if (addr.pref) adrParams.push(`PREF=${addr.pref}`);
+      const full = (addr.full || addr.fullAddress)?.replace(/\r\n?/g, '\n').trim();
+      if (full) adrParams.push(`LABEL="${encodeParamValue(full)}"`);
       const paramStr = adrParams.length > 0 ? `;${adrParams.join(';')}` : '';
       let street = addr.street || '';
       let locality = addr.locality || '';
       let region = addr.region || '';
       let postcode = addr.postcode || '';
       let country = addr.country || '';
+      let postOfficeBox = '';
+      let apartment = '';
       // RFC 9553 components-based address: extract flat fields for vCard ADR
       if (addr.components && addr.components.length > 0) {
         const findComp = (kind: string) => addr.components!.filter((c) => c.kind === kind).map((c) => c.value).join(' ');
         const number = findComp('number');
         const name = findComp('name');
         street = street || [number, name].filter(Boolean).join(' ');
+        // ADR has no field for the other parts of the street line.
+        street = [street, ...['building', 'block', 'floor', 'room', 'direction', 'landmark', 'subdistrict', 'district'].map(findComp)]
+          .filter(Boolean).join(', ');
+        postOfficeBox = findComp('postOfficeBox');
+        apartment = findComp('apartment');
         locality = locality || findComp('locality');
         region = region || findComp('region');
         postcode = postcode || findComp('postcode');
         country = country || findComp('country');
       }
-      const parts = ['', '', street, locality, region, postcode, country];
+      const parts = [postOfficeBox, apartment, street, locality, region, postcode, country];
+      if (!full && !parts.some(Boolean)) continue;
       lines.push(`ADR${paramStr}:${parts.map(encodeValue).join(';')}`);
     }
   }
