@@ -81,4 +81,17 @@ describe('parseHtmlDocument', () => {
   it('does not enter template content', () => {
     expect(parse('<template><div itemscope></div></template>').querySelectorAll('[itemscope]')).toHaveLength(0);
   });
+
+  it('reads elements nested thousands deep, as siblings from a depth on', () => {
+    const depth = 50_000;
+    const doc = parse(`<blockquote>${'<div>'.repeat(depth)}<b id="in">x</b>${'</div>'.repeat(depth)}<i>y</i></blockquote><p>z</p>`);
+    expect(doc.querySelectorAll('div')).toHaveLength(depth);
+    let levels = 0;
+    for (let node = doc.getElementById('in'); node; node = node.parentElement) levels++;
+    expect(levels).toBeLessThanOrEqual(512);
+    // What follows the nested part is where it was written.
+    expect(doc.querySelector('blockquote')!.textContent).toBe('xy');
+    expect(doc.querySelector('i')!.closest('blockquote')).not.toBeNull();
+    expect(doc.querySelector('p')!.parentElement).toBeNull();
+  });
 });

@@ -224,27 +224,24 @@ abstract class MiniParent {
 
   get textContent(): string {
     let out = '';
-    const walk = (node: MiniParent) => {
-      for (const child of node.children) {
-        if (child instanceof MiniText) out += child.data;
-        else walk(child);
-      }
-    };
-    walk(this);
+    const pending: MiniChild[] = [...this.children].reverse();
+    for (let node = pending.pop(); node; node = pending.pop()) {
+      if (node instanceof MiniText) out += node.data;
+      else for (let i = node.children.length - 1; i >= 0; i--) pending.push(node.children[i]);
+    }
     return out;
   }
 
   /** Elements below this node in document order, not entering <template> content. */
   protected descendants(): MiniElement[] {
     const out: MiniElement[] = [];
-    const walk = (node: MiniParent) => {
-      for (const child of node.children) {
-        if (!(child instanceof MiniElement)) continue;
-        out.push(child);
-        if (child.localName !== 'template') walk(child);
-      }
-    };
-    walk(this);
+    const pending: MiniChild[] = [...this.children].reverse();
+    for (let node = pending.pop(); node; node = pending.pop()) {
+      if (!(node instanceof MiniElement)) continue;
+      out.push(node);
+      if (node.localName === 'template') continue;
+      for (let i = node.children.length - 1; i >= 0; i--) pending.push(node.children[i]);
+    }
     return out;
   }
 
@@ -377,9 +374,14 @@ function compileSelector(selector: string): Matcher {
 // ---------------------------------------------------------------------------
 // tree building
 
+/** How deep the tree gets, as in browsers: elements opened further in become siblings. */
+const MAX_DEPTH = 512;
+
 class TreeBuilder {
   readonly doc = new MiniDocument();
   private readonly stack: MiniParent[] = [this.doc];
+  /** How many elements of each name are open. */
+  private readonly open = new Map<string, number>();
 
   constructor(private readonly quirks: boolean) {}
 
@@ -395,10 +397,11 @@ class TreeBuilder {
     else children.push(new MiniText(data));
   }
 
-  /** Index in the stack of the nearest open element named one of `names`, not past a scope boundary. */
+  /** Index in the stack of the nearest open element named one of `names`, not past a scope boundary or MAX_DEPTH levels up. */
   private findOpen(names: Set<string> | string, boundaries: Set<string> = SCOPE_BOUNDARIES): number {
     const wanted = typeof names === 'string' ? new Set([names]) : names;
-    for (let i = this.stack.length - 1; i > 0; i--) {
+    if (![...wanted].some((name) => this.open.get(name))) return -1;
+    for (let i = this.stack.length - 1; i > Math.max(0, this.stack.length - 1 - MAX_DEPTH); i--) {
       const element = this.stack[i] as MiniElement;
       if (wanted.has(element.localName)) return i;
       if (boundaries.has(element.localName)) return -1;
@@ -410,6 +413,7 @@ class TreeBuilder {
     while (this.stack.length > index) {
       const element = this.stack.pop() as MiniElement;
       element.lastInside = nextOrder - 1;
+      this.open.set(element.localName, (this.open.get(element.localName) ?? 1) - 1);
     }
   }
 
@@ -435,9 +439,14 @@ class TreeBuilder {
       default: break;
     }
     const element = new MiniElement(name, attrs, this.quirks);
-    element.parent = this.current;
-    this.current.children.push(element);
-    if (!VOID_ELEMENTS.has(name)) this.stack.push(element);
+    const current = this.current;
+    const parent = this.stack.length > MAX_DEPTH && current instanceof MiniElement && current.parent ? current.parent : current;
+    element.parent = parent;
+    parent.children.push(element);
+    if (!VOID_ELEMENTS.has(name)) {
+      this.stack.push(element);
+      this.open.set(name, (this.open.get(name) ?? 0) + 1);
+    }
     return element;
   }
 
@@ -450,13 +459,14 @@ class TreeBuilder {
       // A stray </p> makes an empty paragraph.
       this.start('p', []);
     }
+    // An end tag with nothing open by that name is ignored.
+    if (!this.open.get(name)) return;
     for (let i = this.stack.length - 1; i > 0; i--) {
       if ((this.stack[i] as MiniElement).localName === name) {
         this.popTo(i);
         return;
       }
     }
-    // An end tag with nothing open by that name is ignored.
   }
 
   finish(): MiniDocument {
