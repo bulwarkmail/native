@@ -129,6 +129,12 @@ describe('contacts upload: one edited field, one pointer', () => {
     h.server.serverUpdate('ContactCard', JMAP, id, { 'anniversaries/bday/date': { '@type': 'PartialDate', year: 1991, month: 2, day: 3 } });
     await h.download(id);
     expect(dates()).toEqual([wedding, '1991-02-03', '2001/05/05'].sort());
+
+    // One the server adds comes next to a date that is the device's alone, and stays single.
+    h.server.serverUpdate('ContactCard', JMAP, id, { 'anniversaries/moved': { '@type': 'Anniversary', kind: 'other', date: { '@type': 'PartialDate', year: 2015, month: 4, day: 1 } } });
+    await h.download(id);
+    await h.download(id);
+    expect(dates()).toEqual([wedding, '1991-02-03', '2001/05/05', '2015-04-01'].sort());
   });
 });
 

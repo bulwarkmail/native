@@ -132,6 +132,11 @@ function cleanRows(local: LocalContact, remote: Unit[], keyMap: Map<string, stri
           if (m.how === 'key' && original.key !== unit.key) ops.push(updateData(m.row.id, { [Data.DATA_SYNC1]: unit.key }));
           continue;
         }
+        if (!before && !m.row.key) {
+          // A date the server just added: the row is no entry of the card's, and stays next to it.
+          ops.push(insertUnit(local.rawContactId, unit, true));
+          continue;
+        }
       }
       if (!rowMatchesUnit(unit, m.row.cells, sameCell)) ops.push(updateUnit(m.row.id, unit, true));
       else if (original.key !== unit.key || !original.baseline || changedFromBaseline(m.row.cells, original.baseline, columns).length) {
