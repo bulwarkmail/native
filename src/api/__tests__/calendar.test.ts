@@ -106,6 +106,34 @@ describe('calendar operations', () => {
       },
     );
 
+    it.each([['serverFail', ['acc-team']], ['forbidden', []]])(
+      'names a shared account that answers %s as failed only when it did not refuse',
+      async (type, failed) => {
+        const client = jmapClient as unknown as { currentSession?: unknown };
+        client.currentSession = {
+          accounts: {
+            'acc-1': { accountCapabilities: { 'urn:ietf:params:jmap:calendars': {} } },
+            'acc-team': { accountCapabilities: { 'urn:ietf:params:jmap:calendars': {} } },
+          },
+        };
+        try {
+          resetCalendarAccessDenied();
+          mockRequest.mockImplementation(async (calls: [string, { accountId: string }, string][]) => ({
+            methodResponses: calls.map(([name, args, id]) => (args.accountId === 'acc-team'
+              ? ['error', { type }, id]
+              : [name, name === 'Calendar/get' ? { list: [] } : {}, id])),
+          }));
+          const reported: string[] = [];
+          await getCalendars((accountId) => reported.push(accountId));
+          expect(reported).toEqual(failed);
+        } finally {
+          client.currentSession = undefined;
+          mockRequest.mockReset();
+          resetCalendarAccessDenied();
+        }
+      },
+    );
+
     it('keeps a refusal answered after a new login out of that login\'s memory', async () => {
       const client = jmapClient as unknown as { currentSession?: unknown };
       client.currentSession = {

@@ -448,7 +448,12 @@ const CALENDAR_PROPERTIES = [
   'myRights', 'shareWith', 'defaultAlertsWithTime', 'defaultAlertsWithoutTime',
 ];
 
-export async function getCalendars(): Promise<Calendar[]> {
+/**
+ * The user's calendars and the ones shared with them. `onAccountFailed` is
+ * told each shared account that did not answer, other than by refusing access:
+ * its calendars are missing from the result without being gone.
+ */
+export async function getCalendars(onAccountFailed?: (accountId: string) => void): Promise<Calendar[]> {
   const accountId = jmapClient.accountId;
   const accessGeneration = calendarAccessGeneration;
   const probeKey = syntheticIdProbeKey();
@@ -494,7 +499,9 @@ export async function getCalendars(): Promise<Calendar[]> {
           isShared: true,
         }));
       } catch (err) {
-        if (accessGeneration === calendarAccessGeneration) noteCalendarAccessError(sharedAccountId, err);
+        if (accessGeneration === calendarAccessGeneration && !noteCalendarAccessError(sharedAccountId, err)) {
+          onAccountFailed?.(sharedAccountId);
+        }
         return [];
       }
     }),
