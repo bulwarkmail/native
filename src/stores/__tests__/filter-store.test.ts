@@ -143,6 +143,56 @@ describe('filter-store account selection', () => {
   });
 });
 
+describe('filter changes right after each other', () => {
+  const rules = [makeRule({ id: 'a', name: 'A' }), makeRule({ id: 'b', name: 'B' })];
+  const enabledIn = (call: number) => JSON.parse(
+    /@metadata:begin\n(.*)\n/.exec(api.updateSieveScript.mock.calls[call][1])![1],
+  ).rules.map((r: FilterRule) => r.enabled);
+
+  /** Switches both rules off; the first save stays open until it is settled here. */
+  async function toggleBoth() {
+    serveScript(rules);
+    await useFilterStore.getState().selectAccount(null);
+    let settle!: { resolve: () => void; reject: (error: Error) => void };
+    api.updateSieveScript.mockImplementationOnce(() => new Promise<void>((resolve, reject) => { settle = { resolve, reject }; }));
+    const { toggleRule, saveFilters } = useFilterStore.getState();
+    toggleRule('a');
+    const first = saveFilters().catch(() => { toggleRule('a'); });
+    toggleRule('b');
+    const second = saveFilters();
+    await vi.waitFor(() => expect(settle).toBeDefined());
+    expect(api.updateSieveScript).toHaveBeenCalledTimes(1);
+    return { settle, done: Promise.all([first, second]) };
+  }
+
+  it('are saved one after the other, the last one with everything', async () => {
+    const { settle, done } = await toggleBoth();
+    settle.resolve();
+    await done;
+    expect(api.updateSieveScript).toHaveBeenCalledTimes(2);
+    expect(enabledIn(1)).toEqual([false, false]);
+    expect(useFilterStore.getState().isSaving).toBe(false);
+  });
+
+  it('leave out what a failed save put back', async () => {
+    const { settle, done } = await toggleBoth();
+    settle.reject(new Error('down'));
+    await done;
+    expect(enabledIn(1)).toEqual([true, false]);
+  });
+
+  it('stay in their account when another one is opened meanwhile', async () => {
+    const { settle, done } = await toggleBoth();
+    serveScript([makeRule({ id: 't', name: 'Team' })]);
+    await useFilterStore.getState().selectAccount('team');
+    settle.resolve();
+    await done;
+    expect(api.updateSieveScript.mock.calls[1][3]).toBe('own');
+    expect(enabledIn(1)).toEqual([false, false]);
+    expect(useFilterStore.getState().rules.map((r) => r.id)).toEqual(['t']);
+  });
+});
+
 describe('filter-store and the server vacation script', () => {
   it('keeps an active server vacation script by including it', async () => {
     api.getSieveCapabilities.mockReturnValue(WITH_INCLUDE);

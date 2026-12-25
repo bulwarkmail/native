@@ -92,6 +92,13 @@ interface FilterStore {
   clearState: () => void;
 }
 
+// The server takes a script in two requests, so two saves at once could finish
+// in the wrong order: each starts when the one before it is done.
+let lastSave: Promise<void> = Promise.resolve();
+let pendingSaves = 0;
+/** Changes when the store drops what it shows for another account's filters. */
+let shownView = 0;
+
 export const useFilterStore = create<FilterStore>()((set, get) => ({
   rules: [],
   isLoading: false,
@@ -195,6 +202,7 @@ export const useFilterStore = create<FilterStore>()((set, get) => ({
   selectAccount: async (accountId) => {
     // Drop the previous account's script first so its rules never show (or
     // get saved) under the newly selected account while the fetch runs.
+    shownView += 1;
     set({
       selectedAccountId: accountId,
       rules: [],
@@ -214,44 +222,58 @@ export const useFilterStore = create<FilterStore>()((set, get) => ({
     await get().fetchFilters(accountId ?? undefined);
   },
 
-  saveFilters: async () => {
+  saveFilters: () => {
+    const asked = get();
+    const view = shownView;
+    const login = servedLoginOf(jmapClient);
     set({ isSaving: true });
-    try {
-      const {
-        isOpaque, rawScript, rules, activeScriptId, vacationSettings, externalRequires, includeVacation,
-        vacationScriptName, vacationAudienceIdle, serverRules, pluginSections,
-        vacationForward, vacationAudience, selectedAccountId, sieveCapabilities,
-      } = get();
-      const accountId = selectedAccountId ?? undefined;
+    pendingSaves += 1;
+    const save = lastSave.then(async () => {
+      try {
+        if (servedLoginOf(jmapClient) !== login) throw new FiltersLoginChangedError();
+        // What the filters are by now, with what a failed save before this
+        // one put back; as they were when asked once others are shown.
+        const shown = () => shownView === view;
+        const {
+          isOpaque, rawScript, rules, activeScriptId, vacationSettings, externalRequires, includeVacation,
+          vacationScriptName, vacationAudienceIdle, serverRules, pluginSections,
+          vacationForward, vacationAudience, selectedAccountId, sieveCapabilities,
+        } = shown() ? get() : asked;
+        const accountId = selectedAccountId ?? undefined;
 
-      const content = isOpaque
-        ? rawScript
-        : generateScript(rules, vacationSettings || undefined, {
-          externalRequires,
-          includeVacation,
-          vacationScriptName,
-          vacationAudienceIdle,
-          serverRules,
-          pluginSections,
-          vacationForward,
-          vacationAudience,
-          extensions: sieveCapabilities?.sieveExtensions,
-        });
+        const content = isOpaque
+          ? rawScript
+          : generateScript(rules, vacationSettings || undefined, {
+            externalRequires,
+            includeVacation,
+            vacationScriptName,
+            vacationAudienceIdle,
+            serverRules,
+            pluginSections,
+            vacationForward,
+            vacationAudience,
+            extensions: sieveCapabilities?.sieveExtensions,
+          });
 
-      if (activeScriptId) {
-        await updateSieveScript(activeScriptId, content, true, accountId);
-      } else {
-        const script = await createSieveScript('filters', content, true, accountId);
-        set({ activeScriptId: script.id });
+        if (activeScriptId) {
+          await updateSieveScript(activeScriptId, content, true, accountId);
+        } else {
+          const script = await createSieveScript('filters', content, true, accountId);
+          if (shown()) set({ activeScriptId: script.id });
+        }
+
+        if (shown()) set({ rawScript: content });
+      } finally {
+        // A failed save leaves `error` alone, which says the filters could not
+        // be loaded: the caller reports it and puts its change back.
+        pendingSaves -= 1;
+        set({ isSaving: pendingSaves > 0 });
       }
-
-      set({ isSaving: false, rawScript: content });
-    } catch (error) {
-      // `error` says the filters could not be loaded. A failed save is
-      // reported by the caller, which puts its change back.
-      set({ isSaving: false });
-      throw error;
-    }
+    });
+    // The caller gets the save itself, so on a failure its rollback has run
+    // before the next save reads the filters.
+    lastSave = save.then(() => undefined, () => undefined);
+    return save;
   },
 
   validateScript: async (content) =>
@@ -360,26 +382,29 @@ export const useFilterStore = create<FilterStore>()((set, get) => ({
 
   resetToVisualBuilder: () => set({ isOpaque: false, rawScript: '', rules: [], externalRequires: [], serverRules: '', vacationAudienceIdle: false }),
 
-  clearState: () => set({
-    rules: [],
-    isLoading: false,
-    isSaving: false,
-    error: null,
-    isSupported: false,
-    sieveCapabilities: null,
-    activeScriptId: null,
-    isOpaque: false,
-    rawScript: '',
-    vacationSettings: null,
-    externalRequires: [],
-    includeVacation: false,
-    vacationScriptName: VACATION_SCRIPT_NAME,
-    vacationAudienceIdle: false,
-    serverRules: '',
-    vacationForward: null,
-    vacationAudience: null,
-    selectedAccountId: null,
-  }),
+  clearState: () => {
+    shownView += 1;
+    set({
+      rules: [],
+      isLoading: false,
+      isSaving: false,
+      error: null,
+      isSupported: false,
+      sieveCapabilities: null,
+      activeScriptId: null,
+      isOpaque: false,
+      rawScript: '',
+      vacationSettings: null,
+      externalRequires: [],
+      includeVacation: false,
+      vacationScriptName: VACATION_SCRIPT_NAME,
+      vacationAudienceIdle: false,
+      serverRules: '',
+      vacationForward: null,
+      vacationAudience: null,
+      selectedAccountId: null,
+    });
+  },
 }));
 
 function supportsInclude(capabilities: SieveCapabilities | null): boolean {
