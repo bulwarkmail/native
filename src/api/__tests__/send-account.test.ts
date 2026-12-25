@@ -125,6 +125,21 @@ describe('sendTargetFor', () => {
       .resolves.toMatchObject({ accountId: 'team' });
   });
 
+  it('sends a queued message from the own account when the other one keeps its identities to itself', async () => {
+    const accounts = client.currentSession.accounts as Record<string, { name: string }>;
+    accounts.team.name = 'team@example.com';
+    client.getSubmissionAccountIds.mockReturnValue(['me']);
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    client.request.mockResolvedValue({ methodResponses: [['error', { type: 'accountNotSupportedByMethod' }, '0']] });
+    try {
+      await expect(sendTargetFor(MIRRORED, 'team@example.com', MAILBOXES, { strict: true })).resolves.toEqual({
+        identityId: 'i-me-team', draftsMailboxId: 'own-drafts', sentMailboxId: 'own-sent',
+      });
+    } finally {
+      accounts.team.name = 'Team';
+    }
+  });
+
   it('keeps an own message in the own folders', async () => {
     await expect(sendTargetFor(ME, 'me@example.com', MAILBOXES)).resolves.toEqual({
       identityId: 'i-me', draftsMailboxId: 'own-drafts', sentMailboxId: 'own-sent',

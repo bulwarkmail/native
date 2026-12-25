@@ -6,6 +6,7 @@
 import { getMailboxes } from '../api/email';
 import { jmapClient } from '../api/jmap-client';
 import { resolveSendAccountId, sendIdentityIn } from '../api/identity';
+import { isAccountAccessDenial, jmapErrorType } from '../api/jmap-result';
 import type { Identity, Mailbox } from '../api/types';
 import { mailboxesOfAccount } from './mailbox-tree';
 
@@ -29,7 +30,8 @@ const roleIn = (list: Mailbox[], role: string) => {
  * the folders the app has loaded, the shared ones among them; a group's are
  * read from the server when they are not. What can't be read leaves the login's
  * own account; `strict` throws instead, for a message whose earlier attempt has
- * to be looked for where it was sent.
+ * to be looked for where it was sent. An account that refuses access leaves the
+ * login's own in both cases: asking again wouldn't change that.
  */
 export async function sendTargetFor(
   identity: Identity,
@@ -37,6 +39,7 @@ export async function sendTargetFor(
   mailboxes: Mailbox[],
   { strict = false }: { strict?: boolean } = {},
 ): Promise<SendTarget> {
+  const mustRead = (err: unknown) => strict && !isAccountAccessDenial(jmapErrorType(err));
   const ownTarget: SendTarget = {
     identityId: identity.id,
     draftsMailboxId: roleIn(mailboxesOfAccount(mailboxes, undefined), 'drafts'),
@@ -50,7 +53,7 @@ export async function sendTargetFor(
   try {
     accountIdentity = await sendIdentityIn(accountId, fromEmail, strict);
   } catch (err) {
-    if (strict) throw err;
+    if (mustRead(err)) throw err;
     console.warn('[compose] could not read the identities of the sending account', err);
   }
   if (!accountIdentity) return ownTarget;
@@ -59,7 +62,7 @@ export async function sendTargetFor(
     try {
       scope = await getMailboxes(accountId);
     } catch (err) {
-      if (strict) throw err;
+      if (mustRead(err)) throw err;
       console.warn('[compose] could not read the folders of the sending account', err);
       return ownTarget;
     }
