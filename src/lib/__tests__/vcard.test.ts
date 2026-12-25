@@ -300,12 +300,12 @@ describe('anniversary dates (issue #224)', () => {
     expect(Object.keys(card.anniversaries || {})).toHaveLength(2);
   });
 
-  it('keeps the wedding anniversary when there is a birthplace and no birthday', () => {
-    const card = parseOne('ANNIVERSARY:20100601', 'BIRTHPLACE:Berlin');
-    expect(Object.values(card.anniversaries || {})).toMatchObject([
+  it('keeps a birthplace or place of death without its date in the notes', () => {
+    const card = parseOne('ANNIVERSARY:20100601', 'BIRTHPLACE:Berlin', 'DEATHPLACE:Rome');
+    expect(Object.values(card.anniversaries || {})).toEqual([
       { kind: 'wedding', date: { year: 2010, month: 6, day: 1 } },
-      { kind: 'birth', place: { fullAddress: 'Berlin' } },
     ]);
+    expect(Object.values(card.notes || {})).toEqual([{ note: 'Birthplace: Berlin' }, { note: 'Place of death: Rome' }]);
   });
 
   it('joins the lines of a quoted-printable note in the short form', () => {

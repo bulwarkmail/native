@@ -1213,29 +1213,20 @@ function buildContact(raw: Record<string, string[]>): ContactCard | null {
     }
   }
 
-  // Attach BIRTHPLACE/DEATHPLACE to the matching anniversary, creating an
-  // anniversary entry if no BDAY/DEATHDATE was present.
-  if (birthPlace || deathPlace) {
-    if (!card.anniversaries) card.anniversaries = {};
-    if (birthPlace) {
-      let birth = Object.values(card.anniversaries).find((a) => a.kind === 'birth');
-      if (!birth) {
-        const key = `a${Object.keys(card.anniversaries).length}`;
-        card.anniversaries[key] = { kind: 'birth', date: '' };
-        birth = card.anniversaries[key];
-      }
-      birth.place = { fullAddress: birthPlace };
+  // Attach BIRTHPLACE/DEATHPLACE to the matching anniversary. A place without
+  // its date goes into the notes: an anniversary needs a date, and the server
+  // refuses a card with one that has none.
+  const attachPlace = (kind: 'birth' | 'death', label: string, place: string) => {
+    const entry = Object.values(card.anniversaries ?? {}).find((a) => a.kind === kind);
+    if (entry) {
+      entry.place = { fullAddress: place };
+      return;
     }
-    if (deathPlace) {
-      let death = Object.values(card.anniversaries).find((a) => a.kind === 'death');
-      if (!death) {
-        const key = `a${Object.keys(card.anniversaries).length}`;
-        card.anniversaries[key] = { kind: 'death', date: '' };
-        death = card.anniversaries[key];
-      }
-      death.place = { fullAddress: deathPlace };
-    }
-  }
+    if (!card.notes) card.notes = {};
+    card.notes[`n${Object.keys(card.notes).length}`] = { note: `${label}: ${place}` };
+  };
+  if (birthPlace) attachPlace('birth', 'Birthplace', birthPlace);
+  if (deathPlace) attachPlace('death', 'Place of death', deathPlace);
 
   // RFC 9553 has no dedicated "maiden name" kind; surname2 is the closest
   // fit and is what the birth name occupies in a two-surname model.
