@@ -138,6 +138,24 @@ vi.mock('../../api/push', () => ({
   updatePushSubscription: vi.fn(async () => undefined),
 }));
 
+// The device client id an account has here was registered with a secret;
+// push-relay-secret.test.ts covers the accounts set up without one.
+vi.mock('expo-secure-store', () => ({
+  getItemAsync: vi.fn(async (key: string) => {
+    const { default: storage } = await import('@react-native-async-storage/async-storage');
+    const { relayRegistrationKey } = await import('../push-relay-registration');
+    const prefix = 'push:deviceClientId:v2:';
+    for (const name of await storage.getAllKeys()) {
+      if (name.startsWith(prefix) && relayRegistrationKey(name.slice(prefix.length)) === key) {
+        return JSON.stringify({ id: await storage.getItem(name), secret: 's'.repeat(43) });
+      }
+    }
+    return null;
+  }),
+  setItemAsync: vi.fn(async () => undefined),
+  deleteItemAsync: vi.fn(async () => undefined),
+}));
+
 vi.mock('../random', async (importOriginal) => {
   const real = await importOriginal<typeof import('../random')>();
   return { ...real, randomHex: vi.fn(real.randomHex) };
@@ -1717,6 +1735,7 @@ describe('setupPushNotifications over UnifiedPush', () => {
     expect(upNative().register).toHaveBeenCalledWith('VAPID-PUB');
     expect(relayReg.body()).toEqual({
       subscriptionId: OUR_DCID,
+      secret: 's'.repeat(43),
       endpoint: 'https://ntfy.sh/upAbCdEf?up=1',
       keys: { p256dh: 'B'.repeat(87), auth: 'a'.repeat(22) },
       accountLabel: undefined,
@@ -2142,6 +2161,7 @@ describe('renewOtherPushAccounts (#1054)', () => {
     const registration = fetchMock.mock.calls.find((c) => String(c[0]) === `${RELAY}/api/push/register`);
     expect(JSON.parse(String((registration![1] as RequestInit).body))).toEqual({
       subscriptionId: OTHER_DCID,
+      secret: 's'.repeat(43),
       fcmToken: 'fcm-token-xyz',
       accountLabel: 'bob',
     });
