@@ -19,8 +19,10 @@ import { useAuthStore } from '../../stores/auth-store';
 import { toast } from '../../stores/toast-store';
 import { currentStoreEpoch, isSameLoginEpoch } from '../../lib/store-epoch';
 import {
+  asksForAnswer,
   calendarInvitationKey,
   findCalendarAttachment,
+  findOwnEventByUid,
   findParticipantByEmail,
   getInvitationDisplayRange,
   getInvitationMethod,
@@ -28,6 +30,7 @@ import {
   getOrganizerName,
   invitationZoneLabel,
   isFromOrganizerOf,
+  isResponseOnly,
   storedOrganizerEmail,
   buildReplyTo,
   type InvitationMethod,
@@ -35,7 +38,7 @@ import {
 } from '../../lib/calendar-invitation';
 import { useUserCalendarAddresses } from '../../lib/calendar-user-addresses';
 import { useInternalMailDomains } from '../../lib/avatar-internal-domains';
-import { participantLimitMessage } from '../../lib/calendar-participants';
+import { isOrganizer, participantLimitMessage } from '../../lib/calendar-participants';
 import { canCreateEventsIn } from '../../lib/calendar-editability';
 import { getCalendarColor, timePattern } from '../../lib/calendar-utils';
 import { getDateFnsLocale } from '../../lib/calendar-locale';
@@ -57,6 +60,8 @@ interface Props {
   // Account the email lives in (a shared mailbox's owner); the .ics blob is
   // parsed against it. Undefined for the user's own mailboxes.
   jmapAccountId?: string;
+  /** The banner doesn't show all the file of this invitation (calendarInvitationKey) holds. */
+  onFileNeeded?: (invitationKey: string) => void;
 }
 
 // Literal t() calls so the keys are harvested into the catalog.
@@ -79,7 +84,7 @@ function trustReasonText(
   }
 }
 
-export function CalendarInvitationBanner({ email, jmapAccountId }: Props) {
+export function CalendarInvitationBanner({ email, jmapAccountId, onFileNeeded }: Props) {
   const enabled = useSettingsStore((s) => s.calendarInvitationParsingEnabled);
   const attachment = React.useMemo(() => findCalendarAttachment(email), [email]);
   const invitationKey = calendarInvitationKey(email, attachment, jmapAccountId);
@@ -91,6 +96,7 @@ export function CalendarInvitationBanner({ email, jmapAccountId }: Props) {
       jmapAccountId={jmapAccountId}
       attachment={attachment}
       invitationKey={invitationKey}
+      onFileNeeded={onFileNeeded}
     />
   );
 }
@@ -100,6 +106,7 @@ function MessageInvitationBanner({
   jmapAccountId,
   attachment,
   invitationKey,
+  onFileNeeded,
 }: Props & {
   attachment: NonNullable<ReturnType<typeof findCalendarAttachment>>;
   invitationKey: string;
@@ -128,8 +135,8 @@ function MessageInvitationBanner({
   const internalMailDomains = useInternalMailDomains();
   // The invitation is loaded once per message, account and calendar part;
   // a mark-read or star hands a new `email` for the same one.
-  const latest = React.useRef({ email, attachment });
-  latest.current = { email, attachment };
+  const latest = React.useRef({ email, attachment, onFileNeeded });
+  latest.current = { email, attachment, onFileNeeded };
 
   const [state, setState] = React.useState<BannerState>('loading');
   const [event, setEvent] = React.useState<Partial<CalendarEvent> | null>(null);
@@ -160,14 +167,16 @@ function MessageInvitationBanner({
         if (cancelled) return;
         if (events.length === 0) {
           setState('error');
+          latest.current.onFileNeeded?.(invitationKey);
           return;
         }
         const parsed = events[0];
+        if (events.some((e) => e.uid !== parsed.uid)) latest.current.onFileNeeded?.(invitationKey);
         setEvent(parsed);
         // The store only holds the calendar's loaded window; look the event
         // up on the server so one already there counts as existing and the
         // RSVP goes to it. Best-effort, must not block the banner.
-        if (parsed.uid && !useCalendarStore.getState().events.some((e) => e.uid === parsed.uid)) {
+        if (parsed.uid && !findOwnEventByUid(useCalendarStore.getState().events, parsed.uid)) {
           findEventsByUid(parsed.uid)
             .then((found) => { if (!cancelled && found[0]) setServerMatch(found[0]); })
             .catch(() => undefined);
@@ -183,7 +192,9 @@ function MessageInvitationBanner({
         setMethod(detected);
         setState('parsed');
       } catch {
-        if (!cancelled) setState('error');
+        if (cancelled) return;
+        setState('error');
+        latest.current.onFileNeeded?.(invitationKey);
       }
     })();
     return () => { cancelled = true; };
@@ -222,7 +233,7 @@ function MessageInvitationBanner({
   // what the server lookup found.
   const existing = React.useMemo(() => {
     if (!event?.uid) return null;
-    return storeEvents.find((e) => e.uid === event.uid) ?? serverMatch;
+    return findOwnEventByUid(storeEvents, event.uid) ?? serverMatch;
   }, [storeEvents, event?.uid, serverMatch]);
 
   const trust = React.useMemo(
@@ -265,7 +276,7 @@ function MessageInvitationBanner({
   const location = event.locations ? Object.values(event.locations)[0]?.name : undefined;
   const videoUri = event.virtualLocations ? Object.values(event.virtualLocations)[0]?.uri : undefined;
   const me = findParticipantByEmail(existing ?? event, currentUserEmails);
-  const canRsvp = method !== 'cancel' && method !== 'reply' && !!me;
+  const canRsvp = asksForAnswer(method) && !!me;
   const myExistingStatus = existing && me ? existing.participants?.[me.id]?.participationStatus : undefined;
   const currentStatus: RsvpStatus | null =
     rsvpStatus
@@ -387,7 +398,7 @@ function MessageInvitationBanner({
 
   const trustColor = trust?.level === 'warning' ? c.error : trust?.level === 'caution' ? c.warning : c.success;
 
-  const isReply = method === 'reply';
+  const isReply = isResponseOnly(method);
 
   return (
     <View style={[styles.banner, !isReply && trust?.level === 'warning' && styles.bannerWarning]}>
@@ -412,6 +423,23 @@ function MessageInvitationBanner({
           )}
           {method === 'reply' && (
             <Text style={styles.subtitle}>{t('calendar.invitation.reply', 'A participant replied to this invitation')}</Text>
+          )}
+          {method === 'counter' && (
+            <Text style={styles.subtitle}>
+              {isOrganizer(existing ?? event, currentUserEmails)
+                ? t('email_viewer.calendar_invitation.counter_info_organizer', 'This attendee proposed changes to your event.')
+                : t('email_viewer.calendar_invitation.counter_info', 'This message proposes changes to an event.')}
+            </Text>
+          )}
+          {method === 'declinecounter' && (
+            <Text style={styles.subtitle}>
+              {t('email_viewer.calendar_invitation.declined_counter_info', 'The organizer declined a counter proposal.')}
+            </Text>
+          )}
+          {method === 'refresh' && (
+            <Text style={styles.subtitle}>
+              {t('email_viewer.calendar_invitation.refresh_info', 'This message requests the latest event details.')}
+            </Text>
           )}
         </View>
       </View>
@@ -452,7 +480,8 @@ function MessageInvitationBanner({
           styles={styles}
         />
       ) : null}
-      {existing && state !== 'done' && (
+      {/* The time above is the proposed one, not the calendar's. */}
+      {existing && state !== 'done' && method !== 'counter' && (
         <Row
           icon={<Check size={16} color={c.success} />}
           text={t('calendar.invitation.already_in_calendar', 'Already in your calendar')}

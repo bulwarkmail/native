@@ -26,4 +26,11 @@ describe('send target wiring', () => {
     expect(source).toMatch(/recordHeldSend\(result, holdFor, \{\s*identityId: target\.identityId,/);
     expect(source).not.toMatch(/identity\.id,\s+sent\./);
   });
+
+  it('sends a read receipt through the target the composer would pick', () => {
+    const source = read('../../components/email/ReadReceiptBanner.tsx');
+    expect(source).toMatch(/const target = await sendTargetFor\(identity, identity\.email, mailboxes\)/);
+    const call = source.slice(source.indexOf('await sendReadReceipt('));
+    expect(call).toMatch(/identityId: target\.identityId,\s+sentMailboxId: target\.sentMailboxId,\s+accountId: target\.accountId,/);
+  });
 });

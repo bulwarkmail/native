@@ -12,6 +12,7 @@ import {
   extractPublicKeyBlock, inspectKey, keyNamesOnly, PgpArgon2UnsupportedError, type PgpSignatureSummary,
 } from './pgp';
 import type { SmimeKeyMaterial, SmimeSignatureStatus } from './smime/cms';
+import { inlineCidParts } from '../cid-inline';
 import { installWindows1252Decoder } from '../single-byte-text-decoder';
 
 export type SecureKind = 'pgp' | 'smime';
@@ -203,15 +204,20 @@ async function renderPayload(
   installWindows1252Decoder();
   const { default: PostalMime } = await import('postal-mime');
   const parsed = await PostalMime.parse(bytes, { attachmentEncoding: 'arraybuffer' });
-  let html = parsed.html ?? null;
+  const parts = (parsed.attachments ?? []).map((att) => ({
+    ...att,
+    data: typeof att.content === 'string' ? new TextEncoder().encode(att.content) : new Uint8Array(att.content as ArrayBuffer),
+  }));
+  const inlined = inlineCidParts(
+    parsed.html ?? '',
+    parts,
+    ({ data, mimeType }) => `data:${mimeType || 'application/octet-stream'};base64,${btoa(bytesToBinary(data))}`,
+  );
+  const html = inlined.html || null;
   const attachments: SecureAttachment[] = [];
-  for (const att of parsed.attachments ?? []) {
-    const data = typeof att.content === 'string' ? new TextEncoder().encode(att.content) : new Uint8Array(att.content as ArrayBuffer);
-    const cid = att.contentId?.replace(/^<|>$/g, '');
-    if (cid && html && html.includes(`cid:${cid}`)) {
-      html = html.split(`cid:${cid}`).join(`data:${att.mimeType || 'application/octet-stream'};base64,${btoa(bytesToBinary(data))}`);
-      if (att.disposition === 'inline') continue;
-    }
+  for (const att of parts) {
+    if (inlined.embedded.has(att) && att.disposition === 'inline') continue;
+    const { data } = att;
     attachments.push({ name: att.filename || 'attachment', type: att.mimeType || 'application/octet-stream', size: data.byteLength, bytes: data });
   }
   let text = parsed.text ?? null;

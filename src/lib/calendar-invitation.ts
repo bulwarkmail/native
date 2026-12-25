@@ -154,6 +154,19 @@ const KNOWN_METHODS = new Set<InvitationMethod>([
   'publish', 'request', 'reply', 'add', 'cancel', 'refresh', 'counter', 'declinecounter',
 ]);
 
+/** Methods that ask for a yes, maybe or no; an unnamed one may be such an invitation. */
+export function asksForAnswer(method: InvitationMethod): boolean {
+  return method === 'request' || method === 'unknown';
+}
+
+/**
+ * Methods that only talk about a meeting (an attendee's answer, a proposed
+ * new time): nothing in them to answer or to add to a calendar.
+ */
+export function isResponseOnly(method: InvitationMethod): boolean {
+  return method === 'reply' || method === 'refresh' || method === 'counter' || method === 'declinecounter';
+}
+
 function normalizeMethod(value?: string | null): InvitationMethod {
   if (!value) return 'unknown';
   const v = value.trim().toLowerCase();
@@ -292,6 +305,15 @@ export function calendarInvitationKey(
   jmapAccountId?: string,
 ): string | null {
   return attachment ? `${jmapAccountId ?? ''}|${email.id}|${attachment.blobId}` : null;
+}
+
+/**
+ * The user's own copy of the meeting `uid`. The loaded events also hold
+ * those of shared calendars, where the same meeting is another person's:
+ * an answer must not go to that one.
+ */
+export function findOwnEventByUid(events: readonly CalendarEvent[], uid: string): CalendarEvent | undefined {
+  return events.find((e) => e.uid === uid && !e.isShared);
 }
 
 // ─── Authentication-Results / trust ──────────────────────

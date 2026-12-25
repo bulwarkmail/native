@@ -54,12 +54,22 @@ export function useProtectedSubject(email: Pick<Email, 'id' | 'blobId'> | null |
   return React.useSyncExternalStore(subscribe, () => (key ? protectedSubjects.get(key) ?? null : null));
 }
 
+/** Why a PGP or S/MIME message was not decrypted or verified at all. */
+export type SecureMessageProblem =
+  | { kind: 'too-large'; maxBytes: number }
+  | { kind: 'download' }
+  | { kind: 'failed'; reason: string };
+
 export interface SecureMessageState {
   loading: boolean;
   result: SecureResult | null;
+  problem?: SecureMessageProblem;
+  /** Try again; for a problem that may pass. */
+  retry?: () => void;
 }
 
 const IDLE: SecureMessageState = { loading: false, result: null };
+const TOO_LARGE: SecureMessageState = { ...IDLE, problem: { kind: 'too-large', maxBytes: MAX_RAW_BYTES } };
 
 /**
  * Decrypt / verify a PGP or S/MIME message for the reader (#58): the
@@ -69,16 +79,18 @@ const IDLE: SecureMessageState = { loading: false, result: null };
 export function useSecureMessage(email: Email, jmapAccountId?: string): SecureMessageState {
   const smimeAllowed = usePolicyFeature('smimeEnabled');
   const hint = React.useMemo(() => secureKindHint(email), [email]);
-  const enabled = !!hint && !!email.blobId && (hint === 'pgp' || smimeAllowed) && (email.size ?? 0) <= MAX_RAW_BYTES;
+  const wanted = !!hint && !!email.blobId && (hint === 'pgp' || smimeAllowed);
+  const tooLarge = wanted && (email.size ?? 0) > MAX_RAW_BYTES;
+  const enabled = wanted && !tooLarge;
   const cacheKey = `${jmapAccountId ?? ''}:${email.id}:${email.blobId}`;
-  const [state, setState] = React.useState<SecureMessageState>(() => (enabled && cache.has(cacheKey) ? { loading: false, result: cache.get(cacheKey)! } : enabled ? { loading: true, result: null } : IDLE));
+  const [state, setState] = React.useState<SecureMessageState>(() => (enabled && cache.has(cacheKey) ? { loading: false, result: cache.get(cacheKey)! } : enabled ? { loading: true, result: null } : tooLarge ? TOO_LARGE : IDLE));
   const [generation, setGeneration] = React.useState(0);
 
   React.useEffect(() => onUnlockChange(() => setGeneration((n) => n + 1)), []);
 
   React.useEffect(() => {
     if (!enabled) {
-      setState(IDLE);
+      setState(tooLarge ? TOO_LARGE : IDLE);
       return;
     }
     if (cache.has(cacheKey)) {
@@ -87,9 +99,19 @@ export function useSecureMessage(email: Email, jmapAccountId?: string): SecureMe
     }
     let cancelled = false;
     setState((s) => (s.result ? s : { loading: true, result: null }));
+    const report = (problem: SecureMessageProblem, err: unknown) => {
+      console.warn('[reader] secure message failed', err);
+      if (!cancelled) setState({ ...IDLE, problem, retry: () => setGeneration((n) => n + 1) });
+    };
     void (async () => {
+      let raw: Uint8Array;
       try {
-        const raw = await fetchBlobBytes(email.blobId!, 'message.eml', 'message/rfc822', jmapAccountId);
+        raw = await fetchBlobBytes(email.blobId!, 'message.eml', 'message/rfc822', jmapAccountId);
+      } catch (err) {
+        report({ kind: 'download' }, err);
+        return;
+      }
+      try {
         // A key without a passphrase unlocks without asking.
         for (const k of ownKeys('pgp')) await unlockIfUnprotected(k).catch(() => false);
         let result = await openSecureMessage(raw, email.from?.[0]?.email, keyringAccess());
@@ -99,12 +121,11 @@ export function useSecureMessage(email: Email, jmapAccountId?: string): SecureMe
         rememberProtectedSubject(`${email.id}:${email.blobId ?? ''}`, result);
         setState({ loading: false, result });
       } catch (err) {
-        console.warn('[reader] secure message failed', err);
-        if (!cancelled) setState(IDLE);
+        report({ kind: 'failed', reason: err instanceof Error ? err.message : String(err) }, err);
       }
     })();
     return () => { cancelled = true; };
-  }, [enabled, cacheKey, email.blobId, email.from, jmapAccountId, smimeAllowed, generation]);
+  }, [enabled, tooLarge, cacheKey, email.blobId, email.from, jmapAccountId, smimeAllowed, generation]);
 
   return state;
 }

@@ -14,7 +14,7 @@ import { Check, Plus, X } from '../icons';
 import type { Alert, Calendar } from '../../api/types';
 import {
   REMINDER_PRESETS,
-  alertsToReminders,
+  editableReminders,
   calendarDefaultAlerts,
   defaultAlertIdPrefix,
   formatReminder,
@@ -27,7 +27,7 @@ import { radius, spacing, typography, type ThemePalette } from '../../theme/toke
 import { useColors } from '../../theme/colors';
 import { useLocaleStore, type TranslateFn } from '../../stores/locale-store';
 import { CALENDAR_COLOR_PALETTE, calendarColorName, getCalendarColor } from '../../lib/calendar-utils';
-import { customColorGrid, HEX_FIELD_MAX_LENGTH, hexFieldText, normalizeHexColor } from '../../lib/calendar-custom-color';
+import { customColorGrid, HEX_FIELD_MAX_LENGTH, hexFieldColor, hexFieldText } from '../../lib/calendar-custom-color';
 
 const CUSTOM_COLOR_GRID = customColorGrid();
 import Button from '../Button';
@@ -164,8 +164,8 @@ export function CalendarEditSheet({ visible, calendar, onSave, onClose }: Calend
   // The calendar's default reminders (#1209): the owner's to set, for an
   // existing calendar. What the lists can't show is written back unchanged.
   const editsDefaults = !!calendar && !calendar.isShared;
-  const initialTimed = React.useMemo(() => alertsToReminders(calendarDefaultAlerts(calendar, false)), [calendar]);
-  const initialAllDay = React.useMemo(() => alertsToReminders(calendarDefaultAlerts(calendar, true)), [calendar]);
+  const initialTimed = React.useMemo(() => editableReminders(calendarDefaultAlerts(calendar, false)), [calendar]);
+  const initialAllDay = React.useMemo(() => editableReminders(calendarDefaultAlerts(calendar, true)), [calendar]);
   const keptTimed = React.useMemo(() => preservedAlerts(calendarDefaultAlerts(calendar, false)), [calendar]);
   const keptAllDay = React.useMemo(() => preservedAlerts(calendarDefaultAlerts(calendar, true)), [calendar]);
   const [timedReminders, setTimedReminders] = React.useState<Reminder[]>([]);
@@ -189,7 +189,10 @@ export function CalendarEditSheet({ visible, calendar, onSave, onClose }: Calend
     setColor(col);
     setHexInput(col);
   };
-  const hexInvalid = normalizeHexColor(hexInput) === null;
+  // The calendar's own colour stands even where it is no plain hex (Apple
+  // Calendar writes eight digits, others a CSS name).
+  const ownColor = calendar ? getCalendarColor(calendar) : undefined;
+  const hexInvalid = hexFieldColor(hexInput, ownColor) === null;
 
   const handleSave = async () => {
     const trimmed = name.trim();
@@ -260,7 +263,7 @@ export function CalendarEditSheet({ visible, calendar, onSave, onClose }: Calend
                     value={hexInput}
                     onChangeText={(v) => {
                       setHexInput(v);
-                      const hex = normalizeHexColor(v);
+                      const hex = hexFieldColor(v, ownColor);
                       if (hex) setColor(hex);
                     }}
                     // "3b82f6" works as well as "#3b82f6"; leaving the field

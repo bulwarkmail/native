@@ -66,6 +66,7 @@ import {
   isAccountMuted, isMailboxMuted, mailboxOverridesForAccount, resetMailboxMutes, setAccountMuted, setMailboxMuted,
   type NotificationMutes,
 } from '../lib/notification-mutes';
+import { openUnreadFolder } from '../lib/open-unread-folder';
 import { serverSupportsEmailPush } from '../lib/push-notifications';
 import { mailboxIcon } from './mailbox-icons';
 import { useSheetBottomInset } from '../lib/sheet-bottom-inset';
@@ -535,9 +536,9 @@ export default function SidebarDrawer({ visible, onClose, docked = false, openAc
   // Tap the unread count → the folder filtered to unread (webmail sidebar).
   const handleSelectUnread = React.useCallback((id: string) => {
     showMailFolders();
-    void selectMailbox(id).then(() => setFilters({ isUnread: true }));
+    void openUnreadFolder(useEmailStore, id);
     onClose();
-  }, [selectMailbox, setFilters, onClose]);
+  }, [onClose]);
 
   const toggleTagExpand = React.useCallback((id: string) => {
     setCollapsedTags((prev) => {

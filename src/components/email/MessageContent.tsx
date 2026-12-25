@@ -16,7 +16,7 @@ import { useSecureMessage } from './use-secure-message';
 import { SecureMessageBanner } from './SecureMessageBanner';
 import { deriveHeaderInfo } from '../../lib/email-headers';
 import { isPhishingMarked } from '../../lib/phishing-links';
-import { calendarBannerShownFor } from '../../lib/attachment-display';
+import { calendarInvitationKey, findCalendarAttachment } from '../../lib/calendar-invitation';
 import { hidesPgpMimeControlParts, pgpMimeControlParts } from '../../lib/pgp-mime-parts';
 import type { ReadingColumn } from '../../lib/mail-reading';
 
@@ -94,7 +94,11 @@ export function MessageContent({
   const hideControlParts = hidesPgpMimeControlParts({ loading: secure.loading, status: secure.result?.status ?? null });
   const controlPart = React.useMemo(() => pgpMimeControlParts(email), [email]);
   const hidePart = hideControlParts ? controlPart : undefined;
-  const calendarBannerShown = calendarBannerShownFor(email, calendarParsing);
+  // The banner stands in for the calendar file, unless it can't read the
+  // file or shows only one of its events: then the file is listed as well.
+  const [listedInvitation, setListedInvitation] = React.useState<string | null>(null);
+  const calendarPart = React.useMemo(() => (calendarParsing ? findCalendarAttachment(email) : null), [calendarParsing, email]);
+  const bannerPart = calendarInvitationKey(email, calendarPart, jmapAccountId) === listedInvitation ? null : calendarPart;
   const from = email.from?.[0];
 
   // The body reads as plain text (the setting or the per-message switch, as
@@ -104,7 +108,7 @@ export function MessageContent({
     <AttachmentChips
       email={email}
       jmapAccountId={jmapAccountId}
-      calendarBannerShown={calendarBannerShown}
+      bannerPart={bannerPart}
       tnefUnpacked={unwrap.tnefUnpacked}
       extracted={extracted}
       hidePart={hidePart}
@@ -148,8 +152,10 @@ export function MessageContent({
         />
       )}
 
-      {(secure.loading || secure.result) && <SecureMessageBanner status={secure.result?.status ?? null} loading={secure.loading} offeredKey={secure.result?.offeredKey} />}
-      <CalendarInvitationBanner email={email} jmapAccountId={jmapAccountId} />
+      {(secure.loading || secure.result || secure.problem) && (
+        <SecureMessageBanner status={secure.result?.status ?? null} loading={secure.loading} offeredKey={secure.result?.offeredKey} problem={secure.problem} onRetry={secure.retry} />
+      )}
+      <CalendarInvitationBanner email={email} jmapAccountId={jmapAccountId} onFileNeeded={setListedInvitation} />
       {!phishingMarked && <StructuredMailBanner email={email} jmapAccountId={jmapAccountId} />}
 
       <View style={[styles.body, fill && styles.fill]}>

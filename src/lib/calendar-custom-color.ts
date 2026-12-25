@@ -11,6 +11,14 @@ export function normalizeHexColor(input: string): string | null {
 }
 
 /**
+ * The colour the hex field names: the one the calendar has (`current`) as it
+ * is stored, any other as "#rrggbb"; null when it is no colour.
+ */
+export function hexFieldColor(input: string, current?: string): string | null {
+  return current !== undefined && input === current ? current : normalizeHexColor(input);
+}
+
+/**
  * What the hex field shows once the user leaves it: a colour typed without
  * its "#", in capitals or as three digits, spelled out as "#rrggbb"; anything
  * else stays as typed, so the hint under the field still applies to it.

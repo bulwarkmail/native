@@ -1075,6 +1075,20 @@ export function hasMeaningfulHtmlBody(html: string): boolean {
   return (blockMatches?.length ?? 0) > 1;
 }
 
+/**
+ * Whether an HTML body shows nothing: no text once the tags, styles and
+ * comments are gone, and no picture. Outlook writes one around a winmail.dat
+ * or a message forwarded as an attachment: Word styles and a `&nbsp;`.
+ */
+export function isEmptyHtmlBody(html: string): boolean {
+  let picture = false;
+  const text = rewriteTags(html, (tag) => {
+    if (tag === 'img') picture = true;
+    return false;
+  });
+  return !picture && text.replace(/&nbsp;|&#160;|&#xa0;/gi, ' ').trim() === '';
+}
+
 // Inspect the first bytes of an inline image so the data: URI carries a MIME
 // the engine will decode. Some clients label cid parts `application/octet-
 // stream` (#543), which Chromium/WebKit refuse to render as an image.

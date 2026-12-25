@@ -1,17 +1,20 @@
 import { describe, it, expect, afterEach } from 'vitest';
 import { format } from 'date-fns';
-import type { Email } from '../../api/types';
+import type { CalendarEvent, Email } from '../../api/types';
 import { useSettingsStore } from '../../stores/settings-store';
 import {
+  asksForAnswer,
   calendarInvitationKey,
   extractMethodFromContentType,
   extractMethodFromRawIcs,
   findCalendarAttachment,
+  findOwnEventByUid,
   getEmailAuthenticationResults,
   getInvitationDisplayRange,
   getInvitationMethod,
   getInvitationTrustAssessment,
   invitationZoneLabel,
+  isResponseOnly,
   parseAuthenticationResults,
 } from '../calendar-invitation';
 
@@ -308,6 +311,25 @@ describe('getInvitationTrustAssessment', () => {
     // Mail that came in from outside (it has a header) stays as before.
     expect(getInvitationTrustAssessment(request, forged('spf=none smtp.mailfrom=example.com'), 'request', [], ['example.com']).reason)
       .toBe('authentication_missing');
+  });
+});
+
+describe('what a method asks for', () => {
+  it('takes a proposed new time for no invitation to answer or add', () => {
+    const counter = getInvitationMethod(request, { rawIcs: 'BEGIN:VCALENDAR\r\nMETHOD:COUNTER\r\n' });
+    expect(asksForAnswer(counter)).toBe(false);
+    expect(isResponseOnly(counter)).toBe(true);
+    expect(asksForAnswer('request')).toBe(true);
+    expect(isResponseOnly('publish')).toBe(false);
+  });
+});
+
+describe('findOwnEventByUid', () => {
+  it("passes over a shared calendar's copy of the same meeting", () => {
+    const shared = { id: 'team:e1', uid: 'u1', isShared: true } as CalendarEvent;
+    const own = { id: 'e1', uid: 'u1' } as CalendarEvent;
+    expect(findOwnEventByUid([shared, own], 'u1')).toBe(own);
+    expect(findOwnEventByUid([shared], 'u1')).toBeUndefined();
   });
 });
 

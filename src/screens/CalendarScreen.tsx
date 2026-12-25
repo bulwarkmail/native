@@ -1347,7 +1347,9 @@ export default function CalendarScreen() {
         onClose={() => setDetailEvent(null)}
         onEdit={handleEditFromDetail}
         onDelete={handleDeleteFromDetail}
-        onDuplicate={(ev) => { if (!isReadOnlyEvent(ev)) void handleDuplicateFromDetail(ev); }}
+        onDuplicate={detailEvent && isReadOnlyEvent(detailEvent)
+          ? undefined
+          : (ev) => { void handleDuplicateFromDetail(ev); }}
         onExport={handleExportFromDetail}
         onCopyLink={handleCopyLink}
         onSaveNote={handleSaveNoteFromDetail}
@@ -1367,7 +1369,15 @@ export default function CalendarScreen() {
             );
           }
         }}
-      />
+      >
+        {/* The sheet stays open behind this question, so it is asked from inside it. */}
+        <RecurrenceScopeDialog
+          visible={pendingAction?.kind === 'rsvp' && pendingAction.event.id === detailEvent?.id}
+          actionType="rsvp"
+          onSelect={handleScopeSelect}
+          onClose={cancelScope}
+        />
+      </EventDetailSheet>
 
       <EventModal
         visible={modalVisible}
@@ -1383,7 +1393,7 @@ export default function CalendarScreen() {
       />
 
       <RecurrenceScopeDialog
-        visible={!!pendingAction}
+        visible={!!pendingAction && pendingAction.kind !== 'rsvp'}
         actionType={pendingAction?.kind ?? 'edit'}
         onSelect={handleScopeSelect}
         onClose={cancelScope}

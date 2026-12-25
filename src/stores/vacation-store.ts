@@ -178,11 +178,13 @@ export const useVacationStore = create<VacationState>((set, get) => ({
       void import('../lib/vacation-calendar').then((m) => m.vacationReplyLoaded(login, accountId, loadedReply), () => undefined);
     } catch (err) {
       if (stale()) return;
-      set({
+      set((state) => ({
         isLoading: false,
-        hasLoaded: true,
+        // Nothing was read, so the next one to show it asks again; a server
+        // without the feature has nothing more to say.
+        hasLoaded: state.hasLoaded || (jmapClient.isConnected && !state.isSupported),
         error: err instanceof Error ? err.message : 'Failed to load vacation responder',
-      });
+      }));
     }
   },
 

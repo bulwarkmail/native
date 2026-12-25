@@ -102,6 +102,10 @@ describe('reader', () => {
     expect(content).toMatch(/\{!phishingMarked && <StructuredMailBanner /);
     expect(content).toMatch(/linksOff=\{phishingMarked\}/);
     expect(read('components/email/AttachmentChips.tsx')).toMatch(/<AttachmentPreviewModal \{\.\.\.preview\.modalProps\} linksOff=\{linksOff\} \/>/);
+    // The same file opened from the message list.
+    const list = read('components/email/ListAttachmentChips.tsx');
+    expect(list).toMatch(/setLinksOff\(isPhishingMarked\(email\)\);/);
+    expect(list).toMatch(/<AttachmentPreviewModal \{\.\.\.preview\.modalProps\} linksOff=\{linksOff\} \/>/);
     const modal = read('components/email/AttachmentPreviewModal.tsx');
     expect(modal).toMatch(/keywords: linksOff \? \{ \[PHISHING_KEYWORD\]: true \} : /);
     // An .eml inside the .eml is the same reported message's.

@@ -4,7 +4,6 @@
 // chain in `components/email/email-viewer.tsx` and `lib/file-preview.ts`.
 
 import type { Attachment, Email } from '../api/types';
-import { findCalendarAttachment } from './calendar-invitation';
 import { pickEmailBody, selectRenderableHtml } from './email-body';
 import { extractCidRefs } from './email-html';
 import { stripBidiControls } from './bidi';
@@ -188,8 +187,8 @@ export function renameAttachmentProblem(name: string): 'tooLong' | 'chars' | nul
 
 export interface VisibleAttachmentOptions {
   hideInlineImageAttachments: boolean;
-  /** True when the calendar-invitation banner renders for this message. */
-  calendarBannerShown: boolean;
+  /** The calendar part the invitation banner shows, if it does. */
+  bannerPart: Attachment | null;
   /** True when a TNEF container was unpacked (its inner files are listed instead). */
   tnefUnpacked?: boolean;
   /** An HTML message shown as plain text: its inline images are listed (#1614). */
@@ -200,7 +199,8 @@ export interface VisibleAttachmentOptions {
  * The attachments that get a chip. Mirrors the webmail filter chain:
  *  - parts the rendered HTML body embeds are hidden (see
  *    {@link isEmbeddedInBody}); a plain-text render embeds nothing;
- *  - calendar parts are hidden while the invitation banner shows them;
+ *  - the calendar part the invitation banner shows is hidden, and a copy of
+ *    it (Google sends each invitation inline and as invite.ics);
  *  - MDN/DSN report parts are never listed;
  *  - winmail.dat is hidden once its content was extracted.
  */
@@ -215,16 +215,17 @@ export function visibleAttachments(
     : new Set();
   return all.filter((att) => {
     if (isReportPart(att.type)) return false;
-    if (opts.calendarBannerShown && isCalendarMimeType(att.type)) return false;
+    if (opts.bannerPart && isCalendarMimeType(att.type) && isSameCalendarFile(att, opts.bannerPart)) return false;
     if (opts.tnefUnpacked && isTnefAttachment(att.name, att.type)) return false;
     if (opts.hideInlineImageAttachments && isEmbeddedInBody(att, bodyCids, all, { plainText: opts.plainText })) return false;
     return true;
   });
 }
 
-/** Whether the calendar banner will render for this message. */
-export function calendarBannerShownFor(email: Pick<Email, 'attachments'>, parsingEnabled: boolean): boolean {
-  return parsingEnabled && !!findCalendarAttachment(email);
+/** The same part, or a second one of the same size that doesn't carry another name. */
+function isSameCalendarFile(a: Attachment, b: Attachment): boolean {
+  if (a.blobId === b.blobId) return true;
+  return !!a.size && a.size === b.size && (!a.name || !b.name || a.name === b.name);
 }
 
 export function formatSize(bytes?: number): string {

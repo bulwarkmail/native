@@ -79,7 +79,7 @@ describe('unified views in the Mail tab (wiring)', () => {
     expect(drawer).toMatch(/onPress=\{\(\) => openUnified\(\{ view: row\.view \}\)\}/);
     expect(drawer).toMatch(/onPress=\{\(\) => openUnified\(\{ role: r\.role \}\)\}/);
     expect(drawer).toMatch(/showMailFolders\(\);\s+void selectMailbox\(id\);/);
-    expect(drawer).toMatch(/showMailFolders\(\);\s+void selectMailbox\(id\)\.then\(\(\) => setFilters\(\{ isUnread: true \}\)\);/);
+    expect(drawer).toMatch(/showMailFolders\(\);\s+void openUnreadFolder\(useEmailStore, id\);/);
     expect(drawer).toMatch(/showMailFolders\(\);\s+setFilters\(\{ keyword: keywordToken\(id\) \}\);/);
     expect(drawer).toMatch(/showMailFolders\(\);\s+void switchAccount\(acc\.id\);/);
   });

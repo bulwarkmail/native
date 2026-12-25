@@ -4,6 +4,7 @@ import { Palmtree } from './icons';
 import { spacing, typography, type ThemePalette } from '../theme/tokens';
 import { useColors } from '../theme/colors';
 import { useLocaleStore } from '../stores/locale-store';
+import { useAuthStore } from '../stores/auth-store';
 import { useVacationStore } from '../stores/vacation-store';
 import { toast } from '../stores/toast-store';
 import { vacationBannerShown } from '../lib/vacation-banner';
@@ -26,11 +27,16 @@ export function VacationDrawerBanner({ onOpenSettings }: { onOpenSettings: () =>
   const accountId = useVacationStore((s) => s.accountId);
   const [turningOff, setTurningOff] = React.useState(false);
 
+  // The account with a live session, once no switch or sign-in is under way:
+  // those empty the store while this list stays on screen.
+  const settledLogin = useAuthStore((s) => (s.session != null && !s.isLoading ? s.activeAccountId : null));
+
   // Settings loads the reply; the drawer needs it before that.
   React.useEffect(() => {
+    if (!settledLogin) return;
     const state = useVacationStore.getState();
     if (!state.hasLoaded && !state.isLoading) void state.fetch().catch(() => undefined);
-  }, []);
+  }, [settledLogin]);
 
   if (!vacationBannerShown({ isEnabled, isSupported, hasLoaded, accountId, fromDate, toDate })) return null;
 

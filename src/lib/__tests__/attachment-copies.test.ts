@@ -43,7 +43,7 @@ describe('attached copies of embedded images', () => {
       textBody: [{ partId: '1', type: 'text/html' }],
       bodyValues: { 1: { value: '<p>Hi</p><img src="cid:image001.png">' } },
     } as unknown as Email;
-    const opts = { hideInlineImageAttachments: true, calendarBannerShown: false };
+    const opts = { hideInlineImageAttachments: true, bannerPart: null };
     expect(visibleAttachments(email, opts)).toHaveLength(0);
     expect(visibleAttachments(email, { ...opts, plainText: true })).toHaveLength(1);
   });
@@ -51,6 +51,6 @@ describe('attached copies of embedded images', () => {
   it('is told about the plain-text view by the reader', () => {
     const read = (p: string) => fs.readFileSync(path.resolve(__dirname, '../..', p), 'utf8');
     expect(read('components/email/MessageContent.tsx')).toMatch(/plainView=\{plainView \?\? plainTextMode\}/);
-    expect(read('components/email/AttachmentChips.tsx')).toMatch(/visibleAttachments\(email, \{ hideInlineImageAttachments, calendarBannerShown, tnefUnpacked, plainText: plainView \}\)/);
+    expect(read('components/email/AttachmentChips.tsx')).toMatch(/visibleAttachments\(email, \{ hideInlineImageAttachments, bannerPart, tnefUnpacked, plainText: plainView \}\)/);
   });
 });
