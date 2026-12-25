@@ -16,6 +16,9 @@ on:
         required: false
         default: true
 
+permissions:
+  contents: read
+
 concurrency:
   group: release-ios-${{ github.ref }}
   cancel-in-progress: false
@@ -25,7 +28,7 @@ jobs:
     runs-on: xcode-27
     timeout-minutes: 90
     permissions:
-      contents: write
+      contents: read
     outputs:
       version: ${{ steps.export.outputs.version }}
       uploaded: ${{ steps.upload.outputs.done }}

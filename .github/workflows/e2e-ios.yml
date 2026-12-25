@@ -47,6 +47,9 @@ on:
   release:
     types: [published]
 
+permissions:
+  contents: read
+
 concurrency:
   # Per branch, set of legs and kind of build: a perf run doesn't cancel a
   # feature run, nor a run under scenes the same legs without them.
