@@ -5,6 +5,8 @@ import {
   contactToVCard,
   detectDuplicates,
 } from '../vcard';
+import { formatAddress } from '../contact-utils';
+import { contactToWire } from '../contact-wire';
 import type { ContactCard } from '../../api/types';
 
 describe('parseVCard', () => {
@@ -231,6 +233,22 @@ describe('escaped separators inside a value', () => {
     expect(read.addresses?.a0).toMatchObject({ street: 'Main St 1; Floor 2', locality: 'Town, North' });
     expect(read.keywords).toEqual({ 'a,b': true, c: true });
     expect(read.speakToAs?.pronouns?.p0?.pronouns).toBe('they; them');
+  });
+});
+
+describe('the P.O. box and apartment of an address', () => {
+  it('are imported with the other parts', () => {
+    const [card] = parseVCard('BEGIN:VCARD\r\nVERSION:3.0\r\nFN:Max\r\nADR:Postfach 1234;Apt 5;Hauptstr. 1;Berlin;;10115;Germany\r\nEND:VCARD');
+    const address = Object.values(contactToWire(card, 'create').addresses as Record<string, { components: unknown }>)[0];
+    expect(address.components).toEqual([
+      { kind: 'postOfficeBox', value: 'Postfach 1234' },
+      { kind: 'name', value: 'Hauptstr. 1' },
+      { kind: 'apartment', value: 'Apt 5' },
+      { kind: 'locality', value: 'Berlin' },
+      { kind: 'postcode', value: '10115' },
+      { kind: 'country', value: 'Germany' },
+    ]);
+    expect(formatAddress(card.addresses!.a0)).toBe('Postfach 1234, Hauptstr. 1, Apt 5, Berlin 10115, Germany');
   });
 });
 

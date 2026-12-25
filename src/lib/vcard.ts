@@ -729,7 +729,20 @@ function buildContact(raw: Record<string, string[]>): ContactCard | null {
           if (!card.addresses) card.addresses = {};
           const adrParts = splitValue(escaped, ';');
           const idx = Object.keys(card.addresses).length;
+          // The flat fields have no place for a P.O. box or an apartment, so
+          // an address with one is held as components as well.
+          const [postOfficeBox, apartment, name, locality, region, postcode, country] = adrParts;
+          const components = [
+            { kind: 'postOfficeBox', value: postOfficeBox },
+            { kind: 'name', value: name },
+            { kind: 'apartment', value: apartment },
+            { kind: 'locality', value: locality },
+            { kind: 'region', value: region },
+            { kind: 'postcode', value: postcode },
+            { kind: 'country', value: country },
+          ].filter((c) => c.value?.trim());
           card.addresses[`a${idx}`] = {
+            ...(postOfficeBox?.trim() || apartment?.trim() ? { components, isOrdered: true, defaultSeparator: ', ' } : {}),
             street: adrParts[2] || undefined,
             locality: adrParts[3] || undefined,
             region: adrParts[4] || undefined,
