@@ -373,6 +373,9 @@ async function withOfferedKey(result: SecureResult, text: string | null | undefi
   }
 }
 
+/** An address that reads in the trust dialog as what it is: no spaces, line breaks or invisible characters. */
+const PLAIN_ADDRESS = /^[\x21-\x7e]+@[\x21-\x7e]+$/;
+
 function applySmimeSignature(status: SecureStatus, sig: SmimeSignatureStatus, fromEmail: string | undefined, keys: SecureKeyAccess): void {
   status.signature = sig.signatureValid ? 'valid' : 'invalid';
   status.signerEmail = sig.signerEmail;
@@ -382,8 +385,7 @@ function applySmimeSignature(status: SecureStatus, sig: SmimeSignatureStatus, fr
   const from = fromEmail?.trim().toLowerCase();
   if (sig.signatureValid && fingerprint && certificate) {
     status.signerVerified = keys.trustsCertificate?.(fingerprint) ?? false;
-    const from = fromEmail?.trim().toLowerCase();
-    if (!status.signerVerified && from && emails.includes(from)) status.offeredCertificate = { certificate, fingerprint, emails, email: from };
+    if (!status.signerVerified && from && emails.includes(from) && emails.every((e) => PLAIN_ADDRESS.test(e))) status.offeredCertificate = { certificate, fingerprint, emails, email: from };
   }
   if (sig.signerEmailMatch === false || (sig.signatureValid && !from && emails.length > 0)) status.signerMismatch = true;
   if (sig.signatureValid && emails.length === 0) status.signerUnnamed = true;

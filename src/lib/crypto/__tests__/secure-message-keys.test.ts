@@ -150,6 +150,13 @@ describe('an S/MIME signer certificate', () => {
     expect(resolveRecipientKeys('smime', offer.emails).missing).toEqual([]);
   }, 60_000);
 
+  it('is not offered when one of its addresses has a line break or a space', async () => {
+    const odd = await makeSmimeCert('sales@example.org', { extraEmails: ['info@example.org\n\n'] });
+    const res = await openSecureMessage(await signedBy(odd), odd.email, keyringAccess());
+    expect(res?.status).toMatchObject({ signature: 'valid', signerVerified: false });
+    expect(res?.status.offeredCertificate).toBeUndefined();
+  }, 60_000);
+
   it('is not offered when it does not name the From address', async () => {
     const res = await openSecureMessage(await signedBy(signer), 'mallory@example.org', keyringAccess());
     expect(res?.status).toMatchObject({ signature: 'valid', signerVerified: false, signerMismatch: true });
