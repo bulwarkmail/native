@@ -21,6 +21,7 @@ import { currentStoreEpoch, isSameLoginEpoch } from '../../lib/store-epoch';
 import {
   calendarInvitationKey,
   findCalendarAttachment,
+  findOwnEventByUid,
   findParticipantByEmail,
   getInvitationDisplayRange,
   getInvitationMethod,
@@ -167,7 +168,7 @@ function MessageInvitationBanner({
         // The store only holds the calendar's loaded window; look the event
         // up on the server so one already there counts as existing and the
         // RSVP goes to it. Best-effort, must not block the banner.
-        if (parsed.uid && !useCalendarStore.getState().events.some((e) => e.uid === parsed.uid)) {
+        if (parsed.uid && !findOwnEventByUid(useCalendarStore.getState().events, parsed.uid)) {
           findEventsByUid(parsed.uid)
             .then((found) => { if (!cancelled && found[0]) setServerMatch(found[0]); })
             .catch(() => undefined);
@@ -222,7 +223,7 @@ function MessageInvitationBanner({
   // what the server lookup found.
   const existing = React.useMemo(() => {
     if (!event?.uid) return null;
-    return storeEvents.find((e) => e.uid === event.uid) ?? serverMatch;
+    return findOwnEventByUid(storeEvents, event.uid) ?? serverMatch;
   }, [storeEvents, event?.uid, serverMatch]);
 
   const trust = React.useMemo(

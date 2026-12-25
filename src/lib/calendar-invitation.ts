@@ -294,6 +294,15 @@ export function calendarInvitationKey(
   return attachment ? `${jmapAccountId ?? ''}|${email.id}|${attachment.blobId}` : null;
 }
 
+/**
+ * The user's own copy of the meeting `uid`. The loaded events also hold
+ * those of shared calendars, where the same meeting is another person's:
+ * an answer must not go to that one.
+ */
+export function findOwnEventByUid(events: readonly CalendarEvent[], uid: string): CalendarEvent | undefined {
+  return events.find((e) => e.uid === uid && !e.isShared);
+}
+
 // ─── Authentication-Results / trust ──────────────────────
 
 interface SpfCheck {
