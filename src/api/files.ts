@@ -227,11 +227,15 @@ export interface FileNodeSource {
   maxCallsInRequest: () => number;
 }
 
-/** The login the JMAP client serves. */
+/** The login the JMAP client serves now; it stops once another one is active. */
 function liveSource(): FileNodeSource {
   const using = fileUsing();
+  const login = signedInLogin();
   return {
-    post: async (calls) => (await jmapClient.request(calls, using)).methodResponses ?? [],
+    post: async (calls) => {
+      assertSignedIn(login);
+      return (await jmapClient.request(calls, using)).methodResponses ?? [];
+    },
     maxObjectsInGet: () => jmapClient.getMaxObjectsInGet(),
     maxCallsInRequest: () => jmapClient.getMaxCallsInRequest(),
   };
@@ -373,14 +377,17 @@ export function fileNodeOfAccount(
 // tagged `isShared: true` with the owning accountId/accountName, and their
 // ids/parentIds are namespaced "accountId:nodeId". Folders listed only as the
 // way down to a shared node are marked `discoverableOnly`. Mirrors the
-// webmail's listAllFileNodesAcrossAccounts.
+// webmail's listAllFileNodesAcrossAccounts. Stops with LoginSwitchedError
+// once another login is active: the accounts read by then are not a listing.
 export async function getAllFileNodesAcrossAccounts(): Promise<FileNode[]> {
+  const login = signedInLogin();
   const primaryId = filesAccountId();
   const accounts = jmapClient.currentSession?.accounts ?? {};
   const all: FileNode[] = [];
 
   for (const accountId of filesCapableAccountIds()) {
     const isPrimary = accountId === primaryId;
+    assertSignedIn(login);
     try {
       const nodes = await fetchAllFileNodes(accountId);
       const account = { id: accountId, name: accounts[accountId]?.name || accountId, primary: isPrimary };
@@ -394,6 +401,7 @@ export async function getAllFileNodesAcrossAccounts(): Promise<FileNode[]> {
     }
   }
 
+  assertSignedIn(login);
   return all;
 }
 

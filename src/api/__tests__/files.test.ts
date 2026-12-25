@@ -229,6 +229,21 @@ describe('setFileNodeShare', () => {
 });
 
 describe('getAllFileNodesAcrossAccounts', () => {
+  it('stays in the login it began in', async () => {
+    const served = jmapClient as unknown as { username?: string };
+    setSession({ accounts: { 'acc-1': { name: 'me', isPersonal: true }, 'acc-2': { name: 'Team', isPersonal: false } } });
+    mockRequest.mockImplementationOnce(async () => {
+      served.username = 'someone-else';
+      return { methodResponses: [['FileNode/get', { list: [] }, '0']] };
+    });
+    try {
+      await expect(getAllFileNodesAcrossAccounts()).rejects.toMatchObject({ name: 'LoginSwitchedError' });
+      expect(mockRequest).toHaveBeenCalledTimes(1);
+    } finally {
+      delete served.username;
+    }
+  });
+
   it('namespaces ids of nodes from other principals and tags them isShared', async () => {
     setSession({
       primaryAccounts: { [CAPABILITIES.FILES]: 'acc-1' },
