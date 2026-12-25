@@ -259,6 +259,48 @@ describe('parseScript', () => {
     });
   });
 
+  describe('text around the rules', () => {
+    // A save on top of what the script holds, then another one.
+    const saveTwice = (script: string, options: Parameters<typeof generateScript>[2] = {}) => {
+      const save = (from: string, own: FilterRule[]) => {
+        const parsed = parseScript(from);
+        expect(parsed.isOpaque).toBe(false);
+        return generateScript([...own, ...parsed.rules], parsed.vacation, { externalRequires: parsed.externalRequires, ...options });
+      };
+      const once = save(script, parseScript(script).rules.some((r) => !r.origin) ? [] : [makeRule()]);
+      const twice = save(once, []);
+      expect(twice).toBe(once);
+      return twice;
+    };
+    const OFF = '# Rule: Test Rule\n# if header :is "Subject" "x" {\n#     discard;\n# }';
+
+    it.each([
+      ['above the require, before a rule', `${OFF}\nrequire ["fileinto"];\n\nif header :is "Subject" "y" {\n    fileinto "Y";\n}\n`, 'fileinto "Y";'],
+      ['above the require of an auto-reply', `${OFF}\nrequire ["vacation"];\nvacation "Away";\n`, 'vacation "Away";'],
+      ['that is all there is', `${OFF}\n`, ''],
+    ])('keeps a rule that is commented out %s', (_name, script, kept) => {
+      const saved = saveTwice(script);
+      expect(saved).toContain(OFF);
+      expect(saved).toContain(kept);
+    });
+
+    it("keeps comments behind Bulwark's own rules and what stands above the metadata", () => {
+      const own = generateScript([makeRule()]);
+      expect(saveTwice(`${own}\n${OFF}\n`)).toContain(OFF);
+      const saved = saveTwice(`require ["imap4flags"];\nredirect "me@example.org";\n${own}`);
+      expect(saved).toContain('redirect "me@example.org";');
+      expect(saved).toContain('"imap4flags"');
+      expect(saved.match(/# Rule: Test Rule/g)).toHaveLength(1);
+    });
+
+    it("keeps a hand-written auto-reply next to the include of the server's own", () => {
+      const reply = '# Vacation auto-reply\nvacation :days 3 "Away";';
+      const saved = saveTwice(`require ["vacation"];\n${reply}\n`, { includeVacation: true });
+      expect(saved).toContain(reply);
+      expect(saved.match(/^include /gm)).toHaveLength(1);
+    });
+  });
+
   describe('validation edge cases', () => {
     it('returns isOpaque when rule has non-string id', () => {
       const script = `/* @metadata:begin\n${JSON.stringify({ version: 1, rules: [{ id: 123, name: 'x', enabled: true, matchType: 'all', conditions: [{ field: 'from', comparator: 'contains', value: 'a' }], actions: [{ type: 'keep' }], stopProcessing: false }] })}\n@metadata:end */`;
