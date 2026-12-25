@@ -6,7 +6,7 @@ import type { EmailTemplate } from '../stores/templates-store';
 import { generateUUID } from './uuid';
 import { intlLocale } from './intl-locale';
 import { escapeHtml } from './email-html';
-import { decodeEntities } from './verification-code';
+import { decodeCharacterReferences } from './structured-mail/html-parser';
 
 export const BUILT_IN_PLACEHOLDERS = [
   'recipient_name',
@@ -110,7 +110,7 @@ export function getPlaceholderDefaults(template: Pick<EmailTemplate, 'subject' |
   const collect = (text: string, html: boolean) => {
     for (const [, name, value] of text.matchAll(placeholderRegex(html))) {
       if (value === undefined || defaults.has(name)) continue;
-      defaults.set(name, html ? decodeEntities(value) : value);
+      defaults.set(name, html ? decodeCharacterReferences(value).replace(/\u00a0/g, ' ') : value);
     }
   };
   collect(template.subject, false);

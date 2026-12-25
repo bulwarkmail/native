@@ -14,7 +14,7 @@
  * before the next one, table cells and rows).
  */
 
-import { decodeEntities } from './verification-code';
+import { decodeCharacterReferences } from './structured-mail/html-parser';
 
 const BLOCK = new Set([
   'ADDRESS', 'ARTICLE', 'ASIDE', 'BLOCKQUOTE', 'CENTER', 'DD', 'DETAILS', 'DIV', 'DL', 'DT', 'FIELDSET', 'FIGCAPTION',
@@ -56,7 +56,7 @@ function parseAttrs(raw: string): Map<string, string> {
   let m: RegExpExecArray | null;
   while ((m = ATTR.exec(raw)) !== null) {
     const name = m[1].toLowerCase();
-    if (!attrs.has(name)) attrs.set(name, decodeEntities(m[2] ?? m[3] ?? m[4] ?? ''));
+    if (!attrs.has(name)) attrs.set(name, decodeCharacterReferences(m[2] ?? m[3] ?? m[4] ?? '', true));
   }
   return attrs;
 }
@@ -191,7 +191,7 @@ export function htmlToReadableText(html: string): string {
   const text = (raw: string) => {
     const frame = top();
     if (frame?.skip || !raw) return;
-    const value = decodeEntities(raw);
+    const value = decodeCharacterReferences(raw);
     write(frame?.pre ? value : normalize(value));
   };
 
