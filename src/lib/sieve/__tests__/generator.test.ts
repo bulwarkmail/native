@@ -747,3 +747,24 @@ describe('generateScript', () => {
     });
   });
 });
+
+describe('conditions without a value', () => {
+  it('skips the rule, which stays in the metadata, and writes the others', () => {
+    const empty: FilterCondition[] = [
+      { field: 'subject', comparator: 'contains', value: '' },
+      { field: 'from', comparator: 'address_is', value: [''] },
+      { field: 'attachment', comparator: 'has_type', value: '.*' },
+    ];
+    for (const condition of empty) {
+      const script = generateScript([
+        makeRule({ id: 'empty', name: 'Empty', conditions: [condition] }),
+        makeRule({ id: 'ok', name: 'Kept' }),
+      ]);
+      expect(script).not.toContain('# Rule: Empty');
+      expect(script).toContain('# Rule: Kept');
+      const parsed = parseScript(script);
+      expect(parsed.isOpaque).toBe(false);
+      expect(parsed.rules.map((r) => r.id)).toEqual(['empty', 'ok']);
+    }
+  });
+});
