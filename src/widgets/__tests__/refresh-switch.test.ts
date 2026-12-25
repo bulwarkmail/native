@@ -35,7 +35,14 @@ describe('a widget refresh across an account switch', () => {
       };
     });
 
-    expect((await refreshSnapshot()).generatedAt).toBe(1);
-    expect((await loadSnapshot())?.generatedAt).toBe(1);
+    // Any failure keeps the old data, so the reason counts as well.
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    try {
+      expect((await refreshSnapshot()).generatedAt).toBe(1);
+      expect((await loadSnapshot())?.generatedAt).toBe(1);
+      expect(warn.mock.calls.map(([, err]) => String(err))).toContainEqual(expect.stringContaining('Another account took over'));
+    } finally {
+      warn.mockRestore();
+    }
   });
 });
