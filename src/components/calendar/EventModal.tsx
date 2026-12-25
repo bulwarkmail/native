@@ -838,6 +838,11 @@ export function EventModal({
                 ))}
               </View>
             )}
+            {!onDefaults && Object.keys(preserved).length > 0 && (
+              <Text style={styles.defaultsCaption}>
+                {t('calendar.alerts.kept', "{count, plural, one {# more reminder that can't be edited here is kept} other {# more reminders that can't be edited here are kept}}", { count: Object.keys(preserved).length })}
+              </Text>
+            )}
             {!onDefaults && availablePresets.length > 0 && (
               <Pressable
                 style={styles.addRow}
