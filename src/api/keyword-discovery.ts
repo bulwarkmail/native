@@ -1,4 +1,5 @@
 import { jmapClient } from './jmap-client';
+import { requireMethodResult } from './jmap-result';
 
 // Port of the webmail's JMAPClient.discoverKeywords (#658): page through the
 // account's messages newest-first (query + back-referenced Email/get of the
@@ -28,6 +29,7 @@ export async function discoverKeywords(options?: {
   const keywords: Record<string, number> = {};
   let scanned = 0;
   let total = 0;
+  let totalKnown = false;
   let complete = false;
 
   while (scanned < cap) {
@@ -47,10 +49,13 @@ export async function discoverKeywords(options?: {
         properties: ['keywords'],
       }, '1'],
     ]);
-    const query = res.methodResponses?.[0]?.[1] ?? {};
-    const got = res.methodResponses?.[1]?.[1] ?? {};
+    const query = requireMethodResult(res, '0', 'Email/query');
+    const got = requireMethodResult(res, '1', 'Email/get');
     const ids: string[] = (query.ids as string[] | undefined) ?? [];
-    if (scanned === 0) total = (query.total as number | undefined) ?? 0;
+    if (scanned === 0 && typeof query.total === 'number') {
+      total = query.total;
+      totalKnown = true;
+    }
 
     for (const email of (got.list as Array<{ keywords?: Record<string, boolean> }> | undefined) ?? []) {
       for (const [keyword, isSet] of Object.entries(email.keywords ?? {})) {
@@ -64,8 +69,9 @@ export async function discoverKeywords(options?: {
     scanned += ids.length;
     options?.onProgress?.(scanned, Math.max(total, scanned));
 
-    // A short page is the end of the list, however much `total` claimed.
-    if (ids.length === 0 || ids.length < limit) {
+    // The server may clamp `limit`, so only an empty page or a reached total
+    // ends the list, never a page shorter than the one asked for.
+    if (ids.length === 0 || (totalKnown && scanned >= total)) {
       complete = true;
       break;
     }
