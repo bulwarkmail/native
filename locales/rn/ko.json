@@ -1225,7 +1225,7 @@
         "err_up_android_only": "UnifiedPush는 Android에서만 사용할 수 있어요.",
         "err_verify_rejected": "메일 서버에서 확인 코드를 거부했어요: {detail}",
         "err_verify_relay": "릴레이가 메일 서버로부터 확인 코드를 받지 못했어요(마지막 릴레이 응답: {detail}).",
-        "err_verify_timeout": "메일 서버가 75초 안에 릴레이로 확인 코드를 보내지 않았어요. 서버에서 릴레이 URL에 연결할 수 있는지 확인해 주세요.",
+        "err_verify_timeout": "메일 서버가 80초 안에 릴레이로 확인 코드를 보내지 않았어요. 서버에서 릴레이 URL에 연결할 수 있는지 확인해 주세요.",
         "phase_account": "계정",
         "phase_distributor": "UnifiedPush 배포자",
         "phase_jmap": "메일 서버 구독",

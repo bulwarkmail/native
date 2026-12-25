@@ -1227,7 +1227,7 @@
         "err_up_android_only": "UnifiedPush は Android でのみ利用できます。",
         "err_verify_rejected": "メールサーバーが検証コードを拒否しました：{detail}",
         "err_verify_relay": "リレーがメールサーバーから検証コードを受信しませんでした（最後のリレー応答：{detail}）。",
-        "err_verify_timeout": "メールサーバーが75秒以内にリレーへ検証コードを送信しませんでした。サーバーからリレーの URL に接続できるか確認してください。",
+        "err_verify_timeout": "メールサーバーが80秒以内にリレーへ検証コードを送信しませんでした。サーバーからリレーの URL に接続できるか確認してください。",
         "phase_account": "アカウント",
         "phase_distributor": "UnifiedPush ディストリビューター",
         "phase_jmap": "メールサーバーの購読",

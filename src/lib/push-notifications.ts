@@ -1410,18 +1410,34 @@ async function relayReportsDead(
   return (await relayStatusFor(relayBaseUrl, subscriptionId)) === 'inactive';
 }
 
+// Stalwart sends one PushVerification per account and minute by default.
+const VERIFICATION_RESEND_AFTER_MS = 62_000;
+const VERIFICATION_TIMEOUT_MS = 80_000;
+
 async function pollVerificationCode(
   relayBaseUrl: string,
   subscriptionId: string,
+  askAgain: () => Promise<unknown>,
 ): Promise<string> {
-  // Stalwart per-account rate-limits PushVerification posts (default 60s).
   // If there are leftover unverified subscriptions on the account, our new
   // one queues up behind them - so we wait long enough to clear at least one
   // verify window even in the unlucky case.
-  const timeoutAt = Date.now() + 75_000;
+  //
+  // Stalwart hands out the lowest free subscription id, so one destroyed and
+  // created again within the window (push turned off and on again, or a retry)
+  // gets the same id. The server takes that for a repeat and never sends its
+  // verification; any change to the subscription after the window makes it
+  // send one.
+  const startedAt = Date.now();
+  const timeoutAt = startedAt + VERIFICATION_TIMEOUT_MS;
+  let askedAgain = false;
   let delay = 400;
   let lastRelayError: string | null = null;
   while (Date.now() < timeoutAt) {
+    if (!askedAgain && Date.now() - startedAt >= VERIFICATION_RESEND_AFTER_MS) {
+      askedAgain = true;
+      await askAgain().catch(() => undefined);
+    }
     try {
       const res = await fetch(
         buildRelayUrl(relayBaseUrl, `/api/push/verify/${encodeURIComponent(subscriptionId)}`),
@@ -1449,14 +1465,14 @@ async function pollVerificationCode(
       )
       : t(
         'settings.notifications.push.err_verify_timeout',
-        'The mail server did not send a verification code to the relay within 75 s. Check that the server can reach the relay URL.',
+        'The mail server did not send a verification code to the relay within 80 s. Check that the server can reach the relay URL.',
       ),
   );
 }
 
 // Coalesce concurrent setup attempts per account. App.tsx re-runs its push
 // effect as auth state settles during startup and again on every FCM token
-// refresh; because a failing attempt blocks for up to 75s polling for the
+// refresh; because a failing attempt blocks for up to 80s polling for the
 // verification code, those re-fires overlap. Without this guard each
 // overlapping run mints its OWN deviceClientId and JMAP subscription, and the
 // resulting swarm starves Stalwart's one-PushVerification-per-60s slot so none
@@ -1824,7 +1840,6 @@ async function setupPushNotificationsInner(
   }
 
   logPhase('verify');
-  const verificationCode = await pollVerificationCode(relayBaseUrl, deviceClientId);
   // The code can take over a minute. Should the app serve another account by
   // now, the setup is finished through a client of the account's own.
   const accountClient = async () => {
@@ -1832,6 +1847,11 @@ async function setupPushNotificationsInner(
     if (!client) throw accountChangedError();
     return client;
   };
+  const verificationCode = await pollVerificationCode(relayBaseUrl, deviceClientId, async () => {
+    await updatePushSubscription(
+      serverAssignedId, { expires: expiresFromNow(SUBSCRIPTION_EXPIRES_DAYS) }, await accountClient(),
+    );
+  });
   const verifier = await accountClient();
   try {
     await verifyPushSubscription(serverAssignedId, verificationCode, verifier);

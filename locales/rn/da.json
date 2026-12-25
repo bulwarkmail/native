@@ -1224,7 +1224,7 @@
         "err_up_android_only": "UnifiedPush er kun tilgængelig på Android.",
         "err_verify_rejected": "Mailserveren afviste bekræftelseskoden: {detail}",
         "err_verify_relay": "Relæet modtog aldrig bekræftelseskoden fra mailserveren (seneste svar fra relæet: {detail}).",
-        "err_verify_timeout": "Mailserveren sendte ikke en bekræftelseskode til relæet inden for 75 s. Tjek, at serveren kan nå relæets URL.",
+        "err_verify_timeout": "Mailserveren sendte ikke en bekræftelseskode til relæet inden for 80 s. Tjek, at serveren kan nå relæets URL.",
         "phase_account": "Konto",
         "phase_distributor": "UnifiedPush-distributør",
         "phase_jmap": "Abonnement på mailserver",

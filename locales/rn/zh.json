@@ -1226,7 +1226,7 @@
         "err_up_android_only": "UnifiedPush 仅在 Android 上可用。",
         "err_verify_rejected": "邮件服务器拒绝了验证码：{detail}",
         "err_verify_relay": "中继始终未收到邮件服务器发送的验证码（中继最后一次响应：{detail}）。",
-        "err_verify_timeout": "邮件服务器未在 75 秒内向中继发送验证码。请检查服务器能否访问中继 URL。",
+        "err_verify_timeout": "邮件服务器未在 80 秒内向中继发送验证码。请检查服务器能否访问中继 URL。",
         "phase_account": "账户",
         "phase_distributor": "UnifiedPush 分发器",
         "phase_jmap": "邮件服务器订阅",

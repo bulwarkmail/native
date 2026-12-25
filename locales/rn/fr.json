@@ -1231,7 +1231,7 @@
         "err_up_android_only": "UnifiedPush n'est disponible que sur Android.",
         "err_verify_rejected": "Le serveur de messagerie a refusé le code de vérification : {detail}",
         "err_verify_relay": "Le relais n'a jamais reçu le code de vérification du serveur de messagerie (dernière réponse du relais : {detail}).",
-        "err_verify_timeout": "Le serveur de messagerie n'a pas envoyé de code de vérification au relais dans les 75 s. Vérifiez que le serveur peut joindre l'URL du relais.",
+        "err_verify_timeout": "Le serveur de messagerie n'a pas envoyé de code de vérification au relais dans les 80 s. Vérifiez que le serveur peut joindre l'URL du relais.",
         "phase_account": "Compte",
         "phase_distributor": "Distributeur UnifiedPush",
         "phase_jmap": "Abonnement au serveur de messagerie",

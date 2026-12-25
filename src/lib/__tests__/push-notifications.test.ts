@@ -410,6 +410,31 @@ describe('setupPushNotifications subscription shape', () => {
     });
   });
 
+  it('asks for the verification again when the server never sent the first one', async () => {
+    vi.useFakeTimers();
+    try {
+      const relayFetch = global.fetch;
+      global.fetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        // The server sends a code only once the subscription has changed.
+        if (String(input).includes('/api/push/verify/') && updateMock.mock.calls.length === 0) {
+          return { ok: true, status: 200, json: async () => ({ verificationCode: null }) } as Response;
+        }
+        return relayFetch(input, init);
+      }) as typeof fetch;
+
+      const setup = setupPushNotifications({ relayBaseUrl: RELAY });
+      await vi.advanceTimersByTimeAsync(55_000);
+      expect(createMock).toHaveBeenCalledTimes(1);
+      expect(updateMock).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(20_000);
+
+      expect((await setup).verified).toBe(true);
+      expect(updateMock.mock.calls).toEqual([['new-server-id', { expires: expect.any(String) }, jmapClient]]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('forceRecreate destroys the recorded subscription and creates a new one', async () => {
     await AsyncStorage.setItem(SUB_KEY, 'existing');
     listMock.mockResolvedValue([

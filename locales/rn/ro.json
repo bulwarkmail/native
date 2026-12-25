@@ -1227,7 +1227,7 @@
         "err_up_android_only": "UnifiedPush este disponibil doar pe Android.",
         "err_verify_rejected": "Serverul de e-mail a respins codul de verificare: {detail}",
         "err_verify_relay": "Relay-ul nu a primit niciodată codul de verificare de la serverul de e-mail (ultimul răspuns al relay-ului: {detail}).",
-        "err_verify_timeout": "Serverul de e-mail nu a trimis un cod de verificare către relay în 75 s. Verificați dacă serverul poate accesa adresa URL a relay-ului.",
+        "err_verify_timeout": "Serverul de e-mail nu a trimis un cod de verificare către relay în 80 s. Verificați dacă serverul poate accesa adresa URL a relay-ului.",
         "phase_account": "Cont",
         "phase_distributor": "Distribuitor UnifiedPush",
         "phase_jmap": "Abonare la serverul de e-mail",

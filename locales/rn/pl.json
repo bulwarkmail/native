@@ -1227,7 +1227,7 @@
         "err_up_android_only": "UnifiedPush jest dostępny tylko na Androidzie.",
         "err_verify_rejected": "Serwer poczty odrzucił kod weryfikacyjny: {detail}",
         "err_verify_relay": "Przekaźnik nie otrzymał kodu weryfikacyjnego od serwera poczty (ostatnia odpowiedź przekaźnika: {detail}).",
-        "err_verify_timeout": "Serwer poczty nie wysłał kodu weryfikacyjnego do przekaźnika w ciągu 75 s. Sprawdź, czy serwer ma dostęp do adresu URL przekaźnika.",
+        "err_verify_timeout": "Serwer poczty nie wysłał kodu weryfikacyjnego do przekaźnika w ciągu 80 s. Sprawdź, czy serwer ma dostęp do adresu URL przekaźnika.",
         "phase_account": "Konto",
         "phase_distributor": "Dystrybutor UnifiedPush",
         "phase_jmap": "Subskrypcja serwera poczty",

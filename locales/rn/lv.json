@@ -1226,7 +1226,7 @@
         "err_up_android_only": "UnifiedPush ir pieejams tikai Android ierīcēs.",
         "err_verify_rejected": "Pasta serveris noraidīja verifikācijas kodu: {detail}",
         "err_verify_relay": "Relejs tā arī nesaņēma verifikācijas kodu no pasta servera (pēdējā releja atbilde: {detail}).",
-        "err_verify_timeout": "Pasta serveris 75 s laikā nenosūtīja relejam verifikācijas kodu. Pārbaudiet, vai serveris var sasniegt releja URL.",
+        "err_verify_timeout": "Pasta serveris 80 s laikā nenosūtīja relejam verifikācijas kodu. Pārbaudiet, vai serveris var sasniegt releja URL.",
         "phase_account": "Konts",
         "phase_distributor": "UnifiedPush izplatītājs",
         "phase_jmap": "Pasta servera abonements",

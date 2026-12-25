@@ -1225,7 +1225,7 @@
         "err_up_android_only": "UnifiedPush זמין ב-Android בלבד.",
         "err_verify_rejected": "שרת הדואר דחה את קוד האימות: {detail}",
         "err_verify_relay": "הממסר לא קיבל את קוד האימות משרת הדואר (תגובת הממסר האחרונה: {detail}).",
-        "err_verify_timeout": "שרת הדואר לא שלח קוד אימות לממסר תוך 75 שניות. ודא שהשרת יכול להגיע לכתובת ה-URL של הממסר.",
+        "err_verify_timeout": "שרת הדואר לא שלח קוד אימות לממסר תוך 80 שניות. ודא שהשרת יכול להגיע לכתובת ה-URL של הממסר.",
         "phase_account": "חשבון",
         "phase_distributor": "מפיץ UnifiedPush",
         "phase_jmap": "מינוי בשרת הדואר",

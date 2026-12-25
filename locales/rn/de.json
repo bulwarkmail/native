@@ -1489,7 +1489,7 @@
         "err_url_refused": "Der Mailserver weigert sich, Benachrichtigungen an das Relay unter {url} zu senden. Er akzeptiert nur https-Adressen mit einem öffentlichen Domainnamen, keine private IP-Adresse und keinen lokalen Namen wie localhost, .local oder .lan. Verwenden Sie das gehostete Relay oder geben Sie Ihrem Relay einen öffentlichen Domainnamen.",
         "err_verify_rejected": "Der Mailserver hat den Bestätigungscode abgelehnt: {detail}",
         "err_verify_relay": "Das Relay hat den Bestätigungscode vom Mailserver nie erhalten (letzte Antwort des Relays: {detail}).",
-        "err_verify_timeout": "Der Mailserver hat innerhalb von 75 s keinen Bestätigungscode an das Relay gesendet. Prüfen Sie, ob der Server die Relay-URL erreichen kann.",
+        "err_verify_timeout": "Der Mailserver hat innerhalb von 80 s keinen Bestätigungscode an das Relay gesendet. Prüfen Sie, ob der Server die Relay-URL erreichen kann.",
         "phase_account": "Konto",
         "phase_distributor": "UnifiedPush-Distributor",
         "phase_jmap": "Abonnement beim Mailserver",
