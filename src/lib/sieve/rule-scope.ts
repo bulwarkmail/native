@@ -47,6 +47,10 @@ export function skipsJunk(rule: Pick<FilterRule, 'actions' | 'includeSpam'>): bo
   return !rule.includeSpam && rule.actions.some((a) => a.type === 'move' || a.type === 'copy');
 }
 
+export function includesJunk(rule: Pick<FilterRule, 'actions' | 'includeSpam'>): boolean {
+  return !!rule.includeSpam && rule.actions.some((a) => a.type === 'move' || a.type === 'copy');
+}
+
 export function planMatched(rule: FilterRule, records: Matched[], mailboxes: Mailbox[]): RetroPlan {
   const serverId = (id: string) => {
     const mailbox = mailboxes.find((m) => m.id === id);
@@ -101,6 +105,7 @@ export async function planRuleForScope(
   const matches = await findRuleMatches(target, rule, {
     folderId: scope === 'folder' ? folderId! : undefined,
     skipJunk: skipsJunk(rule),
+    includeJunk: includesJunk(rule),
     limit: APPLY_LIMIT,
   });
   return matches ? planMatched(rule, matches.records, target.mailboxes) : nothing;

@@ -127,6 +127,19 @@ describe('applying a rule to mail already received', () => {
     expect(await applyRuleToScope(target, deleting, 'folder', 'inbox')).toBe(0);
   });
 
+  it('sorts the Spam folder too for a rule that files spam', async () => {
+    const records = [{
+      id: 'j1', mailboxIds: { junk: true }, keywords: { $junk: true },
+      'header:From:asAddresses:all': [[{ name: '', email: 'me@north.example' }]],
+    }];
+    const queryEmailFields = vi.fn(async (_filter: unknown) => records);
+    const target = { client: { queryEmailFields }, accountId: 'acc', mailboxes } as unknown as QuickRuleTarget;
+    const filing = rule({ actions: [{ type: 'move', value: 'News', mailboxId: 'news' }] });
+    expect(await applyRuleToScope(target, { ...filing, includeSpam: true }, 'all', null)).toBe(1);
+    expect(JSON.stringify(queryEmailFields.mock.calls[0][0])).not.toContain('"inMailbox":"junk"');
+    expect(await applyRuleToScope(target, filing, 'all', null)).toBe(0);
+  });
+
   it('runs on all received mail when asked to', async () => {
     const queryEmailFields = vi.fn(async (_filter: unknown) => []);
     const target = { client: { queryEmailFields }, accountId: 'acc', mailboxes } as unknown as QuickRuleTarget;

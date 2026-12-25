@@ -188,7 +188,7 @@ describe('the live preview', () => {
     const previewMatches = previewOf({ total: 1 });
     open({ rule: existing({ actions: [{ type: 'move', mailboxId: 'news', value: 'News' }] }), mailboxes: folders, previewMatches });
     await settle();
-    expect(previewMatches.mock.calls[0][1]).toEqual({ skipJunk: true });
+    expect(previewMatches.mock.calls[0][1]).toEqual({ skipJunk: true, includeJunk: false });
   });
 
   it('says a "Delivered to" rule is for new mail only, with no preview and no Apply to (#726)', async () => {

@@ -11,7 +11,7 @@ import { hasPeriod } from '../../lib/sieve/period';
 import { periodError, periodFromInput, periodToInput } from '../../lib/sieve/rule-period';
 import { ruleForwards, ruleStops } from '../../lib/sieve/forward-limit';
 import { buildMailboxTargets } from '../../lib/sieve/rule-actions';
-import { appliesToExisting, skipsJunk, type ApplyScope } from '../../lib/sieve/rule-scope';
+import { appliesToExisting, includesJunk, skipsJunk, type ApplyScope } from '../../lib/sieve/rule-scope';
 import type { RulePreview } from '../../lib/sieve/rule-preview';
 import {
   inputStringToValue,
@@ -117,7 +117,7 @@ export interface RuleEditorOptions {
   regexSupported?: boolean;
   offerApplyToExisting?: boolean;
   applyExistingFolder?: string;
-  previewMatches?: (rule: FilterRule, options: { skipJunk: boolean }) => Promise<RulePreview | null>;
+  previewMatches?: (rule: FilterRule, options: { skipJunk: boolean; includeJunk: boolean }) => Promise<RulePreview | null>;
   confirmTrash?: (question: { title: string; message: string; confirm: string; cancel: string }) => Promise<boolean>;
   onSave: (rule: FilterRule, options: { applyTo: ApplyScope }) => void;
 }
@@ -269,17 +269,20 @@ export function useRuleEditor(options: RuleEditorOptions) {
   const problem: ChecklistProblem | null = checklistProblem(resolvedChecklist);
 
   const guardJunk = skipsJunk({ actions, includeSpam: includeSpam && filing });
+  const withJunk = includesJunk({ actions, includeSpam: includeSpam && filing });
   const newMailOnly = validConditions.some((c) => c.field === 'delivered_to');
   const previewKey = previewMatches && validConditions.length > 0 && !newMailOnly
     && !validConditions.some(regexInvalid) && activeFrom !== null && activeUntil !== null
-    ? JSON.stringify([matchType, validConditions, guardJunk, activeFrom ?? null, activeUntil ?? null])
+    ? JSON.stringify([matchType, validConditions, guardJunk, withJunk, activeFrom ?? null, activeUntil ?? null])
     : null;
   const [preview, setPreview] = useState<{ key: string; result: RulePreview | null } | null>(null);
   const previewRef = useRef(previewMatches);
   previewRef.current = previewMatches;
   useEffect(() => {
     if (!previewKey || !previewRef.current) return;
-    const [type, conds, junk, from, until] = JSON.parse(previewKey) as [FilterRule['matchType'], FilterCondition[], boolean, string | null, string | null];
+    const [type, conds, skipJunk, includeJunk, from, until] = JSON.parse(previewKey) as [
+      FilterRule['matchType'], FilterCondition[], boolean, boolean, string | null, string | null,
+    ];
     let stale = false;
     const timer = setTimeout(() => {
       previewRef.current!(
@@ -287,7 +290,7 @@ export function useRuleEditor(options: RuleEditorOptions) {
           id: 'preview', name: '', enabled: true, matchType: type, conditions: conds, actions: [], stopProcessing: false,
           activeFrom: from ?? undefined, activeUntil: until ?? undefined,
         },
-        { skipJunk: junk },
+        { skipJunk, includeJunk },
       )
         .then((result) => { if (!stale) setPreview({ key: previewKey, result }); })
         .catch(() => { if (!stale) setPreview({ key: previewKey, result: null }); });
