@@ -10,17 +10,22 @@ export type SendQuestion =
   | { kind: 'attachment'; keyword: string }
   | { kind: 'send'; count: number };
 
+// Written without spaces between words, or with endings joined on.
+const UNSPACED = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}\p{Script=Thai}]/u;
+
 /**
  * The first attachment keyword in `text`, matched as a whole word so
- * "attach" does not fire on "detached". Case-insensitive; blank keywords
- * are skipped.
+ * "attach" does not fire on "detached". A keyword in a script without word
+ * breaks matches anywhere. Case-insensitive; blank keywords are skipped.
  */
 export function findAttachmentKeyword(text: string, keywords: readonly string[]): string | undefined {
   const haystack = text.toLowerCase();
   return keywords.find((kw) => {
     const k = kw.trim().toLowerCase();
     if (!k) return false;
-    return new RegExp(`\\b${k.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`).test(haystack);
+    if (UNSPACED.test(k)) return haystack.includes(k);
+    const word = k.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    return new RegExp(`(?<![\\p{L}\\p{M}\\p{N}_])${word}(?![\\p{L}\\p{M}\\p{N}_])`, 'u').test(haystack);
   });
 }
 
