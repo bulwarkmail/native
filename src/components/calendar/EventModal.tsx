@@ -48,7 +48,7 @@ import {
   timePattern,
 } from '../../lib/calendar-utils';
 import { displayNow } from '../../lib/calendar-timezone';
-import { editorTimesChanged, editorTimesFromEvent, eventTimeFieldsToSave } from '../../lib/event-editor-times';
+import { editorTimesChanged, editorTimesFromEvent, endForMovedStart, eventTimeFieldsToSave } from '../../lib/event-editor-times';
 import { useSettingsStore } from '../../stores/settings-store';
 import { CalendarAccountChangedError } from '../../stores/calendar-store';
 import { canCreateEventsIn } from '../../lib/calendar-editability';
@@ -405,9 +405,8 @@ export function EventModal({
   }, [allDay]);
 
   const updateStart = (next: Date) => {
-    const diff = end.getTime() - start.getTime();
     setStart(next);
-    setEnd(new Date(next.getTime() + (allDay ? Math.max(diff, 0) : Math.max(diff, 15 * 60_000))));
+    setEnd(endForMovedStart({ allDay, start, end }, next));
   };
 
   const updateEnd = (next: Date) => {

@@ -124,6 +124,9 @@ export function getEventEndDate(event: CalendarEvent): Date {
   }
   const start = getEventStartDate(event);
   if (!event.duration) return start;
+  // An all-day event ends at a midnight, whole calendar days later: a day on
+  // which the clocks change has 23 or 25 hours.
+  if (event.showWithoutTime) return startOfDay(addDays(start, allDayCount(event.duration)));
   return new Date(start.getTime() + parseDuration(event.duration));
 }
 
@@ -241,11 +244,14 @@ export function getEventDayBounds(event: CalendarEvent): { startDay: Date; endDa
 }
 
 // ─── All-day duration helpers ────────────────────────────
+/** The days an all-day event of `duration` covers: at least one, a part of a day as a whole one. */
+function allDayCount(duration: string | undefined): number {
+  return Math.max(1, Math.ceil(parseDuration(duration) / (24 * 60 * 60 * 1000)));
+}
+
 export function normalizeAllDayDuration(duration: string | undefined): string | undefined {
   if (!duration) return undefined;
-  const totalMs = parseDuration(duration);
-  const totalDays = Math.max(1, Math.ceil(totalMs / (24 * 60 * 60 * 1000)));
-  return `P${totalDays}D`;
+  return `P${allDayCount(duration)}D`;
 }
 
 export function buildAllDayDuration(start: Date, inclusiveEnd: Date): string {

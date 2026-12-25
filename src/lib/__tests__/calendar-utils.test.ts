@@ -6,9 +6,12 @@ import {
   eventsOnDay,
   normalizeAllDayDuration,
   buildAllDayDuration,
+  buildEventDayIndex,
   changedCalendarFields,
+  dayKey,
   getCalendarColor,
   getEventColor,
+  getEventDayBounds,
   getEventStartDate,
   getEventEndDate,
   getTaskDueDate,
@@ -527,6 +530,37 @@ describe('getTimedEventBoundsForDay on DST change days', () => {
       });
     } finally {
       process.env.TZ = tz;
+    }
+  });
+});
+
+describe('all-day events across a clock change', () => {
+  const days = (event: CalendarEvent) => [...buildEventDayIndex([event]).keys()];
+  const allDay = (start: string, duration: string) =>
+    ev({ start: `${start}T00:00:00`, showWithoutTime: true, timeZone: null, duration });
+
+  // The clocks change on 28 March and 31 October 2027 in Berlin, on 14 March
+  // and 7 November in New York, and at midnight on 5 September in Santiago.
+  it.each([
+    ['Europe/Berlin', '2027-03-28', 'P1D', ['2027-03-28']],
+    ['Europe/Berlin', '2027-03-27', 'P2D', ['2027-03-27', '2027-03-28']],
+    ['Europe/Berlin', '2027-10-31', 'P1D', ['2027-10-31']],
+    ['Europe/Berlin', '2027-10-30', 'P2D', ['2027-10-30', '2027-10-31']],
+    ['America/New_York', '2027-03-14', 'P1D', ['2027-03-14']],
+    ['America/New_York', '2027-03-13', 'P2D', ['2027-03-13', '2027-03-14']],
+    ['America/New_York', '2027-11-07', 'P1D', ['2027-11-07']],
+    ['America/Santiago', '2027-09-05', 'P1D', ['2027-09-05']],
+    ['America/Santiago', '2027-09-04', 'P1D', ['2027-09-04']],
+  ])('covers its own days only, in %s from %s for %s', (zone, start, duration, expected) => {
+    const tz = process.env.TZ;
+    process.env.TZ = zone;
+    try {
+      const event = allDay(start, duration);
+      expect(days(event)).toEqual(expected);
+      expect(dayKey(getEventDayBounds(event).endDay)).toBe(expected[expected.length - 1]);
+    } finally {
+      if (tz === undefined) delete process.env.TZ;
+      else process.env.TZ = tz;
     }
   });
 });
