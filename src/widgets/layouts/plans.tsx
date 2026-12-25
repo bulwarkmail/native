@@ -475,7 +475,7 @@ export const TasksLayout: Layout = ({ s, p, f, now, height }) => {
   const headerHeight = compact ? 36 : 44;
   // Open tasks first; sortTasks puts the completed ones last, so they only fill leftover rows.
   const sorted = sortTasks(s.tasks.items, now);
-  const openCount = sorted.filter((t) => !t.done).length;
+  const openCount = sorted.filter((t) => !t.done).length + (s.tasks.more?.open ?? 0);
   const notice = noticeFor(s.notice, 'toggleTask');
   const noticeSpace = notice ? NOTICE_HEIGHT + 12 : 0;
   const fit = Math.max(1, Math.floor((height - 2 - headerHeight - 1 - noticeSpace) / TASK_ROW_HEIGHT));
@@ -512,16 +512,18 @@ export const TaskProgressLayout: Layout = ({ s, p, f, now, width, height }) => {
   const counted = new Map<string, TaskItem>();
   for (const t of tasksDueNow(items, now)) counted.set(t.id, t);
   for (const t of items) if (t.done) counted.set(t.id, t);
-  const set = counted.size > 0 ? Array.from(counted.values()) : items;
-  if (set.length === 0) {
+  const more = s.tasks.more ?? { open: 0, done: 0 };
+  const today = counted.size + more.done > 0;
+  const set = today ? Array.from(counted.values()) : items;
+  const total = set.length + (today ? more.done : more.open);
+  if (total === 0) {
     return (
       <Surface p={p}>
         <Placeholder p={p} iconName="check" title={f.t('widgets.tasks.empty', 'No open tasks')} click={open(links.calendar())} />
       </Surface>
     );
   }
-  const total = set.length;
-  const done = set.filter((t) => t.done).length;
+  const done = set.filter((t) => t.done).length + more.done;
   const left = total - done;
   const pad = height < 130 ? 10 : height < 150 ? 12 : 14;
   // Title (~19dp) and status line (~16dp) plus two 6dp gaps around the ring.

@@ -241,7 +241,13 @@ export interface WidgetSnapshot {
     invitations: Invitation[];
     birthdays: Birthday[];
   };
-  tasks: { supported: boolean; items: TaskItem[] };
+  tasks: {
+    supported: boolean;
+    /** Sorted as the widgets list them; the rest is counted in `more`. */
+    items: TaskItem[];
+    /** Tasks left out of `items`; absent when all are in it. */
+    more?: { open: number; done: number };
+  };
   files: { supported: boolean; items: FileItem[] };
   vacation: VacationState | null;
   quota: QuotaState | null;

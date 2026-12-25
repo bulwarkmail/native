@@ -13,7 +13,7 @@ import { CAPABILITIES, type CalendarEvent, type ContactCard, type FileNode } fro
 import { generateAccountId } from '../lib/account-utils';
 import { generateEmailAvatarColor, getEmailInitials } from '../lib/avatar-utils';
 import { getEventEndDate, getEventStartDate, getTaskDueDisplayDate, isDateOnlyDue, ownEventColor } from '../lib/calendar-utils';
-import { fromDisplayDate, getDeviceTimeZone, getEffectiveTimeZone, toDisplayDate } from '../lib/calendar-timezone';
+import { displayNow, fromDisplayDate, getDeviceTimeZone, getEffectiveTimeZone, toDisplayDate } from '../lib/calendar-timezone';
 import { getUserParticipantId, getUserStatus } from '../lib/calendar-participants';
 import { getBirthday, getContactDisplayName, getDateParts } from '../lib/contact-utils';
 import { notificationLocale } from '../lib/push-background-task';
@@ -22,7 +22,7 @@ import { useSettingsStore } from '../stores/settings-store';
 import { useKeywordsStore, keywordToken } from '../stores/keywords-store';
 import { LIGHT_COLORS } from '../theme/tokens';
 import { addDays, startOfDay } from './format';
-import { startOfWeek } from './derive';
+import { sortTasks, startOfWeek } from './derive';
 import { fetchInboxPreview, fetchMailSection, openClient, type MailSection } from './jmap';
 import { normalizeHex } from './theme';
 import { resolveAvatarImages } from './avatar-images';
@@ -308,6 +308,16 @@ export function toTaskItem(
   };
 }
 
+/** As many tasks as the widgets need, overdue and open ones first, with a count of the others. */
+const MAX_TASKS = 40;
+
+export function widgetTasks(items: TaskItem[], shownNow: number): Pick<WidgetSnapshot['tasks'], 'items' | 'more'> {
+  const sorted = sortTasks(items, shownNow);
+  const rest = sorted.slice(MAX_TASKS);
+  const done = rest.filter((t) => t.done).length;
+  return { items: sorted.slice(0, MAX_TASKS), ...(rest.length > 0 ? { more: { open: rest.length - done, done } } : {}) };
+}
+
 async function buildTasks(previous: WidgetSnapshot, accountId: string, reload: boolean): Promise<WidgetSnapshot['tasks']> {
   if (!useSettingsStore.getState().enableCalendarTasks) return { supported: false, items: [] };
   const { useCalendarStore } = require('../stores/calendar-store') as typeof import('../stores/calendar-store');
@@ -322,7 +332,7 @@ async function buildTasks(previous: WidgetSnapshot, accountId: string, reload: b
         const calId = Object.keys(t.calendarIds ?? {}).find((id) => t.calendarIds[id]);
         return toTaskItem(t, calId ? byId.get(calId) : undefined, accountId);
       });
-    return { supported: true, items: items.slice(0, 40) };
+    return { supported: true, ...widgetTasks(items, displayNow().getTime()) };
   } catch {
     return previous.tasks;
   }
