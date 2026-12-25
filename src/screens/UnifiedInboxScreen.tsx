@@ -27,7 +27,7 @@ import { RowHoverActions, useRowHoverList } from '../components/RowHoverActions'
 import { rowHoverActions, type RowHoverAction } from '../lib/row-hover-actions';
 import {
   fetchUnifiedInbox, patchUnifiedKeywords, moveUnifiedEmails, deleteUnifiedEmails, unifiedPermanentDeleteCount, emptyUnifiedRole,
-  unifiedCanArchive,
+  unifiedCanArchive, UnifiedActionError,
   unifiedSnippetStamp, type UnifiedEmail, type UnifiedRole, type CrossView, type UnifiedInboxResult,
 } from '../api/unified-inbox';
 import { withSearchSnippets } from '../lib/search-snippet';
@@ -422,7 +422,13 @@ export default function UnifiedInboxScreen({ navigation, role = 'inbox', view, w
     }));
   };
   const fail = (err: unknown) => {
-    Alert.alert(t('email_list.error', 'Error'), err instanceof Error ? err.message : String(err));
+    const message = err instanceof UnifiedActionError
+      ? err.failures.map((f) => {
+        const account = accountById.get(f.accountId);
+        return `${f.sharedLabel ?? (account?.displayName || account?.email || f.accountId)}: ${f.message}`;
+      }).join('\n')
+      : err instanceof Error ? err.message : String(err);
+    Alert.alert(t('email_list.error', 'Error'), message);
     void load();
   };
 

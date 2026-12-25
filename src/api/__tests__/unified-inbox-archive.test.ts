@@ -32,7 +32,7 @@ vi.mock('../jmap-client', () => ({
   REQUEST_TIMEOUT_MS: 30000,
 }));
 
-import { fetchUnifiedInbox, resetUnifiedCache, unifiedCanArchive, type UnifiedEmail } from '../unified-inbox';
+import { fetchUnifiedInbox, patchUnifiedKeywords, resetUnifiedCache, unifiedCanArchive, type UnifiedEmail } from '../unified-inbox';
 import type { Email } from '../types';
 
 // The live account's registry id: username@host.
@@ -69,6 +69,20 @@ describe('an account of the list that fails to answer', () => {
 
     server.current!.failing.set('team', 'accountNotSupportedByMethod');
     expect((await fetchUnifiedInbox([ACCOUNT], 25, { includeGroup: true })).errors).toEqual({});
+  });
+});
+
+describe('an action on messages of several accounts', () => {
+  it('is done in the others when one fails, and names that one', async () => {
+    const { emails } = await fetchUnifiedInbox([ACCOUNT], 25, { includeGroup: true });
+    // Newest first: the group's message is tried before the own one.
+    expect(emails.map((e) => e.jmapAccountId)).toEqual(['team', 'c']);
+    server.current!.failing.set('team', 'serverUnavailable');
+
+    await expect(patchUnifiedKeywords(emails, { $seen: true })).rejects.toMatchObject({
+      failures: [{ accountId: ACCOUNT, sharedLabel: 'Team' }],
+    });
+    expect(server.current!.accounts.c[0].keywords).toEqual({ $seen: true });
   });
 });
 

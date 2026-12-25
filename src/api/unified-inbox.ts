@@ -641,8 +641,14 @@ async function emailSet(
   if (first) throw new Error(`${first[1]?.type ?? 'error'}${first[1]?.description ? `: ${first[1].description}` : ''}`);
 }
 
-function groupByOwner(emails: UnifiedEmail[]): Map<string, { accountId: string; jmapAccountId: string; emails: UnifiedEmail[] }> {
-  const groups = new Map<string, { accountId: string; jmapAccountId: string; emails: UnifiedEmail[] }>();
+interface OwnerGroup {
+  accountId: string;
+  jmapAccountId: string;
+  emails: UnifiedEmail[];
+}
+
+function groupByOwner(emails: UnifiedEmail[]): Map<string, OwnerGroup> {
+  const groups = new Map<string, OwnerGroup>();
   for (const e of emails) {
     const key = targetKey(e.sourceAccountId, e.jmapAccountId);
     const g = groups.get(key);
@@ -652,6 +658,42 @@ function groupByOwner(emails: UnifiedEmail[]): Map<string, { accountId: string; 
   return groups;
 }
 
+export interface UnifiedActionFailure {
+  /** Registry account id. */
+  accountId: string;
+  /** Name of the group account, when the messages are one's. */
+  sharedLabel?: string;
+  message: string;
+}
+
+/** An action some of the accounts did not take; the others did it. */
+export class UnifiedActionError extends Error {
+  constructor(readonly failures: UnifiedActionFailure[]) {
+    super(failures.map((f) => `${f.sharedLabel ?? f.accountId}: ${f.message}`).join('\n'));
+    this.name = 'UnifiedActionError';
+  }
+}
+
+/** Run `act` for the messages of each owning account, also after one failed. */
+async function forEachOwner(emails: UnifiedEmail[], act: (group: OwnerGroup) => Promise<void>): Promise<void> {
+  const failures: UnifiedActionFailure[] = [];
+  for (const g of groupByOwner(emails).values()) {
+    try {
+      await act(g);
+    } catch (err) {
+      if (err instanceof UnifiedActionError) failures.push(...err.failures);
+      else {
+        failures.push({
+          accountId: g.accountId,
+          sharedLabel: g.emails[0].sharedLabel,
+          message: err instanceof Error ? err.message : String(err),
+        });
+      }
+    }
+  }
+  if (failures.length > 0) throw new UnifiedActionError(failures);
+}
+
 /** Patch keywords (`{ $seen: true, $flagged: null }`) on messages of any account. */
 export async function patchUnifiedKeywords(
   emails: UnifiedEmail[],
@@ -659,11 +701,11 @@ export async function patchUnifiedKeywords(
 ): Promise<void> {
   const pointer: Record<string, unknown> = {};
   for (const [k, v] of Object.entries(patch)) pointer[keywordPointer(k)] = v === false ? null : v;
-  for (const g of groupByOwner(emails).values()) {
+  await forEachOwner(emails, async (g) => {
     const update: Record<string, Record<string, unknown>> = {};
     for (const e of g.emails) update[e.id] = { ...pointer };
     await emailSet(g.accountId, g.jmapAccountId, update);
-  }
+  });
 }
 
 export type UnifiedMoveTarget = 'archive' | 'trash' | 'junk' | 'inbox';
@@ -671,14 +713,14 @@ export type UnifiedMoveTarget = 'archive' | 'trash' | 'junk' | 'inbox';
 /**
  * Move messages into the role folder of their *own* account (archive into
  * the owner's Archive, …). Spam/not-spam also flip `$junk`/`$notjunk` (#850).
- * Throws when an owning account lacks the target folder.
+ * Fails for an owning account that lacks the target folder.
  */
 export async function moveUnifiedEmails(
   emails: UnifiedEmail[],
   target: UnifiedMoveTarget,
   opts: { markRead?: boolean; from?: UnifiedRole } = {},
 ): Promise<void> {
-  for (const g of groupByOwner(emails).values()) {
+  await forEachOwner(emails, async (g) => {
     const entry = await entryFor(g.accountId);
     const mailboxes = await mailboxesFor(entry, g.jmapAccountId);
     const dest = findByRole(mailboxes, target);
@@ -702,7 +744,7 @@ export async function moveUnifiedEmails(
       update[e.id] = patch;
     }
     await emailSet(g.accountId, g.jmapAccountId, update);
-  }
+  });
 }
 
 /**
@@ -722,7 +764,7 @@ export async function deleteUnifiedEmails(
   let destroyed = 0;
   let trashed = 0;
   let left = 0;
-  for (const g of groupByOwner(emails).values()) {
+  await forEachOwner(emails, async (g) => {
     const entry = await entryFor(g.accountId);
     const mailboxes = await mailboxesFor(entry, g.jmapAccountId);
     const trash = findByRole(mailboxes, 'trash');
@@ -757,7 +799,7 @@ export async function deleteUnifiedEmails(
       await moveUnifiedEmails(toTrash, 'trash', { markRead: opts.markRead });
       trashed += toTrash.length;
     }
-  }
+  });
   return { destroyed, trashed, left };
 }
 
