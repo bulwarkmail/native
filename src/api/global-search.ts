@@ -19,6 +19,7 @@ import { accountSupports } from '../lib/account-capability';
 import { contactFromWire } from '../lib/contact-wire';
 import { getContactDisplayName, getContactPrimaryEmail } from '../lib/contact-utils';
 import { textFilter } from '../lib/search-utils';
+import { subjectLine } from '../lib/single-line';
 import { snippetFilterFor, snippetHighlight, type SearchSnippetResult } from '../lib/search-snippet';
 import { matchesTerms, type ParsedQuery } from '../lib/global-search/query-parser';
 import {
@@ -196,7 +197,7 @@ function mailHit(
 ): MailHit {
   return {
     kind: 'mail', serverUrl: account.serverUrl, localAccountId: account.localAccountId, jmapAccountId, shared,
-    id: email.id, accountLabel: account.label, title: email.subject ?? '', subtitle: folder,
+    id: email.id, accountLabel: account.label, title: subjectLine(email.subject), subtitle: folder,
     date: email.receivedAt ?? null, source, email, snippet: email.searchSnippet ?? null,
   };
 }

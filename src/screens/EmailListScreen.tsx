@@ -78,7 +78,7 @@ import { getContactDisplayName } from '../lib/contact-utils';
 import { listAddressLabel, rowShowsRecipient } from '../lib/list-sender';
 import { useOwnDomainAddress } from '../lib/use-own-domain-address';
 import { formatListDate } from '../lib/date-format';
-import { singleLine } from '../lib/single-line';
+import { singleLine, subjectLine } from '../lib/single-line';
 import { cleanPreview } from '../lib/preview-text';
 import { SearchSnippetText } from '../components/email/SearchSnippetText';
 import {
@@ -314,7 +314,7 @@ const EmailRow = React.memo(function EmailRow({
           accessibilityState={{ checked: selected }}
           accessibilityLabel={tr('email_list.batch_actions.select_row', 'Select {sender}: {subject}', {
             sender: senderName,
-            subject: singleLine(item.subject) || tr('email_viewer.no_subject', '(No Subject)'),
+            subject: subjectLine(item.subject) || tr('email_viewer.no_subject', '(No Subject)'),
           })}
           testID="email-row-avatar"
         >
@@ -343,7 +343,7 @@ const EmailRow = React.memo(function EmailRow({
           accessibilityState={{ checked: selected }}
           accessibilityLabel={tr('email_list.batch_actions.select_row', 'Select {sender}: {subject}', {
             sender: senderName,
-            subject: singleLine(item.subject) || tr('email_viewer.no_subject', '(No Subject)'),
+            subject: subjectLine(item.subject) || tr('email_viewer.no_subject', '(No Subject)'),
           })}
           testID="email-row-select-gutter"
         />
@@ -389,7 +389,7 @@ const EmailRow = React.memo(function EmailRow({
           <Text style={[styles.emailSubject, dyn.body, unread && styles.textBold]} numberOfLines={1}>
             {item.searchSnippet?.subject
               ? <SearchSnippetText snippet={item.searchSnippet.subject} />
-              : singleLine(item.subject) || tr('email_viewer.no_subject', '(No Subject)')}
+              : subjectLine(item.subject) || tr('email_viewer.no_subject', '(No Subject)')}
           </Text>
           {tags.slice(0, 3).map((tag) => (
             <View key={tag.id} style={[styles.tagPill, { backgroundColor: tag.bg }]}>

@@ -31,6 +31,7 @@ import {
 } from '../../lib/sieve/quick-rules';
 import type { FilterRule } from '../../lib/sieve/types';
 import { generateUUID } from '../../lib/uuid';
+import { shownName } from '../../lib/bidi';
 import { useAccountStore } from '../../stores/account-store';
 import { useFilterStore } from '../../stores/filter-store';
 import { FALLBACK_KEYWORD_COLOR, useKeywordsStore } from '../../stores/keywords-store';
@@ -123,7 +124,7 @@ export function QuickRuleSheet({ visible, email, mailboxes, sourceMailboxId = nu
 
   const [sender] = subject.senders;
   const senderLabel = subject.senders.length === 1
-    ? (sender.name || sender.email)
+    ? (shownName(sender) || sender.email)
     : t('context_menu.rules.senders_count', '{count, plural, one {# sender} other {# senders}}', { count: subject.senders.length });
 
   const finish = () => {

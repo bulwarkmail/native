@@ -26,9 +26,9 @@ describe('IDN addresses in the composer and reader', () => {
   it('formats the sender address in the reader through useOwnDomainAddress', () => {
     const header = read('components/email/MessageHeader.tsx');
     expect(header).toMatch(/const fromEmail = from\?\.email \? formatAddress\(from\.email\) : '';/);
-    expect(header).toMatch(/\{from\?\.name \|\| fromEmail \|\| t\('email_viewer\.unknown_sender'/);
+    expect(header).toMatch(/\{fromName \|\| fromEmail \|\| t\('email_viewer\.unknown_sender'/);
     expect(header).not.toMatch(/\{from\.email\}<\/Text>/);
     const card = read('components/email/ThreadMessageCard.tsx');
-    expect(card).toMatch(/\{from\?\.name \|\| \(from\?\.email && formatAddress\(from\.email\)\) \|\|/);
+    expect(card).toMatch(/\{shownName\(from\) \|\| \(from\?\.email && formatAddress\(from\.email\)\) \|\|/);
   });
 });

@@ -1,3 +1,5 @@
+import { shownName } from './bidi';
+
 /**
  * How a mail list row names an address: its display name, else the address
  * itself, formatted by the caller (useOwnDomainAddress: the user's own IDN
@@ -9,7 +11,7 @@ export function listAddressLabel(
   formatAddress: (address: string) => string,
   unknown: string,
 ): string {
-  return address?.name || (address?.email ? formatAddress(address.email) : '') || unknown;
+  return shownName(address) || (address?.email ? formatAddress(address.email) : '') || unknown;
 }
 
 /**

@@ -80,7 +80,8 @@ import { deletePolicyFor, destroysOnDelete, partitionDelete } from '../lib/delet
 import { listFolder, rowMessages } from '../lib/conversation-row';
 import { replyComposeParams } from '../lib/reply-compose';
 import { heldReplyDraftContext, prepareReplyDrafts, resumableReplyDraftIds } from '../lib/reply-draft-resume';
-import { singleLine } from '../lib/single-line';
+import { singleLine, subjectLine } from '../lib/single-line';
+import { shownName } from '../lib/bidi';
 import { buildForwardAsAttachmentPayload } from '../lib/forward-as-attachment';
 import { replyActionToHandBack, useReplyAction } from '../lib/reply-action';
 import { PAGER_SETTLE_MS, pageAfterScroll, pagerWindow, viewerInstance, viewerPages, type ViewerInstance } from '../lib/viewer-pages';
@@ -1227,8 +1228,9 @@ function EmailViewer({ route, navigation, embedded = false, onActiveChange }: Pr
 
       {error && !email ? (() => {
         const activeRow = emails.find((e) => e.id === activeEmailId);
-        const cachedSubject = activeRow?.subject || route.params.subject;
+        const cachedSubject = subjectLine(activeRow?.subject || route.params.subject);
         const cachedSender = activeRow?.from?.[0];
+        const cachedName = shownName(cachedSender);
         const cachedPreview = activeRow?.preview ? cleanPreview(activeRow.preview) : '';
         return (
           <View style={styles.pagerViewport}>
@@ -1243,9 +1245,9 @@ function EmailViewer({ route, navigation, embedded = false, onActiveChange }: Pr
                     <SenderAvatar name={cachedSender.name} email={cachedSender.email} size={36} />
                     <View style={{ flex: 1, minWidth: 0 }}>
                       <Text style={styles.errorSenderName} numberOfLines={1}>
-                        {cachedSender.name || cachedSender.email}
+                        {cachedName || cachedSender.email}
                       </Text>
-                      {cachedSender.name && cachedSender.email ? (
+                      {cachedName && cachedSender.email ? (
                         <Text style={styles.errorSenderEmail} numberOfLines={1}>
                           {cachedSender.email}
                         </Text>
@@ -1734,7 +1736,7 @@ function EmailPane({
     return <EmailPaneSkeleton styles={styles} />;
   }
 
-  const subject = singleLine(protectedSubject ?? shown.subject) || t('email_viewer.no_subject', '(No Subject)');
+  const subject = subjectLine(protectedSubject ?? shown.subject) || t('email_viewer.no_subject', '(No Subject)');
   const conversation = threading && threadId && threadIds && threadIds.length > 1
     ? threadIds.map((mid) => memberOf(threadId, mid)).filter((m): m is Email => !!m)
     : null;
@@ -1777,7 +1779,7 @@ function EmailPane({
 
   const canQuickReply = quickReplyEnabled && !!newest && newestLoaded && !newest.keywords?.$draft && !!newest.from?.[0]?.email;
   const hideMessagesForDock = canQuickReply && replyDocked && !showDockedMessage;
-  const replySenderName = newest?.from?.[0]?.name || newest?.from?.[0]?.email || '';
+  const replySenderName = shownName(newest?.from?.[0]) || newest?.from?.[0]?.email || '';
   const replyExcerpt = singleLine(cleanPreview(newest?.preview)) || subject;
   const replyDate = newest?.receivedAt
     ? formatListDate(newest.receivedAt, { dateFormat, dateLocale, timeFormat, locale, t })

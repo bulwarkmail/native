@@ -12,6 +12,8 @@ import { normalizeRecurrenceProperties, normalizeTaskProgress } from '../api/cal
 import { realAttachments } from '../lib/list-attachments';
 import { findArchiveMailbox, findJunkMailbox, findTrashMailbox } from '../lib/mailbox-tree';
 import { generateEmailAvatarColor, getEmailInitials } from '../lib/avatar-utils';
+import { shownName } from '../lib/bidi';
+import { subjectLine } from '../lib/single-line';
 import { normalizeHex } from './theme';
 import type { AttachmentGroup, FolderCount, MailItem, Person, QuotaState, VacationState } from './snapshot';
 
@@ -47,17 +49,17 @@ export function toMailItem(
   opts?: { jmapAccountId?: string; threadSize?: number },
 ): MailItem {
   const from = email.from?.[0];
-  const name = from?.name?.trim() || from?.email || '';
+  const name = shownName(from);
   return {
     id: email.id,
     threadId: email.threadId,
     accountId: registryAccountId,
     ...(opts?.jmapAccountId ? { jmapAccountId: opts.jmapAccountId } : {}),
-    fromName: name,
+    fromName: name || from?.email || '',
     fromEmail: from?.email ?? '',
-    initials: getEmailInitials(from?.name ?? '', from?.email) || '?',
-    color: normalizeHex(generateEmailAvatarColor(from?.name ?? '', from?.email)),
-    subject: email.subject ?? '',
+    initials: getEmailInitials(name, from?.email) || '?',
+    color: normalizeHex(generateEmailAvatarColor(name, from?.email)),
+    subject: subjectLine(email.subject),
     preview: (email.preview ?? '').replace(/\s+/g, ' ').trim(),
     receivedAt: Date.parse(email.receivedAt) || 0,
     unread: !email.keywords?.$seen,
@@ -93,9 +95,9 @@ export function rankPeople(emails: Email[], selfEmails: string[], limit = 4): Pe
     const address = from?.email?.toLowerCase();
     if (!address || self.has(address) || /(^|[.+-])(no-?reply|notifications?|mailer-daemon)@/.test(address)) continue;
     const entry = byEmail.get(address) ?? {
-      name: from?.name?.trim() || address,
+      name: shownName(from) || address,
       email: address,
-      initials: getEmailInitials(from?.name ?? '', address) || '?',
+      initials: getEmailInitials(shownName(from), address) || '?',
       color: normalizeHex(generateEmailAvatarColor(from?.name ?? '', address)),
       unread: 0,
       lastAt: 0,
@@ -225,7 +227,7 @@ export async function fetchMailSection(
       emailId: e.id,
       threadId: e.threadId,
       accountId: registryAccountId,
-      fromName: e.from?.[0]?.name || e.from?.[0]?.email || '',
+      fromName: shownName(e.from?.[0]) || e.from?.[0]?.email || '',
       receivedAt: Date.parse(e.receivedAt) || 0,
       files: realAttachments(e.attachments as Attachment[] | undefined)
         .map((a) => ({ name: a.name ?? '', type: a.type || 'application/octet-stream' })),

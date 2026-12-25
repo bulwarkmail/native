@@ -6,6 +6,14 @@
  */
 const BIDI_CONTROLS = /[\u200E\u200F\u202A-\u202E\u2066-\u2069]/g;
 
+/**
+ * The display name of an address as shown, without those characters. Empty
+ * when nothing is left.
+ */
+export function shownName(address: { name?: string | null } | null | undefined): string {
+  return stripBidiControls(address?.name ?? '').trim();
+}
+
 /** `text` without directional formatting characters, for display. */
 export function stripBidiControls(text: string): string {
   return text.replace(BIDI_CONTROLS, '');

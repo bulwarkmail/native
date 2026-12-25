@@ -27,6 +27,7 @@ import { resolveEmailTags } from '../../lib/thread-utils';
 import { findVerificationCode, verificationCodeBodyText } from '../../lib/verification-code';
 import { VerificationCodeChip } from './VerificationCodeChip';
 import { useOwnDomainAddress } from '../../lib/use-own-domain-address';
+import { shownName } from '../../lib/bidi';
 import { brandIndicatorDomain } from '../../lib/avatar-bimi';
 import { useInternalMailDomains } from '../../lib/avatar-internal-domains';
 import { ExternalSenderChip } from './ExternalSenderChip';
@@ -45,7 +46,13 @@ interface Props {
 }
 
 function addressLabel(a: EmailAddress): string {
-  return a.name || a.email;
+  return shownName(a) || a.email;
+}
+
+/** The address with its name in front, as the details list it. */
+function fullAddress(a: EmailAddress): string {
+  const name = shownName(a);
+  return name ? `${name} <${a.email}>` : a.email;
 }
 
 function AddressList({
@@ -123,6 +130,7 @@ export function MessageHeader({ email, identities, headerInfo, onToggleStar, onA
   // An address on one of the user's own IDN domains reads as written (#1100).
   const formatAddress = useOwnDomainAddress();
   const fromEmail = from?.email ? formatAddress(from.email) : '';
+  const fromName = shownName(from);
   const starred = !!email.keywords?.$flagged;
   const displayDate = emailDisplayDate(email);
   const spoofed = isAuthenticationSpoofed(info.auth);
@@ -191,7 +199,7 @@ export function MessageHeader({ email, identities, headerInfo, onToggleStar, onA
           onPress={from ? () => onAddressPress(from) : undefined}
           hitSlop={4}
           accessibilityRole="button"
-          accessibilityLabel={from?.name || fromEmail || t('email_viewer.unknown_sender', 'Unknown')}
+          accessibilityLabel={fromName || fromEmail || t('email_viewer.unknown_sender', 'Unknown')}
         >
           <SenderAvatar
             name={from?.name}
@@ -204,9 +212,9 @@ export function MessageHeader({ email, identities, headerInfo, onToggleStar, onA
         <View style={styles.info}>
           <Pressable onPress={from ? () => onAddressPress(from) : undefined}>
             <Text style={styles.name} numberOfLines={1}>
-              {from?.name || fromEmail || t('email_viewer.unknown_sender', 'Unknown')}
+              {fromName || fromEmail || t('email_viewer.unknown_sender', 'Unknown')}
             </Text>
-            {from?.name && fromEmail ? (
+            {fromName && fromEmail ? (
               <Text style={styles.email} numberOfLines={1}>{fromEmail}</Text>
             ) : null}
           </Pressable>
@@ -317,10 +325,10 @@ export function MessageHeader({ email, identities, headerInfo, onToggleStar, onA
       {showDetails && (
         <View style={styles.details}>
           <Text style={styles.detailsSection}>{t('email_viewer.details.recipients_routing', 'Recipients & routing')}</Text>
-          <DetailRow label={t('email_viewer.from', 'From')} value={from ? `${from.name ? `${from.name} ` : ''}<${from.email}>` : undefined} styles={styles} />
-          <DetailRow label={t('email_viewer.to', 'To')} value={email.to?.map((a) => a.name ? `${a.name} <${a.email}>` : a.email).join(', ')} styles={styles} />
-          <DetailRow label={t('email_viewer.cc', 'CC')} value={email.cc?.map((a) => a.name ? `${a.name} <${a.email}>` : a.email).join(', ')} styles={styles} />
-          <DetailRow label={t('email_viewer.bcc', 'BCC')} value={email.bcc?.map((a) => a.name ? `${a.name} <${a.email}>` : a.email).join(', ')} styles={styles} />
+          <DetailRow label={t('email_viewer.from', 'From')} value={from ? `${fromName ? `${fromName} ` : ''}<${from.email}>` : undefined} styles={styles} />
+          <DetailRow label={t('email_viewer.to', 'To')} value={email.to?.map(fullAddress).join(', ')} styles={styles} />
+          <DetailRow label={t('email_viewer.cc', 'CC')} value={email.cc?.map(fullAddress).join(', ')} styles={styles} />
+          <DetailRow label={t('email_viewer.bcc', 'BCC')} value={email.bcc?.map(fullAddress).join(', ')} styles={styles} />
           <DetailRow label={t('email_viewer.details.sent', 'Sent')} value={formatFullDateTime(email.sentAt, timeFormat, locale)} styles={styles} />
           <DetailRow
             label={t('email_viewer.details.received', 'Received')}

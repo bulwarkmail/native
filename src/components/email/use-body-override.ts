@@ -6,6 +6,7 @@ import { fetchBlobBytes, bytesToBase64 } from '../../lib/email-export';
 import { isRfc822Attachment, isTnefAttachment } from '../../lib/attachment-display';
 import { parseTnef } from '../../lib/tnef';
 import { sniffImageMime } from '../../lib/email-html';
+import { shownName } from '../../lib/bidi';
 import { installWindows1252Decoder } from '../../lib/single-byte-text-decoder';
 
 /** A part extracted client-side (TNEF / embedded message) - bytes, not a blob. */
@@ -70,9 +71,10 @@ export interface EmlPreview {
 export async function emlPreviewFromBytes(bytes: Uint8Array): Promise<EmlPreview> {
   const parsed = await parseMessage(bytes);
   const { html, text, attachments } = unwrapParsed(parsed);
+  const fromName = shownName(parsed.from);
   const from = parsed.from && 'address' in parsed.from
-    ? `${parsed.from.name ? `${parsed.from.name} ` : ''}<${parsed.from.address}>`
-    : parsed.from?.name;
+    ? `${fromName ? `${fromName} ` : ''}<${parsed.from.address}>`
+    : fromName;
   return { subject: parsed.subject, from, date: parsed.date, html, text, attachments };
 }
 
