@@ -25,6 +25,8 @@ const MAILBOXES = [
   { id: 'grp:support', role: null, isShared: true, accountId: 'grp' },
 ];
 
+const OWN = ['me@example.org'];
+
 beforeEach(() => {
   storage.clear();
   resetTrashOriginsForTests();
@@ -33,30 +35,42 @@ beforeEach(() => {
 describe('Restore from Trash', () => {
   it('puts a message back in the folder it left for Trash', () => {
     rememberTrashOrigins(['e1'], 'work', 'trash');
-    expect(restoreTarget('e1', 'trash', MAILBOXES)).toBe('work');
+    expect(restoreTarget({ id: 'e1' }, 'trash', MAILBOXES, OWN)).toBe('work');
   });
 
   it('falls back to the Inbox of the account without a note, or when the folder is gone or takes no mail', () => {
-    expect(restoreTarget('e9', 'trash', MAILBOXES)).toBe('inbox');
+    expect(restoreTarget({ id: 'e9' }, 'trash', MAILBOXES, OWN)).toBe('inbox');
     rememberTrashOrigins(['e2'], 'gone', 'trash');
-    expect(restoreTarget('e2', 'trash', MAILBOXES)).toBe('inbox');
+    expect(restoreTarget({ id: 'e2' }, 'trash', MAILBOXES, OWN)).toBe('inbox');
     rememberTrashOrigins(['e3'], 'readonly', 'trash');
-    expect(restoreTarget('e3', 'trash', MAILBOXES)).toBe('inbox');
+    expect(restoreTarget({ id: 'e3' }, 'trash', MAILBOXES, OWN)).toBe('inbox');
     // A group account's Trash goes back to the group's Inbox.
-    expect(restoreTarget('e9', 'grp:trash', MAILBOXES)).toBe('grp:inbox');
+    expect(restoreTarget({ id: 'e9' }, 'grp:trash', MAILBOXES, OWN)).toBe('grp:inbox');
+  });
+
+  it('puts drafts back in Drafts and sent messages in Sent when nothing was noted', () => {
+    const withRoles = [...MAILBOXES, { id: 'drafts', role: 'drafts' }, { id: 'sent', role: 'sent' }];
+    const draft = { id: 'd', keywords: { $draft: true }, from: [{ email: 'me@example.org' }] };
+    const sent = { id: 's', keywords: {}, from: [{ email: 'Me@example.org' }] };
+    expect(restoreTarget(draft, 'trash', withRoles, OWN)).toBe('drafts');
+    expect(restoreTarget(sent, 'trash', withRoles, OWN)).toBe('sent');
+    expect(restoreTarget({ ...sent, from: [{ email: 'you@example.org' }] }, 'trash', withRoles, OWN)).toBe('inbox');
+    expect(restoreTargetForAll([draft, sent], 'trash', withRoles, OWN)).toBe('inbox');
+    // The group has no Drafts of its own.
+    expect(restoreTarget(draft, 'grp:trash', withRoles, OWN)).toBe('grp:inbox');
   });
 
   it('keeps the notes of each account apart, as ids repeat across accounts', () => {
     rememberTrashOrigins(['e1'], 'grp:support', 'grp:trash');
-    expect(restoreTarget('e1', 'grp:trash', MAILBOXES)).toBe('grp:support');
-    expect(restoreTarget('e1', 'trash', MAILBOXES)).toBe('inbox');
+    expect(restoreTarget({ id: 'e1' }, 'grp:trash', MAILBOXES, OWN)).toBe('grp:support');
+    expect(restoreTarget({ id: 'e1' }, 'trash', MAILBOXES, OWN)).toBe('inbox');
   });
 
   it('sends a selection to one folder: where all came from, or the Inbox when they differ', () => {
     rememberTrashOrigins(['a', 'b'], 'work', 'trash');
-    expect(restoreTargetForAll(['a', 'b'], 'trash', MAILBOXES)).toBe('work');
-    expect(restoreTargetForAll(['a', 'x'], 'trash', MAILBOXES)).toBe('inbox');
-    expect(restoreTargetForAll([], 'trash', MAILBOXES)).toBeUndefined();
+    expect(restoreTargetForAll([{ id: 'a' }, { id: 'b' }], 'trash', MAILBOXES, OWN)).toBe('work');
+    expect(restoreTargetForAll([{ id: 'a' }, { id: 'x' }], 'trash', MAILBOXES, OWN)).toBe('inbox');
+    expect(restoreTargetForAll([], 'trash', MAILBOXES, OWN)).toBeUndefined();
   });
 
   it('keeps the notes over a restart', async () => {
@@ -64,7 +78,7 @@ describe('Restore from Trash', () => {
     await new Promise((r) => setTimeout(r, 0));
     resetTrashOriginsForTests();
     await loadTrashOrigins();
-    expect(restoreTarget('e1', 'trash', MAILBOXES)).toBe('work');
+    expect(restoreTarget({ id: 'e1' }, 'trash', MAILBOXES, OWN)).toBe('work');
   });
 
   it('keeps what an earlier run noted when the first note of a cold start is saved', async () => {
@@ -72,8 +86,8 @@ describe('Restore from Trash', () => {
     await rememberTrashOrigins(['e1'], 'work', 'trash');
     resetTrashOriginsForTests();
     await loadTrashOrigins();
-    expect(restoreTarget('old', 'trash', MAILBOXES)).toBe('work');
-    expect(restoreTarget('e1', 'trash', MAILBOXES)).toBe('work');
+    expect(restoreTarget({ id: 'old' }, 'trash', MAILBOXES, OWN)).toBe('work');
+    expect(restoreTarget({ id: 'e1' }, 'trash', MAILBOXES, OWN)).toBe('work');
   });
 
   it('is noted on delete and offered in the Trash selection bar and the reader', () => {
@@ -82,7 +96,7 @@ describe('Restore from Trash', () => {
     expect(store).toMatch(/rememberTrashOrigins\(\[emailId\], currentMailboxId, trashMailboxId\);/);
     expect(store).toMatch(/rememberTrashOrigins\(trashed\.map\(\(e\) => e\.id\), currentMailboxId, trashMailboxId\);/);
     const list = read('screens/EmailListScreen.tsx');
-    expect(list).toMatch(/restoreTargetForAll\(selectedEmails\.map\(\(e\) => e\.id\), currentMailboxId, mailboxes\)/);
+    expect(list).toMatch(/restoreTargetForAll\(selectedEmails, currentMailboxId, mailboxes, /);
     expect(list).toMatch(/onPress: \(\) => handleBatchMovePick\(restoreTo\),/);
     // Read and unread selected: both actions.
     expect(list).toMatch(/\.\.\.\(selectionMixedRead \? \[\{\r?\n\s*key: 'unread' as const,/);

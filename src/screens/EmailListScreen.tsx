@@ -669,6 +669,7 @@ export default function EmailListScreen({
   const swipeRightAction = swipeActionShown(useSettingsStore((s) => s.swipeRightAction), archiveEnabled);
   const swipeMode = useSettingsStore((s) => s.swipeMode);
   const showPreview = useSettingsStore((s) => s.showPreview);
+  const identities = useSettingsStore((s) => s.identities);
   // Off: no chips and no loading of the rows' parts (webmail #1604).
   const showAttachmentChips = useSettingsStore((s) => s.showAttachmentChips);
   const disableThreading = useSettingsStore((s) => s.disableThreading);
@@ -1719,7 +1720,7 @@ export default function EmailListScreen({
   // list column goes into a "More" menu, the least used first.
   type SelectionAction = 'restore' | 'star' | 'read' | 'unread' | 'tag' | 'move' | 'spam' | 'archive' | 'delete';
   const restoreTo = currentRole === 'trash' && currentMailboxId && selectedEmails.length > 0
-    ? restoreTargetForAll(selectedEmails.map((e) => e.id), currentMailboxId, mailboxes)
+    ? restoreTargetForAll(selectedEmails, currentMailboxId, mailboxes, identities.map((i) => i.email))
     : undefined;
   const selectionActions: Array<{ key: SelectionAction; label: string; icon: React.ReactNode; onPress: () => void }> = [
     ...(restoreTo ? [{

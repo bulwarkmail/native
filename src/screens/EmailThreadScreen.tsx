@@ -574,9 +574,12 @@ function EmailViewer({ route, navigation, embedded = false, onActiveChange }: Pr
     [scopedMailboxes, email, currentMailboxId],
   );
   const isInTrash = !!(trashMailbox && sourceMailbox?.id === trashMailbox.id);
-  // Restore: back where this device saw it come from, else the Inbox (webmail e8d8486b8).
+  // Restore: back where this device saw it come from, else Drafts, Sent or
+  // the Inbox by what it is (webmail e8d8486b8, 10d6bb0c2).
   React.useEffect(() => { void loadTrashOrigins(); }, []);
-  const restoreTo = isInTrash && email && trashMailbox ? restoreTarget(email.id, trashMailbox.id, scopedMailboxes) : undefined;
+  const restoreTo = isInTrash && email && trashMailbox
+    ? restoreTarget(email, trashMailbox.id, scopedMailboxes, identities.map((i) => i.email))
+    : undefined;
   // Without an Archive folder the store makes one (webmail #1176).
   const canArchive = archiveEnabled && (!archiveMailbox || sourceMailbox?.id !== archiveMailbox.id);
   // Not spam files back into the Inbox, so it needs one.
