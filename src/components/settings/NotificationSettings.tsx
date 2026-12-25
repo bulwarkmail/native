@@ -137,6 +137,15 @@ export function NotificationSettings() {
   const inboxOnlyAvailable = supported && !!client && serverSupportsEmailPush();
   const upSupported = isUnifiedPushSupported();
   const [relayUrl, setRelayUrl] = useState(DEFAULT_RELAY_BASE_URL);
+  // The address last put into the field by the app: while the field holds
+  // anything else, someone is typing a new one, and a re-read leaves it.
+  const loadedRelayUrl = React.useRef(DEFAULT_RELAY_BASE_URL);
+  const relayUrlNow = React.useRef(relayUrl);
+  relayUrlNow.current = relayUrl;
+  const showRelayUrl = (url: string) => {
+    loadedRelayUrl.current = url;
+    setRelayUrl(url);
+  };
   const [transport, setTransport] = useState<PushTransport>('fcm');
   const [distributors, setDistributors] = useState<string[]>([]);
   const [savedDistributor, setSavedDistributor] = useState<string | null>(null);
@@ -186,7 +195,7 @@ export function NotificationSettings() {
       // An enable or disable that started meanwhile has the final word.
       if (!shouldRecheckPushState(pushStatusKind.current)) return;
       if (cancelled) return;
-      if (stored) setRelayUrl(stored);
+      if (stored && relayUrlNow.current === loadedRelayUrl.current) showRelayUrl(stored);
       setPushEnabled(enabled);
       setPushStatus(enabled ? { kind: 'enabled' } : { kind: 'idle' });
       const storedTransport = await getStoredPushTransport();
@@ -297,7 +306,7 @@ export function NotificationSettings() {
       accountLabel: username ?? undefined,
       forceRecreate,
     });
-    setRelayUrl(outcome.relayBaseUrl);
+    showRelayUrl(outcome.relayBaseUrl);
     if (settledForOther(activeAccountId)) return;
     setPushEnabled(outcome.enabled);
     setPushStatus(outcome.error
@@ -355,7 +364,7 @@ export function NotificationSettings() {
       const remaining = await readPushAccountIds();
       if (remaining.length === 0) {
         await setStoredRelayBaseUrl(null);
-        setRelayUrl(DEFAULT_RELAY_BASE_URL);
+        showRelayUrl(DEFAULT_RELAY_BASE_URL);
       }
       if (settledForOther(activeAccountId)) return;
       setPushEnabled(false);
