@@ -19,6 +19,7 @@ import java.security.Principal
 import java.security.PrivateKey
 import java.security.cert.X509Certificate
 import javax.net.ssl.HttpsURLConnection
+import javax.net.ssl.KeyManager
 import javax.net.ssl.SSLContext
 import javax.net.ssl.SSLEngine
 import javax.net.ssl.SSLSocketFactory
@@ -33,12 +34,13 @@ import kotlin.concurrent.thread
  * mobile app can authenticate to a reverse proxy that asks for mTLS.
  *
  * Two surfaces:
- *   1. `pickAlias` / `getAlias` / `clearAlias` — UI flow that lets the user
- *      pick a cert installed in Android's system credential store. The
- *      selected alias is persisted in SharedPreferences so the choice
- *      survives app restarts.
+ *   1. `pickAlias` / `getSelection` / `clearAlias` — UI flow that lets the
+ *      user pick a cert installed in Android's system credential store. The
+ *      selected alias is persisted in SharedPreferences, together with the
+ *      server it was picked for, so the choice survives app restarts.
  *   2. `fetchSecure` — a fetch shim built on `HttpsURLConnection` that
- *      injects the picked cert into the TLS handshake. JS-side `fetch`
+ *      injects the picked cert into the TLS handshake with that server, and
+ *      with no other (HostBoundSslSocketFactory). JS-side `fetch`
  *      can't present a client cert because RN's bundled OkHttp client
  *      doesn't expose its KeyManager hook to userland; this method is
  *      the workaround.
@@ -49,33 +51,43 @@ class BulwarkClientCertModule(reactContext: ReactApplicationContext)
     private val prefs: SharedPreferences =
         reactContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 
-    @Volatile private var cachedAlias: String? = prefs.getString(PREF_ALIAS, null)
-    @Volatile private var cachedFactory: SSLSocketFactory? = null
-    @Volatile private var cachedFactoryForAlias: String? = null
+    @Volatile private var selected: ClientCertificate? = storedCertificate(reactContext)
+    @Volatile private var cachedFactory: Pair<ClientCertificate, SSLSocketFactory>? = null
 
     override fun getName(): String = MODULE_NAME
 
     // ── alias management ────────────────────────────────────────
 
+    /** Resolves with `{alias, host}`, or `null` when no certificate is picked. */
     @ReactMethod
-    fun getAlias(promise: Promise) {
-        promise.resolve(cachedAlias)
+    fun getSelection(promise: Promise) {
+        promise.resolve(selected?.let {
+            Arguments.createMap().apply {
+                putString("alias", it.alias)
+                putString("host", it.host)
+            }
+        })
     }
 
     @ReactMethod
     fun clearAlias(promise: Promise) {
-        prefs.edit().remove(PREF_ALIAS).apply()
-        cachedAlias = null
-        invalidateFactory()
+        prefs.edit().remove(PREF_ALIAS).remove(PREF_HOST).apply()
+        selected = null
+        cachedFactory = null
         promise.resolve(null)
     }
 
     /**
-     * Show the system "Choose a certificate" picker. Resolves with the
-     * selected alias, or `null` when the user dismisses the picker.
+     * Show the system "Choose a certificate" picker for the server [host],
+     * the only one that gets the certificate. Resolves with the selected
+     * alias, or `null` when the user dismisses the picker.
      */
     @ReactMethod
     fun pickAlias(host: String?, promise: Promise) {
+        if (host.isNullOrBlank()) {
+            promise.reject("no_host", "No server to pick a certificate for")
+            return
+        }
         // ReactContextBaseJavaModule no longer exposes a Kotlin synthetic
         // `currentActivity` property in RN 0.80+ (compiles as an unresolved
         // reference). The explicit Java-style getter on the application
@@ -91,9 +103,9 @@ class BulwarkClientCertModule(reactContext: ReactApplicationContext)
                 promise.resolve(null)
                 return@KeyChainAliasCallback
             }
-            prefs.edit().putString(PREF_ALIAS, alias).apply()
-            cachedAlias = alias
-            invalidateFactory()
+            prefs.edit().putString(PREF_ALIAS, alias).putString(PREF_HOST, host).apply()
+            selected = ClientCertificate(alias, host)
+            cachedFactory = null
             promise.resolve(alias)
         }
         try {
@@ -104,7 +116,7 @@ class BulwarkClientCertModule(reactContext: ReactApplicationContext)
                 /* issuers */ null,
                 /* host */ host,
                 /* port */ -1,
-                /* alias */ cachedAlias,
+                /* alias */ selected?.alias,
             )
         } catch (e: Exception) {
             promise.reject("pick_failed", e.message, e)
@@ -115,7 +127,7 @@ class BulwarkClientCertModule(reactContext: ReactApplicationContext)
 
     /**
      * Perform an HTTP request that presents the persisted client cert (if
-     * any) during the TLS handshake.
+     * any) during the TLS handshake with the server it was picked for.
      *
      * @param request {url, method, headers: {k:v}, bodyBase64: string|null, timeoutMs: number}
      *
@@ -149,8 +161,9 @@ class BulwarkClientCertModule(reactContext: ReactApplicationContext)
                         setFixedLengthStreamingMode(bodyBytes.size)
                     }
                 }
-                if (conn is HttpsURLConnection && cachedAlias != null) {
-                    conn.sslSocketFactory = buildOrReuseSocketFactory()
+                val certificate = selected
+                if (conn is HttpsURLConnection && certificate != null) {
+                    conn.sslSocketFactory = buildOrReuseSocketFactory(certificate)
                 }
                 headersMap?.let { h ->
                     val it = h.keySetIterator()
@@ -203,19 +216,10 @@ class BulwarkClientCertModule(reactContext: ReactApplicationContext)
 
     // ── internals ───────────────────────────────────────────────
 
-    private fun invalidateFactory() {
-        cachedFactory = null
-        cachedFactoryForAlias = null
-    }
-
-    private fun buildOrReuseSocketFactory(): SSLSocketFactory {
-        val alias = cachedAlias ?: throw IllegalStateException("No client-cert alias selected")
-        val existing = cachedFactory
-        if (existing != null && cachedFactoryForAlias == alias) return existing
-
-        val factory = sslFor(reactApplicationContext, alias).first
-        cachedFactory = factory
-        cachedFactoryForAlias = alias
+    private fun buildOrReuseSocketFactory(certificate: ClientCertificate): SSLSocketFactory {
+        cachedFactory?.let { if (it.first == certificate) return it.second }
+        val factory = sslFor(reactApplicationContext, certificate).first
+        cachedFactory = certificate to factory
         return factory
     }
 
@@ -275,21 +279,34 @@ class BulwarkClientCertModule(reactContext: ReactApplicationContext)
         const val MODULE_NAME = "BulwarkClientCert"
         private const val PREFS_NAME = "bulwark_client_cert"
         private const val PREF_ALIAS = "alias"
+        private const val PREF_HOST = "host"
 
-        /** The certificate the user picked, also for the native push lookup and actions (#3). */
-        fun storedAlias(context: Context): String? =
-            context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).getString(PREF_ALIAS, null)
+        /**
+         * The certificate the user picked, also for the native push lookup and
+         * actions (#3). One stored without its server counts as none.
+         */
+        fun storedCertificate(context: Context): ClientCertificate? {
+            // One snapshot, so a pick in between can't pair one alias with another's host.
+            val stored = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).all
+            val alias = stored[PREF_ALIAS] as? String
+            val host = stored[PREF_HOST] as? String
+            if (alias.isNullOrBlank() || host.isNullOrBlank()) return null
+            return ClientCertificate(alias, host)
+        }
 
-        /** A socket factory that presents [alias] in the TLS handshake, with the system's trust manager. */
-        fun sslFor(context: Context, alias: String): Pair<SSLSocketFactory, X509TrustManager> {
-            val km = KeyChainKeyManager(context, alias)
+        /**
+         * A socket factory that presents [certificate] in the TLS handshake with
+         * its server and with no other, with the system's trust manager.
+         */
+        fun sslFor(context: Context, certificate: ClientCertificate): Pair<SSLSocketFactory, X509TrustManager> {
+            val km = KeyChainKeyManager(context, certificate.alias)
             val tmf = TrustManagerFactory.getInstance(TrustManagerFactory.getDefaultAlgorithm())
             tmf.init(null as java.security.KeyStore?)
             val tm = tmf.trustManagers.firstOrNull { it is X509TrustManager } as X509TrustManager?
                 ?: throw IllegalStateException("No X509TrustManager available")
-            val sslContext = SSLContext.getInstance("TLS")
-            sslContext.init(arrayOf(km), arrayOf<TrustManager>(tm), null)
-            return sslContext.socketFactory to tm
+            fun factory(keyManagers: Array<KeyManager>): SSLSocketFactory =
+                SSLContext.getInstance("TLS").apply { init(keyManagers, arrayOf<TrustManager>(tm), null) }.socketFactory
+            return HostBoundSslSocketFactory(certificate.host, factory(arrayOf(km)), factory(emptyArray())) to tm
         }
     }
 }

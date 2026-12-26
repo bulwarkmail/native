@@ -355,7 +355,7 @@ export async function startLiveUpdates(opts: LiveUpdatesOptions): Promise<LiveUp
     }
   };
   let connects = 0;
-  const certAlias = await getClientCertAlias().catch(() => null);
+  const certAlias = template ? await getClientCertAlias(template).catch(() => null) : null;
 
   const clearTimers = () => {
     if (reconnectTimer) { clearTimeout(reconnectTimer); reconnectTimer = null; }

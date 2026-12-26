@@ -109,7 +109,7 @@ export async function uploadBlob(
   const { signal } = options;
   if (signal?.aborted) throw abortError();
 
-  const alias = await getClientCertAlias();
+  const alias = await getClientCertAlias(uploadUrl);
   if (alias) {
     return uploadBlobBuffered(uri, contentType, accountId, uploadUrl, login, signal);
   }

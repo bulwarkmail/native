@@ -15,6 +15,7 @@ import okhttp3.FormBody
 import okhttp3.JavaNetCookieJar
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
+import okhttp3.Protocol
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.Response
@@ -108,40 +109,46 @@ object BulwarkNativePushFetcher {
         .followSslRedirects(false)
         .build()
 
-    /** The JMAP and the token client for a client certificate, kept per alias. */
-    @Volatile private var certClients: Triple<String, OkHttpClient, OkHttpClient>? = null
+    /** The JMAP and the token client for a client certificate, kept while it stays picked. */
+    @Volatile private var certClients: Triple<ClientCertificate, OkHttpClient, OkHttpClient>? = null
 
     /**
      * The JMAP and the token client, presenting the client certificate the
-     * user picked when there is one (#3). Without it a server behind a proxy
-     * that asks for one refuses the handshake, and every push and action fell
-     * back to the JS task.
+     * user picked to the server it was picked for (#3). Without it a server
+     * behind a proxy that asks for one refuses the handshake, and every push
+     * and action fell back to the JS task.
      */
     private fun clientsFor(context: Context): Pair<OkHttpClient, OkHttpClient> =
-        clientsFor(BulwarkClientCertModule.storedAlias(context)) { alias ->
-            BulwarkClientCertModule.sslFor(context, alias)
+        clientsFor(BulwarkClientCertModule.storedCertificate(context)) { certificate ->
+            BulwarkClientCertModule.sslFor(context, certificate)
         }
 
     internal fun clientsFor(
-        alias: String?,
-        ssl: (String) -> Pair<SSLSocketFactory, X509TrustManager>,
+        certificate: ClientCertificate?,
+        ssl: (ClientCertificate) -> Pair<SSLSocketFactory, X509TrustManager>,
     ): Pair<OkHttpClient, OkHttpClient> {
-        if (alias.isNullOrBlank()) return httpClient to tokenClient
-        certClients?.let { if (it.first == alias) return it.second to it.third }
+        if (certificate == null) return httpClient to tokenClient
+        certClients?.let { if (it.first == certificate) return it.second to it.third }
         val (factory, trust) = try {
-            ssl(alias)
+            ssl(certificate)
         } catch (_: Exception) {
             // Without it the handshake fails and the JS task takes over, as before.
             return httpClient to tokenClient
         }
         val clients = Triple(
-            alias,
-            httpClient.newBuilder().sslSocketFactory(factory, trust).build(),
-            tokenClient.newBuilder().sslSocketFactory(factory, trust).build(),
+            certificate,
+            certificateClient(httpClient, factory, trust),
+            certificateClient(tokenClient, factory, trust),
         )
         certClients = clients
         return clients.second to clients.third
     }
+
+    // HTTP/1.1 only: OkHttp sends requests for a second host over an HTTP/2
+    // connection made for the first when the server's certificate covers both,
+    // and the client certificate would apply to both.
+    private fun certificateClient(base: OkHttpClient, factory: SSLSocketFactory, trust: X509TrustManager): OkHttpClient =
+        base.newBuilder().sslSocketFactory(factory, trust).protocols(listOf(Protocol.HTTP_1_1)).build()
 
     /** Runs [request], giving up at [deadlineMs]. */
     internal inline fun <T> executeBefore(

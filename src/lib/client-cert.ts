@@ -4,12 +4,20 @@
 //
 // Android (BulwarkClientCertModule.kt) picks a certificate from the system's
 // KeyChain; iOS (plugins/ios-client-cert) imports a .p12 file into the app's
-// keychain. Both have the same methods. Where the module is missing (web,
+// keychain. Both have the same methods. The certificate belongs to the server
+// it was picked for: both modules present it to that host only, and requests
+// to any other host don't go through them. Where the module is missing (web,
 // tests), or when the user has not picked a cert, we fall straight back to
 // the global `fetch` so we don't pay any bridge overhead.
 
+/** The picked certificate's name, and the only host that gets it. */
+export interface ClientCert {
+  alias: string;
+  host: string;
+}
+
 type Native = {
-  getAlias(): Promise<string | null>;
+  getSelection(): Promise<ClientCert | null>;
   pickAlias(host: string | null): Promise<string | null>;
   clearAlias(): Promise<void>;
   fetchSecure(request: {
@@ -51,33 +59,53 @@ function getNative(): Native | null {
 }
 
 // Cached so the hot path can short-circuit without a bridge round-trip.
-let cachedAlias: string | null | undefined;
+let cached: ClientCert | null | undefined;
 
 export function isClientCertSupported(): boolean {
   return getNative() != null;
 }
 
-export async function getClientCertAlias(): Promise<string | null> {
+/** The picked certificate and its server, or null. */
+export async function getClientCert(): Promise<ClientCert | null> {
   const native = getNative();
   if (!native) return null;
-  if (cachedAlias !== undefined) return cachedAlias;
-  cachedAlias = await native.getAlias();
-  return cachedAlias;
+  if (cached !== undefined) return cached;
+  cached = await native.getSelection();
+  return cached;
 }
 
-export async function pickClientCertAlias(host: string | null): Promise<string | null> {
+/** The name of the certificate `url`'s server gets, or null when it gets none. */
+export function clientCertAliasFor(cert: ClientCert | null, url: string | null): string | null {
+  if (!cert || !url) return null;
+  return hostOnly(originOf(url)) === cert.host.toLowerCase() ? cert.alias : null;
+}
+
+/** The certificate as the screens name it: with the server it goes to. */
+export function clientCertLabel(cert: ClientCert): string {
+  return `${cert.alias} (${cert.host})`;
+}
+
+export async function getClientCertAlias(url: string): Promise<string | null> {
+  return clientCertAliasFor(await getClientCert(), url);
+}
+
+/** Lets the user pick a certificate for the server at `url`. Null when they cancel. */
+export async function pickClientCert(url: string): Promise<ClientCert | null> {
   const native = getNative();
   if (!native) throw new Error('Client certificates are not available on this device');
+  const host = hostOnly(originOf(url));
   const alias = await native.pickAlias(host);
-  cachedAlias = alias;
-  return alias;
+  // Cancelling keeps the one picked before.
+  if (alias === null) return null;
+  cached = { alias, host };
+  return cached;
 }
 
-export async function clearClientCertAlias(): Promise<void> {
+export async function clearClientCert(): Promise<void> {
   const native = getNative();
   if (!native) return;
   await native.clearAlias();
-  cachedAlias = null;
+  cached = null;
 }
 
 // ── secureFetch ───────────────────────────────────────────────
@@ -160,9 +188,9 @@ function buildResponse(raw: {
 
 /**
  * Drop-in replacement for `fetch` that routes through the native client when
- * the user has selected a client certificate. When no cert is set (or there
- * is no native module), it just calls the platform `fetch` and the caller
- * pays no bridge overhead.
+ * the user has selected a client certificate for this server. When there is
+ * none (or no native module), it just calls the platform `fetch` and the
+ * caller pays no bridge overhead.
  */
 export interface SecureFetchInit extends RequestInit {
   /** Native-path deadline (ms); blob transfers pass a longer one. */
@@ -200,6 +228,8 @@ export function mayFollowRedirect(from: string, target: string): boolean {
 
 function resolveRedirect(base: string, location: string): string {
   if (/^https?:\/\//i.test(location)) return location;
+  // `//host/path` keeps the scheme and names another host.
+  if (location.startsWith('//')) return base.slice(0, base.indexOf(':') + 1) + location;
   const origin = originOf(base);
   if (location.startsWith('/')) return origin + location;
   const path = base.slice(origin.length).replace(/[?#].*$/, '');
@@ -213,7 +243,7 @@ export async function secureFetch(
 ): Promise<Response> {
   const native = getNative();
   if (!native) return fetch(url, init);
-  const alias = await getClientCertAlias();
+  const alias = await getClientCertAlias(url);
   if (!alias) return fetch(url, init);
 
   const method = init?.method ?? 'GET';
@@ -312,7 +342,7 @@ export async function fetchWithoutForeignRedirect(
   init?: SecureFetchInit,
 ): Promise<Response> {
   const native = getNative();
-  if (native && (await getClientCertAlias())) {
+  if (native && (await getClientCertAlias(url))) {
     const response = await secureFetch(url, init);
     redirectChecked.add(response);
     return response;

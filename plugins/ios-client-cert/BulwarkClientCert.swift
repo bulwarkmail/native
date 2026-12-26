@@ -11,11 +11,13 @@ import UniformTypeIdentifiers
 ///   pickAlias(host)  the user picks a .p12/.pfx file in Files and types its
 ///                    password; the identity goes into the app's keychain.
 ///                    Resolves with the certificate's name, or null when the
-///                    user cancels.
-///   getAlias()       that name, or null.
+///                    user cancels. `host` is the only server that gets the
+///                    certificate.
+///   getSelection()   {alias, host}: that name and that server, or null.
 ///   clearAlias()     forgets the certificate and removes it from the keychain.
-///   fetchSecure(r)   one request over URLSession that answers the server's
-///                    client-certificate challenge with the identity.
+///   fetchSecure(r)   one request over URLSession that answers the
+///                    client-certificate challenge of that server with the
+///                    identity, and of no other.
 ///
 /// iOS has no store of client certificates that apps can pick from, like
 /// Android's KeyChain: identities installed with a configuration profile are
@@ -30,13 +32,17 @@ import UniformTypeIdentifiers
 final class BulwarkClientCert: NSObject, UIDocumentPickerDelegate {
   @objc static func requiresMainQueueSetup() -> Bool { false }
 
-  private var pending: (resolve: RCTPromiseResolveBlock, reject: RCTPromiseRejectBlock, host: String?)?
+  private var pending: (resolve: RCTPromiseResolveBlock, reject: RCTPromiseRejectBlock, host: String)?
 
   // MARK: alias management
 
-  @objc(getAlias:rejecter:)
-  func getAlias(_ resolve: @escaping RCTPromiseResolveBlock, rejecter reject: @escaping RCTPromiseRejectBlock) {
-    resolve(ClientIdentityStore.alias)
+  @objc(getSelection:rejecter:)
+  func getSelection(_ resolve: @escaping RCTPromiseResolveBlock, rejecter reject: @escaping RCTPromiseRejectBlock) {
+    guard let alias = ClientIdentityStore.alias, let host = ClientIdentityStore.host else {
+      resolve(nil)
+      return
+    }
+    resolve(["alias": alias, "host": host])
   }
 
   @objc(clearAlias:rejecter:)
@@ -52,6 +58,10 @@ final class BulwarkClientCert: NSObject, UIDocumentPickerDelegate {
     resolver resolve: @escaping RCTPromiseResolveBlock,
     rejecter reject: @escaping RCTPromiseRejectBlock
   ) {
+    guard let host, !host.isEmpty else {
+      reject("no_host", "No server to pick a certificate for", nil)
+      return
+    }
     DispatchQueue.main.async {
       guard let presenter = RCTPresentedViewController() else {
         reject("no_activity", "No screen to show the file picker on", nil)
@@ -91,10 +101,10 @@ final class BulwarkClientCert: NSObject, UIDocumentPickerDelegate {
       settle { _, reject in reject("no_activity", "No screen to ask for the password on", nil) }
       return
     }
-    let host = pending?.host
+    guard let host = pending?.host else { return }
     let message = wrongPassword
       ? "That password is wrong. Try again."
-      : (host.map { "The certificate for \($0) is protected by a password." } ?? "The certificate is protected by a password.")
+      : "The certificate for \(host) is protected by a password."
     let alert = UIAlertController(title: "Certificate password", message: message, preferredStyle: .alert)
     alert.addTextField { field in
       field.isSecureTextEntry = true
@@ -105,7 +115,7 @@ final class BulwarkClientCert: NSObject, UIDocumentPickerDelegate {
     })
     alert.addAction(UIAlertAction(title: "Import", style: .default) { [weak alert] _ in
       let password = alert?.textFields?.first?.text ?? ""
-      switch ClientIdentityStore.importPKCS12(data, password: password) {
+      switch ClientIdentityStore.importPKCS12(data, password: password, host: host) {
       case .success(let alias):
         SecureSession.reset()
         self.settle { resolve, _ in resolve(alias) }
@@ -206,6 +216,21 @@ private enum SecureSession {
   }
 }
 
+/// Whether two host names mean the same server: without case, the brackets of
+/// an IPv6 address and the Unicode form of an international name.
+enum ClientCertHost {
+  static func same(_ a: String, _ b: String?) -> Bool {
+    guard let b, !a.isEmpty, !b.isEmpty else { return false }
+    return normalized(a) == normalized(b)
+  }
+
+  private static func normalized(_ host: String) -> String {
+    let bare = host.trimmingCharacters(in: CharacterSet(charactersIn: "[]")).lowercased()
+    if bare.allSatisfy({ $0.isASCII }) { return bare }
+    return URL(string: "https://\(bare)/")?.host?.lowercased() ?? bare
+  }
+}
+
 private final class SecureSessionDelegate: NSObject, URLSessionTaskDelegate {
   func urlSession(
     _ session: URLSession,
@@ -213,10 +238,18 @@ private final class SecureSessionDelegate: NSObject, URLSessionTaskDelegate {
     didReceive challenge: URLAuthenticationChallenge,
     completionHandler: @escaping (URLSession.AuthChallengeDisposition, URLCredential?) -> Void
   ) {
-    guard challenge.protectionSpace.authenticationMethod == NSURLAuthenticationMethodClientCertificate,
-          let credential = ClientIdentityStore.credential() else {
+    let space = challenge.protectionSpace
+    guard space.authenticationMethod == NSURLAuthenticationMethodClientCertificate else {
       // Server trust and everything else: the system's own checks.
       completionHandler(.performDefaultHandling, nil)
+      return
+    }
+    // Another server gets none: the connection goes on without a certificate.
+    // Asked again once the certificate is loaded, for a pick in between: the
+    // store drops the host first and sets it last.
+    let isOwnServer = { ClientCertHost.same(space.host, ClientIdentityStore.host) }
+    guard !space.isProxy(), isOwnServer(), let credential = ClientIdentityStore.credential(), isOwnServer() else {
+      completionHandler(.useCredential, nil)
       return
     }
     completionHandler(.useCredential, credential)
@@ -241,10 +274,12 @@ enum ImportResult {
 }
 
 /// The picked identity: kept in the app's keychain, found again by its
-/// persistent reference. The name and the intermediate certificates (public)
-/// sit in UserDefaults.
+/// persistent reference. The name, the server it was picked for and the
+/// intermediate certificates (public) sit in UserDefaults. One stored without
+/// its server counts as none.
 enum ClientIdentityStore {
   private static let aliasKey = "bulwark.clientCert.alias"
+  private static let hostKey = "bulwark.clientCert.host"
   private static let refKey = "bulwark.clientCert.ref"
   private static let chainKey = "bulwark.clientCert.chain"
 
@@ -252,7 +287,11 @@ enum ClientIdentityStore {
     UserDefaults.standard.string(forKey: aliasKey)
   }
 
-  static func importPKCS12(_ data: Data, password: String) -> ImportResult {
+  static var host: String? {
+    UserDefaults.standard.string(forKey: hostKey)
+  }
+
+  static func importPKCS12(_ data: Data, password: String, host: String) -> ImportResult {
     var items: CFArray?
     let options = [kSecImportExportPassphrase as String: password] as CFDictionary
     let status = SecPKCS12Import(data as CFData, options, &items)
@@ -296,11 +335,13 @@ enum ClientIdentityStore {
     defaults.set(ref, forKey: refKey)
     defaults.set(name, forKey: aliasKey)
     defaults.set(chain, forKey: chainKey)
+    defaults.set(host, forKey: hostKey)
     return .success(name)
   }
 
   static func clear() {
     let defaults = UserDefaults.standard
+    defaults.removeObject(forKey: hostKey)
     if let ref = defaults.data(forKey: refKey) {
       let query: [String: Any] = [
         kSecClass as String: kSecClassIdentity,

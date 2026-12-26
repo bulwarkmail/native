@@ -13,7 +13,7 @@ const read = (p: string) => fs.readFileSync(path.join(ROOT, p), 'utf8');
 
 describe('client-cert.ts on iOS', () => {
   it('uses the BulwarkClientCert module whatever the platform', () => {
-    const module = { getAlias: vi.fn(), pickAlias: vi.fn(), clearAlias: vi.fn(), fetchSecure: vi.fn() };
+    const module = { getSelection: vi.fn(), pickAlias: vi.fn(), clearAlias: vi.fn(), fetchSecure: vi.fn() };
     expect(clientCertModuleOf({ NativeModules: { BulwarkClientCert: module } })).toBe(module);
     expect(clientCertModuleOf({ NativeModules: {} })).toBeNull();
     expect(read('src/lib/client-cert.ts')).not.toMatch(/Platform\.OS !== 'android'/);
@@ -36,7 +36,7 @@ describe('the iOS BulwarkClientCert module', () => {
     const jsNames = selectors.map((s) => s.split(':')[0]).sort();
     const androidNames = [...kotlin.matchAll(/@ReactMethod\s+fun (\w+)\(/g)].map((m) => m[1]).sort();
     expect(jsNames).toEqual(androidNames);
-    expect(jsNames).toEqual(['clearAlias', 'fetchSecure', 'getAlias', 'pickAlias']);
+    expect(jsNames).toEqual(['clearAlias', 'fetchSecure', 'getSelection', 'pickAlias']);
   });
 
   it('implements every exported selector in Swift', () => {

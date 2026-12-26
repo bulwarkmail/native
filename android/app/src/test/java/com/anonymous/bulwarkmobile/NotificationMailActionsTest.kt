@@ -1,6 +1,7 @@
 package com.anonymous.bulwarkmobile
 
 import okhttp3.OkHttpClient
+import okhttp3.Protocol
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -205,27 +206,33 @@ class NotificationMailActionsTest {
     fun `presents the picked client certificate on the lookup and the token refresh`() {
         val ssl = systemSsl()
         var built = 0
-        val (jmap, token) = BulwarkNativePushFetcher.clientsFor("my-cert") { alias ->
-            assertEquals("my-cert", alias)
+        val certificate = ClientCertificate("my-cert", "mail.example.com")
+        val (jmap, token) = BulwarkNativePushFetcher.clientsFor(certificate) {
+            assertEquals(certificate, it)
             built++
             ssl
         }
         assertSame(ssl.first, jmap.sslSocketFactory)
         assertSame(ssl.first, token.sslSocketFactory)
+        // No connection made with the certificate is shared with another host.
+        assertEquals(listOf(Protocol.HTTP_1_1), jmap.protocols)
+        assertEquals(listOf(Protocol.HTTP_1_1), token.protocols)
         // The token client still refuses redirects.
         assertFalse(token.followRedirects)
-        // Kept for the alias.
-        val again = BulwarkNativePushFetcher.clientsFor("my-cert") { error("built twice") }
+        // Kept while the certificate and its server stay the same.
+        val again = BulwarkNativePushFetcher.clientsFor(certificate.copy()) { error("built twice") }
         assertSame(jmap, again.first)
         assertEquals(1, built)
+        val moved = BulwarkNativePushFetcher.clientsFor(certificate.copy(host = "other.example.com")) { systemSsl() }
+        assertNotSame(jmap, moved.first)
     }
 
     @Test
     fun `uses the plain clients without a certificate or when it can't be loaded`() {
         val (plain, _) = BulwarkNativePushFetcher.clientsFor(null) { error("no alias, no certificate") }
-        val (failed, _) = BulwarkNativePushFetcher.clientsFor("gone") { throw IllegalStateException("KeyChain refused") }
+        val (failed, _) = BulwarkNativePushFetcher.clientsFor(ClientCertificate("gone", "mail.example.com")) { throw IllegalStateException("KeyChain refused") }
         assertSame(plain, failed)
-        val (withCert, _) = BulwarkNativePushFetcher.clientsFor("other") { systemSsl() }
+        val (withCert, _) = BulwarkNativePushFetcher.clientsFor(ClientCertificate("other", "mail.example.com")) { systemSsl() }
         assertNotSame(plain, withCert)
         assertTrue(plain is OkHttpClient)
     }
