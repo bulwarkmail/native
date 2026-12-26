@@ -1791,7 +1791,8 @@
   },
   "notifications": {
     "none_in_spam": "未更改：这些邮件都不在垃圾邮件中。",
-    "vacation_filters_off": "外出设置已保存，但您的过滤器已关闭。再次保存即可重新开启。"
+    "vacation_filters_off": "外出设置已保存，但您的过滤器已关闭。再次保存即可重新开启。",
+    "view_moved": "未更改：期间打开了另一个文件夹。"
   },
   "offlineWipe": {
     "hidden_until_sign_in": "服务器不再接受 {account} 已保存的登录信息。在您重新登录之前，该账户的邮件会在此设备上保持隐藏。"

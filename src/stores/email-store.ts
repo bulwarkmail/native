@@ -1047,6 +1047,20 @@ export function accountIdOfRow(email: Email): string | undefined {
 }
 
 /**
+ * The JMAP account behind the rows of one folder, undefined for the user's
+ * own: the folder a search filter picked, else the open one.
+ */
+export function listedAccountId(state: EmailState = useEmailStore.getState()): string | undefined {
+  return currentAccountId(state);
+}
+
+/** accountIdOfRow for the list as it is now, also once another one is open. */
+export function rowOwners(): (email: Email) => string | undefined {
+  const state = useEmailStore.getState();
+  return (email) => rowAccountId(state, email);
+}
+
+/**
  * The loaded rows that live in one JMAP account (undefined = the user's own):
  * the open folder's rows when it is that account's, that account's rows of a
  * list spanning accounts. Ids are unique among them.

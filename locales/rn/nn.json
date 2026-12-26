@@ -868,7 +868,8 @@
     "vacation_filters_off": "Fråværsinnstillingane er lagra, men filtera dine er slått av. Lagre igjen for å slå dei på att.",
     "archive_own_copies": "{count, plural, one {Ikkje arkivert: Du sende denne meldinga, så ho vert liggjande i Sendt.} other {Ikkje arkivert: Du sende desse meldingane, så dei vert liggjande i Sendt.}}",
     "row_only_drafts": "{count, plural, one {Ikkje endra: Dette er eit utkast. Opne Utkast for å endre det.} other {Ikkje endra: Dette er utkast. Opne Utkast for å endre dei.}}",
-    "spam_own_copies": "{count, plural, one {Ikkje rapportert som søppelpost: Du sende denne meldinga.} other {Ikkje rapportert som søppelpost: Du sende desse meldingane.}}"
+    "spam_own_copies": "{count, plural, one {Ikkje rapportert som søppelpost: Du sende denne meldinga.} other {Ikkje rapportert som søppelpost: Du sende desse meldingane.}}",
+    "view_moved": "Ikkje endra: Ei anna mappe vart opna i mellomtida."
   },
   "offline": {
     "banner": "Du er fråkopla",

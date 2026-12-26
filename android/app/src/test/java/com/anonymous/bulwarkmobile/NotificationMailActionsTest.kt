@@ -345,4 +345,20 @@ class NotificationMailActionsTest {
         val texts = BulwarkNativePushFetcher.parseJmapBodyTexts(resp)
         assertEquals("Your code: 739154", texts["e1"])
     }
+
+    @Test
+    fun `a notification button acts in the login its mail came to`() {
+        fun entry(accountId: String, apiUrl: String) = JSONObject().put("accountId", accountId).put("apiUrl", apiUrl).toString()
+        // A's own account has the id of the group B's notification is about.
+        val entries = mapOf<String, Any?>(
+            "g" to entry("a@one.example", "https://one.example/jmap/"),
+            "b" to entry("b@two.example", "https://two.example/jmap/"),
+        )
+        val (jmapAccountId, account) = BulwarkNativePushFetcher.pushAccountIn(entries, "g", "b@two.example")!!
+        assertEquals("g", jmapAccountId)
+        assertEquals("https://two.example/jmap/", account.optString("apiUrl"))
+        // B signed out meanwhile: nobody else's account stands in.
+        assertNull(BulwarkNativePushFetcher.pushAccountIn(entries - "b", "g", "b@two.example"))
+        assertEquals("b", BulwarkNativePushFetcher.pushAccountIn(entries, null, "b@two.example")!!.first)
+    }
 }
