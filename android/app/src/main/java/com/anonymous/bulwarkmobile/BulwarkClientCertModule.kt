@@ -286,9 +286,10 @@ class BulwarkClientCertModule(reactContext: ReactApplicationContext)
          * actions (#3). One stored without its server counts as none.
          */
         fun storedCertificate(context: Context): ClientCertificate? {
-            val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-            val alias = prefs.getString(PREF_ALIAS, null)
-            val host = prefs.getString(PREF_HOST, null)
+            // One snapshot, so a pick in between can't pair one alias with another's host.
+            val stored = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).all
+            val alias = stored[PREF_ALIAS] as? String
+            val host = stored[PREF_HOST] as? String
             if (alias.isNullOrBlank() || host.isNullOrBlank()) return null
             return ClientCertificate(alias, host)
         }

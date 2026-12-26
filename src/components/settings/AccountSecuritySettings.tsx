@@ -24,6 +24,7 @@ import { useColors } from '../../theme/colors';
 import { jmapClient } from '../../api/jmap-client';
 import {
   clearClientCert,
+  clientCertLabel,
   getClientCert,
   isClientCertSupported,
   pickClientCert,
@@ -34,6 +35,7 @@ import { useAuthStore } from '../../stores/auth-store';
 import { useSettingsStore } from '../../stores/settings-store';
 import { passwordChangeOutcome } from './password-change';
 import { clientCertCopy } from './client-cert-copy';
+import { mayReplaceClientCert } from '../../lib/replace-client-cert';
 import { intlLocale } from '../../lib/intl-locale';
 import {
   AccountSecurityForbiddenError,
@@ -88,7 +90,7 @@ function ClientCertSection() {
 
   const onPickCert = async () => {
     const { serverUrl } = jmapClient;
-    if (certBusy || !serverUrl) return;
+    if (certBusy || !serverUrl || !(await mayReplaceClientCert(cert, serverUrl, t))) return;
     setCertBusy(true);
     try {
       const picked = await pickClientCert(serverUrl);
@@ -134,7 +136,7 @@ function ClientCertSection() {
         <View style={{ flex: 1 }}>
           <Text style={styles.certStatus}>
             {cert
-              ? t('settings.security.client_cert.active', 'Active: {alias}', { alias: `${cert.alias} (${cert.host})` })
+              ? t('settings.security.client_cert.active', 'Active: {alias}', { alias: clientCertLabel(cert) })
               : t('settings.security.client_cert.not_set', "Not set")}
           </Text>
           <Text style={styles.certHint}>

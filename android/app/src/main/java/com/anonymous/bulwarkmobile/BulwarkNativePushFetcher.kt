@@ -15,6 +15,7 @@ import okhttp3.FormBody
 import okhttp3.JavaNetCookieJar
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
+import okhttp3.Protocol
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.Response
@@ -136,12 +137,18 @@ object BulwarkNativePushFetcher {
         }
         val clients = Triple(
             certificate,
-            httpClient.newBuilder().sslSocketFactory(factory, trust).build(),
-            tokenClient.newBuilder().sslSocketFactory(factory, trust).build(),
+            certificateClient(httpClient, factory, trust),
+            certificateClient(tokenClient, factory, trust),
         )
         certClients = clients
         return clients.second to clients.third
     }
+
+    // HTTP/1.1 only: OkHttp sends requests for a second host over an HTTP/2
+    // connection made for the first when the server's certificate covers both,
+    // and the client certificate would apply to both.
+    private fun certificateClient(base: OkHttpClient, factory: SSLSocketFactory, trust: X509TrustManager): OkHttpClient =
+        base.newBuilder().sslSocketFactory(factory, trust).protocols(listOf(Protocol.HTTP_1_1)).build()
 
     /** Runs [request], giving up at [deadlineMs]. */
     internal inline fun <T> executeBefore(

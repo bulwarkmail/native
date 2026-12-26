@@ -245,8 +245,10 @@ private final class SecureSessionDelegate: NSObject, URLSessionTaskDelegate {
       return
     }
     // Another server gets none: the connection goes on without a certificate.
-    guard !space.isProxy(), ClientCertHost.same(space.host, ClientIdentityStore.host),
-          let credential = ClientIdentityStore.credential() else {
+    // Asked again once the certificate is loaded, for a pick in between: the
+    // store drops the host first and sets it last.
+    let isOwnServer = { ClientCertHost.same(space.host, ClientIdentityStore.host) }
+    guard !space.isProxy(), isOwnServer(), let credential = ClientIdentityStore.credential(), isOwnServer() else {
       completionHandler(.useCredential, nil)
       return
     }
@@ -332,13 +334,14 @@ enum ClientIdentityStore {
     let defaults = UserDefaults.standard
     defaults.set(ref, forKey: refKey)
     defaults.set(name, forKey: aliasKey)
-    defaults.set(host, forKey: hostKey)
     defaults.set(chain, forKey: chainKey)
+    defaults.set(host, forKey: hostKey)
     return .success(name)
   }
 
   static func clear() {
     let defaults = UserDefaults.standard
+    defaults.removeObject(forKey: hostKey)
     if let ref = defaults.data(forKey: refKey) {
       let query: [String: Any] = [
         kSecClass as String: kSecClassIdentity,
@@ -348,7 +351,6 @@ enum ClientIdentityStore {
     }
     defaults.removeObject(forKey: refKey)
     defaults.removeObject(forKey: aliasKey)
-    defaults.removeObject(forKey: hostKey)
     defaults.removeObject(forKey: chainKey)
   }
 
