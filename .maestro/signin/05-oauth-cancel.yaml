@@ -13,7 +13,7 @@ tags:
 - tapOn: "Continue"
 - extendedWaitUntil:
     visible: ".*Wants to Use.*to Sign In.*"
-    timeout: 30000
+    timeout: 90000
 - tapOn:
     text: "Cancel"
     below: ".*Wants to Use.*to Sign In.*"

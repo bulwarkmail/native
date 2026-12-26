@@ -7,7 +7,11 @@ tags:
 ---
 - runFlow: ../subflows/signed-in.yaml
 - takeScreenshot: folders-01-inbox
-- assertVisible: ".*Your verification code.*"
+# Mail the tests sent earlier can push the seeded row below the fold.
+- scrollUntilVisible:
+    element: ".*Your verification code.*"
+    direction: DOWN
+    timeout: 30000
 - runFlow: ../subflows/open-drawer.yaml
 - takeScreenshot: folders-02-drawer
 - assertVisible: "Inbox([ ,].*)?"

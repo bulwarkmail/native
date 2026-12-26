@@ -22,6 +22,9 @@
 //                                     so the app's notification extension runs
 //   GET /openurl?url=                 simctl openurl for other links (mailto:, ...)
 //   GET /clipboard?text=              simctl pbcopy of a plain value
+//   GET /tidy?user=                   clear what earlier runs left in an e2e-*
+//                                     mailbox: their mail goes, seeded mail
+//                                     they moved comes back to the Inbox
 //
 // Secrets come from the environment and never appear in a response: the
 // pairing link is delivered to the simulator directly, not returned. The
@@ -96,7 +99,8 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 function simctl(args, input) {
   return new Promise((resolve, reject) => {
     const child = execFile('xcrun', ['simctl', ...args], { timeout: 30_000 }, (err, stdout, stderr) => {
-      if (err) reject(new Error(`simctl ${args[0]} failed: ${stderr || err.message}`));
+      // Not err.message: it holds the whole command, sign-in link included.
+      if (err) reject(new Error(`simctl ${args[0]} failed: ${stderr.trim() || (err.killed ? 'timed out' : `exit ${err.code}`)}`));
       else resolve(stdout);
     });
     if (input !== undefined) {
@@ -105,23 +109,44 @@ function simctl(args, input) {
   });
 }
 
-// simctl pbcopy times out now and then (seen on the iPad simulator); a
+// simctl pbcopy and openurl fail now and then (seen on the iPad simulator); a
 // second or third try goes through.
-async function pbcopy(text) {
+async function simctlRetried(args, input) {
   for (let attempt = 1; ; attempt++) {
     try {
-      await simctl(['pbcopy', UDID], text);
+      await simctl(args, input);
       return;
     } catch (e) {
       if (attempt >= 3) throw e;
-      log(`pbcopy attempt ${attempt} failed, trying again`);
-      await new Promise((r) => setTimeout(r, 2000));
+      log(`${args[0]} attempt ${attempt} failed, trying again`);
+      await sleep(2000);
     }
   }
 }
 
+// The iOS 27 simulators can't show the "Allow Paste" question: reading what
+// another app copied fails without it. `simctl privacy` has no such service,
+// so the answer goes into the simulator's TCC database. Clearing the app's
+// state removes it again, so it is written before each paste.
+async function allowPaste() {
+  const db = path.join(os.homedir(), 'Library/Developer/CoreSimulator/Devices', UDID, 'data/Library/TCC/TCC.db');
+  const sql = 'INSERT OR REPLACE INTO access (service, client, client_type, auth_value, auth_reason, auth_version, flags) '
+    + "VALUES ('kTCCServicePasteboard', 'org.bulwarkmail.mobile', 0, 2, 4, 2, 0);";
+  await new Promise((resolve) => {
+    execFile('sqlite3', ['-cmd', '.timeout 5000', db, sql], { timeout: 15_000 }, (err, _out, stderr) => {
+      log(err ? `allow paste failed: ${stderr.trim() || err.code}` : 'paste allowed');
+      resolve();
+    });
+  });
+}
+
+async function pbcopy(text) {
+  await allowPaste();
+  await simctlRetried(['pbcopy', UDID], text);
+}
+
 async function deliver(link, how) {
-  if (how === 'openurl') await simctl(['openurl', UDID, link]);
+  if (how === 'openurl') await simctlRetried(['openurl', UDID, link]);
   else if (how === 'pbcopy') await pbcopy(link);
   else if (how !== 'none') throw new Error(`unknown deliver=${how}`);
 }
@@ -265,6 +290,31 @@ async function jmap(user, calls) {
   });
   if (!res.ok) throw new Error(`JMAP as ${user}: HTTP ${res.status}`);
   return (await res.json()).methodResponses;
+}
+
+const LEFT_BY_TESTS = /^((re|fwd?): )*E2E /i;
+// What seed.py puts into the Inbox of the review and e2e accounts.
+const SEEDED_IN_INBOX = ['Welcome to the stw-test', 'Q3 report (PDF attached)', 'Grüße aus München', 'Weekly digest:', 'Invitation: Design review', 'Your verification code'];
+
+// A run that broke off leaves its mail behind, and seeded mail where a flow
+// had moved it. Later runs then look for rows that are out of reach or gone.
+async function tidy(user) {
+  if (!user.startsWith('e2e-')) throw new Error('only e2e-* accounts are tidied');
+  const { accountId } = await jmapSession(user);
+  const [[, boxes], , [, mail]] = await jmap(user, [
+    ['Mailbox/query', { accountId, filter: { role: 'inbox' } }, 'b'],
+    ['Email/query', { accountId, limit: 500 }, 'q'],
+    ['Email/get', { accountId, '#ids': { resultOf: 'q', name: 'Email/query', path: '/ids' }, properties: ['subject', 'mailboxIds'] }, 'g'],
+  ]);
+  const inbox = boxes.ids[0];
+  const destroy = mail.list.filter((m) => LEFT_BY_TESTS.test(m.subject || '')).map((m) => m.id);
+  const back = mail.list.filter((m) => !m.mailboxIds[inbox] && SEEDED_IN_INBOX.some((s) => (m.subject || '').startsWith(s)));
+  const [[, done]] = await jmap(user, [
+    ['Email/set', { accountId, destroy, update: Object.fromEntries(back.map((m) => [m.id, { mailboxIds: { [inbox]: true } }])) }, 's'],
+  ]);
+  const result = { removed: done.destroyed?.length ?? 0, moved: Object.keys(done.updated ?? {}).length };
+  log(`tidy ${user}: ${result.removed} removed, ${result.moved} back in the Inbox`);
+  return { ok: true, ...result };
 }
 
 async function upload(user, data, type) {
@@ -426,8 +476,11 @@ const routes = {
     log(`simpush: ${to} "${subject}"`);
     return { ok: true, emailId: found.id };
   },
+  async '/tidy'(q) {
+    return tidy(q.get('user') || '');
+  },
   async '/openurl'(q) {
-    await simctl(['openurl', UDID, q.get('url')]);
+    await simctlRetried(['openurl', UDID, q.get('url')]);
     return { ok: true };
   },
   async '/clipboard'(q) {
