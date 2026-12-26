@@ -292,6 +292,17 @@ enum Jmap {
     return []
   }
 
+  /// A name or subject without directional formatting characters, as the app
+  /// shows it (src/lib/bidi.ts).
+  private static func shownText(_ text: String) -> String {
+    let controls: Set<UInt32> = [
+      0x200E, 0x200F, 0x202A, 0x202B, 0x202C, 0x202D, 0x202E, 0x2066, 0x2067, 0x2068, 0x2069,
+    ]
+    var shown = String.UnicodeScalarView()
+    shown.append(contentsOf: text.unicodeScalars.filter { !controls.contains($0.value) })
+    return String(shown).trimmingCharacters(in: .whitespacesAndNewlines)
+  }
+
   static func emails(in responses: [[Any]], order: [String]) -> [PushedEmail] {
     for response in responses where response.count >= 2 && response[0] as? String == "Email/get" {
       let list = (response[1] as? [String: Any])?["list"] as? [[String: Any]] ?? []
@@ -302,12 +313,12 @@ enum Jmap {
       return order.compactMap { id in
         guard let item = byId[id] else { return nil }
         let from = (item["from"] as? [[String: Any]])?.first
-        let name = (from?["name"] as? String).flatMap { $0.isEmpty ? nil : $0 }
+        let name = (from?["name"] as? String).map(shownText).flatMap { $0.isEmpty ? nil : $0 }
         return PushedEmail(
           id: id,
           threadId: item["threadId"] as? String ?? "",
           sender: name ?? (from?["email"] as? String) ?? "",
-          subject: item["subject"] as? String ?? "",
+          subject: shownText(item["subject"] as? String ?? ""),
           preview: item["preview"] as? String ?? "",
           receivedAt: PushRenewal.parseDate(item["receivedAt"] as? String)
         )
