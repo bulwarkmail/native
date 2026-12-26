@@ -7,22 +7,34 @@ import { decidePanActivation, type OpenSide, type SwipeConfig } from './swipe-ge
  * The native pan cancels the row's touch when it claims it, but on a busy
  * device the finger can lift before that cancel arrives, and the press then
  * opens the message the swipe has just archived. So the row's wrapper takes
- * the touch away from its children by the same rule the pan claims it by.
+ * the touch away from its children: by the same rule the pan claims it by, or
+ * once the pan says it did. The second covers a curved flick whose moves reach
+ * JS merged into one, where the rule no longer sees the sideways start.
  */
 export function createSwipePressGuard(getConfig: () => SwipeConfig, getOpenSide: () => OpenSide) {
-  let down: { x: number; y: number } | null = null;
+  let down: { id: string; x: number; y: number } | null = null;
+  let claimed = false;
   return {
-    onTouchStart: (e: GestureResponderEvent) => {
-      if (e.nativeEvent.touches.length > 1) return;
-      down = { x: e.nativeEvent.pageX, y: e.nativeEvent.pageY };
+    /** The pan has claimed the current touch. */
+    claim: () => {
+      claimed = true;
     },
-    onMoveShouldSetResponderCapture: (e: GestureResponderEvent) => {
-      if (!down) return false;
-      const dx = e.nativeEvent.pageX - down.x;
-      const dy = e.nativeEvent.pageY - down.y;
-      return decidePanActivation(dx, dy, getConfig(), getOpenSide()) === 'activate';
+    handlers: {
+      onTouchStart: (e: GestureResponderEvent) => {
+        const touch = e.nativeEvent.changedTouches[0];
+        if (!touch) return;
+        down = { id: touch.identifier, x: touch.pageX, y: touch.pageY };
+        claimed = false;
+      },
+      onMoveShouldSetResponderCapture: (e: GestureResponderEvent) => {
+        if (claimed) return true;
+        const start = down;
+        const touch = start && e.nativeEvent.changedTouches.find((t) => t.identifier === start.id);
+        if (!start || !touch) return false;
+        const dx = touch.pageX - start.x;
+        const dy = touch.pageY - start.y;
+        return decidePanActivation(dx, dy, getConfig(), getOpenSide()) === 'activate';
+      },
     },
-    // The pan already holds the list's scrolling; the guard must not.
-    onShouldBlockNativeResponder: () => false,
   };
 }
