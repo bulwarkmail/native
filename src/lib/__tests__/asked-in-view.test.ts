@@ -35,10 +35,6 @@ describe('a question about rows of one list', () => {
 });
 
 describe('what is chosen in a list goes with the list', () => {
-  it('drops the selection when a filter, a search, the folder or the account changes', () => {
-    expect(source('screens/EmailListScreen.tsx')).toMatch(/setSelectedIds\(new Set\(\)\);\n\s+setPendingMoveId\(null\);\n\s+\}, \[viewKey\]\);/);
-  });
-
   it('archives and marks read from the viewer only in the account it was opened in', () => {
     const viewer = source('screens/EmailThreadScreen.tsx');
     expect(viewer).toMatch(/const login = signedInLogin\(\);\n\s+void confirmMailRemoval\('archive'[\s\S]{0,120}assertSignedIn\(login\);/);

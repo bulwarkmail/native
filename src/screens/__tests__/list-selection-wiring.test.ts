@@ -8,9 +8,9 @@ import path from 'node:path';
 const src = fs.readFileSync(path.resolve(__dirname, '..', 'EmailListScreen.tsx'), 'utf8').replace(/\r\n/g, '\n');
 
 describe('mail list selection', () => {
-  it('ends with the account as well as with the folder', () => {
-    // Stalwart gives every account's Inbox the same id.
-    expect(src).toMatch(/setSelectedIds\(new Set\(\)\);\n\s+setPendingMoveId\(null\);\n\s+\}, \[listAccountId, currentMailboxId\]\);/);
+  it('ends with the account, the search and the filters as well as with the folder', () => {
+    // Stalwart gives every account's Inbox the same id, and a filter can list another account's folder.
+    expect(src).toMatch(/setSelectedIds\(new Set\(\)\);\n\s+setPendingMoveId\(null\);\n\s+\}, \[viewKey\]\);/);
   });
 
   it('moves by the conversation rule, so a draft reply stays in Drafts', () => {
