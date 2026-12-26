@@ -19,6 +19,7 @@ import {
   isAccountMuted,
   isMailboxMuted,
   mailboxOverridesForAccount,
+  mutesForLogin,
   type NotificationMutes,
 } from './notification-mutes';
 import { useSettingsStore } from '../stores/settings-store';
@@ -1688,7 +1689,10 @@ async function setupPushNotificationsInner(
   const refusedBefore = emailPushCapabilityIsExact() ? [] : await readRefusedEmailPushAccounts(accountId);
   const emailPush = serverSupportsEmailPush()
     ? withoutAccounts(
-      await buildEmailPushConfig(useSettingsStore.getState().notificationMutes, useSettingsStore.getState().pushNotifyInboxOnly),
+      await buildEmailPushConfig(
+        mutesForLogin(useSettingsStore.getState().notificationMutes, accountId),
+        useSettingsStore.getState().pushNotifyInboxOnly,
+      ),
       refusedBefore,
     )
     : null;

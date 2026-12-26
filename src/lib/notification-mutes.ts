@@ -7,6 +7,10 @@
  * normal account, or mute a whole account and unmute the folders that still
  * matter. Ids are the server's JMAP account and mailbox ids, which is what the
  * push filter needs; shared-account mailboxes must pass their originalId.
+ *
+ * Those ids repeat between servers, so the app keeps one set per login:
+ * mutesForLogin picks the one the functions below work on, and
+ * withMutesForLogin puts it back.
  */
 
 export interface NotificationMutes {
@@ -14,7 +18,15 @@ export interface NotificationMutes {
   accounts: string[];
   /** `accountId/mailboxId` -> true (muted) or false (unmuted). Missing = follow the account. */
   mailboxes: Record<string, boolean>;
+  /**
+   * The settings of each login, by its account registry id. A login without
+   * an entry follows the two fields above, which name no login: settings of
+   * an earlier version or from a webmail export (see adoptUnscopedMutes).
+   */
+  logins?: Record<string, LoginMutes>;
 }
+
+type LoginMutes = Pick<NotificationMutes, 'accounts' | 'mailboxes'>;
 
 export const EMPTY_NOTIFICATION_MUTES: NotificationMutes = { accounts: [], mailboxes: {} };
 
@@ -25,6 +37,48 @@ function mailboxKey(accountId: string, mailboxId: string): string {
 /** Repairs a value from storage or another build into a usable mutes object. */
 export function normalizeNotificationMutes(value: unknown): NotificationMutes {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return EMPTY_NOTIFICATION_MUTES;
+  const mutes: NotificationMutes = normalizeLoginMutes(value);
+  const logins = (value as { logins?: unknown }).logins;
+  if (logins && typeof logins === 'object' && !Array.isArray(logins)) {
+    mutes.logins = Object.fromEntries(
+      Object.entries(logins as Record<string, unknown>).map(([login, own]) => [login, normalizeLoginMutes(own)]),
+    );
+  }
+  return mutes;
+}
+
+/** The mutes of one login, in the form the functions below take. */
+export function mutesForLogin(mutes: NotificationMutes, login: string | null | undefined): NotificationMutes {
+  const own = login ? mutes.logins?.[login] : undefined;
+  const { accounts, mailboxes } = own ?? mutes;
+  return { accounts, mailboxes };
+}
+
+/** `mutes` with `next` as the settings of one login. */
+export function withMutesForLogin(
+  mutes: NotificationMutes,
+  login: string | null | undefined,
+  next: NotificationMutes,
+): NotificationMutes {
+  const own: LoginMutes = { accounts: next.accounts, mailboxes: next.mailboxes };
+  if (!login) return { ...mutes, ...own };
+  return { ...mutes, logins: { ...mutes.logins, [login]: own } };
+}
+
+/**
+ * Hands settings that name no login to the logins on this device, so one
+ * added later doesn't follow them. The same object when there are none.
+ */
+export function adoptUnscopedMutes(mutes: NotificationMutes, logins: readonly string[]): NotificationMutes {
+  if (logins.length === 0) return mutes;
+  if (mutes.accounts.length === 0 && Object.keys(mutes.mailboxes).length === 0) return mutes;
+  const adopted = { ...mutes.logins };
+  for (const login of logins) adopted[login] ??= { accounts: mutes.accounts, mailboxes: mutes.mailboxes };
+  return { accounts: [], mailboxes: {}, logins: adopted };
+}
+
+function normalizeLoginMutes(value: unknown): LoginMutes {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return { accounts: [], mailboxes: {} };
   const raw = value as { accounts?: unknown; mailboxes?: unknown };
   const accounts = Array.isArray(raw.accounts)
     ? raw.accounts.filter((id): id is string => typeof id === 'string' && id !== '')

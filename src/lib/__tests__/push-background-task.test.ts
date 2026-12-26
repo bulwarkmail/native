@@ -355,9 +355,26 @@ describe('pushBackgroundTask notifications', () => {
       expect(shown()).toEqual(['before', 'after']);
     });
 
+    it('announces mail of an account id muted in another login', async () => {
+      await AsyncStorage.setItem('webmail:settings:v1', JSON.stringify({
+        notificationMutes: {
+          accounts: [],
+          mailboxes: {},
+          logins: { 'alice@other.example.com': { accounts: ['jmap-primary'], mailboxes: {} } },
+        },
+      }));
+
+      await pushBackgroundTask({ kind: 'jmap-state-change', accountLabel: 'alice', changed: '{"jmap-primary":{"EmailDelivery":"s"}}' });
+
+      expect(shown()).toEqual(['before', 'after']);
+    });
+
     it.each([
       ['a muted Inbox', { accounts: [], mailboxes: { 'jmap-primary/inbox': true } }],
       ['the Inbox of a muted account', { accounts: ['jmap-primary'], mailboxes: {} }],
+      ['the Inbox of an account muted in this login', {
+        accounts: [], mailboxes: {}, logins: { [LOCAL]: { accounts: ['jmap-primary'], mailboxes: {} } },
+      }],
     ])('announces nothing for %s', async (_name, notificationMutes) => {
       await AsyncStorage.setItem('webmail:settings:v1', JSON.stringify({ notificationMutes }));
 

@@ -54,7 +54,7 @@ import GroupDetailScreen from './src/screens/GroupDetailScreen';
 import SettingsScreen from './src/screens/SettingsScreen';
 // Screens that aren't on the way to the inbox load on first visit
 // (getComponent below), so their modules stay out of the startup work.
-import { useAccountStore } from './src/stores/account-store';
+import { accountsLoaded, useAccountStore } from './src/stores/account-store';
 import { useAuthStore } from './src/stores/auth-store';
 import { useCalendarStore } from './src/stores/calendar-store';
 import { useContactsStore } from './src/stores/contacts-store';
@@ -71,6 +71,7 @@ import { startScreenPrivacySync } from './src/lib/screen-privacy';
 import { useLocaleStore } from './src/stores/locale-store';
 import { useLayout } from './src/lib/use-layout';
 import { BesideWindowControls, WindowControlsSafeArea } from './src/lib/window-controls';
+import { adoptUnscopedMutes } from './src/lib/notification-mutes';
 import { toast } from './src/stores/toast-store';
 import { useNetworkStore } from './src/stores/network-store';
 import { useUpdatesStore } from './src/stores/updates-store';
@@ -951,6 +952,15 @@ export default function App() {
   // The Inbox-only switch changes the same filter (webmail #983).
   const pushInboxOnly = useSettingsStore((s) => s.pushNotifyInboxOnly);
   const settingsHydrated = useSettingsStore((s) => s.hydrated);
+  // Mutes stored without a login belong to the logins there are now.
+  React.useEffect(() => {
+    if (!settingsHydrated) return;
+    void accountsLoaded().then(() => {
+      const { notificationMutes: stored, updateSetting } = useSettingsStore.getState();
+      const adopted = adoptUnscopedMutes(stored, useAccountStore.getState().accounts.map((a) => a.id));
+      if (adopted !== stored) updateSetting('notificationMutes', adopted);
+    });
+  }, [notificationMutes, settingsHydrated]);
   const mutesKey = JSON.stringify([notificationMutes, pushInboxOnly]);
   const lastMutesKey = React.useRef<string | null>(null);
   React.useEffect(() => {

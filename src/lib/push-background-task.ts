@@ -28,7 +28,7 @@ import { shownName } from './bidi';
 import { singleLine, subjectLine } from './single-line';
 import { cleanPreview } from './preview-text';
 import { makeKeyedLane } from './lane';
-import { isMailboxMuted, normalizeNotificationMutes } from './notification-mutes';
+import { isMailboxMuted, mutesForLogin, normalizeNotificationMutes, type NotificationMutes } from './notification-mutes';
 import {
   lastNotifiedKey,
   migrateLegacyPushKeys,
@@ -80,6 +80,11 @@ async function readPersistedSettings(): Promise<PushPersistedSettings> {
   } catch {
     return {};
   }
+}
+
+/** The muted accounts and folders of one login (registry id). */
+async function readMutes(login: string): Promise<NotificationMutes> {
+  return mutesForLogin(normalizeNotificationMutes((await readPersistedSettings()).notificationMutes), login);
 }
 
 // On by default, also when unreadable.
@@ -473,6 +478,7 @@ export function answerHasTrash(responses: Array<[string, Record<string, any>, st
 }
 
 async function detachedNewestUnreadInboxIds(
+  login: string,
   session: DetachedSession,
   limit: number,
 ): Promise<string[]> {
@@ -485,8 +491,7 @@ async function detachedNewestUnreadInboxIds(
   if (!inbox) return [];
   // The email push filter leaves out a muted folder (#78); a push without
   // ids did not go through that filter.
-  const mutes = normalizeNotificationMutes((await readPersistedSettings()).notificationMutes);
-  if (isMailboxMuted(mutes, accountId, inbox.id)) return [];
+  if (isMailboxMuted(await readMutes(login), accountId, inbox.id)) return [];
   const queryResponses = await jmapPost(session, [
     [
       'Email/query',
@@ -672,7 +677,7 @@ async function notifyForPush(accountId: string, session: DetachedSession, payloa
     // unread inbox messages and notify the ones not shown before. The ring
     // of notified ids (rather than a single "last" id) is what keeps a
     // message read elsewhere from surfacing the next older one.
-    const ids = await detachedNewestUnreadInboxIds(session, LEGACY_QUERY_LIMIT);
+    const ids = await detachedNewestUnreadInboxIds(accountId, session, LEGACY_QUERY_LIMIT);
     const fresh = ids.filter((id) => !alreadyNotified.includes(id));
     if (fresh.length === 0) return;
     ({ emails: candidates, hasTrash } = await detachedGetEmails(session, session.jmapAccountId, fresh, properties));
@@ -710,7 +715,7 @@ async function notifyForPush(accountId: string, session: DetachedSession, payloa
     ? translate(locale, 'email_viewer.archive', 'Archive')
     : undefined;
   const { showVerificationCodes } = actionSettings;
-  const mutes = normalizeNotificationMutes((await readPersistedSettings()).notificationMutes);
+  const mutes = await readMutes(accountId);
   const unmuted = ordered.filter((email) => {
     const mbIds = Object.keys(email.mailboxIds ?? {});
     if (mbIds.length === 0) return !mutes.accounts.includes(emailAccountId);

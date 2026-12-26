@@ -374,8 +374,8 @@ export interface PersistedSettings {
   quietHoursEnabled: boolean;
   quietHoursStart: string;
   quietHoursEnd: string;
-  // Accounts and folders whose new mail does not notify (#78), keyed by the
-  // server's JMAP ids; see lib/notification-mutes.
+  // Accounts and folders whose new mail does not notify (#78), per login and
+  // the server's JMAP ids; see lib/notification-mutes.
   notificationMutes: NotificationMutes;
   calendarNotificationsEnabled: boolean;
   calendarInvitationParsingEnabled: boolean;
