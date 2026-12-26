@@ -313,17 +313,22 @@ describe('filter-store and the server vacation script', () => {
       expect((await readVacationFilters()).includesVacation).toBe(false);
     });
 
-    it('reads the auto-reply as off after switching it off on a server with a managed script', async () => {
+    it('reads the auto-reply as off after switching it off writes the managed include', async () => {
+      // Filters without the include: switching off adds it, for the server's rules ...
+      serveManaged(generateScript([makeRule()]));
+      await syncVacationWithFilters(false);
+      expect(api.updateSieveScript).toHaveBeenCalledTimes(1);
+      const written = api.updateSieveScript.mock.calls[0][1] as string;
+      expect(written).toContain('include :personal :optional "managed";');
+      // ... and the next load reads the reply as off all the same.
+      serveManaged(written);
+      expect((await readVacationFilters()).includesVacation).toBe(false);
+    });
+
+    it('leaves the managed include alone when the auto-reply is switched off again', async () => {
       serveManaged(generateScript([makeRule()], undefined, { includeVacation: true, vacationScriptName: 'managed' }));
       await syncVacationWithFilters(false);
-      const written = api.updateSieveScript.mock.calls.at(-1)?.[1] as string | undefined;
-      // The include stays for the server's rules ...
-      if (written) {
-        expect(written).toContain('include :personal :optional "managed";');
-        serveManaged(written);
-      }
-      // ... and the next load still reads the reply as off.
-      expect((await readVacationFilters()).includesVacation).toBe(false);
+      expect(api.updateSieveScript).not.toHaveBeenCalled();
     });
 
     it('still reports the auto-reply as on while the filters include the legacy vacation script', async () => {
