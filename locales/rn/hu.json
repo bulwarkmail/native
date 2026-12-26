@@ -1788,7 +1788,8 @@
   },
   "notifications": {
     "none_in_spam": "Nincs változás: ezek közül egyik üzenet sincs a Spam mappában.",
-    "vacation_filters_off": "Távolléti beállítások elmentve, de a szűrőid ki vannak kapcsolva. Mentsd újra, hogy visszakapcsold őket."
+    "vacation_filters_off": "Távolléti beállítások elmentve, de a szűrőid ki vannak kapcsolva. Mentsd újra, hogy visszakapcsold őket.",
+    "view_moved": "Nincs változás: időközben egy másik mappa nyílt meg."
   },
   "offlineWipe": {
     "hidden_until_sign_in": "A szerver már nem fogadja el a mentett bejelentkezést ehhez a fiókhoz: {account}. A fiók levelei rejtve maradnak ezen az eszközön, amíg újra be nem jelentkezel."

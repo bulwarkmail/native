@@ -1795,7 +1795,8 @@
   },
   "notifications": {
     "none_in_spam": "Sem alterações: nenhuma destas mensagens está em Spam.",
-    "vacation_filters_off": "Configurações de ausência salvas, mas seus filtros estão desativados. Salve de novo para reativá-los."
+    "vacation_filters_off": "Configurações de ausência salvas, mas seus filtros estão desativados. Salve de novo para reativá-los.",
+    "view_moved": "Sem alterações: entretanto foi aberta outra pasta."
   },
   "offlineWipe": {
     "hidden_until_sign_in": "O servidor não aceita mais o login salvo de {account}. Os e-mails dessa conta ficam ocultos neste dispositivo até você entrar novamente."

@@ -1789,7 +1789,8 @@
   },
   "notifications": {
     "none_in_spam": "Ikke ændret: Ingen af disse beskeder ligger i Spam.",
-    "vacation_filters_off": "Fraværsindstillinger gemt, men dine filtre er slået fra. Gem igen for at slå dem til igen."
+    "vacation_filters_off": "Fraværsindstillinger gemt, men dine filtre er slået fra. Gem igen for at slå dem til igen.",
+    "view_moved": "Ikke ændret: En anden mappe blev åbnet i mellemtiden."
   },
   "offlineWipe": {
     "hidden_until_sign_in": "Serveren accepterer ikke længere det gemte login for {account}. Kontoens mail forbliver skjult på denne enhed, indtil du logger ind igen."

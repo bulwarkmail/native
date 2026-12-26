@@ -22,13 +22,3 @@ export function bottomQuickActionsFor(value: unknown, archiveEnabled: boolean): 
   const actions = normalizeBottomQuickActions(value);
   return archiveEnabled ? actions : normalizeBottomQuickActions(actions.filter((action) => action !== 'archive'));
 }
-
-// Single-folder rows can have the same raw message id in different JMAP
-// accounts. A queued gesture must still belong to the folder on screen.
-export function sameSwipeFolder(
-  state: { activeAccountId: string | null; currentMailboxId: string | null },
-  accountId: string | null,
-  mailboxId: string | null,
-): boolean {
-  return mailboxId !== null && state.activeAccountId === accountId && state.currentMailboxId === mailboxId;
-}

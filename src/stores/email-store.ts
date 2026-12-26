@@ -44,7 +44,7 @@ import { JMAPMethodError, failedIdsOf } from '../api/jmap-result';
 import { isTransientNetworkError } from '../lib/network-error';
 import { LoginMovedError, stayInLogin } from '../lib/login-guard';
 import {
-  mailboxesForSiblingOf, mailboxesOfAccount, findJunkMailbox, findArchiveMailbox, findTrashMailbox, ownMailboxes,
+  mailboxesForSiblingOf, sharedAccountOf, mailboxesOfAccount, findJunkMailbox, findArchiveMailbox, findTrashMailbox, ownMailboxes,
 } from '../lib/mailbox-tree';
 import { dayEnd, dayStart } from '../lib/calendar-day';
 import { sizeFilterBytes, textConditions } from '../lib/search-utils';
@@ -152,6 +152,10 @@ interface MailboxRef {
 
 function refFor(mailboxes: Mailbox[], mailboxId: string): MailboxRef {
   const mailbox = mailboxes.find((m) => m.id === mailboxId);
+  // A shared folder that is gone from the list (the share was withdrawn) still
+  // names its account: read as an own folder, its ids would name own mail.
+  const gone = mailbox ? undefined : sharedAccountOf(mailboxId);
+  if (gone) return { accountId: gone, id: mailboxId.slice(gone.length + 1) };
   if (!mailbox?.isShared) return { id: mailboxId };
   return { accountId: mailbox.accountId, id: mailbox.originalId ?? mailboxId };
 }
@@ -172,6 +176,18 @@ function listedMailboxId(state: EmailState): string | null {
 function currentAccountId(state: EmailState): string | undefined {
   const mailboxId = listedMailboxId(state);
   return mailboxId ? refFor(state.mailboxes, mailboxId).accountId : undefined;
+}
+
+/**
+ * What stays on screen while the list of `next` loads, when the rows of
+ * `state` would. A folder's rows don't carry their JMAP account, it is read
+ * from the folder listed: once that is another account's, the same ids name
+ * other messages there, and an action on such a row would hit those.
+ */
+function withoutRowsOfOthers(state: EmailState, next: Partial<EmailState>): Partial<EmailState> {
+  if (currentAccountId(state) === currentAccountId({ ...state, ...next })) return {};
+  const emails = state.emails.filter((e) => !!e.jmapAccountId);
+  return emails.length === state.emails.length ? {} : { emails, totalEmails: emails.length, queryState: undefined };
 }
 
 /**
@@ -1031,6 +1047,20 @@ export function accountIdOfRow(email: Email): string | undefined {
 }
 
 /**
+ * The JMAP account behind the rows of one folder, undefined for the user's
+ * own: the folder a search filter picked, else the open one.
+ */
+export function listedAccountId(state: EmailState = useEmailStore.getState()): string | undefined {
+  return currentAccountId(state);
+}
+
+/** accountIdOfRow for the list as it is now, also once another one is open. */
+export function rowOwners(): (email: Email) => string | undefined {
+  const state = useEmailStore.getState();
+  return (email) => rowAccountId(state, email);
+}
+
+/**
  * The loaded rows that live in one JMAP account (undefined = the user's own):
  * the open folder's rows when it is that account's, that account's rows of a
  * list spanning accounts. Ids are unique among them.
@@ -1397,8 +1427,10 @@ export const useEmailStore = create<EmailState>()(
     // a blank list — better than the previous flash to "Loading…".
     // With a search/filter active the search is kept and re-run in the new
     // folder (#553), so the current results stay on screen until it lands.
-    let seededEmails: Email[] = browse ? incoming?.emails ?? [] : state.emails;
-    let seededTotal = browse ? incoming?.total ?? 0 : state.totalEmails;
+    // Not when the folder is another account's: see withoutRowsOfOthers.
+    const kept = { ...state, ...(browse ? {} : withoutRowsOfOthers(state, { currentMailboxId: mailboxId })) };
+    let seededEmails: Email[] = browse ? incoming?.emails ?? [] : kept.emails;
+    let seededTotal = browse ? incoming?.total ?? 0 : kept.totalEmails;
     const seededQueryState = browse ? incoming?.queryState : undefined;
 
     if (browse && seededEmails.length === 0) {
@@ -1691,6 +1723,7 @@ export const useEmailStore = create<EmailState>()(
     set({
       searchQuery: query,
       retainedIds: [],
+      ...withoutRowsOfOthers(state, { searchQuery: query }),
       ...(backToBase ? restoredBaseView(state) : {}),
     });
     void get().refreshEmails();
@@ -1703,6 +1736,7 @@ export const useEmailStore = create<EmailState>()(
     set({
       filters,
       retainedIds: [],
+      ...withoutRowsOfOthers(state, { filters }),
       ...(backToBase ? restoredBaseView(state) : {}),
     });
     void get().refreshEmails();
@@ -1731,7 +1765,13 @@ export const useEmailStore = create<EmailState>()(
   clearSearchAndFilters: () => {
     const state = get();
     if (!state.searchQuery && activeFilterKeys(state.filters).length === 0) return;
-    set({ searchQuery: '', filters: {}, retainedIds: [], ...restoredBaseView(state) });
+    set({
+      searchQuery: '',
+      filters: {},
+      retainedIds: [],
+      ...withoutRowsOfOthers(state, { searchQuery: '', filters: {} }),
+      ...restoredBaseView(state),
+    });
     void get().refreshEmails();
   },
 
@@ -3463,6 +3503,9 @@ export async function ensureArchiveMailbox(scope: () => Mailbox[]): Promise<Mail
     return undefined;
   };
   const sample = scope()[0];
+  // No folder of that account in a loaded list: a share that was withdrawn.
+  // Without its account the folder would be made among the user's own.
+  if (!sample && madeIn.mailboxes.length > 0) return missing();
   const accountId = sample?.isShared ? sample.accountId : undefined;
   const mail = jmapClient.getAccountCapability?.(CAPABILITIES.MAIL, accountId) as { mayCreateTopLevelMailbox?: boolean } | undefined;
   if (mail?.mayCreateTopLevelMailbox === false) return missing();
@@ -3746,8 +3789,9 @@ async function refreshEmailsImpl(): Promise<void> {
       if (get().activeAccountId !== activeAccountId || get().currentMailboxId !== currentMailboxId) return;
       // Keep whatever's visible; only surface the error when the list is
       // empty. With cached emails on screen the OfflineBanner already
-      // tells the user the data is stale.
-      if (existing.length === 0) {
+      // tells the user the data is stale. The cache holds the open folder's
+      // mail, which a search or filter (another folder, too) doesn't list.
+      if (existing.length === 0 && baseView) {
         try {
           const cacheStore = useOfflineCacheStore.getState();
           if (!cacheStore.hydrated) await cacheStore.hydrate();
@@ -3758,11 +3802,8 @@ async function refreshEmailsImpl(): Promise<void> {
               ref.accountId,
             );
             if (sortAscending) cached.reverse();
-            if (
-              get().activeAccountId === activeAccountId &&
-              get().currentMailboxId === currentMailboxId &&
-              cached.length > 0
-            ) {
+            if (viewChanged()) return;
+            if (cached.length > 0) {
               set({ emails: cached, totalEmails: cached.length, loading: false, error: null });
               return;
             }

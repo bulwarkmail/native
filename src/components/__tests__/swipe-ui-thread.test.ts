@@ -65,7 +65,7 @@ describe('rows leave and come back animated, like the web list', () => {
   it('hides a row as soon as its archive, delete or spam starts and shows it again if that fails', () => {
     const screen = read('src/screens/EmailListScreen.tsx');
     expect(screen).toMatch(/departures\.visible\(collapseThreads\(emails, disableThreading\), rowKeyOf\)/);
-    expect(screen).toMatch(/reportFailure\(leave\(confirmMailRemoval\('archive'/);
+    expect(screen).toMatch(/reportFailure\(leave\(askedInView\(confirmMailRemoval\('archive'/);
     expect(screen).toMatch(/reportFailure\(leave\(deleteIds\(ids\)\)\)/);
     expect(screen).toMatch(/reportFailure\(leave\(markSpam\(ids\)\)\)/);
     expect(screen).toMatch(/appearing=\{/);

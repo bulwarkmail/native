@@ -42,7 +42,7 @@ import { useNetworkStore } from '../stores/network-store';
 import { viewerLoadFailure } from '../lib/friendly-error';
 import { cleanPreview } from '../lib/preview-text';
 import { formatListDate } from '../lib/date-format';
-import { useEmailStore, effectiveFolderScope, listRowsOfAccount } from '../stores/email-store';
+import { useEmailStore, effectiveFolderScope, listedAccountId, listRowsOfAccount } from '../stores/email-store';
 import { toast } from '../stores/toast-store';
 import {
   useSettingsStore,
@@ -75,7 +75,7 @@ import { layoutFor, useLayout, useMeasuredMailContentWidth } from '../lib/use-la
 import { READING_CARD_GUTTER, mailTextFactor, readingLayout } from '../lib/mail-reading';
 import { useLocaleStore } from '../stores/locale-store';
 import {
-  findArchiveMailbox, findTrashMailbox, mailboxAccountId, mailboxesOfAccount, mailboxOfEmail,
+  findArchiveMailbox, findTrashMailbox, mailboxesOfAccount, mailboxOfEmail,
 } from '../lib/mailbox-tree';
 import { deletePolicyFor, destroysOnDelete, partitionDelete } from '../lib/delete-messages';
 import { listFolder, rowMessages } from '../lib/conversation-row';
@@ -193,12 +193,10 @@ function EmailViewer({ route, navigation, embedded = false, onActiveChange }: Pr
   // Held for the account after the first read, even when it has none.
   React.useEffect(() => { void ensureIdentities(); }, [ensureIdentities]);
 
-  // The account whose mail the store's list holds (the open folder's). Its
-  // rows only stand for this message when that is the message's account.
-  const listAccountId = React.useMemo(
-    () => mailboxAccountId(mailboxes, currentMailboxId),
-    [mailboxes, currentMailboxId],
-  );
+  // The account whose mail the store's list holds (the open folder's, or a
+  // filtered one's). Its rows only stand for this message when that is the
+  // message's account.
+  const listAccountId = useEmailStore((s) => listedAccountId(s));
 
   // The pages the pager swipes through (see viewerPages), taken once when the
   // viewer opens: new mail or a refresh must not shift the page under the
@@ -493,7 +491,10 @@ function EmailViewer({ route, navigation, embedded = false, onActiveChange }: Pr
   // >0 after that many milliseconds. Returns a cancel function.
   const scheduleMarkRead = React.useCallback((target: Email): (() => void) => {
     if (target.keywords?.$seen || markAsReadDelay === -1) return () => undefined;
+    // Another account opened during the delay: its ids name other messages.
+    const account = useEmailStore.getState().activeAccountId;
     const apply = () => {
+      if (useEmailStore.getState().activeAccountId !== account) return;
       // The keywords as they are now: a star or tag set during the delay stays.
       const current = peekDetail(target.id, ownerAccountId) ?? target;
       updateLocalKeywords(target.id, { ...current.keywords, $seen: true });
@@ -694,9 +695,15 @@ function EmailViewer({ route, navigation, embedded = false, onActiveChange }: Pr
 
   const onArchive = () => {
     if (!email || !canArchive) return;
+    // A switch of accounts leaves the question open.
+    const login = signedInLogin();
     void confirmMailRemoval('archive', 1, t).then((ok) => {
       if (!ok) return;
-      archiveEmailAction(email.id, { email, accountId: ownerAccountId })
+      const work = async () => {
+        assertSignedIn(login);
+        await archiveEmailAction(email.id, { email, accountId: ownerAccountId });
+      };
+      work()
         .catch((err) => toastFailure(t('notifications.error_archiving', 'Failed to archive email'), err));
       navigation.goBack();
     });
