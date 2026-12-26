@@ -13,10 +13,14 @@ tags:
 - evalScript: ${output.pairs = output.helper.pairs; output.folder = output.helper.folder}
 # The app starts here, and reads the new share with its session.
 - runFlow: ../subflows/signed-in.yaml
-- runFlow:
-    file: ../subflows/go-to-folder.yaml
-    env:
-      FOLDER: ${output.folder}
+# The header names the account too: "<account> · <folder>".
+- runFlow: ../subflows/open-drawer.yaml
+- scrollUntilVisible:
+    element: "${output.folder}([ ,].*)?"
+    direction: DOWN
+    timeout: 15000
+- takeScreenshot: shared-00-drawer
+- tapOn: "${output.folder}([ ,].*)?"
 - extendedWaitUntil:
     visible:
       id: email-row
@@ -58,10 +62,12 @@ tags:
 - takeScreenshot: shared-02-own-inbox
 
 # Two selected in the shared folder, deleted together.
-- runFlow:
-    file: ../subflows/go-to-folder.yaml
-    env:
-      FOLDER: ${output.folder}
+- runFlow: ../subflows/open-drawer.yaml
+- scrollUntilVisible:
+    element: "${output.folder}([ ,].*)?"
+    direction: DOWN
+    timeout: 15000
+- tapOn: "${output.folder}([ ,].*)?"
 - extendedWaitUntil:
     visible:
       id: email-row
@@ -85,12 +91,14 @@ tags:
 # Inbox behind the question: after the yes, nothing may go anywhere.
 - runFlow: ../subflows/open-drawer.yaml
 - scrollUntilVisible:
-    element: "Trash([ ,].*)?"
+    element: "${output.folder}([ ,].*)?"
     direction: DOWN
     timeout: 15000
+- takeScreenshot: shared-03b-drawer
+# The second Trash of the list: the first is the user's own.
 - tapOn:
     text: "Trash([ ,].*)?"
-    below: ".*${output.folder}.*"
+    index: 1
 - extendedWaitUntil:
     visible:
       id: email-row
