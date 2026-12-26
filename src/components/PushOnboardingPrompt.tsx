@@ -46,7 +46,6 @@ export function PushOnboardingPrompt({ active = true }: { active?: boolean } = {
   const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
   const client = useAuthStore((s) => s.client);
   const activeAccountId = useAuthStore((s) => s.activeAccountId);
-  const username = useAuthStore((s) => s.username);
   const emailNotificationsEnabled = useSettingsStore((s) => s.emailNotificationsEnabled);
   const effectivePolicy = usePolicyStore((s) => s.effective);
   const promptSuppressed = isNotificationPromptSuppressed(effectivePolicy);
@@ -110,7 +109,7 @@ export function PushOnboardingPrompt({ active = true }: { active?: boolean } = {
     try {
       const relayBaseUrl = (await getEffectiveRelayBaseUrl()) || DEFAULT_RELAY_BASE_URL;
       await setStoredRelayBaseUrl(relayBaseUrl);
-      await setupPushNotifications({ relayBaseUrl, accountLabel: username ?? undefined });
+      await setupPushNotifications({ relayBaseUrl });
       await dismissPushPrompt(activeAccountId);
       setVisible(false);
     } catch (err) {

@@ -1228,7 +1228,7 @@
         "err_up_android_only": "A UnifiedPush csak Androidon érhető el.",
         "err_verify_rejected": "A levelezőszerver elutasította az ellenőrző kódot: {detail}",
         "err_verify_relay": "A relé nem kapta meg az ellenőrző kódot a levelezőszervertől (a relé utolsó válasza: {detail}).",
-        "err_verify_timeout": "A levelezőszerver 75 mp-en belül nem küldött ellenőrző kódot a relének. Ellenőrizd, hogy a szerver eléri-e a relé URL-jét.",
+        "err_verify_timeout": "A levelezőszerver 80 mp-en belül nem küldött ellenőrző kódot a relének. Ellenőrizd, hogy a szerver eléri-e a relé URL-jét.",
         "phase_account": "Fiók",
         "phase_distributor": "UnifiedPush-disztribútor",
         "phase_jmap": "Levelezőszerver-feliratkozás",

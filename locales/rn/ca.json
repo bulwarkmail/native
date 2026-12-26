@@ -1232,7 +1232,7 @@
         "err_up_android_only": "UnifiedPush només està disponible a Android.",
         "err_verify_rejected": "El servidor de correu ha rebutjat el codi de verificació: {detail}",
         "err_verify_relay": "El repetidor no ha rebut mai el codi de verificació del servidor de correu (última resposta del repetidor: {detail}).",
-        "err_verify_timeout": "El servidor de correu no ha enviat cap codi de verificació al repetidor en 75 s. Comproveu que el servidor pugui accedir a l'URL del repetidor.",
+        "err_verify_timeout": "El servidor de correu no ha enviat cap codi de verificació al repetidor en 80 s. Comproveu que el servidor pugui accedir a l'URL del repetidor.",
         "phase_account": "Compte",
         "phase_distributor": "Distribuïdor UnifiedPush",
         "phase_jmap": "Subscripció al servidor de correu",

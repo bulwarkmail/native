@@ -1233,7 +1233,7 @@
         "err_up_android_only": "UnifiedPush yalnızca Android'de kullanılabilir.",
         "err_verify_rejected": "Posta sunucusu doğrulama kodunu reddetti: {detail}",
         "err_verify_relay": "Röle, posta sunucusundan doğrulama kodunu hiç almadı (son röle yanıtı: {detail}).",
-        "err_verify_timeout": "Posta sunucusu 75 sn içinde röleye doğrulama kodu göndermedi. Sunucunun röle URL'sine erişebildiğini kontrol edin.",
+        "err_verify_timeout": "Posta sunucusu 80 sn içinde röleye doğrulama kodu göndermedi. Sunucunun röle URL'sine erişebildiğini kontrol edin.",
         "phase_account": "Hesap",
         "phase_distributor": "UnifiedPush dağıtıcısı",
         "phase_jmap": "Posta sunucusu aboneliği",

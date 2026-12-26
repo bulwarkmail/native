@@ -566,7 +566,7 @@
         "err_url_refused": "Meiliserver keeldub saatmast teavitusi releele aadressil {url}. See aktsepteerib ainult avaliku domeeninimega https-aadresse, mitte privaatset IP-aadressi ega kohalikku nime, nagu localhost, .local või .lan. Kasuta hostitud releed või anna oma releele avalik domeeninimi.",
         "err_verify_rejected": "Meiliserver lükkas kinnituskoodi tagasi: {detail}",
         "err_verify_relay": "Relee ei saanud meiliserverilt kinnituskoodi (relee viimane vastus: {detail}).",
-        "err_verify_timeout": "Meiliserver ei saatnud releele kinnituskoodi 75 s jooksul. Kontrolli, kas server pääseb relee URL-ile ligi.",
+        "err_verify_timeout": "Meiliserver ei saatnud releele kinnituskoodi 80 s jooksul. Kontrolli, kas server pääseb relee URL-ile ligi.",
         "phase_account": "Konto",
         "phase_distributor": "UnifiedPushi jaotur",
         "phase_jmap": "Meiliserveri tellimus",

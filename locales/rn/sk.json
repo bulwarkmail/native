@@ -1231,7 +1231,7 @@
         "err_up_android_only": "UnifiedPush je dostupný iba v Androide.",
         "err_verify_rejected": "Poštový server odmietol overovací kód: {detail}",
         "err_verify_relay": "Relay nikdy nedostal overovací kód od poštového servera (posledná odpoveď relay: {detail}).",
-        "err_verify_timeout": "Poštový server neposlal relay overovací kód do 75 s. Skontrolujte, či sa server dostane na URL relay.",
+        "err_verify_timeout": "Poštový server neposlal relay overovací kód do 80 s. Skontrolujte, či sa server dostane na URL relay.",
         "phase_account": "Účet",
         "phase_distributor": "Distribútor UnifiedPush",
         "phase_jmap": "Odber na poštovom serveri",

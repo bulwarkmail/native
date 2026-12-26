@@ -1396,7 +1396,7 @@
         "err_url_refused": "Máy chủ thư từ chối gửi thông báo tới máy chủ chuyển tiếp tại {url}. Máy chủ chỉ chấp nhận địa chỉ https trên tên miền công khai, không chấp nhận địa chỉ IP riêng hoặc tên cục bộ như localhost, .local hay .lan. Hãy dùng máy chủ chuyển tiếp được lưu trữ sẵn, hoặc đặt tên miền công khai cho máy chủ chuyển tiếp của bạn.",
         "err_verify_rejected": "Máy chủ thư đã từ chối mã xác minh: {detail}",
         "err_verify_relay": "Máy chủ chuyển tiếp chưa bao giờ nhận được mã xác minh từ máy chủ thư (phản hồi gần nhất của máy chủ chuyển tiếp: {detail}).",
-        "err_verify_timeout": "Máy chủ thư không gửi mã xác minh tới máy chủ chuyển tiếp trong vòng 75 giây. Hãy kiểm tra xem máy chủ có truy cập được URL của máy chủ chuyển tiếp không.",
+        "err_verify_timeout": "Máy chủ thư không gửi mã xác minh tới máy chủ chuyển tiếp trong vòng 80 giây. Hãy kiểm tra xem máy chủ có truy cập được URL của máy chủ chuyển tiếp không.",
         "phase_account": "Tài khoản",
         "phase_distributor": "Ứng dụng phân phối UnifiedPush",
         "phase_jmap": "Đăng ký trên máy chủ thư",

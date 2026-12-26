@@ -1234,7 +1234,7 @@
         "err_up_android_only": "UnifiedPush è disponibile solo su Android.",
         "err_verify_rejected": "Il server di posta ha rifiutato il codice di verifica: {detail}",
         "err_verify_relay": "Il relay non ha mai ricevuto il codice di verifica dal server di posta (ultima risposta del relay: {detail}).",
-        "err_verify_timeout": "Il server di posta non ha inviato un codice di verifica al relay entro 75 s. Verifica che il server possa raggiungere l'URL del relay.",
+        "err_verify_timeout": "Il server di posta non ha inviato un codice di verifica al relay entro 80 s. Verifica che il server possa raggiungere l'URL del relay.",
         "phase_account": "Account",
         "phase_distributor": "Distributore UnifiedPush",
         "phase_jmap": "Sottoscrizione al server di posta",

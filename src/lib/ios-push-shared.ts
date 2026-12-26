@@ -68,12 +68,14 @@ export interface IosPushAccount {
   /** The JMAP API URL as the app uses it (rewritten to the server's host). */
   apiUrl: string;
   /**
-   * The username the account registered with the relay, which the relay
+   * What the account registered with the relay as its label, which the relay
    * sends back as the push's accountLabel. The extension leaves a push whose
-   * label is another's as the placeholder: it may be for another login's
-   * group account that has this account's id.
+   * label is neither this nor `username` as the placeholder: it may be for
+   * another login's group account that has this account's id.
    */
   label?: string;
+  /** The username, when the label is a random one (push-relay-registration.ts). */
+  username?: string;
   /**
    * This device's PushSubscription on the account's server, so the native
    * side keeps it alive (plugins/ios-push/PushRenewal.swift): Stalwart drops

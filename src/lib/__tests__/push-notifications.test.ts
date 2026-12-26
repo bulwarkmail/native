@@ -138,6 +138,29 @@ vi.mock('../../api/push', () => ({
   updatePushSubscription: vi.fn(async () => undefined),
 }));
 
+// The device client id an account has here was registered with a secret;
+// push-relay-secret.test.ts covers the accounts set up without one.
+vi.mock('expo-secure-store', () => ({
+  getItemAsync: vi.fn(async (key: string) => {
+    const { default: storage } = await import('@react-native-async-storage/async-storage');
+    const { relayRegistrationKey } = await import('../push-relay-registration');
+    const prefix = 'push:deviceClientId:v2:';
+    for (const name of await storage.getAllKeys()) {
+      if (name.startsWith(prefix) && relayRegistrationKey(name.slice(prefix.length)) === key) {
+        return JSON.stringify({ id: await storage.getItem(name), secret: 's'.repeat(43), label: 'l'.repeat(22) });
+      }
+    }
+    return null;
+  }),
+  setItemAsync: vi.fn(async () => undefined),
+  deleteItemAsync: vi.fn(async () => undefined),
+}));
+
+vi.mock('../random', async (importOriginal) => {
+  const real = await importOriginal<typeof import('../random')>();
+  return { ...real, randomHex: vi.fn(real.randomHex) };
+});
+
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import {
   setupPushNotifications,
@@ -176,6 +199,7 @@ import { jmapClient } from '../../api/jmap-client';
 import { NativeModules } from 'react-native';
 import { generateAccountId } from '../account-utils';
 import { reconcileServerFingerprint } from '../server-change';
+import { randomHex } from '../random';
 
 const OUR_DCID = 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
 const ACCOUNT_ID = generateAccountId('user@example.com', 'https://mail.example.com');
@@ -404,6 +428,31 @@ describe('setupPushNotifications subscription shape', () => {
     });
   });
 
+  it('asks for the verification again when the server never sent the first one', async () => {
+    vi.useFakeTimers();
+    try {
+      const relayFetch = global.fetch;
+      global.fetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        // The server sends a code only once the subscription has changed.
+        if (String(input).includes('/api/push/verify/') && updateMock.mock.calls.length === 0) {
+          return { ok: true, status: 200, json: async () => ({ verificationCode: null }) } as Response;
+        }
+        return relayFetch(input, init);
+      }) as typeof fetch;
+
+      const setup = setupPushNotifications({ relayBaseUrl: RELAY });
+      await vi.advanceTimersByTimeAsync(55_000);
+      expect(createMock).toHaveBeenCalledTimes(1);
+      expect(updateMock).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(20_000);
+
+      expect((await setup).verified).toBe(true);
+      expect(updateMock.mock.calls).toEqual([['new-server-id', { expires: expect.any(String) }, jmapClient]]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('forceRecreate destroys the recorded subscription and creates a new one', async () => {
     await AsyncStorage.setItem(SUB_KEY, 'existing');
     listMock.mockResolvedValue([
@@ -531,6 +580,19 @@ describe('setupPushNotifications subscription shape', () => {
       expect(await AsyncStorage.getItem(SUB_KEY)).toBe('new-server-id');
       expect(await readPushAccountIds()).toEqual([ACCOUNT_ID]);
     });
+  });
+
+  it('sets nothing up without a secure random source', async () => {
+    await AsyncStorage.clear();
+    vi.mocked(randomHex).mockImplementationOnce(() => {
+      throw new Error('No secure random source available');
+    });
+
+    await expect(setupPushNotifications({ relayBaseUrl: RELAY })).rejects.toThrow('No secure random source available');
+
+    expect(global.fetch).not.toHaveBeenCalled();
+    expect(createMock).not.toHaveBeenCalled();
+    expect(await AsyncStorage.getItem(deviceClientIdKey(ACCOUNT_ID))).toBeNull();
   });
 
   it('rejects plain-http relay URLs', async () => {
@@ -1673,9 +1735,10 @@ describe('setupPushNotifications over UnifiedPush', () => {
     expect(upNative().register).toHaveBeenCalledWith('VAPID-PUB');
     expect(relayReg.body()).toEqual({
       subscriptionId: OUR_DCID,
+      secret: 's'.repeat(43),
       endpoint: 'https://ntfy.sh/upAbCdEf?up=1',
       keys: { p256dh: 'B'.repeat(87), auth: 'a'.repeat(22) },
-      accountLabel: undefined,
+      accountLabel: 'l'.repeat(22),
     });
     // The JMAP subscription flow is transport-independent.
     expect(createMock).toHaveBeenCalledTimes(1);
@@ -2098,8 +2161,9 @@ describe('renewOtherPushAccounts (#1054)', () => {
     const registration = fetchMock.mock.calls.find((c) => String(c[0]) === `${RELAY}/api/push/register`);
     expect(JSON.parse(String((registration![1] as RequestInit).body))).toEqual({
       subscriptionId: OTHER_DCID,
+      secret: 's'.repeat(43),
       fcmToken: 'fcm-token-xyz',
-      accountLabel: 'bob',
+      accountLabel: 'l'.repeat(22),
     });
   });
 
@@ -2333,7 +2397,8 @@ describe('teardownPushNotificationsForAccount', () => {
         listMock.mockImplementation((client?: unknown) => (ownClient(client) ? new Promise(() => undefined) : answer(client)));
 
         const done = teardownPushNotifications();
-        await vi.advanceTimersByTimeAsync(10_000);
+        // In steps: the module imports of the mocks above take real time.
+        for (let i = 0; i < 100; i++) await vi.advanceTimersByTimeAsync(100);
         await done;
 
         expect(destroyMock.mock.calls.map((c) => c[0])).toEqual(['c']);

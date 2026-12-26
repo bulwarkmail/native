@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import * as SecureStore from 'expo-secure-store';
 import { Platform } from 'react-native';
 
 vi.mock('../ios-push-shared', () => ({
@@ -110,6 +111,15 @@ describe('iosTapPayload', () => {
     // Opening e1 in either login is a guess: the app opens as it is.
     expect(await iosTapPayload({ ...push, accountLabel: 'carl' })).toBeNull();
     expect(await iosTapPayload(push)).toBeNull();
+  });
+
+  it('opens a push that carries the label of the login itself', async () => {
+    const label = 'Zm9vYmFyYmF6cXV4cXV1eA';
+    vi.mocked(SecureStore.getItemAsync).mockResolvedValueOnce(
+      JSON.stringify({ id: 'f'.repeat(64), secret: 's'.repeat(43), label }),
+    );
+    const payload = await iosTapPayload({ kind: 'jmap-email-push', accountId: 'c', emailIds: ['e1'], accountLabel: label });
+    expect(payload?.accountId).toBe('ada@mail.example.org');
   });
 
   it("does not open another login's group push in the login whose own id it carries", async () => {

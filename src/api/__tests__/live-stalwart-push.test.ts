@@ -223,9 +223,9 @@ live('live Stalwart push subscriptions', () => {
     try {
       const { id } = await createPushSubscription({ deviceClientId: dcid, url: relayUrl(dcid), types: ['EmailDelivery'] });
       created.push(id);
-      // The app's poll: up to 75 s, enough for one verification window.
+      // The app's poll: up to 80 s, enough for one verification window.
       let code: string | null = null;
-      const until = Date.now() + 75_000;
+      const until = Date.now() + 80_000;
       while (!code && Date.now() < until) {
         const res = await relay(`/api/push/verify/${dcid}`);
         if (res.ok) code = ((await res.json()) as { verificationCode?: string | null }).verificationCode ?? null;

@@ -1465,7 +1465,7 @@
         "err_url_refused": "E-postserveren nektar å sende varsel til reléet på {url}. Han godtek berre https-adresser på eit offentleg domenenamn, ikkje ei privat IP-adresse eller eit lokalt namn som localhost, .local eller .lan. Bruk det drifta reléet, eller gje reléet ditt eit offentleg domenenamn.",
         "err_verify_rejected": "E-postserveren avviste stadfestingskoden: {detail}",
         "err_verify_relay": "Reléet fekk aldri stadfestingskoden frå e-postserveren (siste svar frå reléet: {detail}).",
-        "err_verify_timeout": "E-postserveren sende ikkje ein stadfestingskode til reléet innan 75 s. Sjekk at serveren når URL-en til reléet.",
+        "err_verify_timeout": "E-postserveren sende ikkje ein stadfestingskode til reléet innan 80 s. Sjekk at serveren når URL-en til reléet.",
         "phase_account": "Konto",
         "phase_distributor": "UnifiedPush-distributør",
         "phase_jmap": "Abonnement på e-postserveren",

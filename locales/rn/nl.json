@@ -1232,7 +1232,7 @@
         "err_up_android_only": "UnifiedPush is alleen beschikbaar op Android.",
         "err_verify_rejected": "De mailserver weigerde de verificatiecode: {detail}",
         "err_verify_relay": "De relay heeft de verificatiecode van de mailserver nooit ontvangen (laatste antwoord van de relay: {detail}).",
-        "err_verify_timeout": "De mailserver heeft binnen 75 s geen verificatiecode naar de relay gestuurd. Controleer of de server de relay-URL kan bereiken.",
+        "err_verify_timeout": "De mailserver heeft binnen 80 s geen verificatiecode naar de relay gestuurd. Controleer of de server de relay-URL kan bereiken.",
         "phase_account": "Account",
         "phase_distributor": "UnifiedPush-distributor",
         "phase_jmap": "Abonnement op mailserver",

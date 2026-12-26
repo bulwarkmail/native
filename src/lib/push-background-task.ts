@@ -25,6 +25,7 @@ import {
   getFaviconUrl,
 } from './avatar-utils';
 import { shownName } from './bidi';
+import { isRelayLabel, readRelayLabels } from './push-relay-registration';
 import { singleLine, subjectLine } from './single-line';
 import { cleanPreview } from './preview-text';
 import { makeKeyedLane } from './lane';
@@ -50,8 +51,8 @@ const SETTINGS_STORAGE_KEY = 'webmail:settings:v1';
 // Mirrors STORAGE_KEY in `stores/locale-store.ts`, for the same reason.
 const LOCALE_STORAGE_KEY = 'webmail:locale:v1';
 // Mirrors the persist name in `stores/account-store.ts`. Used to map the
-// relay's `accountLabel` (= username) back to a local account when the JMAP
-// account id is not known yet.
+// relay's `accountLabel` back to a local account when it is a username, and to
+// name the account in a notification.
 const ACCOUNT_REGISTRY_KEY = 'account-registry';
 
 // Legacy state-change payloads carry no ids; look at this many newest unread
@@ -250,10 +251,11 @@ export interface PushAccountMatch {
 
 /**
  * Pick the local account(s) a relay payload belongs to. Primary key is the
- * JMAP account id recorded at setup; the relay's `accountLabel` (= username)
- * is a weaker fallback, and also tells apart logins that share a JMAP account
- * id. When neither matches - a payload from a build that predates the id map -
- * every registered account is checked.
+ * JMAP account id recorded at setup; the relay's `accountLabel` (the
+ * account's own in `relayLabels`, or its username) is a weaker fallback, and
+ * also tells apart logins that share a JMAP account id. When neither matches -
+ * a payload from a build that predates the id map - every registered account
+ * is checked.
  *
  * JMAP account ids repeat across servers (Stalwart starts every server at the
  * same few), and so do message ids. A push naming messages that still fits
@@ -268,9 +270,12 @@ export function matchAccountsForPush(
   pushAccountIds: string[],
   jmapAccountIds: Record<string, string>,
   registry: RegistryAccount[],
+  relayLabels: Record<string, string> = {},
 ): PushAccountMatch {
   const byLabel = (ids: string[]) => (payload.accountLabel
-    ? ids.filter((id) => accountMatchesPushLabel(id, payload.accountLabel!, registry.find((a) => a.id === id)?.username))
+    ? ids.filter((id) => accountMatchesPushLabel(
+      id, payload.accountLabel!, registry.find((a) => a.id === id)?.username, relayLabels[id],
+    ))
     : []);
   let accountIds = pushAccountIds;
   let unsure = false;
@@ -289,6 +294,23 @@ export function matchAccountsForPush(
     if (labelled.length > 0) accountIds = labelled;
   }
   return { accountIds, ambiguous: (unsure || accountIds.length > 1) && payload.emailIds.length > 0 };
+}
+
+/** The username a push carries as its label; null when it has none or a random one. */
+function usernameInPush(payload: RelayPushData, registry: RegistryAccount[]): string | null {
+  const label = payload.accountLabel;
+  if (!label) return null;
+  return isRelayLabel(label) && !registry.some((a) => a.username === label) ? null : label;
+}
+
+/** The account's name for a notification. */
+function accountNameFor(accountId: string, payload: RelayPushData, registry: RegistryAccount[]): string {
+  const name = usernameInPush(payload, registry)
+    || registry.find((a) => a.id === accountId)?.username
+    || accountId.split('@')[0]
+    || accountId;
+  // With the server when another login has the same username.
+  return pushAccountLabel(accountId, name, registry);
 }
 
 async function readNotifiedIds(accountId: string): Promise<string[]> {
@@ -559,7 +581,9 @@ export async function pushBackgroundTask(data: unknown): Promise<void> {
     // registry holds (see generateAccountId).
     setKnownAccounts(registry.filter((a): a is KnownAccount => !!a.username && !!a.serverUrl));
     const jmapAccountIds = await readPushJmapAccountIds();
-    const match = matchAccountsForPush(payload, accountIds, jmapAccountIds, registry);
+    const match = matchAccountsForPush(
+      payload, accountIds, jmapAccountIds, registry, payload.accountLabel ? await readRelayLabels(accountIds) : {},
+    );
     if (match.ambiguous && !quiet) await showPlainNotification(payload, match.accountIds, registry);
 
     for (const accountId of match.accountIds) {
@@ -698,12 +722,7 @@ async function notifyForPush(accountId: string, session: DetachedSession, payloa
   }
 
   const groupKey = `bulwark-mail:${accountId}`;
-  // With the server when another login has the same username.
-  const groupTitle = pushAccountLabel(
-    accountId,
-    payload.accountLabel ?? accountId.split('@')[0] ?? accountId,
-    registry,
-  );
+  const groupTitle = accountNameFor(accountId, payload, registry);
   const favicons = await senderFaviconsAllowed();
   const locale = await notificationLocale();
   const archiveLabel = (await readArchiveEnabledFor(accountId))
@@ -818,7 +837,7 @@ async function showPlainNotification(
   if (!native?.showNotification) return;
   const locale = await notificationLocale();
   // The same username on two servers: name the servers it may be from.
-  const label = ambiguousPushLabel(candidateIds, payload.accountLabel ?? '', registry);
+  const label = ambiguousPushLabel(candidateIds, usernameInPush(payload, registry) ?? '', registry);
   await native.showNotification({
     notificationId: `mail-plain:${payload.jmapAccountId ?? ''}:${payload.emailIds[0] ?? ''}`,
     title: translate(locale, 'notifications.new_email', 'New email'),
@@ -849,7 +868,7 @@ async function showAccountNotification(
   const native = NativeModules.BulwarkFcm as BulwarkFcmNative | undefined;
   if (!native?.showNotification) return;
   const locale = await notificationLocale();
-  const label = pushAccountLabel(accountId, payload.accountLabel ?? accountId.split('@')[0] ?? accountId, registry);
+  const label = accountNameFor(accountId, payload, registry);
   await native.showNotification({
     notificationId: `mail-unknown:${accountId}`,
     title: translate(locale, 'notifications.new_email', 'New email'),
