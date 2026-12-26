@@ -232,7 +232,7 @@ describe('resolveJmapServer', () => {
   it('asks the server at the end of a redirect with the client certificate, as it may be the one that wants it', async () => {
     mockCert.mockResolvedValueOnce({ alias: 'corp', host: 'jmap.example.com' }).mockResolvedValueOnce({ alias: 'corp', host: 'jmap.example.com' });
     mockManualFetch.mockImplementation(async (url: string) => (url.startsWith('https://example.com/')
-      ? { status: 302, headers: new Headers({ Location: 'https://jmap.example.com/.well-known/jmap' }) }
+      ? { status: 302, headers: new Headers({ Location: '//jmap.example.com/.well-known/jmap' }) }
       : { status: 401 }) as Response);
     await expect(resolveJmapServer('https://example.com')).resolves.toBe('https://jmap.example.com');
     expect(mockManualFetch.mock.calls.map(([url]) => url)).toEqual([
