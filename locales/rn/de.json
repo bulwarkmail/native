@@ -1546,6 +1546,7 @@
       "nothing_cached": "Noch nichts zwischengespeichert",
       "queued_changes": "{count, plural, one {# Änderung wartet} other {# Änderungen warten}} auf Synchronisierung",
       "scanning": "Aktuelle E-Mails werden durchsucht…",
+      "show_banner": "Banner für Offline-Synchronisierung anzeigen",
       "sync_now": "Jetzt synchronisieren",
       "synced": "Synchronisiert {when}",
       "syncing": "Wird synchronisiert…",
