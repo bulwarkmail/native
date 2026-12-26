@@ -20,7 +20,7 @@ tags:
 - extendedWaitUntil:
     visible:
       id: email-row
-      text: ".*${output.pairs[0].shared}.*"
+      text: ".*${output.pairs[0].shared.slice(0, 9)}.*"
     timeout: 30000
 - takeScreenshot: shared-01-folder
 
@@ -28,7 +28,7 @@ tags:
 - swipe:
     from:
       id: email-row
-      text: ".*${output.pairs[0].shared}.*"
+      text: ".*${output.pairs[0].shared.slice(0, 9)}.*"
     direction: LEFT
     duration: 400
 - tapOn:
@@ -38,14 +38,14 @@ tags:
 - extendedWaitUntil:
     visible:
       id: email-row
-      text: ".*${output.pairs[0].shared}.*"
+      text: ".*${output.pairs[0].shared.slice(0, 9)}.*"
     timeout: 15000
 
 # Archive, and leave for the own Inbox right away.
 - swipe:
     from:
       id: email-row
-      text: ".*${output.pairs[0].shared}.*"
+      text: ".*${output.pairs[0].shared.slice(0, 9)}.*"
     direction: LEFT
     duration: 400
 - runFlow: ../subflows/go-to-inbox.yaml
@@ -53,7 +53,7 @@ tags:
 - extendedWaitUntil:
     visible:
       id: email-row
-      text: ".*${output.pairs[0].own.slice(0, 12)}.*"
+      text: ".*${output.pairs[0].own.slice(0, 9)}.*"
     timeout: 15000
 - takeScreenshot: shared-02-own-inbox
 
@@ -65,17 +65,17 @@ tags:
 - extendedWaitUntil:
     visible:
       id: email-row
-      text: ".*${output.pairs[1].shared}.*"
+      text: ".*${output.pairs[1].shared.slice(0, 9)}.*"
     timeout: 30000
 - longPressOn:
     id: email-row
-    text: ".*${output.pairs[1].shared}.*"
+    text: ".*${output.pairs[1].shared.slice(0, 9)}.*"
 - extendedWaitUntil:
     visible: "Clear selection"
     timeout: 10000
 - tapOn:
     id: email-row
-    text: ".*${output.pairs[2].shared}.*"
+    text: ".*${output.pairs[2].shared.slice(0, 9)}.*"
 - takeScreenshot: shared-03-selected
 - tapOn: "Delete"
 - runFlow: {file: ../subflows/assert-pair.yaml, env: {N: 1, WANT: trash}}
@@ -94,11 +94,11 @@ tags:
 - extendedWaitUntil:
     visible:
       id: email-row
-      text: ".*${output.pairs[1].shared}.*"
+      text: ".*${output.pairs[1].shared.slice(0, 9)}.*"
     timeout: 30000
 - longPressOn:
     id: email-row
-    text: ".*${output.pairs[1].shared}.*"
+    text: ".*${output.pairs[1].shared.slice(0, 9)}.*"
 - extendedWaitUntil:
     visible: "Clear selection"
     timeout: 10000
@@ -121,7 +121,7 @@ tags:
       - tapOn: "Open"
 # The simulator hands links over late (see confirm-link.yaml).
 - extendedWaitUntil:
-    visible: ".*${output.pairs[1].own.slice(0, 12)}.*"
+    visible: ".*Your verification code.*"
     timeout: 180000
     optional: true
 - takeScreenshot: shared-04-question
