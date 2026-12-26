@@ -96,7 +96,8 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 function simctl(args, input) {
   return new Promise((resolve, reject) => {
     const child = execFile('xcrun', ['simctl', ...args], { timeout: 30_000 }, (err, stdout, stderr) => {
-      if (err) reject(new Error(`simctl ${args[0]} failed: ${stderr || err.message}`));
+      // Not err.message: it holds the whole command, sign-in link included.
+      if (err) reject(new Error(`simctl ${args[0]} failed: ${stderr.trim() || (err.killed ? 'timed out' : `exit ${err.code}`)}`));
       else resolve(stdout);
     });
     if (input !== undefined) {
@@ -105,23 +106,44 @@ function simctl(args, input) {
   });
 }
 
-// simctl pbcopy times out now and then (seen on the iPad simulator); a
+// simctl pbcopy and openurl fail now and then (seen on the iPad simulator); a
 // second or third try goes through.
-async function pbcopy(text) {
+async function simctlRetried(args, input) {
   for (let attempt = 1; ; attempt++) {
     try {
-      await simctl(['pbcopy', UDID], text);
+      await simctl(args, input);
       return;
     } catch (e) {
       if (attempt >= 3) throw e;
-      log(`pbcopy attempt ${attempt} failed, trying again`);
-      await new Promise((r) => setTimeout(r, 2000));
+      log(`${args[0]} attempt ${attempt} failed, trying again`);
+      await sleep(2000);
     }
   }
 }
 
+// The iOS 27 simulators can't show the "Allow Paste" question: reading what
+// another app copied fails without it. `simctl privacy` has no such service,
+// so the answer goes into the simulator's TCC database. Clearing the app's
+// state removes it again, so it is written before each paste.
+async function allowPaste() {
+  const db = path.join(os.homedir(), 'Library/Developer/CoreSimulator/Devices', UDID, 'data/Library/TCC/TCC.db');
+  const sql = 'INSERT OR REPLACE INTO access (service, client, client_type, auth_value, auth_reason, auth_version, flags) '
+    + "VALUES ('kTCCServicePasteboard', 'org.bulwarkmail.mobile', 0, 2, 4, 2, 0);";
+  await new Promise((resolve) => {
+    execFile('sqlite3', ['-cmd', '.timeout 5000', db, sql], { timeout: 15_000 }, (err, _out, stderr) => {
+      log(err ? `allow paste failed: ${stderr.trim() || err.code}` : 'paste allowed');
+      resolve();
+    });
+  });
+}
+
+async function pbcopy(text) {
+  await allowPaste();
+  await simctlRetried(['pbcopy', UDID], text);
+}
+
 async function deliver(link, how) {
-  if (how === 'openurl') await simctl(['openurl', UDID, link]);
+  if (how === 'openurl') await simctlRetried(['openurl', UDID, link]);
   else if (how === 'pbcopy') await pbcopy(link);
   else if (how !== 'none') throw new Error(`unknown deliver=${how}`);
 }
