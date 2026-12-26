@@ -23,10 +23,11 @@ import { spacing, radius, typography, type ThemePalette } from '../../theme/toke
 import { useColors } from '../../theme/colors';
 import { jmapClient } from '../../api/jmap-client';
 import {
-  clearClientCertAlias,
-  getClientCertAlias,
+  clearClientCert,
+  getClientCert,
   isClientCertSupported,
-  pickClientCertAlias,
+  pickClientCert,
+  type ClientCert,
 } from '../../lib/client-cert';
 import { useLocaleStore } from '../../stores/locale-store';
 import { useAuthStore } from '../../stores/auth-store';
@@ -77,21 +78,21 @@ function ClientCertSection() {
   const c = useColors();
   const styles = React.useMemo(() => makeStyles(c), [c]);
   const t = useLocaleStore((s) => s.t);
-  const [certAlias, setCertAlias] = useState<string | null>(null);
+  const [cert, setCert] = useState<ClientCert | null>(null);
   const [certBusy, setCertBusy] = useState(false);
   const copy = clientCertCopy(Platform.OS, t);
 
   useEffect(() => {
-    void getClientCertAlias().then(setCertAlias);
+    void getClientCert().then(setCert);
   }, []);
 
   const onPickCert = async () => {
-    if (certBusy) return;
+    const { serverUrl } = jmapClient;
+    if (certBusy || !serverUrl) return;
     setCertBusy(true);
     try {
-      const host = jmapClient.serverUrl ? new URL(jmapClient.serverUrl).hostname : null;
-      const alias = await pickClientCertAlias(host);
-      setCertAlias(alias);
+      const picked = await pickClientCert(serverUrl);
+      if (picked) setCert(picked);
     } catch (err) {
       Alert.alert(t('settings.security.client_cert.pick_failed', "Pick failed"), err instanceof Error ? err.message : String(err));
     } finally {
@@ -112,8 +113,8 @@ function ClientCertSection() {
           onPress: async () => {
             setCertBusy(true);
             try {
-              await clearClientCertAlias();
-              setCertAlias(null);
+              await clearClientCert();
+              setCert(null);
             } finally {
               setCertBusy(false);
             }
@@ -129,11 +130,11 @@ function ClientCertSection() {
       description={copy.description}
     >
       <View style={styles.certRow}>
-        <Certificate size={18} color={certAlias ? c.success : c.mutedForeground} />
+        <Certificate size={18} color={cert ? c.success : c.mutedForeground} />
         <View style={{ flex: 1 }}>
           <Text style={styles.certStatus}>
-            {certAlias
-              ? t('settings.security.client_cert.active', 'Active: {alias}', { alias: certAlias })
+            {cert
+              ? t('settings.security.client_cert.active', 'Active: {alias}', { alias: `${cert.alias} (${cert.host})` })
               : t('settings.security.client_cert.not_set', "Not set")}
           </Text>
           <Text style={styles.certHint}>
@@ -143,9 +144,9 @@ function ClientCertSection() {
       </View>
       <View style={styles.rowGap}>
         <Button variant="outline" size="sm" disabled={certBusy} onPress={() => { void onPickCert(); }}>
-          {certAlias ? t('settings.security.client_cert.choose_another', "Choose another") : t('settings.security.client_cert.pick', "Pick certificate")}
+          {cert ? t('settings.security.client_cert.choose_another', "Choose another") : t('settings.security.client_cert.pick', "Pick certificate")}
         </Button>
-        {certAlias && (
+        {cert && (
           <Button variant="outline" size="sm" disabled={certBusy} onPress={onClearCert}>
             {t('settings.security.client_cert.clear', "Clear")}
           </Button>

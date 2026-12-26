@@ -18,7 +18,7 @@ vi.mock('../../../lib/app-lock', () => ({
   APP_LOCK_GRACE_OPTIONS: [], authenticateDevice: vi.fn(), isAppLockAvailable: vi.fn(), syncNativeAppLockEnabled: vi.fn(),
 }));
 vi.mock('../../../lib/client-cert', () => ({
-  isClientCertSupported: () => false, clearClientCertAlias: vi.fn(), getClientCertAlias: vi.fn(), pickClientCertAlias: vi.fn(),
+  isClientCertSupported: () => false, clearClientCert: vi.fn(), getClientCert: vi.fn(), pickClientCert: vi.fn(),
 }));
 vi.mock('../../../lib/totp', () => ({ generateTotpEnrolment: () => ({ url: 'otpauth://totp/a', secretFormatted: 'ABCD' }) }));
 vi.mock('../../../lib/mail-client-config', () => ({ fetchMailClientConfig: vi.fn(async () => null) }));

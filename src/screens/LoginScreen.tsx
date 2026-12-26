@@ -23,10 +23,12 @@ import {
 import { describeLoginError, type LoginErrorCopy } from '../lib/login-errors';
 import { describeHandoffRedeemError } from './login/handoff-errors';
 import {
-  clearClientCertAlias,
-  getClientCertAlias,
+  clearClientCert,
+  clientCertAliasFor,
+  getClientCert,
   isClientCertSupported,
-  pickClientCertAlias,
+  pickClientCert,
+  type ClientCert,
 } from '../lib/client-cert';
 import LoginShell from './login/LoginShell';
 import ChooseStep from './login/ChooseStep';
@@ -186,17 +188,18 @@ export default function LoginScreen({ onLogin, isAddMode = false, onCancel }: Lo
   // returning user taps instead of retyping. Never contains passwords.
   const [recentEmails, setRecentEmails] = React.useState<string[]>([]);
 
-  // TLS client certificate (#3). Every request from discovery on presents
-  // the picked certificate (lib/client-cert secureFetch), so a server behind
-  // a proxy that demands one has to get it before the first sign-in - the
-  // settings screen that also offers it is only reachable afterwards. The
-  // choice is device-wide, as in the settings.
+  // TLS client certificate (#3). Every request to the server it was picked
+  // for presents it from discovery on (lib/client-cert secureFetch), so a
+  // server behind a proxy that demands one has to get it before the first
+  // sign-in - the settings screen that also offers it is only reachable
+  // afterwards. The device keeps one, as in the settings.
   const certSupported = isClientCertSupported();
-  const [certAlias, setCertAlias] = React.useState<string | null>(null);
+  const [cert, setCert] = React.useState<ClientCert | null>(null);
+  const certAlias = clientCertAliasFor(cert, normalizeServerUrl(serverInput));
   const [certBusy, setCertBusy] = React.useState(false);
   React.useEffect(() => {
     if (!certSupported) return;
-    void getClientCertAlias().then(setCertAlias).catch(() => undefined);
+    void getClientCert().then(setCert).catch(() => undefined);
   }, [certSupported]);
   React.useEffect(() => {
     void AsyncStorage.getItem(RECENT_EMAILS_KEY).then((raw) => {
@@ -227,14 +230,17 @@ export default function LoginScreen({ onLogin, isAddMode = false, onCancel }: Lo
 
   const pickCert = React.useCallback(async () => {
     if (certBusy) return;
+    // Only this server gets the certificate, so it has to be named first.
+    const server = normalizeServerUrl(serverInput);
+    if (!server) {
+      setNotice({ title: t('login.mobile.server_subtitle', 'Enter the address you use to reach your webmail.') });
+      return;
+    }
     setCertBusy(true);
     setNotice(null);
     try {
-      // The host narrows the system picker to certificates issued for it.
-      const normalized = normalizeServerUrl(serverInput);
-      const host = normalized ? new URL(normalized).hostname : null;
-      const alias = await pickClientCertAlias(host);
-      if (alias !== null) setCertAlias(alias);
+      const picked = await pickClientCert(server);
+      if (picked) setCert(picked);
     } catch (err) {
       setNotice({
         title: t('login.mobile.server_cert_failed', 'Could not pick a certificate'),
@@ -248,8 +254,8 @@ export default function LoginScreen({ onLogin, isAddMode = false, onCancel }: Lo
     if (certBusy) return;
     setCertBusy(true);
     try {
-      await clearClientCertAlias();
-      setCertAlias(null);
+      await clearClientCert();
+      setCert(null);
     } finally {
       setCertBusy(false);
     }

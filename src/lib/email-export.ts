@@ -249,7 +249,7 @@ async function downloadInto(
 ): Promise<File> {
   const { login } = jmapClient;
   await jmapClient.ensureFreshToken();
-  const alias = await getClientCertAlias();
+  const alias = await getClientCertAlias(url);
   ensureDir(parent);
   const attempt = async (): Promise<File> => {
     if (!alias) {

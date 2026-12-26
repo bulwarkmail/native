@@ -108,34 +108,34 @@ object BulwarkNativePushFetcher {
         .followSslRedirects(false)
         .build()
 
-    /** The JMAP and the token client for a client certificate, kept per alias. */
-    @Volatile private var certClients: Triple<String, OkHttpClient, OkHttpClient>? = null
+    /** The JMAP and the token client for a client certificate, kept while it stays picked. */
+    @Volatile private var certClients: Triple<ClientCertificate, OkHttpClient, OkHttpClient>? = null
 
     /**
      * The JMAP and the token client, presenting the client certificate the
-     * user picked when there is one (#3). Without it a server behind a proxy
-     * that asks for one refuses the handshake, and every push and action fell
-     * back to the JS task.
+     * user picked to the server it was picked for (#3). Without it a server
+     * behind a proxy that asks for one refuses the handshake, and every push
+     * and action fell back to the JS task.
      */
     private fun clientsFor(context: Context): Pair<OkHttpClient, OkHttpClient> =
-        clientsFor(BulwarkClientCertModule.storedAlias(context)) { alias ->
-            BulwarkClientCertModule.sslFor(context, alias)
+        clientsFor(BulwarkClientCertModule.storedCertificate(context)) { certificate ->
+            BulwarkClientCertModule.sslFor(context, certificate)
         }
 
     internal fun clientsFor(
-        alias: String?,
-        ssl: (String) -> Pair<SSLSocketFactory, X509TrustManager>,
+        certificate: ClientCertificate?,
+        ssl: (ClientCertificate) -> Pair<SSLSocketFactory, X509TrustManager>,
     ): Pair<OkHttpClient, OkHttpClient> {
-        if (alias.isNullOrBlank()) return httpClient to tokenClient
-        certClients?.let { if (it.first == alias) return it.second to it.third }
+        if (certificate == null) return httpClient to tokenClient
+        certClients?.let { if (it.first == certificate) return it.second to it.third }
         val (factory, trust) = try {
-            ssl(alias)
+            ssl(certificate)
         } catch (_: Exception) {
             // Without it the handshake fails and the JS task takes over, as before.
             return httpClient to tokenClient
         }
         val clients = Triple(
-            alias,
+            certificate,
             httpClient.newBuilder().sslSocketFactory(factory, trust).build(),
             tokenClient.newBuilder().sslSocketFactory(factory, trust).build(),
         )
