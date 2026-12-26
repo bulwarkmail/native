@@ -79,7 +79,13 @@ vi.mock('expo-file-system', () => {
     }
     createFile(name: string, mimeType: string | null) {
       const folder = this.uri;
-      return { uri: `${folder}${name}`, write: (b: Uint8Array) => fsState.saved.push({ folder, name, mimeType, bytes: b.length }) };
+      const uri = `${folder}${name}`;
+      return {
+        uri,
+        exists: true,
+        write: (b: Uint8Array) => fsState.saved.push({ folder, name, mimeType, bytes: b.length }),
+        delete: () => { fsState.deleted.push(uri); },
+      };
     }
     static pickDirectoryAsync = vi.fn(async (initialUri?: string) => {
       fsState.picker.asked.push(initialUri);
@@ -290,6 +296,19 @@ describe('downloadAttachment (save a copy)', () => {
 
     await downloadAttachment('blob-6', 'other.pdf', 'application/pdf');
     expect(fsState.picker.asked).toEqual([undefined, 'content://tree/Download/']);
+  });
+
+  it('copies natively, and leaves no empty file behind when the copy fails', async () => {
+    const copyToDocument = vi.fn(async () => { throw new Error('No space left on device'); });
+    nativeModules.BulwarkFiles = { copyToDocument };
+    try {
+      await expect(downloadAttachment('blob-9', 'film.mp4', 'video/mp4')).rejects.toThrow('No space left on device');
+    } finally {
+      delete nativeModules.BulwarkFiles;
+    }
+    expect(copyToDocument).toHaveBeenCalledWith(tempFile('film.mp4'), 'content://tree/Download/film.mp4');
+    expect(fsState.saved).toEqual([]);
+    expect(fsState.deleted).toEqual(['content://tree/Download/film.mp4', tempDir]);
   });
 
   it('downloads nothing when the folder picker is cancelled', async () => {

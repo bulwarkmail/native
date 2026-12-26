@@ -1,4 +1,4 @@
-import { Alert, Platform } from 'react-native';
+import { Alert, NativeModules, Platform } from 'react-native';
 import { Directory, File, Paths } from 'expo-file-system';
 import * as IntentLauncher from 'expo-intent-launcher';
 import * as Sharing from 'expo-sharing';
@@ -81,7 +81,7 @@ function ensureDir(dir: Directory): void {
   } catch { /* best effort - the download will surface a real error */ }
 }
 
-function deleteQuietly(file: File): void {
+function deleteQuietly(file: Pick<File, 'exists' | 'delete'>): void {
   try {
     if (file.exists) file.delete();
   } catch { /* already gone or still in use - the sweep gets it later */ }
@@ -392,7 +392,7 @@ function pickerCancelled(err: unknown): boolean {
  * Android's Download: the system folder picker, then a copy of `read()`'s
  * bytes in the folder picked. The share sheet that Share opens offers no
  * place on the device to keep a file on most phones. Nothing happens when
- * the user cancels the picker.
+ * the user cancels the picker, and a copy that fails leaves no file behind.
  */
 async function saveIntoPickedFolder(filename: string, mimeType: string, read: () => Promise<File>): Promise<void> {
   let folder: Awaited<ReturnType<typeof Directory.pickDirectoryAsync>>;
@@ -405,7 +405,15 @@ async function saveIntoPickedFolder(filename: string, mimeType: string, read: ()
   lastSaveFolderUri = folder.uri;
   const source = await read();
   const saved = folder.createFile(filename, handoffMimeType(filename, mimeType));
-  saved.write(await source.bytes());
+  try {
+    // Copied natively, a buffer at a time: a large file doesn't fit into memory.
+    const native = NativeModules.BulwarkFiles as { copyToDocument(from: string, to: string): Promise<void> } | undefined;
+    if (native) await native.copyToDocument(source.uri, saved.uri);
+    else saved.write(await source.bytes());
+  } catch (err) {
+    deleteQuietly(saved);
+    throw err;
+  }
   toast.success(t('files.saved', 'Saved {name}', { name: filename }));
 }
 
