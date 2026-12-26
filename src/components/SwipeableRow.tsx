@@ -1,5 +1,5 @@
 import React, { useContext, useEffect, useRef, useState } from 'react';
-import { View, Text, StyleSheet, Pressable, Dimensions } from 'react-native';
+import { View, Text, StyleSheet, Pressable, Platform, Dimensions } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, {
   cancelAnimation, Extrapolation, FadeIn, FadeOut, interpolate, interpolateColor, runOnJS,
@@ -305,6 +305,10 @@ export const SwipeableRow = React.memo(function SwipeableRow({
         decided.value = false;
       })
       .onTouchesMove((e, stateManager) => {
+        if (Platform.OS === 'ios' && e.numberOfTouches > 1 && !started.value) {
+          stateManager.fail();
+          return;
+        }
         if (decided.value) return;
         const touch = e.allTouches[0] ?? e.changedTouches[0];
         if (!touch) return;
