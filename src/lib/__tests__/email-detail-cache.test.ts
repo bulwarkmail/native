@@ -16,6 +16,7 @@ import type { Email } from '../../api/types';
 import { jmapClient } from '../../api/jmap-client';
 import { getEmailFlags, getFullEmailsWithState, getThreadsHeaders } from '../../api/email';
 import { useOfflineCacheStore } from '../../stores/offline-cache-store';
+import { savePushedBody } from '../pushed-body';
 import { dispatchStateChange } from '../state-change-bus';
 import {
   clearEmailDetailCache, EmailNotFoundError, holdDetails, loadDetail, loadDetails, loadThread, needsRevalidation, noteEmailState,
@@ -88,7 +89,7 @@ describe('loading a message', () => {
     const [a, b] = await Promise.all([loadDetail('e1'), loadDetail('e1')]);
 
     expect(fullGet).toHaveBeenCalledTimes(1);
-    expect(fullGet).toHaveBeenCalledWith(['e1'], undefined);
+    expect(fullGet).toHaveBeenCalledWith(['e1'], undefined, 'high');
     expect(a).toBe(b);
     expect(peekDetail('e1')).toBe(a);
   });
@@ -113,7 +114,7 @@ describe('loading a message', () => {
     const checked = await loadDetail('e1');
 
     expect(fullGet).toHaveBeenCalledTimes(1);
-    expect(flagsGet).toHaveBeenCalledWith(['e1'], undefined);
+    expect(flagsGet).toHaveBeenCalledWith(['e1'], undefined, 'high');
     expect(checked.keywords).toEqual({ $seen: true });
     expect(checked.bodyValues).toBe(first.bodyValues);
     // Now current again: no further request.
@@ -256,9 +257,9 @@ describe('loading a message', () => {
 
     expect([...got.keys()].sort()).toEqual(['a', 'b', 'c', 'd']);
     expect(flagsGet).toHaveBeenCalledTimes(1);
-    expect(flagsGet).toHaveBeenCalledWith(['a', 'b'], undefined);
+    expect(flagsGet).toHaveBeenCalledWith(['a', 'b'], undefined, 'high');
     expect(fullGet).toHaveBeenCalledTimes(2);
-    expect(fullGet).toHaveBeenLastCalledWith(['c', 'd'], undefined);
+    expect(fullGet).toHaveBeenLastCalledWith(['c', 'd'], undefined, 'high');
   });
 
   it('keeps every open message of a long conversation until its page lets go', async () => {
@@ -381,7 +382,7 @@ describe('loading a conversation', () => {
     const [a, b, c] = await Promise.allSettled([loadThread('tA'), loadThread('tB'), loadThread('tC')]);
 
     expect(threadGet).toHaveBeenCalledTimes(1);
-    expect(threadGet).toHaveBeenCalledWith(['tA', 'tB', 'tC'], undefined);
+    expect(threadGet).toHaveBeenCalledWith(['tA', 'tB', 'tC'], undefined, 'high');
     expect(a.status === 'fulfilled' && a.value.ids).toEqual(['a1', 'a2']);
     expect(b.status === 'fulfilled' && b.value.ids).toEqual(['b1']);
     expect(c.status).toBe('rejected');
@@ -397,8 +398,8 @@ describe('loading a conversation', () => {
     await Promise.all([loadThread('t1'), loadThread('t1', 'group')]);
 
     expect(threadGet).toHaveBeenCalledTimes(2);
-    expect(threadGet).toHaveBeenCalledWith(['t1'], undefined);
-    expect(threadGet).toHaveBeenCalledWith(['t1'], 'group');
+    expect(threadGet).toHaveBeenCalledWith(['t1'], undefined, 'high');
+    expect(threadGet).toHaveBeenCalledWith(['t1'], 'group', 'high');
   });
 
   it('keeps a read mark made while the conversation was loading', async () => {
@@ -481,6 +482,54 @@ describe('prefetchMessage', () => {
     fullGet.mockReturnValue(new Promise(() => undefined));
     rememberRows([{ id: 'e9', threadId: 't9' } as Email]);
     expect(peekRow('e9')).toBeUndefined();
+  });
+
+  it('starts body fetch without awaiting offline hydration when skipOfflineWait is set online', async () => {
+    useOfflineCacheStore.setState({ hydrated: false });
+    let resolveHydrate!: () => void;
+    const hydrateSpy = vi.spyOn(useOfflineCacheStore.getState(), 'hydrate').mockImplementation(
+      () => new Promise<void>((res) => { resolveHydrate = res; }),
+    );
+    fullGet.mockResolvedValueOnce(fullResponse([full('e-fast')], 's1'));
+
+    const loaded = await prefetchMessage(
+      { id: 'e-fast', threadId: 't-fast', subject: 'Fast', receivedAt: '2026-09-01T10:00:00Z' },
+      undefined,
+      { skipOfflineWait: true },
+    );
+
+    expect(loaded?.id).toBe('e-fast');
+    expect(fullGet).toHaveBeenCalledTimes(1);
+    expect(hydrateSpy).toHaveBeenCalledTimes(1);
+    resolveHydrate();
+    hydrateSpy.mockRestore();
+  });
+
+  it('shows the copy kept with the notification before the server answers, and downloads no body', async () => {
+    const source = { owner: 'login-1', jmapAccountId: 'own' };
+    await savePushedBody(source, full('e-push'));
+    let answer!: (value: unknown) => void;
+    flagsGet.mockImplementationOnce(() => new Promise((res) => { answer = res; }));
+
+    const opening = prefetchMessage(
+      { id: 'e-push', threadId: '', receivedAt: '2026-09-01T10:00:00Z' },
+      undefined,
+      { skipOfflineWait: true, pushed: source },
+    );
+    await vi.waitFor(() => expect(peekDetail('e-push')).toBeDefined());
+    await vi.waitFor(() => expect(flagsGet).toHaveBeenCalledTimes(1));
+    answer({ list: [{ id: 'e-push', keywords: { $seen: true }, mailboxIds: { inbox: true } }], notFound: [], state: 's2' });
+
+    expect((await opening)?.keywords).toEqual({ $seen: true });
+    expect(fullGet).not.toHaveBeenCalled();
+  });
+
+  it('still opens the kept copy when the server cannot be reached', async () => {
+    const source = { owner: 'login-1', jmapAccountId: 'own' };
+    await savePushedBody(source, full('e-off'));
+    flagsGet.mockRejectedValueOnce(new Error('offline'));
+    const opened = await prefetchMessage({ id: 'e-off', threadId: '' }, undefined, { skipOfflineWait: true, pushed: source });
+    expect(opened?.bodyValues).toBeDefined();
   });
 
   function headers1() {

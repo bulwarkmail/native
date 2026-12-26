@@ -69,6 +69,9 @@ describe('the scene life cycle plugin', () => {
     expect(scene).toContain('launchOptions[.url] = url');
     expect(scene).toContain('open(connectionOptions.urlContexts)');
     expect(scene).toContain('for activity in connectionOptions.userActivities');
+    expect(out).toContain('import UserNotifications\n');
+    expect(scene).toContain('if let response = connectionOptions.notificationResponse');
+    expect(scene.indexOf('connectionOptions.notificationResponse')).toBeLessThan(scene.indexOf('factory.startReactNative'));
   });
 
   it('changes nothing on a second prebuild', () => {

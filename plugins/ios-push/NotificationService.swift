@@ -143,12 +143,27 @@ final class NotificationService: UNNotificationServiceExtension {
         content.title = first.sender
         content.subtitle = first.subject.isEmpty ? (strings["noSubject"] ?? "(no subject)") : first.subject
         content.body = first.preview
+        body["emailId"] = first.id
+        body["threadId"] = first.threadId
+        if !first.subject.isEmpty { body["subject"] = first.subject }
+        if !first.senderName.isEmpty { body["senderName"] = first.senderName }
+        if !first.senderEmail.isEmpty { body["senderEmail"] = first.senderEmail }
+        if !first.preview.isEmpty { body["preview"] = first.preview }
+        if let receivedAtISO = first.receivedAtISO { body["receivedAt"] = receivedAtISO }
+        content.categoryIdentifier = "BULWARK_MAIL"
+        var opened = content.userInfo
+        opened["body"] = body
+        content.userInfo = opened
+        let message = try? await Jmap.fetchMessage(apiUrl: apiUrl, accountId: accountId, emailId: first.id, authorization: authorization)
+        if let message {
+          PushedBody.save(owner: credentialsKey, accountId: accountId, email: message)
+        }
         var foundCode: String?
         var codeFromBody = false
         if showCodes && VerificationCode.isFresh(receivedAt: first.receivedAt) {
           foundCode = VerificationCode.forNotification(subject: first.subject, preview: first.preview, receivedAt: first.receivedAt)
-          if foundCode == nil {
-            let bodyText = (try? await Jmap.fetchBodyText(apiUrl: apiUrl, accountId: accountId, emailId: first.id, authorization: authorization)) ?? ""
+          if foundCode == nil, let message {
+            let bodyText = VerificationCode.extractBodyText(from: message)
             if !bodyText.isEmpty {
               foundCode = VerificationCode.forNotificationWithBody(subject: first.subject, preview: first.preview, bodyText: bodyText, receivedAt: first.receivedAt)
               codeFromBody = foundCode != nil
@@ -162,15 +177,11 @@ final class NotificationService: UNNotificationServiceExtension {
             let line = "Code: \(code)"
             content.body = content.body.isEmpty ? line : "\(content.body)\n\(line)"
           }
-        } else {
-          content.categoryIdentifier = "BULWARK_MAIL"
         }
         if shown.count > 1 {
           let more = (strings["more"] ?? "and {count} more").replacingOccurrences(of: "{count}", with: String(shown.count - 1))
           content.body = content.body.isEmpty ? more : "\(content.body)\n\(more)"
         }
-        body["emailId"] = first.id
-        body["threadId"] = first.threadId
       }
 
       // Badge: like the app, the active account's inbox unread count. A push

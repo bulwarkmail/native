@@ -78,6 +78,8 @@ const { DETACHED, SYNC_SESSION } = vi.hoisted(() => {
 });
 
 vi.mock('../../api/jmap-client', () => ({
+  storedCredentialsKey: async (id: string) => `jmap_credentials__${id}`,
+  possibleCredentialsKeys: (id: string) => [`jmap_credentials__${id}`],
   jmapClient: {
     username: 'user@example.com',
     serverUrl: 'https://mail.example.com',

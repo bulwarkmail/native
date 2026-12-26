@@ -9,6 +9,9 @@ struct PushedEmail {
   let subject: String
   let preview: String
   let receivedAt: Date?
+  var senderName: String = ""
+  var senderEmail: String = ""
+  var receivedAtISO: String? = nil
 }
 
 struct JmapFetchResult {
@@ -253,25 +256,22 @@ enum Jmap {
     return JmapFetchResult(emails: emails(in: responses, order: queryIds(in: responses)), inboxUnread: inbox.unread)
   }
 
-  /// Bounded Email/get body fetch used when subject and preview have no code.
-  static func fetchBodyText(apiUrl: URL, accountId: String, emailId: String, authorization: String) async throws -> String {
+  static func fetchMessage(apiUrl: URL, accountId: String, emailId: String, authorization: String) async throws -> [String: Any]? {
     let responses = try await call(apiUrl: apiUrl, authorization: authorization, using: mailUsing, methodCalls: [
       ["Email/get", [
         "accountId": accountId,
         "ids": [emailId],
-        "properties": ["id", "textBody", "htmlBody", "bodyValues"],
+        "properties": PushedBody.properties,
         "fetchTextBodyValues": true,
         "fetchHTMLBodyValues": true,
-        "maxBodyValueBytes": 65_536,
+        "maxBodyValueBytes": PushedBody.valueBytes,
       ], "b0"],
     ])
     for response in responses where response.count >= 3 && response[0] as? String == "Email/get" && response[2] as? String == "b0" {
       let list = (response[1] as? [String: Any])?["list"] as? [[String: Any]]
-      if let first = list?.first {
-        return VerificationCode.extractBodyText(from: first)
-      }
+      if let first = list?.first { return first }
     }
-    return ""
+    return nil
   }
 
   static func inbox(in responses: [[Any]]) -> (id: String, unread: Int?)? {
@@ -303,13 +303,18 @@ enum Jmap {
         guard let item = byId[id] else { return nil }
         let from = (item["from"] as? [[String: Any]])?.first
         let name = (from?["name"] as? String).flatMap { $0.isEmpty ? nil : $0 }
+        let emailAddress = (from?["email"] as? String) ?? ""
+        let receivedAtRaw = item["receivedAt"] as? String
         return PushedEmail(
           id: id,
           threadId: item["threadId"] as? String ?? "",
-          sender: name ?? (from?["email"] as? String) ?? "",
+          sender: name ?? emailAddress,
           subject: item["subject"] as? String ?? "",
           preview: item["preview"] as? String ?? "",
-          receivedAt: PushRenewal.parseDate(item["receivedAt"] as? String)
+          receivedAt: PushRenewal.parseDate(receivedAtRaw),
+          senderName: name ?? "",
+          senderEmail: emailAddress,
+          receivedAtISO: receivedAtRaw?.isEmpty == false ? receivedAtRaw : nil
         )
       }
     }

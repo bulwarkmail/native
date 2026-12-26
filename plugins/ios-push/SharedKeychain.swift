@@ -154,4 +154,24 @@ enum SharedKeychain {
     let attributes: [String: Any] = [kSecValueData as String: data]
     return SecItemUpdate(query as CFDictionary, attributes as CFDictionary) == errSecSuccess
   }
+
+  @discardableResult
+  static func put(_ key: String, data: Data) -> Bool {
+    guard let group else { return false }
+    let account = Data(key.utf8)
+    let query: [String: Any] = [
+      kSecClass as String: kSecClassGenericPassword,
+      kSecAttrService as String: service,
+      kSecAttrAccount as String: account,
+      kSecAttrAccessGroup as String: group,
+    ]
+    let status = SecItemUpdate(query as CFDictionary, [kSecValueData as String: data] as CFDictionary)
+    if status == errSecSuccess { return true }
+    guard status == errSecItemNotFound else { return false }
+    var item = query
+    item[kSecAttrGeneric as String] = account
+    item[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
+    item[kSecValueData as String] = data
+    return SecItemAdd(item as CFDictionary, nil) == errSecSuccess
+  }
 }

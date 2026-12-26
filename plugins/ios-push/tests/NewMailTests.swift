@@ -152,6 +152,11 @@ check(
   "refresh body form-encodes base64 and reserved characters"
 )
 
+check(PushedBody.key(accountId: "c", emailId: "e1") == "bulwark_pushed_body__0", "the saved message sits where the app looks for it")
+check(PushedBody.key(accountId: "jmap-primary", emailId: "email-040") == "bulwark_pushed_body__3", "a long id lands in the same slot as in the app")
+check(PushedBody.envelope(owner: "creds", accountId: "c", email: ["id": "e1", "subject": "Hi"]) != nil, "an ordinary message is saved")
+check(PushedBody.envelope(owner: "creds", accountId: "c", email: ["id": "e1", "subject": String(repeating: "x", count: PushedBody.maxBytes)]) == nil, "an oversized message is left for the app to download")
+
 if failures > 0 {
   print("\(failures) failed")
   exit(1)

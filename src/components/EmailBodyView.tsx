@@ -33,12 +33,14 @@ import { useLocaleStore } from '../stores/locale-store';
 import { spacing, typography, type ThemePalette } from '../theme/tokens';
 import { useShouldAnimate, useTypography } from '../theme/dynamic';
 import { resolvePalette, useColors, useResolvedTheme } from '../theme/colors';
+import BodyPlaceholder from './email/BodyPlaceholder';
 import { perfEndAfterPaint, perfLap } from '../lib/perf-marks';
 import type { RootStackParamList } from '../navigation/types';
 
 type Nav = NativeStackNavigationProp<RootStackParamList>;
 
 let androidWebViewWarmed = false;
+let firstBodyDrawn = false;
 
 interface EmailBodyViewProps {
   /** The message's own body, which Print in its menu takes (lib/print-message). */
@@ -776,6 +778,11 @@ export default function EmailBodyView({
   );
 
   const [webviewGen, setWebviewGen] = React.useState(0);
+  const [waitingForFirstBody, setWaitingForFirstBody] = React.useState(!firstBodyDrawn);
+  const firstBodyShown = React.useCallback(() => {
+    firstBodyDrawn = true;
+    setWaitingForFirstBody(false);
+  }, []);
   const retriedRenderRef = React.useRef<string | null>(null);
   const renderKey = `${email.id}:${source.html.length}:${source.html.slice(0, 64)}`;
   // iOS ends the process of a page whenever it needs the memory, so a
@@ -865,6 +872,7 @@ export default function EmailBodyView({
       prev?.key === heightKey && Math.abs(parsed - prev.height) < 2 ? prev : { key: heightKey, height: parsed }
     ));
     if (!zoomedRef.current) rememberBodyHeight(heightKey, windowWidth, parsed);
+    firstBodyShown();
     if (!settledRef.current) {
       settledRef.current = true;
       ensureAndroidWebViewPainted();
@@ -991,6 +999,7 @@ export default function EmailBodyView({
             setTimeout(() => {
               webviewRef.current?.injectJavaScript(injectedJs);
               ensureAndroidWebViewPainted();
+              firstBodyShown();
             }, 50);
           }}
           scrollEnabled={false}
@@ -1029,6 +1038,7 @@ export default function EmailBodyView({
             return nav.kind === 'load';
           }}
         />
+        {waitingForFirstBody && <BodyPlaceholder style={StyleSheet.absoluteFill} />}
       </View>
       <LinkActionSheet
         link={heldLink}

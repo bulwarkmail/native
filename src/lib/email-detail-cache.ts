@@ -16,9 +16,11 @@ import type { Email } from '../api/types';
 import { jmapClient } from '../api/jmap-client';
 import { getEmailFlags, getFullEmailsWithState, getThreadsHeaders } from '../api/email';
 import { useOfflineCacheStore } from '../stores/offline-cache-store';
+import { useNetworkStore } from '../stores/network-store';
 import { useSettingsStore } from '../stores/settings-store';
 import { onStateChangeType } from './state-change-bus';
 import { withInlineBodyParts } from './email-inline-parts';
+import { takePushedBody, type PushedBodySource } from './pushed-body';
 
 /** What the list row the viewer was opened from says about the message. */
 export type FlagsHint = Partial<Pick<Email, 'keywords' | 'mailboxIds'>>;
@@ -315,7 +317,7 @@ async function fetchBodies(
   // while the account is the open one.
   const account = accountKey(accountId);
   try {
-    const res = await getFullEmailsWithState(ids, accountId);
+    const res = await getFullEmailsWithState(ids, accountId, 'high');
     const keep = gen === generation;
     const open = keep && account === accountKey(accountId);
     if (open) noteEmailState(accountId, res.state);
@@ -351,7 +353,7 @@ async function revalidate(
   const account = accountKey(accountId);
   let gone = new Set<string>();
   try {
-    const res = await getEmailFlags(ids, accountId);
+    const res = await getEmailFlags(ids, accountId, 'high');
     if (gen !== generation) throw new Error('cleared');
     const open = account === accountKey(accountId);
     if (open) noteEmailState(accountId, res.state);
@@ -392,6 +394,11 @@ async function revalidate(
   }
 }
 
+export interface LoadDetailOptions {
+  skipOfflineWait?: boolean;
+  pushed?: PushedBodySource;
+}
+
 /**
  * Start loading messages, cache first, and return a promise per id:
  *  - a held copy that is still current resolves at once;
@@ -405,6 +412,7 @@ function startLoads(
   ids: string[],
   accountId: string | undefined,
   hints?: Record<string, FlagsHint | undefined>,
+  opts?: LoadDetailOptions,
 ): Map<string, Promise<Email>> {
   wire();
   const latest = latestStates.get(accountKey(accountId));
@@ -451,16 +459,41 @@ function startLoads(
   };
 
   void (async () => {
+    if (opts?.pushed && missing.length > 0) {
+      const { pushed } = opts;
+      const gen = generation;
+      const wanted = missing.splice(0);
+      const copies = await Promise.all(wanted.map((id) => takePushedBody(pushed, id).catch(() => null)));
+      if (leftLogin()) return;
+      let shown = false;
+      wanted.forEach((id, i) => {
+        const copy = gen === generation ? copies[i] : null;
+        if (!copy) {
+          missing.push(id);
+          return;
+        }
+        const key = keyOf(id, accountId);
+        const email = { ...withInlineBodyParts(copy), ...localPatches.get(key)?.patch };
+        putDetail(key, { email, chars: bodyChars(email) });
+        stale.push(id);
+        shown = true;
+      });
+      if (shown) emit();
+    }
     // Until its index is read the offline cache knows no message: a message
     // opened right after launch or an account switch (offline, say) would
     // otherwise be downloaded, or fail, although a copy is on the device.
     if (missing.length > 0 && !offline.hydrated) {
-      await offline.hydrate().catch(() => undefined);
-      if (leftLogin()) return;
-      const held = useOfflineCacheStore.getState();
-      for (const id of missing.splice(0)) {
-        if (held.has(id, accountId)) fromOffline.push(id);
-        else missing.push(id);
+      if (opts?.skipOfflineWait && useNetworkStore.getState().online) {
+        void offline.hydrate().catch(() => undefined);
+      } else {
+        await offline.hydrate().catch(() => undefined);
+        if (leftLogin()) return;
+        const held = useOfflineCacheStore.getState();
+        for (const id of missing.splice(0)) {
+          if (held.has(id, accountId)) fromOffline.push(id);
+          else missing.push(id);
+        }
       }
     }
     // An offline copy is shown right away, then checked like a held one.
@@ -510,8 +543,13 @@ export async function loadDetails(
  * which is what decisions like mark-as-read must be based on; rejects when
  * the message cannot be loaded.
  */
-export function loadDetail(id: string, accountId?: string, hint?: FlagsHint): Promise<Email> {
-  return startLoads([id], accountId, hint ? { [id]: hint } : undefined).get(id)!;
+export function loadDetail(
+  id: string,
+  accountId?: string,
+  hint?: FlagsHint,
+  opts?: LoadDetailOptions,
+): Promise<Email> {
+  return startLoads([id], accountId, hint ? { [id]: hint } : undefined, opts).get(id)!;
 }
 
 /**
@@ -577,7 +615,7 @@ async function fetchThreads({ accountId, waiting }: ThreadBatch): Promise<void> 
   const fallback = (threadId: string) => (gen === generation ? threads.get(`${account}|${threadId}`) : undefined);
   const startedAt = localClock;
   try {
-    const res = await getThreadsHeaders(Array.from(waiting.keys()), accountId);
+    const res = await getThreadsHeaders(Array.from(waiting.keys()), accountId, 'high');
     if (gen !== generation) throw new Error('cleared');
     if (account === accountKey(accountId)) noteEmailState(accountId, res.state);
     for (const [threadId, d] of waiting) {
@@ -651,11 +689,13 @@ export function peekRow(id: string, accountId?: string): Email | undefined {
 export function prefetchMessage(
   email: Pick<Email, 'id' | 'threadId'> & Partial<Email>,
   accountId?: string,
-): void {
+  opts?: LoadDetailOptions,
+): Promise<Email | undefined> {
   rememberRows([email as Email], accountId);
   const hint = email.keywords ? { keywords: email.keywords, mailboxIds: email.mailboxIds } : undefined;
-  void loadDetail(email.id, accountId, hint).catch(() => undefined);
+  const detail = loadDetail(email.id, accountId, hint, opts).catch(() => undefined);
   if (email.threadId && !useSettingsStore.getState().disableThreading) {
     void loadThread(email.threadId, accountId).catch(() => undefined);
   }
+  return detail;
 }

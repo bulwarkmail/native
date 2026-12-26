@@ -330,7 +330,7 @@ class NotificationMailActionsTest {
         assertEquals(5, args.getJSONArray("ids").length())
         assertTrue(args.getBoolean("fetchTextBodyValues"))
         assertTrue(args.getBoolean("fetchHTMLBodyValues"))
-        assertEquals(65_536, args.getInt("maxBodyValueBytes"))
+        assertEquals(200_000, args.getInt("maxBodyValueBytes"))
         assertEquals("b0", call.getString(2))
 
         val resp = JSONObject().put("methodResponses", JSONArray().put(JSONArray().apply {

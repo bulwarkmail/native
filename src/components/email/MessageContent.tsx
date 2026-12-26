@@ -1,10 +1,11 @@
 import React from 'react';
 import { View, StyleSheet, ActivityIndicator } from 'react-native';
 import type { Email, EmailAddress, Identity } from '../../api/types';
-import { spacing, radius, type ThemePalette } from '../../theme/tokens';
+import { spacing, type ThemePalette } from '../../theme/tokens';
 import { useColors } from '../../theme/colors';
 import { useSettingsStore } from '../../stores/settings-store';
 import EmailBodyView from '../EmailBodyView';
+import BodyPlaceholder from './BodyPlaceholder';
 import { CalendarInvitationBanner } from './CalendarInvitationBanner';
 import { StructuredMailBanner } from './structured-mail/StructuredMailBanner';
 import { MessageHeader } from './MessageHeader';
@@ -161,7 +162,7 @@ export function MessageContent({
 
       <View style={[styles.body, fill && styles.fill]}>
         {deferBody ? (
-          <BodyPlaceholder styles={styles} fill={fill} />
+          <BodyPlaceholder style={fill && styles.fill} />
         ) : unwrap.loading || secure.loading ? (
           <View style={styles.loading}><ActivityIndicator color={c.primary} /></View>
         ) : (
@@ -186,19 +187,6 @@ export function MessageContent({
   );
 }
 
-const PLACEHOLDER_LINE_WIDTHS = ['92%', '100%', '85%', '96%', '60%', '88%', '74%', '40%'] as const;
-
-// Static bones where the body will be: cheap enough for off-screen pages.
-function BodyPlaceholder({ styles, fill }: { styles: ReturnType<typeof makeStyles>; fill?: boolean }) {
-  return (
-    <View style={[styles.placeholder, fill && styles.fill]}>
-      {PLACEHOLDER_LINE_WIDTHS.map((w, i) => (
-        <View key={i} style={[styles.placeholderLine, { width: w }]} />
-      ))}
-    </View>
-  );
-}
-
 function makeStyles(c: ThemePalette) {
   return StyleSheet.create({
     headerBlock: {
@@ -213,7 +201,5 @@ function makeStyles(c: ThemePalette) {
     body: { backgroundColor: c.background },
     fill: { flexGrow: 1 },
     loading: { padding: spacing.xl, alignItems: 'center' },
-    placeholder: { paddingHorizontal: spacing.lg, paddingVertical: spacing.lg, gap: spacing.sm },
-    placeholderLine: { height: 12, borderRadius: radius.xs, backgroundColor: c.surfaceHover },
   });
 }
