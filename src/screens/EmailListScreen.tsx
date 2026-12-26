@@ -57,7 +57,7 @@ import { useSettingsStore, type SwipeAction, type SwipeMode } from '../stores/se
 import { useAccountStore } from '../stores/account-store';
 import { useAuthStore } from '../stores/auth-store';
 import { usePolicyFeature } from '../stores/policy-store';
-import { swipeActionShown } from '../lib/swipe-actions';
+import { sameSwipeFolder, swipeActionShown } from '../lib/swipe-actions';
 import { useKeywordsStore, currentTagsLogin, type KeywordDef } from '../stores/keywords-store';
 import { formatKeyword } from '../lib/keyword-nesting';
 import { mergeSharedTags } from '../lib/shared-tags';
@@ -911,7 +911,7 @@ export default function EmailListScreen({
   const selectionModeRef = React.useRef(selectionMode);
   React.useEffect(() => { selectionModeRef.current = selectionMode; }, [selectionMode]);
   const emailsRef = React.useRef(emails);
-  React.useEffect(() => { emailsRef.current = emails; }, [emails]);
+  React.useLayoutEffect(() => { emailsRef.current = emails; }, [emails]);
 
   const toggleSelect = React.useCallback((id: string) => {
     setSelectedIds((prev) => {
@@ -974,7 +974,7 @@ export default function EmailListScreen({
     };
   }, [mailboxes, rowScope, currentMailboxId]);
   const rowWhereRef = React.useRef(rowWhere);
-  React.useEffect(() => { rowWhereRef.current = rowWhere; }, [rowWhere]);
+  React.useLayoutEffect(() => { rowWhereRef.current = rowWhere; }, [rowWhere]);
   const idsForRow = React.useCallback(
     (id: string, action?: RowAction) => {
       const keys = expandThreadSelection([id], emailsRef.current, disableThreading);
@@ -1020,9 +1020,10 @@ export default function EmailListScreen({
       return;
     }
     assertSignedIn(login);
+    if (!sameSwipeFolder(useEmailStore.getState(), listAccountId, currentMailboxId)) return;
     if (ids.length === 1) await deleteEmailAction(ids[0], trashMailboxId, currentMailboxId);
     else await deleteEmailsBatch(ids, trashMailboxId, currentMailboxId);
-  }, [currentMailboxId, trashMailboxId, rowScope, deleteEmailAction, deleteEmailsBatch, t]);
+  }, [listAccountId, currentMailboxId, trashMailboxId, rowScope, deleteEmailAction, deleteEmailsBatch, t]);
 
   const handleSwipeAction = React.useCallback((id: string, action: SwipeAction) => {
     if (action === 'none') return;
@@ -1135,10 +1136,13 @@ export default function EmailListScreen({
   // handler, so a rebuilt handler (say, once the folder ids load) neither
   // goes stale in a row nor re-renders every row.
   const handleSwipeActionRef = React.useRef(handleSwipeAction);
-  React.useEffect(() => { handleSwipeActionRef.current = handleSwipeAction; }, [handleSwipeAction]);
+  React.useLayoutEffect(() => { handleSwipeActionRef.current = handleSwipeAction; }, [handleSwipeAction]);
   const handleRowSwipe = React.useCallback(
-    (id: string, action: SwipeAction) => handleSwipeActionRef.current(id, action),
-    [],
+    (id: string, action: SwipeAction) => {
+      if (!sameSwipeFolder(useEmailStore.getState(), listAccountId, currentMailboxId)) return;
+      handleSwipeActionRef.current(id, action);
+    },
+    [listAccountId, currentMailboxId],
   );
 
   const renderEmailRow = React.useCallback(
@@ -1147,6 +1151,7 @@ export default function EmailListScreen({
       const flags = rowFlags.get(key);
       return (
         <EmailListItem
+          key={JSON.stringify([listAccountId, currentMailboxId, rowKeyOf(item)])}
           swipeLeftAction={selectionMode ? 'none' : swipeLeftAction}
           swipeRightAction={selectionMode ? 'none' : swipeRightAction}
           swipeMode={swipeMode}
@@ -1177,7 +1182,7 @@ export default function EmailListScreen({
     },
     [
       selectedIds, activeRowKey, selectionMode, handleRowPress, toggleSelect, swipeLeftAction, swipeRightAction,
-      swipeMode, handleRowSwipe, hoverActions, disableThreading, rowFlags, rowTagIds, threadCountFor,
+      listAccountId, currentMailboxId, swipeMode, handleRowSwipe, hoverActions, disableThreading, rowFlags, rowTagIds, threadCountFor,
       showPreview, showRecipientFor, formatAddress, keywordDefsByAccount, folderKeywordDefs, inJunk, showAvatarsInJunk,
       loadAttachments, openAttachment, showAttachmentChips, isAppearing, archiveOpen,
     ],
