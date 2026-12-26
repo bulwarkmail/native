@@ -25,11 +25,13 @@ import { describeHandoffRedeemError } from './login/handoff-errors';
 import {
   clearClientCert,
   clientCertAliasFor,
+  clientCertLabel,
   getClientCert,
   isClientCertSupported,
   pickClientCert,
   type ClientCert,
 } from '../lib/client-cert';
+import { mayReplaceClientCert } from '../lib/replace-client-cert';
 import LoginShell from './login/LoginShell';
 import ChooseStep from './login/ChooseStep';
 import EmailStep from './login/EmailStep';
@@ -195,7 +197,7 @@ export default function LoginScreen({ onLogin, isAddMode = false, onCancel }: Lo
   // afterwards. The device keeps one, as in the settings.
   const certSupported = isClientCertSupported();
   const [cert, setCert] = React.useState<ClientCert | null>(null);
-  const certAlias = clientCertAliasFor(cert, normalizeServerUrl(serverInput));
+  const certLabel = cert && clientCertAliasFor(cert, normalizeServerUrl(serverInput)) ? clientCertLabel(cert) : null;
   const [certBusy, setCertBusy] = React.useState(false);
   React.useEffect(() => {
     if (!certSupported) return;
@@ -236,6 +238,7 @@ export default function LoginScreen({ onLogin, isAddMode = false, onCancel }: Lo
       setNotice({ title: t('login.mobile.server_subtitle', 'Enter the address you use to reach your webmail.') });
       return;
     }
+    if (!(await mayReplaceClientCert(cert, server, t))) return;
     setCertBusy(true);
     setNotice(null);
     try {
@@ -249,7 +252,7 @@ export default function LoginScreen({ onLogin, isAddMode = false, onCancel }: Lo
     } finally {
       setCertBusy(false);
     }
-  }, [certBusy, serverInput, t]);
+  }, [cert, certBusy, serverInput, t]);
   const clearCert = React.useCallback(async () => {
     if (certBusy) return;
     setCertBusy(true);
@@ -763,7 +766,7 @@ export default function LoginScreen({ onLogin, isAddMode = false, onCancel }: Lo
             failedDomain={failedDomain}
             notice={notice}
             clientCert={certSupported ? {
-              alias: certAlias,
+              alias: certLabel,
               busy: certBusy,
               onPick: () => { void pickCert(); },
               onClear: () => { void clearCert(); },

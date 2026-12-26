@@ -2,12 +2,16 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-const { mockSecureFetch } = vi.hoisted(() => ({
+const { mockSecureFetch, mockManualFetch, mockCert } = vi.hoisted(() => ({
   mockSecureFetch: vi.fn(),
+  mockManualFetch: vi.fn(),
+  mockCert: vi.fn(async (): Promise<unknown> => null),
 }));
 
 vi.mock('../client-cert', () => ({
   secureFetch: mockSecureFetch,
+  fetchWithoutForeignRedirect: mockManualFetch,
+  getClientCert: mockCert,
 }));
 
 import {
@@ -225,13 +229,25 @@ describe('resolveJmapServer', () => {
     expect(mockSecureFetch).toHaveBeenCalledTimes(2);
   });
 
-  it('gives up on a second redirect and on one to plain http', async () => {
+  it('asks the server at the end of a redirect with the client certificate, as it may be the one that wants it', async () => {
+    mockCert.mockResolvedValueOnce({ alias: 'corp', host: 'jmap.example.com' }).mockResolvedValueOnce({ alias: 'corp', host: 'jmap.example.com' });
+    mockManualFetch.mockImplementation(async (url: string) => (url.startsWith('https://example.com/')
+      ? { status: 302, headers: new Headers({ Location: 'https://jmap.example.com/.well-known/jmap' }) }
+      : { status: 401 }) as Response);
+    await expect(resolveJmapServer('https://example.com')).resolves.toBe('https://jmap.example.com');
+    expect(mockManualFetch.mock.calls.map(([url]) => url)).toEqual([
+      'https://example.com/.well-known/jmap', 'https://jmap.example.com/.well-known/jmap',
+    ]);
+    expect(mockSecureFetch).not.toHaveBeenCalled();
+  });
+
+  it('gives up on endless redirects and on one to plain http', async () => {
     mockSecureFetch.mockImplementation(async (url: string) => {
-      const next = url.startsWith('https://a.example.org/') ? 'https://b.example.org/' : 'https://c.example.org/';
-      return { status: 302, headers: new Headers({ Location: next }) } as Response;
+      const n = Number(/^https:\/\/s(\d+)\./.exec(url)?.[1]);
+      return { status: 302, headers: new Headers({ Location: `https://s${n + 1}.example.org/` }) } as Response;
     });
-    await expect(resolveJmapServer('https://a.example.org')).resolves.toBeNull();
-    expect(mockSecureFetch).toHaveBeenCalledTimes(2);
+    await expect(resolveJmapServer('https://s0.example.org')).resolves.toBeNull();
+    expect(mockSecureFetch).toHaveBeenCalledTimes(4);
 
     mockSecureFetch.mockClear();
     mockSecureFetch.mockResolvedValue({ status: 302, headers: new Headers({ Location: 'http://mail.example.com/' }) } as Response);

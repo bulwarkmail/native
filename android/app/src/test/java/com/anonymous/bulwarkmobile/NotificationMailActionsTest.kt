@@ -1,6 +1,7 @@
 package com.anonymous.bulwarkmobile
 
 import okhttp3.OkHttpClient
+import okhttp3.Protocol
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -213,6 +214,9 @@ class NotificationMailActionsTest {
         }
         assertSame(ssl.first, jmap.sslSocketFactory)
         assertSame(ssl.first, token.sslSocketFactory)
+        // No connection made with the certificate is shared with another host.
+        assertEquals(listOf(Protocol.HTTP_1_1), jmap.protocols)
+        assertEquals(listOf(Protocol.HTTP_1_1), token.protocols)
         // The token client still refuses redirects.
         assertFalse(token.followRedirects)
         // Kept while the certificate and its server stay the same.

@@ -80,6 +80,11 @@ export function clientCertAliasFor(cert: ClientCert | null, url: string | null):
   return hostOnly(originOf(url)) === cert.host.toLowerCase() ? cert.alias : null;
 }
 
+/** The certificate as the screens name it: with the server it goes to. */
+export function clientCertLabel(cert: ClientCert): string {
+  return `${cert.alias} (${cert.host})`;
+}
+
 export async function getClientCertAlias(url: string): Promise<string | null> {
   return clientCertAliasFor(await getClientCert(), url);
 }
