@@ -112,7 +112,7 @@ tags:
     timeout: 10000
 - tapOn: "Delete"
 - extendedWaitUntil:
-    visible: "Delete permanently."
+    visible: "Delete .*permanently."
     timeout: 10000
 - runScript:
     file: ../scripts/helper.js
