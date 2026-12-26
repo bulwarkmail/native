@@ -23,11 +23,15 @@ object NotificationTapStore {
     // our notification builder writes — preventing other apps from
     // navigating us to a forged email/thread.
     private val ID_PATTERN = Regex("^[A-Za-z0-9_-]{1,128}$")
-    // accountId is `username@host` (see generateAccountId), so it needs `.`,
-    // `@`, `+` etc. — cap length and restrict charset to what that helper can
-    // emit. accountId is optional: notifications created before this field
+
+    // accountId is `username@host` or `username@host:port` with the username
+    // as typed (see generateAccountId), so any letter can be in it: only the
+    // length and control characters are checked here, and the app opens
+    // nothing for an id that isn't signed in (switchToAccount in App.tsx).
+    // accountId is optional: notifications created before this field
     // existed still navigate (using the active account as a fallback).
-    private val ACCOUNT_ID_PATTERN = Regex("^[A-Za-z0-9._+@-]{1,256}$")
+    fun isAccountId(value: String): Boolean =
+        value.length in 1..256 && value.none { it.isISOControl() }
 
     fun captureFromIntent(intent: Intent?): TapPayload? {
         val extras = intent?.extras ?: return null
@@ -39,20 +43,21 @@ object NotificationTapStore {
         // cap its length so a hostile launcher can't ship a 1MB string into
         // the navigation payload.
         val subject = extras.getString(EXTRA_SUBJECT)?.take(512)
-        val accountId = extras.getString(EXTRA_ACCOUNT_ID)?.takeIf { ACCOUNT_ID_PATTERN.matches(it) }
+        val accountId = extras.getString(EXTRA_ACCOUNT_ID)?.takeIf { isAccountId(it) }
         // The JMAP account a group/shared mailbox's message lives in - a JMAP
         // id like the email id. Optional: older notifications don't carry it.
         val jmapAccountId = extras.getString(EXTRA_JMAP_ACCOUNT_ID)?.takeIf { ID_PATTERN.matches(it) }
         val action = extras.getString(EXTRA_ACTION)?.takeIf { it == "reply" }
         val payload = TapPayload(emailId, threadId, subject, accountId, jmapAccountId, action)
         pending = payload
-        // Clear so a subsequent activity lifecycle event doesn't replay this.
-        extras.remove(EXTRA_EMAIL_ID)
-        extras.remove(EXTRA_THREAD_ID)
-        extras.remove(EXTRA_SUBJECT)
-        extras.remove(EXTRA_ACCOUNT_ID)
-        extras.remove(EXTRA_JMAP_ACCOUNT_ID)
-        extras.remove(EXTRA_ACTION)
+        // Clear so a subsequent activity lifecycle event doesn't replay this:
+        // on the intent itself, `extras` is a copy.
+        intent.removeExtra(EXTRA_EMAIL_ID)
+        intent.removeExtra(EXTRA_THREAD_ID)
+        intent.removeExtra(EXTRA_SUBJECT)
+        intent.removeExtra(EXTRA_ACCOUNT_ID)
+        intent.removeExtra(EXTRA_JMAP_ACCOUNT_ID)
+        intent.removeExtra(EXTRA_ACTION)
         return payload
     }
 

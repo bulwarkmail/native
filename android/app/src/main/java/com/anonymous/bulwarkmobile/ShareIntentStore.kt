@@ -28,8 +28,12 @@ object ShareIntentStore {
         val action = intent?.action ?: return null
         if (action != Intent.ACTION_SEND && action != Intent.ACTION_SEND_MULTIPLE) return null
 
-        val text = intent.getStringExtra(Intent.EXTRA_TEXT)?.take(MAX_TEXT)
-        val subject = intent.getStringExtra(Intent.EXTRA_SUBJECT)?.take(512)
+        // CharSequence: text with formatting isn't a String.
+        val text = intent.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString()?.take(MAX_TEXT)
+        val subject = intent.getCharSequenceExtra(Intent.EXTRA_SUBJECT)?.toString()?.take(512)
+        val to = addressExtra(intent, Intent.EXTRA_EMAIL)
+        val cc = addressExtra(intent, Intent.EXTRA_CC)
+        val bcc = addressExtra(intent, Intent.EXTRA_BCC)
         val uris = mutableListOf<Uri>()
         if (action == Intent.ACTION_SEND) {
             streamExtra(intent)?.let { uris.add(it) }
@@ -41,11 +45,14 @@ object ShareIntentStore {
         uris.retainAll { isForeignContentUri(it.toString()) }
         val type = intent.type
 
-        if (text.isNullOrBlank() && uris.isEmpty()) return null
+        if (text.isNullOrBlank() && uris.isEmpty() && (to + cc + bcc).isEmpty()) return null
         val files = uris.mapIndexed { i, uri -> describe(resolver, uri, type, i) }
         val payload = SharePayload(
             text = text,
             subject = subject,
+            to = to,
+            cc = cc,
+            bcc = bcc,
             uris = uris.map { it.toString() },
             mimeTypes = files.map { it.mimeType },
             names = files.map { it.name },
@@ -56,6 +63,9 @@ object ShareIntentStore {
         intent.removeExtra(Intent.EXTRA_TEXT)
         intent.removeExtra(Intent.EXTRA_SUBJECT)
         intent.removeExtra(Intent.EXTRA_STREAM)
+        intent.removeExtra(Intent.EXTRA_EMAIL)
+        intent.removeExtra(Intent.EXTRA_CC)
+        intent.removeExtra(Intent.EXTRA_BCC)
         intent.action = Intent.ACTION_MAIN
         return payload
     }
@@ -197,6 +207,9 @@ object ShareIntentStore {
     data class SharePayload(
         val text: String?,
         val subject: String?,
+        val to: List<String>,
+        val cc: List<String>,
+        val bcc: List<String>,
         val uris: List<String>,
         val mimeTypes: List<String>,
         val names: List<String>,
@@ -205,6 +218,9 @@ object ShareIntentStore {
         fun toMap(): WritableMap = Arguments.createMap().apply {
             if (text != null) putString("text", text)
             if (subject != null) putString("subject", subject)
+            putArray("to", Arguments.fromList(to))
+            putArray("cc", Arguments.fromList(cc))
+            putArray("bcc", Arguments.fromList(bcc))
             putArray("uris", Arguments.fromList(uris))
             putArray("mimeTypes", Arguments.fromList(mimeTypes))
             putArray("names", Arguments.fromList(names))

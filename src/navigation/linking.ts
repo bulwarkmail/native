@@ -5,6 +5,7 @@
 import type { NavigationContainerRefWithCurrent } from '@react-navigation/native';
 import type { EmailAddress } from '../api/types';
 import { parseMailtoUrl } from '../lib/mailto';
+import { isValidEmail, parseRecipientList } from '../lib/recipients';
 import type { RootStackParamList } from './types';
 import { setPendingSettingsTab } from './pending-settings-tab';
 import { setPendingCalendarOpen } from './pending-calendar-open';
@@ -448,6 +449,11 @@ export async function handleDeepLink(link: DeepLink, nav: DeepLinkNavigator): Pr
 export interface SharePayload {
   text?: string;
   subject?: string;
+  // Recipients the sharing app named, as it wrote them: an address or
+  // `Name <address>`.
+  to?: string[];
+  cc?: string[];
+  bcc?: string[];
   // content:// URIs of shared files, with their MIME types, display names
   // and sizes (-1 when unknown) as reported by the providing app.
   uris?: string[];
@@ -456,12 +462,26 @@ export interface SharePayload {
   sizes?: number[];
 }
 
+function sharedRecipients(list: string[] | undefined): EmailAddress[] {
+  return (list ?? [])
+    .flatMap(parseRecipientList)
+    .filter((r) => isValidEmail(r.email))
+    .map(({ name, email }) => (name ? { name, email } : { email }));
+}
+
 /**
- * Turn a share payload into a compose link: a shared `mailto:` or address
- * becomes the recipient, everything else lands in the body.
+ * Turn a share payload into a compose link: the recipients the app named,
+ * else a shared `mailto:` or address becomes the recipient, and everything
+ * else lands in the body.
  */
 export function shareToDeepLink(share: SharePayload): DeepLink {
   const text = share.text?.trim() ?? '';
+  const to = sharedRecipients(share.to);
+  const cc = sharedRecipients(share.cc);
+  const bcc = sharedRecipients(share.bcc);
+  if (to.length + cc.length + bcc.length > 0) {
+    return { kind: 'compose', to, cc, bcc, subject: share.subject, body: text || undefined };
+  }
   if (/^mailto:/i.test(text)) {
     const link = parseDeepLink(text);
     if (link) return link;

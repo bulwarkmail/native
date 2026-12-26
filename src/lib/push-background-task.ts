@@ -153,8 +153,9 @@ interface ShowNotificationOptions {
   // account's group summary takes no lines from the other notifications in
   // the group, which may be message notifications just taken out.
   withoutContent?: true;
-  // The account and messages a notification for no one message stands for
-  // (a message notification stands for its `emailId` in `accountId`). A
+  // The account and messages a notification for no one message stands for,
+  // as the ring has them (ringEntry); also given for a message of a group or
+  // shared mailbox (any other stands for its `emailId` in `accountId`). A
   // notification for messages of an account is posted once per message: the
   // native side reads the account's notified ids, posts unless all of them
   // are there and records them, under one lock per account shared with the
@@ -305,6 +306,21 @@ async function readNotifiedIds(accountId: string): Promise<string[]> {
   // re-notify the newest message.
   const legacy = await AsyncStorage.getItem(lastNotifiedKey(accountId));
   return legacy ? [legacy] : [];
+}
+
+/**
+ * How the login's ring of notified ids names a message: message ids are
+ * unique only within a JMAP account, so one of a group or shared mailbox
+ * comes after its account's id. The login's own stay plain, as the native
+ * lookup, which handles only those, records them.
+ */
+function ringEntry(session: DetachedSession, emailAccountId: string, emailId: string): string {
+  return emailAccountId === session.jmapAccountId ? emailId : `${emailAccountId}/${emailId}`;
+}
+
+/** The tag of a message's notification: mailNotificationId in BulwarkNativePushFetcher.kt. */
+function mailNotificationId(emailId: string, jmapAccountId: string, accountId: string): string {
+  return `mail:${emailId}:${jmapAccountId}:${accountId}`;
 }
 
 // One lane per account for each use of its notified ids, from reading them
@@ -653,7 +669,7 @@ async function notifyForPush(accountId: string, session: DetachedSession, payloa
   // The login's organisation wants notifications that say only that there
   // is new mail: sender, subject and preview are not even fetched.
   const withoutContent = await pushWithoutContentFor(accountId, session.accounts, session.jmapAccountId, session.username);
-  if (withoutContent) await clearShownMessageNotifications(alreadyNotified);
+  if (withoutContent) await clearShownMessageNotifications(accountId, alreadyNotified);
   const properties = withoutContent ? CONTENT_FREE_EMAIL_PROPERTIES : EMAIL_PROPERTIES;
   let candidates: Email[];
   let hasTrash = false;
@@ -663,9 +679,9 @@ async function notifyForPush(accountId: string, session: DetachedSession, payloa
     // EmailPush (or a relay that forwards ids): fetch exactly the delivered
     // messages. The push may concern a shared account the user has access
     // to, in which case the ids live under that JMAP account.
-    const fresh = payload.emailIds.filter((id) => !alreadyNotified.includes(id));
-    if (fresh.length === 0) return;
     emailAccountId = payload.jmapAccountId ?? session.jmapAccountId;
+    const fresh = payload.emailIds.filter((id) => !alreadyNotified.includes(ringEntry(session, emailAccountId, id)));
+    if (fresh.length === 0) return;
     ({ emails: candidates, hasTrash } = await detachedGetEmails(session, emailAccountId, fresh, properties));
   } else {
     // Legacy `jmap-state-change` payload without ids: look at the newest
@@ -678,7 +694,8 @@ async function notifyForPush(accountId: string, session: DetachedSession, payloa
     ({ emails: candidates, hasTrash } = await detachedGetEmails(session, session.jmapAccountId, fresh, properties));
   }
 
-  const toNotify = selectNotifiableEmails(candidates, alreadyNotified);
+  // Only messages the ring doesn't have were looked up.
+  const toNotify = selectNotifiableEmails(candidates, []);
   if (toNotify.length === 0) return;
 
   const native = NativeModules.BulwarkFcm as BulwarkFcmNative | undefined;
@@ -693,7 +710,7 @@ async function notifyForPush(accountId: string, session: DetachedSession, payloa
     // One notification per account, however many messages came: the
     // account's name and nothing about them, no actions, and a tap opens
     // the app as it is.
-    await showAccountNotification(accountId, payload, registry, true, ordered.map((e) => e.id).reverse());
+    await showAccountNotification(accountId, payload, registry, true, ordered.map((e) => ringEntry(session, emailAccountId, e.id)).reverse());
     return;
   }
 
@@ -772,7 +789,7 @@ async function notifyForPush(accountId: string, session: DetachedSession, payloa
     const code = notificationCode(email, showVerificationCodes) ?? (showVerificationCodes ? (bodyCodes.get(email.id) ?? null) : null);
 
     await native.showNotification({
-      notificationId: `mail:${email.id}`,
+      notificationId: mailNotificationId(email.id, emailAccountId, accountId),
       title,
       body,
       preview,
@@ -785,6 +802,9 @@ async function notifyForPush(accountId: string, session: DetachedSession, payloa
       accountId,
       jmapAccountId: emailAccountId,
       mailboxIds: Object.keys(email.mailboxIds ?? {}),
+      ...(emailAccountId !== session.jmapAccountId
+        ? { notified: { accountId, ids: [ringEntry(session, emailAccountId, email.id)] } }
+        : {}),
       groupKey,
       groupTitle,
       markReadLabel,
@@ -869,11 +889,12 @@ async function showAccountNotification(
  * Takes the account's message notifications still in the tray out of it,
  * for a login whose organisation wants notifications without content: those
  * posted before the rule came on show sender and subject. They are the ones
- * tagged `mail:<id>` (BulwarkFcmModule) for an id this account notified;
- * expo-notifications lists them as foreign notifications by tag and id.
+ * tagged with this login (mailNotificationId), or, posted by an earlier
+ * version, `mail:<id>` for an id this account notified; expo-notifications
+ * lists them as foreign notifications by tag and id.
  * Where it can't (no tray access in this runtime), they stay until dismissed.
  */
-async function clearShownMessageNotifications(notifiedIds: readonly string[]): Promise<void> {
+async function clearShownMessageNotifications(accountId: string, notifiedIds: readonly string[]): Promise<void> {
   if (notifiedIds.length === 0) return;
   try {
     const ids = new Set(notifiedIds);
@@ -882,7 +903,8 @@ async function clearShownMessageNotifications(notifiedIds: readonly string[]): P
       const identifier = notification.request.identifier;
       const tag = /^expo-notifications:\/\/foreign_notifications\?(?:.*&)?tag=([^&]*)/.exec(identifier)?.[1];
       const decoded = tag ? decodeURIComponent(tag) : '';
-      if (decoded.startsWith('mail:') && ids.has(decoded.slice('mail:'.length))) {
+      const [, emailId, login] = /^mail:([^:]*)(?::[^:]*:(.*))?$/.exec(decoded) ?? [];
+      if (login === undefined ? ids.has(emailId) : login === accountId) {
         await Notifications.dismissNotificationAsync(identifier);
       }
     }
@@ -929,11 +951,12 @@ export function parseNotificationActionPayload(data: unknown): NotificationActio
   return null;
 }
 
-export async function handleNotificationAction(data: unknown): Promise<void> {
+/** Resolves false when it failed on the way, which trying again may mend. */
+export async function handleNotificationAction(data: unknown): Promise<boolean> {
   const payload = parseNotificationActionPayload(data);
   if (!payload) {
     console.warn('[push] invalid notification action payload', data);
-    return;
+    return true;
   }
   const { action, emailId, accountId, jmapAccountId } = payload;
   console.log(`[push] executing notification action "${action}" for email ${emailId}`);
@@ -942,7 +965,7 @@ export async function handleNotificationAction(data: unknown): Promise<void> {
     const session = await openDetachedSession(accountId);
     if (!session) {
       console.warn('[push] failed to open detached session for account', accountId);
-      return;
+      return true;
     }
     const emailAccountId = jmapAccountId ?? session.jmapAccountId;
 
@@ -962,7 +985,7 @@ export async function handleNotificationAction(data: unknown): Promise<void> {
       assertEmailUpdated(res, emailId);
     } else if (action === 'archive') {
       // The organisation may have turned archiving off since.
-      if (!(await readArchiveEnabledFor(accountId))) return;
+      if (!(await readArchiveEnabledFor(accountId))) return true;
       const { archiveMode } = await notificationActionSettings();
       const outcome = await archiveFromNotification((calls) => jmapPost(session, calls), emailAccountId, emailId, archiveMode);
       if (outcome === 'refused') throw new Error(`Archive of ${emailId} was refused`);
@@ -977,7 +1000,7 @@ export async function handleNotificationAction(data: unknown): Promise<void> {
       // account, or a Mailbox/get that failed) the message stays put.
       if (!trash) {
         console.warn('[push] no trash mailbox for notification delete', emailAccountId);
-        return;
+        return true;
       }
       const patch: Record<string, unknown> = { mailboxIds: { [trash.id]: true } };
       if (await notificationDeleteMarksRead()) patch['keywords/$seen'] = true;
@@ -995,8 +1018,10 @@ export async function handleNotificationAction(data: unknown): Promise<void> {
       ]);
       assertEmailUpdated(res, emailId);
     }
+    return true;
   } catch (err) {
     console.warn('[push] notification action failed', action, emailId, err);
+    return false;
   }
 }
 

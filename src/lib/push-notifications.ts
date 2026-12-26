@@ -2649,20 +2649,57 @@ export function notificationTapJmapAccountId(payload: NotificationTapPayload): s
   return payload.jmapAccountId === primary ? undefined : payload.jmapAccountId;
 }
 
+const LAST_HANDLED_RESPONSE_KEY = 'push:lastHandledResponse:v1';
+
+// The buttons of an iOS mail notification that change its message, by their
+// identifiers in NotificationCategories.swift.
+const IOS_MAIL_ACTIONS: Record<string, 'archive' | 'markRead' | 'delete' | undefined> = {
+  ARCHIVE: 'archive',
+  MARK_READ: 'markRead',
+  DELETE: 'delete',
+};
+
+/**
+ * What the app opens for a response to an iOS notification: the message of a
+ * mail notification that was tapped, or a reply to it for Reply. Archive,
+ * Mark as read and Delete are carried out here and open nothing.
+ */
+async function openIosResponse(response: Notifications.NotificationResponse): Promise<NotificationTapPayload | null> {
+  const { actionIdentifier, notification } = response;
+  const action = IOS_MAIL_ACTIONS[actionIdentifier];
+  const reply = actionIdentifier === 'REPLY';
+  if (!action && !reply && actionIdentifier !== Notifications.DEFAULT_ACTION_IDENTIFIER) return null;
+  const payload = await iosTapPayload(notification.request.content.data);
+  if (!payload) return null;
+  void AsyncStorage.setItem(LAST_HANDLED_RESPONSE_KEY, notification.request.identifier);
+  if (action) {
+    void runIosMailAction(action, payload).catch(() => undefined);
+    return null;
+  }
+  return reply ? { ...payload, action: 'reply' } : payload;
+}
+
+async function runIosMailAction(
+  action: 'archive' | 'markRead' | 'delete',
+  { emailId, accountId, jmapAccountId }: NotificationTapPayload,
+): Promise<void> {
+  const { handleNotificationAction } = await import('./push-background-task');
+  const data = { action, emailId, accountId, jmapAccountId };
+  // iOS can suspend the app with the request under way, which then fails
+  // once the app runs again: the second try is for that.
+  if (!(await handleNotificationAction(data))) await handleNotificationAction(data);
+}
+
 // Returns - and clears - any pending "notification tap" that launched the app
 // before JS was ready to handle it. Subsequent taps while running are delivered
 // via addNotificationTapListener.
 export async function getInitialNotificationTap(): Promise<NotificationTapPayload | null> {
   if (Platform.OS === 'ios') {
     const response = await Notifications.getLastNotificationResponseAsync().catch(() => null);
-    if (!response || response.actionIdentifier !== Notifications.DEFAULT_ACTION_IDENTIFIER) return null;
-    const handledKey = 'push:lastHandledResponse:v1';
-    const id = response.notification.request.identifier;
+    if (!response) return null;
     // The last response survives app restarts; open it once.
-    if ((await AsyncStorage.getItem(handledKey)) === id) return null;
-    const payload = await iosTapPayload(response.notification.request.content.data);
-    if (payload) await AsyncStorage.setItem(handledKey, id);
-    return payload;
+    if ((await AsyncStorage.getItem(LAST_HANDLED_RESPONSE_KEY)) === response.notification.request.identifier) return null;
+    return openIosResponse(response);
   }
   if (Platform.OS !== 'android') return null;
   const native = (NativeModules as Record<string, unknown>).BulwarkFcm as
@@ -2696,19 +2733,22 @@ export function addNotificationTapListener(
         }
         return;
       }
-      if (response.actionIdentifier !== Notifications.DEFAULT_ACTION_IDENTIFIER) return;
-      const id = response.notification.request.identifier;
-      void iosTapPayload(response.notification.request.content.data).then((payload) => {
-        if (!payload) return;
-        void AsyncStorage.setItem('push:lastHandledResponse:v1', id);
-        listener(payload);
+      void openIosResponse(response).then((payload) => {
+        if (payload) listener(payload);
       });
     });
     return () => sub.remove();
   }
   if (Platform.OS !== 'android') return () => undefined;
+  const native = NativeModules.BulwarkFcm as { getInitialNotification?: () => Promise<unknown> };
   const emitter = new NativeEventEmitter(NativeModules.BulwarkFcm);
-  const sub = emitter.addListener('fcm:notificationTap', listener);
+  const sub = emitter.addListener('fcm:notificationTap', (payload: NotificationTapPayload) => {
+    // The native side also keeps the tap for getInitialNotificationTap: taken
+    // out here, or it opens again when Android builds the activity anew (a
+    // changed language) or after the next sign-in.
+    void native.getInitialNotification?.().catch(() => undefined);
+    listener(payload);
+  });
   return () => sub.remove();
 }
 

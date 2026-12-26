@@ -1,12 +1,16 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-const { mockState, responseListeners } = vi.hoisted(() => ({
+const { mockState, responseListeners, nativeListeners } = vi.hoisted(() => ({
   mockState: {
     getToken: vi.fn<() => Promise<string>>(async () => 'fcm-token'),
     getDistributors: vi.fn<() => Promise<string[]>>(async () => []),
     copySensitive: vi.fn<(v: string) => Promise<void>>(async () => undefined),
+    lastResponse: null as unknown,
+    pendingTap: null as unknown,
+    handleNotificationAction: vi.fn<(data: unknown) => Promise<boolean>>(async () => true),
   },
   responseListeners: [] as Array<(response: unknown) => void>,
+  nativeListeners: new Map<string, (payload: unknown) => void>(),
 }));
 
 vi.mock('react-native', () => ({
@@ -16,6 +20,12 @@ vi.mock('react-native', () => ({
       getToken: () => mockState.getToken(),
       deleteToken: vi.fn(async () => undefined),
       forgetNotifiedIds: vi.fn(async () => undefined),
+      // Hands the tap over once, as NotificationTapStore.consume does.
+      getInitialNotification: async () => {
+        const tap = mockState.pendingTap;
+        mockState.pendingTap = null;
+        return tap;
+      },
     },
     BulwarkUnifiedPush: {
       getDistributors: () => mockState.getDistributors(),
@@ -31,8 +41,9 @@ vi.mock('react-native', () => ({
     },
   },
   NativeEventEmitter: class {
-    addListener() {
-      return { remove: () => undefined };
+    addListener(name: string, listener: (payload: unknown) => void) {
+      nativeListeners.set(name, listener);
+      return { remove: () => { nativeListeners.delete(name); } };
     }
   },
   PermissionsAndroid: { RESULTS: { GRANTED: 'granted' }, request: vi.fn(async () => 'granted') },
@@ -41,7 +52,12 @@ vi.mock('react-native', () => ({
   Linking: { openURL: async () => undefined },
 }));
 
+vi.mock('../push-background-task', () => ({
+  handleNotificationAction: (data: unknown) => mockState.handleNotificationAction(data),
+}));
+
 vi.mock('expo-notifications', () => ({
+  getLastNotificationResponseAsync: async () => mockState.lastResponse,
   DEFAULT_ACTION_IDENTIFIER: 'expo.modules.notifications.actions.DEFAULT',
   getPermissionsAsync: vi.fn(async () => ({ granted: true })),
   requestPermissionsAsync: vi.fn(async () => ({ granted: true })),
@@ -65,7 +81,7 @@ vi.mock('../../api/jmap-client', () => ({
 
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Platform } from 'react-native';
-import { addNotificationTapListener, PushSetupError, setupPushNotifications } from '../push-notifications';
+import { addNotificationTapListener, getInitialNotificationTap, PushSetupError, setupPushNotifications } from '../push-notifications';
 
 describe('push M4 actions and Play Services error', () => {
   beforeEach(async () => {
@@ -75,6 +91,9 @@ describe('push M4 actions and Play Services error', () => {
     (Platform as { OS: string }).OS = 'android';
     mockState.getToken.mockResolvedValue('fcm-token');
     mockState.getDistributors.mockResolvedValue([]);
+    mockState.lastResponse = null;
+    mockState.pendingTap = null;
+    mockState.handleNotificationAction.mockResolvedValue(true);
   });
 
   afterEach(() => {
@@ -127,5 +146,79 @@ describe('push M4 actions and Play Services error', () => {
     expect(onTap).not.toHaveBeenCalled();
 
     unsub();
+  });
+
+  it('opens an Android tap that came while the app ran once, not again when its screen is rebuilt', async () => {
+    const tap = { emailId: 'e1', threadId: 't1', accountId: 'alice@mail.example.com' };
+    const onTap = vi.fn();
+    const unsub = addNotificationTapListener(onTap);
+    // MainActivity.onNewIntent: kept for a cold start and sent as an event.
+    mockState.pendingTap = tap;
+    nativeListeners.get('fcm:notificationTap')?.(tap);
+    expect(onTap.mock.calls).toEqual([[tap]]);
+    unsub();
+    expect(await getInitialNotificationTap()).toBeNull();
+  });
+
+  describe('the buttons of an iOS mail notification', () => {
+    const LOCAL = 'alice@mail.example.com';
+    const press = (actionIdentifier: string, identifier = 'n1') => ({
+      actionIdentifier,
+      notification: {
+        request: {
+          identifier,
+          content: { data: { kind: 'jmap-email-push', accountId: 'c', accountLabel: 'alice', emailIds: ['e1'], emailId: 'e1', threadId: 't1' } },
+        },
+      },
+    });
+
+    beforeEach(async () => {
+      (Platform as { OS: string }).OS = 'ios';
+      await AsyncStorage.setItem('push:jmapAccountIds:v1', JSON.stringify({ [LOCAL]: 'c' }));
+    });
+
+    it.each([
+      ['ARCHIVE', 'archive'],
+      ['MARK_READ', 'markRead'],
+      ['DELETE', 'delete'],
+    ])('%s changes the message in its account and opens nothing', async (identifier, action) => {
+      const onTap = vi.fn();
+      const unsub = addNotificationTapListener(onTap);
+      responseListeners[0](press(identifier));
+      await vi.waitFor(() => expect(mockState.handleNotificationAction).toHaveBeenCalled());
+      expect(mockState.handleNotificationAction.mock.calls).toEqual([
+        [{ action, emailId: 'e1', accountId: LOCAL, jmapAccountId: 'c' }],
+      ]);
+      expect(onTap).not.toHaveBeenCalled();
+      unsub();
+    });
+
+    it('tries a change that failed once more', async () => {
+      mockState.handleNotificationAction.mockResolvedValue(false);
+      const unsub = addNotificationTapListener(vi.fn());
+      responseListeners[0](press('ARCHIVE'));
+      await vi.waitFor(() => expect(mockState.handleNotificationAction).toHaveBeenCalledTimes(2));
+      unsub();
+    });
+
+    it('Reply opens a reply to the message, also when it started the app', async () => {
+      const reply = { emailId: 'e1', threadId: 't1', accountId: LOCAL, jmapAccountId: 'c', action: 'reply' };
+      const onTap = vi.fn();
+      const unsub = addNotificationTapListener(onTap);
+      responseListeners[0](press('REPLY'));
+      await vi.waitFor(() => expect(onTap).toHaveBeenCalledWith(reply));
+      unsub();
+
+      mockState.lastResponse = press('REPLY', 'n2');
+      expect(await getInitialNotificationTap()).toEqual(reply);
+    });
+
+    it('carries out a button that started the app once', async () => {
+      mockState.lastResponse = press('DELETE');
+      expect(await getInitialNotificationTap()).toBeNull();
+      await vi.waitFor(() => expect(mockState.handleNotificationAction).toHaveBeenCalledTimes(1));
+      expect(await getInitialNotificationTap()).toBeNull();
+      expect(mockState.handleNotificationAction).toHaveBeenCalledTimes(1);
+    });
   });
 });
