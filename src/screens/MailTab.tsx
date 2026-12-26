@@ -12,7 +12,6 @@ import { showMailFolders, useUnifiedView } from '../navigation/unified-view';
 import type { Email } from '../api/types';
 import { accountIdOfRow, useEmailStore, viewerParamsForRow } from '../stores/email-store';
 import { useSettingsStore } from '../stores/settings-store';
-import { mailboxAccountId } from '../lib/mailbox-tree';
 import { prefetchMessage } from '../lib/email-detail-cache';
 import { collapseThreads, rowKeyOf } from '../lib/thread-utils';
 import { useMailLayout } from '../lib/use-mail-layout';
@@ -26,14 +25,13 @@ import type { ThemePalette } from '../theme/tokens';
 type RootNav = NativeStackNavigationProp<RootStackParamList, 'MainTabs'>;
 
 function threadParamsFor(email: Email): ThreadParams {
-  // The list holds the open folder's mail: name its account so the viewer
-  // never has to guess it from whatever folder is open.
-  const { mailboxes, currentMailboxId } = useEmailStore.getState();
+  // Name the account of the folder the row is from (the open one, or one a
+  // filter picked), so the viewer never has to guess it.
   return {
     emailId: email.id,
     threadId: email.threadId,
     subject: email.subject,
-    jmapAccountId: mailboxAccountId(mailboxes, currentMailboxId),
+    jmapAccountId: accountIdOfRow(email),
     // A row of an "All folders" list or a tag view names its own account
     // instead, and pages over that account's rows.
     ...viewerParamsForRow(email),

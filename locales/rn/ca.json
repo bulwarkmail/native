@@ -1792,7 +1792,8 @@
   },
   "notifications": {
     "none_in_spam": "Sense canvis: cap d'aquests missatges és a Correu brossa.",
-    "vacation_filters_off": "S'ha desat la configuració d'absència, però els filtres estan desactivats. Torneu a desar per activar-los de nou."
+    "vacation_filters_off": "S'ha desat la configuració d'absència, però els filtres estan desactivats. Torneu a desar per activar-los de nou.",
+    "view_moved": "Sense canvis: mentrestant s'ha obert una altra carpeta."
   },
   "offlineWipe": {
     "hidden_until_sign_in": "El servidor ja no accepta les dades d'inici de sessió desades per a {account}. El seu correu queda amagat en aquest dispositiu fins que torneu a iniciar la sessió."
