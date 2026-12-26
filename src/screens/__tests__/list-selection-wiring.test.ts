@@ -10,7 +10,7 @@ const src = fs.readFileSync(path.resolve(__dirname, '..', 'EmailListScreen.tsx')
 describe('mail list selection', () => {
   it('ends with the account, the search and the filters as well as with the folder', () => {
     // Stalwart gives every account's Inbox the same id, and a filter can list another account's folder.
-    expect(src).toMatch(/setSelectedIds\(new Set\(\)\);\n\s+setPendingMoveId\(null\);\n\s+\}, \[viewKey\]\);/);
+    expect(src).toMatch(/setSelectedIds\(new Set\(\)\);\n\s+setPendingMoveId\(null\);\n\s+setBatchMoveOpen\(false\);\n\s+setTagSheetOpen\(false\);[\s\S]{0,260}\}, \[viewKey\]\);/);
   });
 
   it('moves by the conversation rule, so a draft reply stays in Drafts', () => {

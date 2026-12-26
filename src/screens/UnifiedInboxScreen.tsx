@@ -490,17 +490,11 @@ export default function UnifiedInboxScreen({ navigation, role = 'inbox', view, w
     }).catch(fail);
   };
   const remove = async (targets: UnifiedEmail[]): Promise<boolean> => {
-    let foreverCount: number;
-    try {
-      foreverCount = await unifiedPermanentDeleteCount(targets, {
-        permanent: deleteAction === 'permanent',
-        permanentlyDeleteJunk,
-        viewedRole: role,
-      });
-    } catch (err) {
-      fail(err);
-      return false;
-    }
+    const foreverCount = await unifiedPermanentDeleteCount(targets, {
+      permanent: deleteAction === 'permanent',
+      permanentlyDeleteJunk,
+      viewedRole: role,
+    });
     if (foreverCount > 0) {
       if (!(await confirmPermanentDelete(foreverCount, t))) return false;
     } else if (!(await confirmMailRemoval('delete', targets.length, t))) {

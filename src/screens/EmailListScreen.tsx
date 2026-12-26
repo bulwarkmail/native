@@ -1199,12 +1199,22 @@ export default function EmailListScreen({
     });
   }, [visibleEmails]);
 
+  // A move or tag sheet over the list, for rows of the list below it.
+  const sheetOpenRef = React.useRef(false);
+  React.useEffect(() => {
+    sheetOpenRef.current = batchMoveOpen || tagSheetOpen || pendingMoveId !== null;
+  }, [batchMoveOpen, tagSheetOpen, pendingMoveId]);
+
   // Clear the selection with the list it was made in. The account and the
   // filters count on their own: folder and message ids repeat across the
   // accounts of a server, and a filter can list another account's folder.
   React.useEffect(() => {
     setSelectedIds(new Set());
     setPendingMoveId(null);
+    setBatchMoveOpen(false);
+    setTagSheetOpen(false);
+    if (sheetOpenRef.current) toast.info(t('notifications.view_moved', 'Not changed: another folder was opened in the meantime.'));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [viewKey]);
 
   // `selectedIds` holds the representative rows' keys (`rowKeyOf`, unique

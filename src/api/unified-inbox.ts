@@ -987,9 +987,10 @@ export async function emptyUnifiedRole(
 }
 
 /**
- * Exact number of unified rows that deleting would permanently destroy. Reads
- * the same folder lists as the delete: counted from the cache alone, it was 0
- * right after "Empty folder" dropped them, and nobody was asked.
+ * Number of unified rows that deleting would permanently destroy, from the
+ * folder lists the rows were loaded with. "Empty folder" drops those: they are
+ * read again then, and a row whose account can't be reached counts too, so
+ * the app asks rather than destroys unasked.
  */
 export async function unifiedPermanentDeleteCount(
   emails: readonly UnifiedEmail[],
@@ -998,7 +999,12 @@ export async function unifiedPermanentDeleteCount(
   if (opts.permanent) return emails.length;
   let count = 0;
   for (const email of emails) {
-    const list = await mailboxesFor(await entryFor(email.sourceAccountId), email.jmapAccountId);
+    const list = entries.get(email.sourceAccountId)?.mailboxes.get(email.jmapAccountId)?.list
+      ?? await entryFor(email.sourceAccountId).then((entry) => mailboxesFor(entry, email.jmapAccountId)).catch(() => null);
+    if (!list) {
+      count += 1;
+      continue;
+    }
     const policy = deletePolicyFor(list, {
       viewedRole: opts.viewedRole ?? null,
       deleteAction: 'trash',
