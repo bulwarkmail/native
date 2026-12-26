@@ -228,6 +228,8 @@ export function mayFollowRedirect(from: string, target: string): boolean {
 
 function resolveRedirect(base: string, location: string): string {
   if (/^https?:\/\//i.test(location)) return location;
+  // `//host/path` keeps the scheme and names another host.
+  if (location.startsWith('//')) return base.slice(0, base.indexOf(':') + 1) + location;
   const origin = originOf(base);
   if (location.startsWith('/')) return origin + location;
   const path = base.slice(origin.length).replace(/[?#].*$/, '');

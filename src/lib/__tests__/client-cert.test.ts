@@ -84,6 +84,13 @@ describe('the server a client certificate belongs to', () => {
     expect(plain).toHaveBeenCalledTimes(others.length * 2);
   });
 
+  it('is left by a redirect that names another host without a scheme', async () => {
+    native.fetchSecure.mockResolvedValueOnce({ ...answer, status: 302, headers: { Location: '//login.example.com/jmap/' } });
+    const response = await secureFetch('https://mail.example.com/jmap/');
+    expect(response.status).toBe(302);
+    expect(native.fetchSecure).toHaveBeenCalledTimes(1);
+  });
+
   it('changes with the next pick, and stays when the user cancels', async () => {
     native.pickAlias.mockResolvedValueOnce(null);
     expect(await pickClientCert('https://other.example.com')).toBeNull();

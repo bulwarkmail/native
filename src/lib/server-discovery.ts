@@ -214,7 +214,8 @@ export async function resolveJmapServer(
     // The request didn't follow a redirect to another host, so the probe takes
     // that step itself. It carries no credentials.
     if (REDIRECT_STATUSES.includes(response.status)) {
-      const location = response.headers?.get('location') ?? '';
+      // `//host/path` names a host without a scheme: it is asked over https.
+      const location = (response.headers?.get('location') ?? '').replace(/^\/\//, 'https://');
       const next = /^https:\/\//i.test(location) ? serverBehind(base, location) : base;
       return hops > 0 && next !== base ? ask(next, hops - 1) : null;
     }
