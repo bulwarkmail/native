@@ -104,6 +104,10 @@ tags:
       id: email-row
       text: ".*${output.pairs[1].shared.slice(0, 9)}.*"
     timeout: 30000
+# Rotated, taps on the system's own question about the link miss.
+- setOrientation: PORTRAIT
+- waitForAnimationToEnd:
+    timeout: 5000
 - longPressOn:
     id: email-row
     text: ".*${output.pairs[1].shared.slice(0, 9)}.*"
@@ -131,7 +135,6 @@ tags:
 - extendedWaitUntil:
     visible: ".*Your verification code.*"
     timeout: 180000
-    optional: true
 - takeScreenshot: shared-04-question
 - tapOn: "Delete"
 - extendedWaitUntil:
