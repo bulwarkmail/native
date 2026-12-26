@@ -44,7 +44,7 @@ import { JMAPMethodError, failedIdsOf } from '../api/jmap-result';
 import { isTransientNetworkError } from '../lib/network-error';
 import { LoginMovedError, stayInLogin } from '../lib/login-guard';
 import {
-  mailboxesForSiblingOf, mailboxesOfAccount, findJunkMailbox, findArchiveMailbox, findTrashMailbox, ownMailboxes,
+  mailboxesForSiblingOf, sharedAccountOf, mailboxesOfAccount, findJunkMailbox, findArchiveMailbox, findTrashMailbox, ownMailboxes,
 } from '../lib/mailbox-tree';
 import { dayEnd, dayStart } from '../lib/calendar-day';
 import { sizeFilterBytes, textConditions } from '../lib/search-utils';
@@ -152,6 +152,10 @@ interface MailboxRef {
 
 function refFor(mailboxes: Mailbox[], mailboxId: string): MailboxRef {
   const mailbox = mailboxes.find((m) => m.id === mailboxId);
+  // A shared folder that is gone from the list (the share was withdrawn) still
+  // names its account: read as an own folder, its ids would name own mail.
+  const gone = mailbox ? undefined : sharedAccountOf(mailboxId);
+  if (gone) return { accountId: gone, id: mailboxId.slice(gone.length + 1) };
   if (!mailbox?.isShared) return { id: mailboxId };
   return { accountId: mailbox.accountId, id: mailbox.originalId ?? mailboxId };
 }
@@ -172,6 +176,18 @@ function listedMailboxId(state: EmailState): string | null {
 function currentAccountId(state: EmailState): string | undefined {
   const mailboxId = listedMailboxId(state);
   return mailboxId ? refFor(state.mailboxes, mailboxId).accountId : undefined;
+}
+
+/**
+ * What stays on screen while the list of `next` loads, when the rows of
+ * `state` would. A folder's rows don't carry their JMAP account, it is read
+ * from the folder listed: once that is another account's, the same ids name
+ * other messages there, and an action on such a row would hit those.
+ */
+function withoutRowsOfOthers(state: EmailState, next: Partial<EmailState>): Partial<EmailState> {
+  if (currentAccountId(state) === currentAccountId({ ...state, ...next })) return {};
+  const emails = state.emails.filter((e) => !!e.jmapAccountId);
+  return emails.length === state.emails.length ? {} : { emails, totalEmails: emails.length, queryState: undefined };
 }
 
 /**
@@ -1397,8 +1413,10 @@ export const useEmailStore = create<EmailState>()(
     // a blank list — better than the previous flash to "Loading…".
     // With a search/filter active the search is kept and re-run in the new
     // folder (#553), so the current results stay on screen until it lands.
-    let seededEmails: Email[] = browse ? incoming?.emails ?? [] : state.emails;
-    let seededTotal = browse ? incoming?.total ?? 0 : state.totalEmails;
+    // Not when the folder is another account's: see withoutRowsOfOthers.
+    const kept = { ...state, ...(browse ? {} : withoutRowsOfOthers(state, { currentMailboxId: mailboxId })) };
+    let seededEmails: Email[] = browse ? incoming?.emails ?? [] : kept.emails;
+    let seededTotal = browse ? incoming?.total ?? 0 : kept.totalEmails;
     const seededQueryState = browse ? incoming?.queryState : undefined;
 
     if (browse && seededEmails.length === 0) {
@@ -1691,6 +1709,7 @@ export const useEmailStore = create<EmailState>()(
     set({
       searchQuery: query,
       retainedIds: [],
+      ...withoutRowsOfOthers(state, { searchQuery: query }),
       ...(backToBase ? restoredBaseView(state) : {}),
     });
     void get().refreshEmails();
@@ -1703,6 +1722,7 @@ export const useEmailStore = create<EmailState>()(
     set({
       filters,
       retainedIds: [],
+      ...withoutRowsOfOthers(state, { filters }),
       ...(backToBase ? restoredBaseView(state) : {}),
     });
     void get().refreshEmails();
@@ -1731,7 +1751,13 @@ export const useEmailStore = create<EmailState>()(
   clearSearchAndFilters: () => {
     const state = get();
     if (!state.searchQuery && activeFilterKeys(state.filters).length === 0) return;
-    set({ searchQuery: '', filters: {}, retainedIds: [], ...restoredBaseView(state) });
+    set({
+      searchQuery: '',
+      filters: {},
+      retainedIds: [],
+      ...withoutRowsOfOthers(state, { searchQuery: '', filters: {} }),
+      ...restoredBaseView(state),
+    });
     void get().refreshEmails();
   },
 
