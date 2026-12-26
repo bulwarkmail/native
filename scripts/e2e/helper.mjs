@@ -22,6 +22,9 @@
 //                                     so the app's notification extension runs
 //   GET /openurl?url=                 simctl openurl for other links (mailto:, ...)
 //   GET /clipboard?text=              simctl pbcopy of a plain value
+//   GET /tidy?user=                   clear what earlier runs left in an e2e-*
+//                                     mailbox: their mail goes, seeded mail
+//                                     they moved comes back to the Inbox
 //
 // Secrets come from the environment and never appear in a response: the
 // pairing link is delivered to the simulator directly, not returned. The
@@ -289,6 +292,31 @@ async function jmap(user, calls) {
   return (await res.json()).methodResponses;
 }
 
+const LEFT_BY_TESTS = /^((re|fwd?): )*E2E /i;
+// What seed.py puts into the Inbox of the review and e2e accounts.
+const SEEDED_IN_INBOX = ['Welcome to the stw-test', 'Q3 report (PDF attached)', 'Grüße aus München', 'Weekly digest:', 'Invitation: Design review', 'Your verification code'];
+
+// A run that broke off leaves its mail behind, and seeded mail where a flow
+// had moved it. Later runs then look for rows that are out of reach or gone.
+async function tidy(user) {
+  if (!user.startsWith('e2e-')) throw new Error('only e2e-* accounts are tidied');
+  const { accountId } = await jmapSession(user);
+  const [[, boxes], , [, mail]] = await jmap(user, [
+    ['Mailbox/query', { accountId, filter: { role: 'inbox' } }, 'b'],
+    ['Email/query', { accountId, limit: 500 }, 'q'],
+    ['Email/get', { accountId, '#ids': { resultOf: 'q', name: 'Email/query', path: '/ids' }, properties: ['subject', 'mailboxIds'] }, 'g'],
+  ]);
+  const inbox = boxes.ids[0];
+  const destroy = mail.list.filter((m) => LEFT_BY_TESTS.test(m.subject || '')).map((m) => m.id);
+  const back = mail.list.filter((m) => !m.mailboxIds[inbox] && SEEDED_IN_INBOX.some((s) => (m.subject || '').startsWith(s)));
+  const [[, done]] = await jmap(user, [
+    ['Email/set', { accountId, destroy, update: Object.fromEntries(back.map((m) => [m.id, { mailboxIds: { [inbox]: true } }])) }, 's'],
+  ]);
+  const result = { removed: done.destroyed?.length ?? 0, moved: Object.keys(done.updated ?? {}).length };
+  log(`tidy ${user}: ${result.removed} removed, ${result.moved} back in the Inbox`);
+  return { ok: true, ...result };
+}
+
 async function upload(user, data, type) {
   const s = await jmapSession(user);
   const res = await fetch(s.uploadUrl.replace('{accountId}', s.accountId), {
@@ -448,8 +476,11 @@ const routes = {
     log(`simpush: ${to} "${subject}"`);
     return { ok: true, emailId: found.id };
   },
+  async '/tidy'(q) {
+    return tidy(q.get('user') || '');
+  },
   async '/openurl'(q) {
-    await simctl(['openurl', UDID, q.get('url')]);
+    await simctlRetried(['openurl', UDID, q.get('url')]);
     return { ok: true };
   },
   async '/clipboard'(q) {

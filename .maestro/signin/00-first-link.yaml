@@ -1,0 +1,28 @@
+# The first link on a fresh simulator: iOS can take over a minute to ask, and
+# again until the app gets the link. The codes in the other link flows live for
+# two minutes, so this one takes that wait. It opens nothing: Cancel.
+appId: org.bulwarkmail.mobile
+name: First link
+tags:
+  - signin
+---
+- runFlow: ../subflows/start.yaml
+- runScript:
+    file: ../scripts/helper.js
+    env:
+      CALL: /openurl?url=bulwarkmail%3A%2F%2Fconnect%3Fserver%3Dhttps%3A%2F%2Fmail.example.org
+- extendedWaitUntil:
+    visible: "Open in .*Bulwark Mobile.*|Open the sign-in page of.*"
+    timeout: 240000
+- runFlow:
+    when:
+      visible: "Open in .*Bulwark Mobile.*"
+    commands:
+      - tapOn: "Open"
+- extendedWaitUntil:
+    visible: "Open the sign-in page of.*"
+    timeout: 240000
+- tapOn:
+    text: "Cancel"
+    below: "Open the sign-in page of.*"
+- assertVisible: "Enter server details manually"

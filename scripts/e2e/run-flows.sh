@@ -78,6 +78,11 @@ if [ $STATUS -eq 0 ]; then
     for f in "$ROOT/.maestro/$SUITE"/*.yaml; do FLOWS+=("$f"); done
   fi
 
+  # What earlier runs left in this leg's mailbox; the flows count on the seeded one.
+  if [ "$SUITE" = features ]; then
+    curl -fsS --max-time 60 "http://127.0.0.1:${HELPER_PORT:-8787}/tidy?user=${E2E_ACCOUNT:-}" || echo "::warning::the mailbox was not tidied"
+  fi
+
   FAILED=()
   RETRIED=()
   for f in "${FLOWS[@]}"; do
