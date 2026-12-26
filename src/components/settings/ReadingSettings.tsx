@@ -21,6 +21,7 @@ import { findArchiveMailbox, ownMailboxes } from '../../lib/mailbox-tree';
 import { useLocaleStore } from '../../stores/locale-store';
 import { usePolicyFeature, useSettingHidden, useSettingLocked } from '../../stores/policy-store';
 import { MESSAGE_ZOOM_LEVELS, type MessageZoom } from '../../lib/mail-reading';
+import { chooseReturnToList, useReturnToListChoice, type ReturnToListChoice } from '../../lib/return-to-list';
 
 export function ReadingSettings() {
   const c = useColors();
@@ -36,6 +37,13 @@ export function ReadingSettings() {
   const archiveEnabled = usePolicyFeature('archiveActionEnabled');
   const markAsReadDelay = useSettingsStore((s) => s.markAsReadDelay);
   const markReadOnReply = useSettingsStore((s) => s.markReadOnReply);
+  const returnToList = useReturnToListChoice();
+  const afterActionLabels: Record<ReturnToListChoice, string> = {
+    automatic: t('settings.email_behavior.after_action.automatic', 'Automatic'),
+    list: t('settings.email_behavior.after_action.list', 'Go back to the list'),
+    next: t('settings.email_behavior.after_action.next', 'Open the next message'),
+  };
+  const returnToListLocked = useSettingLocked('returnToListAfterAction');
   const deleteAction = useSettingsStore((s) => s.deleteAction);
   const permanentlyDeleteJunk = useSettingsStore((s) => s.permanentlyDeleteJunk);
   const showPreview = useSettingsStore((s) => s.showPreview);
@@ -167,6 +175,18 @@ export function ReadingSettings() {
         description={t('settings.email_behavior.mark_read_on_reply.description', 'A message you reply to or forward is marked as read, also when messages are never marked as read on opening.')}
       >
         <ToggleSwitch checked={markReadOnReply} onChange={(v) => update('markReadOnReply', v)} />
+      </SettingItem>
+
+      <SettingItem
+        label={t('settings.email_behavior.after_action.label', 'After deleting, archiving, moving or marking unread')}
+        description={returnToList.choice === 'automatic' ? t('settings.email_behavior.after_action.automatic_description', 'Next message when the list stays visible, back to the list otherwise.') : undefined}
+        locked={returnToListLocked}
+      >
+        <Select
+          value={returnToList.choice}
+          onChange={(v) => chooseReturnToList(v as ReturnToListChoice)}
+          options={returnToList.choices.map((choice) => ({ value: choice, label: afterActionLabels[choice] }))}
+        />
       </SettingItem>
 
       {!deleteActionHidden && (

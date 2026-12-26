@@ -11,6 +11,7 @@ import { useAccountStore, type AccountEntry } from '../account-store';
 import { useNetworkStore } from '../network-store';
 import { usePolicyStore } from '../policy-store';
 import { DEFAULT_PERSISTED, resetPolicyRulesForTests, useSettingsStore } from '../settings-store';
+import { chooseReturnToList, returnToListChoice } from '../../lib/return-to-list';
 import {
   resetSettingsSyncForTests, setSettingsSyncClientFactory, settingsSyncStampsForTests, startSettingsSync,
   useSettingsSyncStore,
@@ -439,6 +440,33 @@ describe('a change made on another device', () => {
     expect(server.entry('template.abc')).toEqual({ name: 'A template' });
     expect(server.entry('templates')).toEqual({ version: 1, deleted: {} });
     expect(plain('aSettingOfTheWebmail')).toEqual({ v: 'x', at: 5 });
+  });
+});
+
+describe('after deleting, archiving, moving or marking unread', () => {
+  beforeEach(settle);
+
+  it('sends Go back to the list although it is the stored default, then Automatic as a reset', async () => {
+    chooseReturnToList('list');
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(plain('returnToListAfterAction')).toMatchObject({ v: true });
+
+    vi.setSystemTime(new Date('2026-11-13T13:00:00Z'));
+    chooseReturnToList('automatic');
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(plain('returnToListAfterAction')).toEqual({ at: Date.parse('2026-11-13T13:00:00Z') });
+  });
+
+  it('follows the layout again here once another device picks Automatic', async () => {
+    chooseReturnToList('next');
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(returnToListChoice(settings(), false)).toBe('next');
+
+    otherDeviceSets('returnToListAfterAction', { at: Date.now() + 5000 });
+    await settle();
+
+    expect(returnToListChoice(settings(), false)).toBe('automatic');
+    expect(settings().explicitSettings).not.toContain('returnToListAfterAction');
   });
 });
 

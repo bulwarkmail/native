@@ -31,6 +31,7 @@ import {
   unifiedSnippetStamp, shiftPositions, positionsAfterPage, keepUnreachableAccounts, putBackRows, type UnifiedEmail, type UnifiedRole, type CrossView, type UnifiedInboxResult,
 } from '../api/unified-inbox';
 import { withSearchSnippets } from '../lib/search-snippet';
+import { returnToListAfterAction } from '../lib/return-to-list';
 import { toast } from '../stores/toast-store';
 import { SearchSnippetText } from '../components/email/SearchSnippetText';
 import { useAccountStore } from '../stores/account-store';
@@ -388,15 +389,15 @@ export default function UnifiedInboxScreen({ navigation, role = 'inbox', view, w
   // spam): drop its row and show the nearest one of the same account, as the
   // viewer's Prev/Next do. Moving on to another account's message would switch
   // the active account while the viewer's action may still be under way.
-  const showNextAfterRemoval = React.useCallback((removedEmailId?: string) => {
+  const showNextAfterRemoval = React.useCallback((removedEmailId?: string, alsoRemoved: string[] = []) => {
     const current = paneRef.current;
     if (!current) return;
     const active = useAuthStore.getState().activeAccountId;
-    const { rows, next } = removeUnifiedPaneRow(emailsRef.current, current, active, rowKey, removedEmailId, activePageRef.current);
+    const { rows, next } = removeUnifiedPaneRow(emailsRef.current, current, active, rowKey, removedEmailId, activePageRef.current, alsoRemoved);
     activePageRef.current = null;
     positionsRef.current = shiftPositions(positionsRef.current, emailsRef.current.filter((e) => !rows.includes(e)), -1);
     setEmails(rows);
-    if (next) openRow(next, rows);
+    if (next && !returnToListAfterAction(true)) openRow(next, rows);
     else closePane();
   }, [paneRef, openRow, closePane]);
 
@@ -433,6 +434,15 @@ export default function UnifiedInboxScreen({ navigation, role = 'inbox', view, w
       return { ...e, keywords };
     }));
   };
+  const markPaneRowUnread = React.useCallback((emailId: string) => {
+    const active = useAuthStore.getState().activeAccountId;
+    const jmapAccountId = paneRef.current?.params.jmapAccountId;
+    const index = linkedRowIndex(emailsRef.current, { emailId, jmapAccountId }, unifiedRowAccount(active));
+    const row = index >= 0 ? emailsRef.current[index] : undefined;
+    if (!row) return undefined;
+    patchRows([row], { $seen: null });
+    return () => patchRows([row], { $seen: true });
+  }, [paneRef]);
   const fail = (err: unknown) => {
     const message = err instanceof UnifiedActionError
       ? err.failures.map((f) => {
@@ -958,6 +968,8 @@ export default function UnifiedInboxScreen({ navigation, role = 'inbox', view, w
           onActiveChange={onPaneActiveChange}
           onFollow={pane.follow}
           onCompose={pane.settleAction}
+          onClose={closePane}
+          onMarkedUnread={markPaneRowUnread}
         />
       </View>
     </View>

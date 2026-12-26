@@ -107,13 +107,13 @@ describe('a message waiting to open when more than one Mail tab is alive', () =>
 describe('the folder pane after the message paged to leaves the list', () => {
   it('keeps the pane at the row of the message on show, so the next one is the one after it', () => {
     const mailTab = read('src/screens/MailTab.tsx');
-    expect(mailTab).toMatch(/paneRowAfterRefresh\(visibleRows\(\), current, \{ emailId: id, threadId \}, accountIdOfRow, rowKeyOf, threaded\(\)\)/);
+    expect(mailTab).toMatch(/paneRowAfterRefresh\(visibleRows\(removedKeys\.current\), current, \{ emailId: id, threadId \}, accountIdOfRow, rowKeyOf, threaded\(\)\)/);
     expect(mailTab).toContain('if (found) place(found.index, found.rowKey);');
   });
 
   it('moves the pane row with the message paged to when new mail arrives above it', () => {
     const mailTab = read('src/screens/MailTab.tsx');
-    expect(mailTab).toMatch(/paneRowAfterRefresh\(visibleRows\(\), current, pageRef\.current, accountIdOfRow, rowKeyOf, threaded\(\)\);\s*if \(found\) place\(found\.index, found\.rowKey\);\s*\}\), \[openRef, pageRef, place\]\);/);
+    expect(mailTab).toMatch(/paneRowAfterRefresh\(visibleRows\(removedKeys\.current\), current, pageRef\.current, accountIdOfRow, rowKeyOf, threaded\(\)\);\s*if \(found\) place\(found\.index, found\.rowKey\);\s*\}\), \[openRef, pageRef, place\]\);/);
   });
 });
 

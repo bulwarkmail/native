@@ -13,9 +13,10 @@ import type { Email } from '../api/types';
 import { accountIdOfRow, useEmailStore, viewerParamsForRow } from '../stores/email-store';
 import { useSettingsStore } from '../stores/settings-store';
 import { prefetchMessage } from '../lib/email-detail-cache';
-import { collapseThreads, rowKeyOf } from '../lib/thread-utils';
+import { rowKeyOf } from '../lib/thread-utils';
 import { useMailLayout } from '../lib/use-mail-layout';
-import { leavesShownList, rowAfterRemoval, useMessagePane, type ThreadParams } from '../lib/use-message-pane';
+import { leavesShownList, paneNextAfterRemoval, paneRows, pendingStillListed, useMessagePane, type ThreadParams } from '../lib/use-message-pane';
+import { returnToListAfterAction } from '../lib/return-to-list';
 import { linkedPaneParams, linkedRowIndex, paneRowAfterRefresh, useLinkedMessage } from '../lib/use-linked-message';
 import { folderLinkSettled, usePendingMailFolder } from '../navigation/pending-mail-folder';
 import type { LinkedMessage } from '../navigation/pending-mail-message';
@@ -38,8 +39,8 @@ function threadParamsFor(email: Email): ThreadParams {
   };
 }
 
-function visibleRows(): Email[] {
-  return collapseThreads(useEmailStore.getState().emails, useSettingsStore.getState().disableThreading);
+function visibleRows(removed: ReadonlySet<string> = new Set()): Email[] {
+  return paneRows(useEmailStore.getState().emails, removed, rowKeyOf, useSettingsStore.getState().disableThreading);
 }
 
 function threaded(): boolean {
@@ -66,8 +67,11 @@ export default function MailTab({ navigation }: { navigation: RootNav }) {
   const pane = useMessagePane(navigation, layout.isSplit, readingPane === 'off', focused);
   const { show, close, openRef, pageRef, setActiveKey, place, follow, settleAction } = pane;
 
-  const openEmail = React.useCallback((email: Email) => {
-    const params = threadParamsFor(email);
+  const removedKeys = React.useRef<ReadonlySet<string>>(new Set());
+  const openEmail = React.useCallback((email: Email, pages?: readonly Email[]) => {
+    const params = pages
+      ? { ...threadParamsFor(email), emailIds: pages.filter((page) => accountIdOfRow(page) === accountIdOfRow(email)).map((page) => page.id) }
+      : threadParamsFor(email);
     // Start on the body now: mounting the viewer takes a while.
     prefetchMessage(email, params.jmapAccountId);
     if (!layout.isSplit) {
@@ -75,7 +79,7 @@ export default function MailTab({ navigation }: { navigation: RootNav }) {
       return;
     }
     const key = rowKeyOf(email);
-    const index = Math.max(0, visibleRows().findIndex((e) => rowKeyOf(e) === key));
+    const index = Math.max(0, visibleRows(removedKeys.current).findIndex((e) => rowKeyOf(e) === key));
     show({ params, rowKey: key, index });
   }, [layout.isSplit, navigation, show]);
 
@@ -87,7 +91,10 @@ export default function MailTab({ navigation }: { navigation: RootNav }) {
   React.useEffect(() => {
     const prev = shownList.current;
     shownList.current = { mailboxId: currentMailboxId, unified, accountId: mailAccountId };
-    if (leavesShownList(prev, shownList.current)) close();
+    if (leavesShownList(prev, shownList.current)) {
+      removedKeys.current = new Set();
+      close();
+    }
   }, [currentMailboxId, unified, mailAccountId, close]);
 
   const folderSettled = usePendingMailFolder((s) => folderLinkSettled(s, currentMailboxId));
@@ -96,7 +103,7 @@ export default function MailTab({ navigation }: { navigation: RootNav }) {
       navigation.navigate('EmailThread', message);
       return;
     }
-    const rows = visibleRows();
+    const rows = visibleRows(removedKeys.current);
     const index = linkedRowIndex(rows, message, accountIdOfRow, threaded());
     if (index < 0) {
       show({ params: message, rowKey: '', index: -1 });
@@ -110,9 +117,11 @@ export default function MailTab({ navigation }: { navigation: RootNav }) {
   useLinkedMessage(focused && layout.ready && !unified && folderSettled, openLinked);
 
   React.useEffect(() => useEmailStore.subscribe((state, prev) => {
+    if (state.emails === prev.emails) return;
+    removedKeys.current = pendingStillListed(removedKeys.current, state.emails, rowKeyOf);
     const current = openRef.current;
-    if (!current || state.emails === prev.emails) return;
-    const found = paneRowAfterRefresh(visibleRows(), current, pageRef.current, accountIdOfRow, rowKeyOf, threaded());
+    if (!current) return;
+    const found = paneRowAfterRefresh(visibleRows(removedKeys.current), current, pageRef.current, accountIdOfRow, rowKeyOf, threaded());
     if (found) place(found.index, found.rowKey);
   }), [openRef, pageRef, place]);
 
@@ -121,22 +130,33 @@ export default function MailTab({ navigation }: { navigation: RootNav }) {
 
   // A message that moved out of the list (deleted, archived, moved, marked
   // spam) leaves the pane to the row that took its place, as Apple Mail does.
-  const showNextAfterRemoval = React.useCallback(() => {
+  const showNextAfterRemoval = React.useCallback((emailId?: string, alsoRemoved: string[] = []) => {
     const current = openRef.current;
     if (!current) return;
+    const { emails } = useEmailStore.getState();
+    const openRow = emails.find((e) => rowKeyOf(e) === current.rowKey);
+    const ids = new Set(emailId ? [emailId, ...alsoRemoved] : []);
+    const gone = emailId
+      ? emails.filter((e) => ids.has(e.id) && (!openRow || accountIdOfRow(e) === accountIdOfRow(openRow))).map(rowKeyOf)
+      : [current.rowKey];
+    const { pending, rows, next } = paneNextAfterRemoval(emails, removedKeys.current, current, gone, rowKeyOf, useSettingsStore.getState().disableThreading);
+    removedKeys.current = pending;
+    if (returnToListAfterAction(true)) {
+      close();
+      return;
+    }
     if (current.index < 0) {
       close();
       return;
     }
-    const next = rowAfterRemoval(visibleRows(), current, rowKeyOf);
-    if (next) openEmail(next);
+    if (next) openEmail(next, rows);
     else close();
   }, [openRef, openEmail, close]);
 
   const onActiveChange = React.useCallback((id: string, threadId?: string) => {
     const current = openRef.current;
     const found = current
-      ? paneRowAfterRefresh(visibleRows(), current, { emailId: id, threadId }, accountIdOfRow, rowKeyOf, threaded())
+      ? paneRowAfterRefresh(visibleRows(removedKeys.current), current, { emailId: id, threadId }, accountIdOfRow, rowKeyOf, threaded())
       : null;
     if (found) place(found.index, found.rowKey);
     else setActiveKey(null);
@@ -194,6 +214,7 @@ export default function MailTab({ navigation }: { navigation: RootNav }) {
             onActiveChange={onActiveChange}
             onFollow={follow}
             onCompose={settleAction}
+            onClose={close}
           />
         </View>
       )}

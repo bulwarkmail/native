@@ -266,6 +266,7 @@ export interface PersistedSettings {
   markReadOnReply: boolean;
   deleteAction: DeleteAction;
   permanentlyDeleteJunk: boolean;
+  returnToListAfterAction: boolean;
   showPreview: boolean;
   // Offer the one-time code of a sign-in mail as a copy chip in the list
   // (for a day) and in the reader.
@@ -542,6 +543,7 @@ export const DEFAULT_PERSISTED: PersistedSettings = {
   markReadOnReply: true,
   deleteAction: 'trash',
   permanentlyDeleteJunk: false,
+  returnToListAfterAction: true,
   showPreview: true,
   showVerificationCodes: true,
   showAttachmentChips: true,
@@ -741,6 +743,7 @@ export interface SettingsState extends PersistedSettings {
 
   // Restore every persisted key to its default (keeps identities/session state).
   resetToDefaults: () => void;
+  resetSettings: (keys: (keyof PersistedSettings)[]) => void;
   // JSON blob in the webmail's export shape (lib/settings export) so a file
   // round-trips between the two clients. See SETTINGS_KEY_MAP.
   exportSettings: () => string;
@@ -1155,6 +1158,10 @@ export function migrateLegacyDefaults<T extends Record<string, unknown>>(source:
   return out as T;
 }
 
+export function isSettingSetByPolicy(key: string): boolean {
+  return Object.prototype.hasOwnProperty.call(policyRules.defaults, key) || isLockedSetting(policyRules, key);
+}
+
 /** Whether the organisation policy pins `key`, so the user can't change it. */
 export function isSettingLockedByPolicy(key: string): boolean {
   return isLockedSetting(policyRules, key);
@@ -1454,6 +1461,19 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
     set(currentPolicyPatch(snapshot(get())) as Partial<SettingsState>);
     persist(snapshot(get()));
     userChanged([...PERSIST_KEYS], true);
+  },
+
+  resetSettings: (keys) => {
+    const own = keys.filter((key) => Object.prototype.hasOwnProperty.call(DEFAULT_PERSISTED, key) && !isLockedSetting(policyRules, key));
+    if (own.length === 0) return;
+    const dropped = new Set<string>(own);
+    set({
+      ...Object.fromEntries(own.map((key) => [key, DEFAULT_PERSISTED[key]])),
+      explicitSettings: get().explicitSettings.filter((key) => !dropped.has(key)),
+    } as Partial<SettingsState>);
+    set(currentPolicyPatch(snapshot(get())) as Partial<SettingsState>);
+    persist(snapshot(get()));
+    userChanged(own, true);
   },
 
   exportSettings: () => JSON.stringify(toExportShape(snapshot(get())), null, 2),

@@ -18,6 +18,7 @@ import {
 } from '../components/icons';
 import { pickEmailBody } from '../lib/email-body';
 import { confirmMailRemoval } from '../lib/mail-removal-confirm';
+import { pageAfterRemoval, returnToListAfterAction } from '../lib/return-to-list';
 import { useTagUndoGroup } from '../lib/tag-undo-group';
 import { cardReplyActions } from '../lib/thread-card-actions';
 import { NewTagRow } from '../components/NewTagRow';
@@ -106,6 +107,9 @@ type Props = NativeStackScreenProps<RootStackParamList, 'EmailThread'> & {
   embedded?: boolean;
   /** The pager moved to another message (the list highlights it). */
   onActiveChange?: (emailId: string, threadId?: string) => void;
+  onLeaveToList?: () => void;
+  onMarkedUnread?: (emailId: string) => (() => void) | undefined;
+  onRemovedMessages?: (emailIds: string[]) => void;
 };
 
 // How much of the card above the opened one stays in view when a long
@@ -140,7 +144,7 @@ export default function EmailThreadScreen(props: Props) {
   return <EmailViewer key={instance.current.key} {...props} />;
 }
 
-function EmailViewer({ route, navigation, embedded = false, onActiveChange }: Props) {
+function EmailViewer({ route, navigation, embedded = false, onActiveChange, onLeaveToList, onMarkedUnread, onRemovedMessages }: Props) {
   const besideControls = useHeaderBesideWindowControls();
   const headerLeading = useHeaderLeading();
   const c = useColors();
@@ -200,11 +204,10 @@ function EmailViewer({ route, navigation, embedded = false, onActiveChange }: Pr
 
   // The pages the pager swipes through (see viewerPages), taken once when the
   // viewer opens: new mail or a refresh must not shift the page under the
-  // user while the toolbar acts on `activeEmailId` (B5). Delete, archive,
-  // move and spam leave the screen, so no page outlives its message here.
+  // user while the toolbar acts on `activeEmailId` (B5).
   // A page handed over by id takes the row its list left in the cache (the
   // Unified Inbox's, a tapped one), so its header can be painted too.
-  const [emails] = React.useState<Email[]>(() => viewerPages({
+  const [emails, setEmails] = React.useState<Email[]>(() => viewerPages({
     emailId: route.params.emailId,
     threadId: route.params.threadId,
     emailIds: route.params.emailIds,
@@ -214,6 +217,8 @@ function EmailViewer({ route, navigation, embedded = false, onActiveChange }: Pr
     list: listRowsOfAccount(ownerAccountId),
     threading: !disableThreading,
   }).map((page) => (page.receivedAt ? page : peekRow(page.id, ownerAccountId) ?? page)));
+  const emailsRef = React.useRef(emails);
+  emailsRef.current = emails;
 
   const currentMailboxRole = React.useMemo(
     () => (currentMailboxId ? mailboxes.find((m) => m.id === currentMailboxId)?.role ?? null : null),
@@ -424,7 +429,7 @@ function EmailViewer({ route, navigation, embedded = false, onActiveChange }: Pr
     settleUntil.current = Date.now() + PAGER_SETTLE_MS;
     snapToActive();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [pageWidth]);
+  }, [pageWidth, emails]);
   React.useLayoutEffect(() => {
     snapToActive();
   }, [activeEmailId, snapToActive]);
@@ -637,7 +642,15 @@ function EmailViewer({ route, navigation, embedded = false, onActiveChange }: Pr
       const next = { ...email.keywords };
       delete next.$seen;
       updateLocalKeywords(email.id, next);
-      setKeyword(email, '$seen', false).catch(failed);
+      const undoUnread = onMarkedUnread?.(email.id);
+      setKeyword(email, '$seen', false).catch((err) => {
+        undoUnread?.();
+        failed(err);
+      });
+      const nextPage = returnToListAfterAction(embedded) ? null : pageAfterRemoval(emailsRef.current, email.id);
+      if (nextPage) goToIndex(emailsRef.current.indexOf(nextPage));
+      else if (embedded) onLeaveToList?.();
+      else navigation.goBack();
     }
   };
 
@@ -646,6 +659,26 @@ function EmailViewer({ route, navigation, embedded = false, onActiveChange }: Pr
   const onEmailPatched = React.useCallback((patched: Email) => {
     patchDetail(patched.id, ownerAccountId, { keywords: patched.keywords });
   }, [ownerAccountId]);
+
+  const leaveRemoved = (removedId: string, alsoRemoved: readonly string[] = []) => {
+    if (embedded) {
+      if (onRemovedMessages) onRemovedMessages([removedId, ...alsoRemoved.filter((id) => id !== removedId)]);
+      else navigation.goBack();
+      return;
+    }
+    if (returnToListAfterAction(false)) {
+      navigation.goBack();
+      return;
+    }
+    const next = pageAfterRemoval(emailsRef.current, removedId, alsoRemoved);
+    if (!next) {
+      navigation.goBack();
+      return;
+    }
+    const gone = new Set([removedId, ...alsoRemoved]);
+    setEmails((pages) => pages.filter((page) => !gone.has(page.id)));
+    setActiveEmailId(next.id);
+  };
 
   // `login`: the one the delete was asked for in; a switch of accounts leaves
   // the question open.
@@ -657,7 +690,7 @@ function EmailViewer({ route, navigation, embedded = false, onActiveChange }: Pr
     };
     work()
       .catch((err) => toastFailure(t('notifications.error_deleting', 'Failed to delete email'), err));
-    navigation.goBack();
+    leaveRemoved(email.id);
   };
 
   const onDelete = () => {
@@ -705,7 +738,7 @@ function EmailViewer({ route, navigation, embedded = false, onActiveChange }: Pr
       };
       work()
         .catch((err) => toastFailure(t('notifications.error_archiving', 'Failed to archive email'), err));
-      navigation.goBack();
+      leaveRemoved(email.id);
     });
   };
 
@@ -790,7 +823,7 @@ function EmailViewer({ route, navigation, embedded = false, onActiveChange }: Pr
             : t('email_viewer.spam.error', 'Failed to report spam'),
           err,
         ));
-      navigation.goBack();
+      leaveRemoved(email.id, ids);
       return;
     }
     const viewed = { email, accountId: ownerAccountId };
@@ -801,7 +834,7 @@ function EmailViewer({ route, navigation, embedded = false, onActiveChange }: Pr
       markSpam([email.id], viewed)
         .catch((err) => toastFailure(t('email_viewer.spam.error', 'Failed to report spam'), err));
     }
-    navigation.goBack();
+    leaveRemoved(email.id);
   };
 
   const onReportPhishing = () => {
@@ -836,7 +869,7 @@ function EmailViewer({ route, navigation, embedded = false, onActiveChange }: Pr
                 t('phishing_report.failed', "{count, plural, one {The message couldn't be reported.} other {# messages couldn't be reported.}}", { count: 1 }),
                 err,
               ));
-            navigation.goBack();
+            leaveRemoved(target.id);
           },
         },
       ],
@@ -861,12 +894,12 @@ function EmailViewer({ route, navigation, embedded = false, onActiveChange }: Pr
       restoreEmailMailboxes(targets.map((m) => ({ id: m.id, mailboxIds: { [destRawId]: true } })), ownerAccountId)
         .then(refreshAfterConversationAction)
         .catch((err) => toastFailure(t('notifications.move_failed', 'Move failed'), err));
-      navigation.goBack();
+      leaveRemoved(email.id, targets.map((m) => m.id));
       return;
     }
     moveToMailbox(email.id, sourceMailbox.id, toId, { email, accountId: ownerAccountId })
       .catch((err) => toastFailure(t('notifications.move_failed', 'Move failed'), err));
-    navigation.goBack();
+    leaveRemoved(email.id);
   };
 
   const onDeleteConversation = () => {
@@ -919,7 +952,7 @@ function EmailViewer({ route, navigation, embedded = false, onActiveChange }: Pr
     };
     const execute = () => {
       run().catch((err) => toastFailure(t('notifications.error_deleting', 'Failed to delete email'), err));
-      navigation.goBack();
+      leaveRemoved(email.id, targets.map((m) => m.id));
     };
     if (plan.forever.length > 0) {
       Alert.alert(
