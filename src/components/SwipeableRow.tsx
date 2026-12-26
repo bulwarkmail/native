@@ -20,6 +20,7 @@ import {
   CLAIM_DX, COMMIT_THRESHOLD, DISARM_THRESHOLD, REVEAL_WIDTH, SETTLE_SPRING,
   type SwipeConfig,
 } from './swipe-gesture';
+import { createSwipePressGuard } from './swipe-press-guard';
 import { SwipeScrollGestureContext, SwipeScrollLockContext } from './SwipeLockedFlatList';
 
 interface SwipeableRowProps {
@@ -190,6 +191,10 @@ export const SwipeableRow = React.memo(function SwipeableRow({
   const [openSide, setOpenSide] = useState<'left' | 'right' | null>(null);
   const [leaving, setLeaving] = useState(false);
   const comeBackTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const pressGuard = React.useMemo(
+    () => createSwipePressGuard(() => latest.current, () => openSideRef.current),
+    [],
+  );
 
   const js = React.useMemo(() => {
     let releaseHeld: (() => void) | null = null;
@@ -249,6 +254,7 @@ export const SwipeableRow = React.memo(function SwipeableRow({
     const begin = () => {
       releaseScroll();
       releaseHeld = scrollLockRef.current.hold();
+      pressGuard.claim();
       touching.current = true;
       dragging.current = true;
       setBandsMounted(true);
@@ -261,7 +267,7 @@ export const SwipeableRow = React.memo(function SwipeableRow({
       releaseScroll, unmountBandsAtRest, close, setOpen, startLeaving, afterFly, fireInPlace,
       fireFromBandTap, prepare, begin, endDrag,
     };
-  }, [tx, armed, armedProgress, armedSide]);
+  }, [tx, armed, armedProgress, armedSide, pressGuard]);
   const {
     releaseScroll, unmountBandsAtRest, close, setOpen, startLeaving, afterFly, fireInPlace,
     fireFromBandTap, prepare, begin, endDrag,
@@ -478,7 +484,7 @@ export const SwipeableRow = React.memo(function SwipeableRow({
         >
           {bandsMounted ? renderRevealBand(rightAction, 'left') : null}
           {bandsMounted ? renderRevealBand(leftAction, 'right') : null}
-          <Animated.View style={[styles.content, contentStyle]}>
+          <Animated.View style={[styles.content, contentStyle]} {...pressGuard.handlers}>
             {children}
             {openSide ? (
               <Pressable
@@ -539,7 +545,7 @@ export const SwipeableRow = React.memo(function SwipeableRow({
             {renderInstantBand(leftAction, 'right')}
           </Animated.View>
         ) : null}
-        <Animated.View style={[styles.content, contentStyle]}>
+        <Animated.View style={[styles.content, contentStyle]} {...pressGuard.handlers}>
           {children}
         </Animated.View>
       </Animated.View>
