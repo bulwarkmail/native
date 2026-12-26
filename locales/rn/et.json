@@ -908,7 +908,6 @@
     "layout": {
       "description": "Kohanda kirjade loendi toiminguid mobiilis.",
       "quick_actions": {
-        "description": "Kolm nuppu, mis kuvatakse avatud kirja allosas nuppude Eelmine/Järgmine vahel. Vaikimisi Vasta, Vasta kõigile ja Saada edasi.",
         "label": "Lugemisvaate kiirtoimingud",
         "mark_unread": "Märgi loetuks/lugemata",
         "relocated": "{count, plural, one {{actions} teisaldatakse ülemisele tööriistaribale, et saaksid seda endiselt kasutada.} other {{actions} teisaldatakse ülemisele tööriistaribale, et saaksid neid endiselt kasutada.}}",

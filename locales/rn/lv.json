@@ -1163,7 +1163,6 @@
     "layout": {
       "description": "Pielāgojiet vēstuļu saraksta mijiedarbību mobilajā ierīcē.",
       "quick_actions": {
-        "description": "Trīs pogas starp Iepr./Nāk. atvērtas vēstules apakšā. Pēc noklusējuma: Atbildēt, Atbildēt visiem un Pārsūtīt.",
         "label": "Lasītāja ātrās darbības",
         "mark_unread": "Atzīmēt kā lasītu/nelasītu",
         "relocated": "{count, plural, zero {Darbības {actions} tiek pārvietotas uz augšējo rīkjoslu, lai jūs tās joprojām varētu izmantot.} one {Darbība {actions} tiek pārvietota uz augšējo rīkjoslu, lai jūs to joprojām varētu izmantot.} other {Darbības {actions} tiek pārvietotas uz augšējo rīkjoslu, lai jūs tās joprojām varētu izmantot.}}",

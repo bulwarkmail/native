@@ -1163,7 +1163,6 @@
     "layout": {
       "description": "Prispôsobte si ovládanie zoznamu e-mailov na mobile.",
       "quick_actions": {
-        "description": "Tri tlačidlá medzi Predchádzajúci/Ďalší v dolnej časti otvoreného e-mailu. Predvolene Odpovedať, Odpovedať všetkým a Preposlať.",
         "label": "Rýchle akcie čítačky",
         "mark_unread": "Označiť ako prečítané/neprečítané",
         "relocated": "{count, plural, one {Akcia {actions} sa presunie na horný panel nástrojov, takže ju môžete ďalej používať.} few {Akcie {actions} sa presunú na horný panel nástrojov, takže ich môžete ďalej používať.} many {Akcie {actions} sa presunú na horný panel nástrojov, takže ich môžete ďalej používať.} other {Akcie {actions} sa presunú na horný panel nástrojov, takže ich môžete ďalej používať.}}",

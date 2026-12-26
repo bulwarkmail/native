@@ -1164,7 +1164,6 @@
     "layout": {
       "description": "Ajusteu les interaccions de la llista de correu per al mòbil.",
       "quick_actions": {
-        "description": "Els tres botons que es mostren entre Anterior/Següent a la part inferior d'un correu obert. Per defecte: Respon, Respon a tots i Reenvia.",
         "label": "Accions ràpides del lector",
         "mark_unread": "Marca com a llegit/no llegit",
         "relocated": "{count, plural, one {{actions} s'ha mogut a la barra superior perquè el pugueu continuar utilitzant.} other {{actions} s'han mogut a la barra superior perquè els pugueu continuar utilitzant.}}",

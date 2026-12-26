@@ -1160,7 +1160,6 @@
     "layout": {
       "description": "A levéllista mobilos kezelésének finomhangolása.",
       "quick_actions": {
-        "description": "A megnyitott e-mail alján, az Előző/Következő között látható három gomb. Alapértelmezés: Válasz, Válasz mindenkinek és Továbbítás.",
         "label": "Olvasó gyorsműveletei",
         "mark_unread": "Olvasott/olvasatlan jelölés",
         "relocated": "{count, plural, one {Ez a művelet a felső eszköztárra kerül, így továbbra is használhatod: {actions}.} other {Ezek a műveletek a felső eszköztárra kerülnek, így továbbra is használhatod őket: {actions}.}}",

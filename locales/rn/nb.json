@@ -1210,7 +1210,6 @@
     "layout": {
       "description": "Tilpass samhandlingen med e-postlisten for mobil.",
       "quick_actions": {
-        "description": "De tre knappene mellom Forrige/Neste nederst i en åpen e-post. Standard er Svar, Svar alle og Videresend.",
         "label": "Hurtighandlinger ved lesing",
         "mark_unread": "Merk som lest/ulest",
         "relocated": "{count, plural, one {{actions} flyttes til verktøylinjen øverst, slik at du fortsatt kan bruke den.} other {{actions} flyttes til verktøylinjen øverst, slik at du fortsatt kan bruke dem.}}",

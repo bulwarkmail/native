@@ -8,17 +8,16 @@ import { useLocaleStore } from '../../stores/locale-store';
 import {
   useSettingsStore,
   REPLY_QUICK_ACTIONS,
-  ALL_QUICK_ACTIONS,
   type SwipeAction,
   type SwipeMode,
   type ReadingPane,
-  type QuickAction,
 } from '../../stores/settings-store';
 import { useEmailStore } from '../../stores/email-store';
 import { useKeywordsStore } from '../../stores/keywords-store';
 import { usePolicyFeature, useSettingLocked } from '../../stores/policy-store';
 import { type StartTab } from '../../lib/start-tab';
 import { bottomQuickActionsFor, swipeActionShown, withoutArchive } from '../../lib/swipe-actions';
+import { READER_BAR_CHOICES, assignReaderBarSlot, type ReaderBarSlot } from '../../lib/reader-bar';
 import {
   ORDER_PRESETS, detectPreset, presetLevels, sanitizeSortLevels,
   type OrderPreset, type MessageListOrderScope,
@@ -47,7 +46,10 @@ const readingPaneOptions = (t: Translate): { value: ReadingPane; label: string }
   { value: 'off',  label: t('settings.layout.reading_pane.off', 'Off: messages open full screen') },
 ];
 
-const quickActionLabels = (t: Translate): Record<QuickAction, string> => ({
+const quickActionLabels = (t: Translate): Record<ReaderBarSlot, string> => ({
+  none: t('settings.email_behavior.swipe_actions.none', 'None'),
+  prev: t('email_viewer.previous', 'Prev'),
+  next: t('email_viewer.next', 'Next'),
   reply: t('email_viewer.reply', 'Reply'),
   replyAll: t('email_viewer.reply_all', 'Reply All'),
   forward: t('email_viewer.forward', 'Forward'),
@@ -99,7 +101,7 @@ export function LayoutSettings() {
   const readingPane = useSettingsStore((s) => s.readingPane);
   const QUICK_ACTION_LABELS = React.useMemo(() => quickActionLabels(t), [t]);
   const QUICK_ACTION_OPTIONS = React.useMemo(
-    () => withoutArchive(ALL_QUICK_ACTIONS.map((value) => ({ value, label: QUICK_ACTION_LABELS[value] })), archiveEnabled),
+    () => withoutArchive(READER_BAR_CHOICES.map((value) => ({ value, label: QUICK_ACTION_LABELS[value] })), archiveEnabled),
     [QUICK_ACTION_LABELS, archiveEnabled],
   );
 
@@ -148,16 +150,8 @@ export function LayoutSettings() {
   ];
 
   const bottomActions = bottomQuickActionsFor(bottomQuickActionsRaw, archiveEnabled);
-  // Pick an action for a bar slot. If the chosen action already occupies
-  // another slot, swap the two so the three slots stay unique.
-  const setQuickActionSlot = (index: number, value: QuickAction) => {
-    const next = [...bottomActions];
-    const existing = next.indexOf(value);
-    if (existing !== -1 && existing !== index) {
-      next[existing] = next[index];
-    }
-    next[index] = value;
-    update('bottomQuickActions', next);
+  const setQuickActionSlot = (index: number, value: ReaderBarSlot) => {
+    update('bottomQuickActions', assignReaderBarSlot(bottomActions, index, value));
   };
   const relocated = REPLY_QUICK_ACTIONS.filter((a) => !bottomActions.includes(a));
 
@@ -380,15 +374,12 @@ export function LayoutSettings() {
           <MoveVertical size={14} color={c.mutedForeground} />
           <Text style={styles.rowLabel}>{t('settings.layout.quick_actions.label', "Reader quick actions")}</Text>
         </View>
-        <Text style={styles.rowDescription}>
-          {t('settings.layout.quick_actions.description', "The three buttons shown between Prev/Next at the bottom of an open email. Defaults to Reply, Reply All and Forward.")}
-        </Text>
         {bottomActions.map((action, index) => (
           <View key={index} style={styles.slotRow}>
             <Text style={styles.slotLabel}>{t('settings.layout.quick_actions.slot', 'Slot {n}', { n: index + 1 })}</Text>
             <Select
               value={action}
-              onChange={(v) => setQuickActionSlot(index, v as QuickAction)}
+              onChange={(v) => setQuickActionSlot(index, v as ReaderBarSlot)}
               options={QUICK_ACTION_OPTIONS}
             />
           </View>

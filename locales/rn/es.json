@@ -1170,7 +1170,6 @@
     "layout": {
       "description": "Ajusta las interacciones de la lista de correo para el móvil.",
       "quick_actions": {
-        "description": "Los tres botones que aparecen entre Anterior/Siguiente en la parte inferior de un correo abierto. Por defecto: Responder, Responder a todos y Reenviar.",
         "label": "Acciones rápidas del lector",
         "mark_unread": "Marcar como leído/no leído",
         "relocated": "{count, plural, one {{actions} se ha movido a la barra superior para que puedas seguir usándola.} other {{actions} se han movido a la barra superior para que puedas seguir usándolas.}}",

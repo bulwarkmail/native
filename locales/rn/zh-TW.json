@@ -1163,7 +1163,6 @@
     "layout": {
       "description": "調整行動裝置上的郵件清單操作方式。",
       "quick_actions": {
-        "description": "開啟郵件時，底部「上一封／下一封」之間顯示的三個按鈕。預設為回覆、全部回覆與轉寄。",
         "label": "閱讀畫面快速動作",
         "mark_unread": "標示為已讀／未讀",
         "relocated": "{count, plural, other {{actions}會移至頂端工具列，讓您仍可使用。}}",

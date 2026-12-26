@@ -1163,7 +1163,6 @@
     "layout": {
       "description": "针对移动端调整邮件列表的交互方式。",
       "quick_actions": {
-        "description": "打开邮件时底部“上一封/下一封”之间显示的三个按钮。默认为回复、全部回复和转发。",
         "label": "阅读视图快捷操作",
         "mark_unread": "标记为已读/未读",
         "relocated": "{count, plural, other {{actions}将移至顶部工具栏，以便您继续使用。}}",

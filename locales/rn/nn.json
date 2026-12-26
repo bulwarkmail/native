@@ -1364,7 +1364,6 @@
     "layout": {
       "description": "Juster samhandlinga med e-postlista på mobil.",
       "quick_actions": {
-        "description": "Dei tre knappane mellom Førre/Neste nedst i ein open e-post. Standard er Svar, Svar alle og Vidaresend.",
         "label": "Snøggknappar i lesaren",
         "mark_unread": "Merk som lesen/ulesen",
         "relocated": "{count, plural, one {{actions} er flytta til den øvste verktøylinja, så du kan framleis bruke han.} other {{actions} er flytta til den øvste verktøylinja, så du kan framleis bruke dei.}}",

@@ -71,7 +71,7 @@ describe('settings-store', () => {
         bottomQuickActions: ['delete', 'delete', 'bogus' as never],
       });
       expect(out.sendDelaySeconds).toBe(30);
-      expect(out.bottomQuickActions).toEqual(['delete', 'reply', 'replyAll']);
+      expect(out.bottomQuickActions).toEqual(['prev', 'delete', 'none', 'none', 'next']);
     });
 
     it('accepts only the known reply identity match modes', () => {

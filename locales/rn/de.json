@@ -1408,7 +1408,6 @@
     "layout": {
       "description": "Die Interaktionen der E-Mail-Liste für Mobilgeräte anpassen.",
       "quick_actions": {
-        "description": "Die drei Schaltflächen zwischen Zurück/Weiter unten in einer geöffneten E-Mail. Standard: Antworten, Allen antworten und Weiterleiten.",
         "label": "Schnellaktionen beim Lesen",
         "mark_unread": "Gelesen/Ungelesen markieren",
         "relocated": "{count, plural, one {{actions} wird in die obere Symbolleiste verschoben, damit Sie es weiterhin nutzen können.} other {{actions} werden in die obere Symbolleiste verschoben, damit Sie sie weiterhin nutzen können.}}",

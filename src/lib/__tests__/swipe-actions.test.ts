@@ -14,9 +14,9 @@ describe('archive action gate', () => {
     expect(withoutArchive(options, true).map((o) => o.value)).toEqual(['none', 'archive', 'delete']);
   });
 
-  it('fills a stored Archive quick action with a reply action, keeping three', () => {
-    expect(bottomQuickActionsFor(['archive', 'delete', 'reply'], false)).toEqual(['delete', 'reply', 'replyAll']);
-    expect(bottomQuickActionsFor(['reply', 'archive', 'replyAll'], false)).toEqual(['reply', 'replyAll', 'forward']);
-    expect(bottomQuickActionsFor(['archive', 'delete', 'reply'], true)).toEqual(['archive', 'delete', 'reply']);
+  it('empties a stored Archive slot of the reader bar while archiving is off', () => {
+    expect(bottomQuickActionsFor(['prev', 'archive', 'delete', 'reply', 'next'], false)).toEqual(['prev', 'none', 'delete', 'reply', 'next']);
+    expect(bottomQuickActionsFor(['archive', 'delete', 'reply'], false)).toEqual(['prev', 'none', 'delete', 'reply', 'next']);
+    expect(bottomQuickActionsFor(['archive', 'delete', 'reply'], true)).toEqual(['prev', 'archive', 'delete', 'reply', 'next']);
   });
 });

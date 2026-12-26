@@ -1587,7 +1587,6 @@
         "label": "Open at start"
       },
       "quick_actions": {
-        "description": "The three buttons shown between Prev/Next at the bottom of an open email. Defaults to Reply, Reply All and Forward.",
         "label": "Reader quick actions",
         "mark_unread": "Mark read/unread",
         "relocated": "{count, plural, one {{actions} is moved to the top toolbar so you can still use it.} other {{actions} are moved to the top toolbar so you can still use them.}}",

@@ -1167,7 +1167,6 @@
     "layout": {
       "description": "Ajuste as interações da lista de e-mails para celular.",
       "quick_actions": {
-        "description": "Os três botões exibidos entre Anterior/Próximo na parte inferior de um e-mail aberto. Padrão: Responder, Responder a todos e Encaminhar.",
         "label": "Ações rápidas do leitor",
         "mark_unread": "Marcar como lido/não lido",
         "relocated": "{count, plural, one {{actions} foi movida para a barra superior para que você ainda possa usá-la.} other {{actions} foram movidas para a barra superior para que você ainda possa usá-las.}}",

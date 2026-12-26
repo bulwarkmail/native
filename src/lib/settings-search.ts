@@ -305,7 +305,7 @@ export const SETTINGS_SEARCH_KEYWORDS: Record<SettingsTabId, string> = {
   notifications: 'alert push badge unifiedpush relay device reminder do not disturb dnd pause quiet hours',
   accessibility: 'a11y screen reader talkback voiceover low vision text size font bigger larger motion animation preset undo timeout duration confirm dyslexia dyslexic typeface atkinson lexend opendyslexic colour color blind blindness palette plain simple easy language wording',
   appearance: 'theme dark light font size text color animation density',
-  layout: 'swipe gesture quick actions toolbar order sort unified folder count avatar',
+  layout: 'swipe gesture quick actions toolbar bottom bar button prev next reply forward order sort unified folder count avatar',
   reading: 'mark read preview thread conversation archive delete attachment open monospace mono font plain text receipt',
   composing: 'editor signature plain text reply forward draft compose autosave undo send delay',
   identities: 'from address signature email',

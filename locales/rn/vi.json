@@ -1309,7 +1309,6 @@
     "layout": {
       "description": "Điều chỉnh cách tương tác với danh sách email trên thiết bị di động.",
       "quick_actions": {
-        "description": "Ba nút hiển thị giữa Trước/Tiếp ở cuối email đang mở. Mặc định là Trả lời, Trả lời tất cả và Chuyển tiếp.",
         "label": "Thao tác nhanh khi đọc",
         "mark_unread": "Đánh dấu đã đọc/chưa đọc",
         "relocated": "{count, plural, other {{actions} được chuyển lên thanh công cụ trên cùng để bạn vẫn dùng được.}}",
