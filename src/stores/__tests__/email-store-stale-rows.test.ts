@@ -293,3 +293,24 @@ describe('a shared folder whose share is withdrawn while it is open', () => {
     }
   });
 });
+
+describe('a delete in a filtered folder of another account that waits for an undo', () => {
+  it('takes the message it was made on once the filter is gone', async () => {
+    await store().selectMailbox(OWN.inbox);
+    store().setFilters({ folder: TEAM.inbox });
+    await settle();
+    expect(subjects()).toEqual(N.map((n) => `team ${n}`));
+    await store().deleteEmailsBatch(['m1'], TEAM.trash, OWN.inbox);
+    const release = hold(uses('Email/set', 'team'));
+    const undoing = store().undoLast();
+    await settle();
+    const deleting = store().deleteEmailsBatch(['m5'], TEAM.trash, OWN.inbox);
+    store().clearSearchAndFilters();
+    await settle();
+    release();
+    await Promise.all([undoing, deleting]);
+    expect(folderOf('team', 'm5')).toEqual(['b']);
+    expect(folderOf('team', 'm1')).toEqual(['a']);
+    for (const n of N) expect(folderOf('c', `m${n}`)).toEqual(['a']);
+  });
+});

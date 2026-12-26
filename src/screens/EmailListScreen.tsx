@@ -1139,10 +1139,13 @@ export default function EmailListScreen({
   React.useLayoutEffect(() => { handleSwipeActionRef.current = handleSwipeAction; }, [handleSwipeAction]);
   const handleRowSwipe = React.useCallback(
     (id: string, action: SwipeAction) => {
-      if (!sameSwipeFolder(useEmailStore.getState(), listAccountId, currentMailboxId)) return;
+      if (!sameSwipeFolder(useEmailStore.getState(), listAccountId, currentMailboxId)) {
+        if (action !== 'none') toast.info(t('notifications.view_moved', 'Not changed: another folder was opened in the meantime.'));
+        return;
+      }
       handleSwipeActionRef.current(id, action);
     },
-    [listAccountId, currentMailboxId],
+    [listAccountId, currentMailboxId, t],
   );
 
   const renderEmailRow = React.useCallback(
