@@ -3,6 +3,7 @@ import path from 'node:path';
 import fs from 'node:fs';
 import { createRequire } from 'node:module';
 import * as swipeGesture from '../swipe-gesture';
+import * as swipePressGuard from '../swipe-press-guard';
 
 const requireFromRoot = createRequire(path.resolve(__dirname, '..', '..', '..', 'package.json'));
 
@@ -290,6 +291,7 @@ function mountSwipeableRow(initialProps: {
     }
     if (id === '../lib/haptics') return { haptic: () => undefined };
     if (id === './swipe-gesture') return swipeGesture;
+    if (id === './swipe-press-guard') return swipePressGuard;
     if (id === './SwipeLockedFlatList') {
       return { SwipeScrollLockContext: scrollLockContext, SwipeScrollGestureContext: scrollGestureContext };
     }
