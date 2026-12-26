@@ -451,7 +451,23 @@ async function loadManagedScript(accountId: string) {
  */
 export async function isVacationIncludedInFilters(accountId?: string): Promise<boolean> {
   const { vacationScript, target, parsed } = await loadManagedScript(accountId ?? getSieveAccountId());
-  return !!(vacationScript && target?.isActive && parsed?.includeVacation);
+  return runsVacationFromFilters(vacationScript, target, parsed);
+}
+
+/**
+ * The active filters script includes the legacy "vacation" script, so the
+ * auto-reply is on although VacationResponse reads off. Stalwart 1.2's
+ * "managed" script is included whether the auto-reply is on or off (it also
+ * holds the server's own rules), so its include says nothing about the
+ * reply: there VacationResponse.isEnabled alone tells (#307).
+ */
+function runsVacationFromFilters(
+  vacationScript: { name: string } | undefined,
+  target: { isActive: boolean } | undefined,
+  parsed: { includeVacation?: boolean; vacationScriptName?: string } | undefined,
+): boolean {
+  if (!vacationScript || !target?.isActive || !parsed?.includeVacation) return false;
+  return !isManagedScriptName(parsed.vacationScriptName ?? VACATION_SCRIPT_NAME);
 }
 
 /** What the vacation card needs from the account's filters script (webmail readVacationFilters). */
@@ -523,7 +539,7 @@ export async function readVacationFilters(accountId?: string): Promise<VacationF
   const forward = parsed?.vacationForward ?? null;
   const audience = parsed?.vacationAudience ?? null;
   return {
-    includesVacation: !!(vacationScript && target?.isActive && parsed?.includeVacation),
+    includesVacation: runsVacationFromFilters(vacationScript, target, parsed),
     forward,
     forwardAvailable: filtersUsable && (canForward(capabilities) || !!forward?.enabled),
     audience,

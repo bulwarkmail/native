@@ -295,6 +295,41 @@ describe('filter-store and the server vacation script', () => {
       serve(false, true);
       expect(await isVacationIncludedInFilters()).toBe(false);
     });
+
+    // Stalwart 1.2+ (#307): "managed" stays included while the auto-reply is
+    // off, for the server's own rules, so its include must not read as on.
+    function serveManaged(content: string) {
+      api.getSieveCapabilities.mockReturnValue(WITH_INCLUDE);
+      api.getSieveScripts.mockResolvedValue([
+        { id: 's1', name: 'filters', blobId: 'b1', isActive: true },
+        { id: 'm1', name: 'managed', blobId: 'bm', isActive: false },
+      ]);
+      api.getSieveScriptContent.mockResolvedValue(content);
+    }
+
+    it('does not report the auto-reply as on for the include of Stalwart\'s managed script', async () => {
+      serveManaged(generateScript([makeRule()], undefined, { includeVacation: true, vacationScriptName: 'managed' }));
+      expect(await isVacationIncludedInFilters()).toBe(false);
+      expect((await readVacationFilters()).includesVacation).toBe(false);
+    });
+
+    it('reads the auto-reply as off after switching it off on a server with a managed script', async () => {
+      serveManaged(generateScript([makeRule()], undefined, { includeVacation: true, vacationScriptName: 'managed' }));
+      await syncVacationWithFilters(false);
+      const written = api.updateSieveScript.mock.calls.at(-1)?.[1] as string | undefined;
+      // The include stays for the server's rules ...
+      if (written) {
+        expect(written).toContain('include :personal :optional "managed";');
+        serveManaged(written);
+      }
+      // ... and the next load still reads the reply as off.
+      expect((await readVacationFilters()).includesVacation).toBe(false);
+    });
+
+    it('still reports the auto-reply as on while the filters include the legacy vacation script', async () => {
+      serve(false, true, true);
+      expect((await readVacationFilters()).includesVacation).toBe(true);
+    });
   });
 });
 
