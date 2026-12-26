@@ -61,7 +61,7 @@ vi.mock('../jmap-client', () => {
   };
 });
 
-import { emptyUnifiedRole, resetUnifiedCache } from '../unified-inbox';
+import { emptyUnifiedRole, resetUnifiedCache, unifiedPermanentDeleteCount, type UnifiedEmail } from '../unified-inbox';
 import { setKnownAccounts } from '../../lib/account-utils';
 
 const LIVE = 'me@mail.example:8080';
@@ -90,6 +90,12 @@ describe('emptying the unified Trash and Junk', () => {
     expect(state.folders['own-junk']).toHaveLength(2);
     // The group's Trash only when the view takes group mail in.
     expect(state.folders['grp-trash']).toHaveLength(4);
+  });
+
+  it('still counts a row left on screen as deleted for good, so the app asks first', async () => {
+    await emptyUnifiedRole([LIVE], 'trash');
+    const row = { id: 't0', mailboxIds: { 'own-trash': true }, sourceAccountId: LIVE, jmapAccountId: 'own' } as unknown as UnifiedEmail;
+    expect(await unifiedPermanentDeleteCount([row], { viewedRole: 'trash' })).toBe(1);
   });
 
   it('empties the folder on a server that takes or gives fewer at once', async () => {

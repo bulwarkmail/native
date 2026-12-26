@@ -986,24 +986,19 @@ export async function emptyUnifiedRole(
   return { destroyed, failed };
 }
 
-/** Whether a message sits in its account's Trash (drives the permanent-delete confirm). */
-export function isInUnifiedTrash(email: UnifiedEmail): boolean {
-  const entry = entries.get(email.sourceAccountId);
-  const list = entry?.mailboxes.get(email.jmapAccountId)?.list ?? [];
-  const trash = findByRole(list, 'trash');
-  return !!trash && !!email.mailboxIds?.[trash.id];
-}
-
-/** Exact number of unified rows that deleting would permanently destroy. */
-export function unifiedPermanentDeleteCount(
+/**
+ * Exact number of unified rows that deleting would permanently destroy. Reads
+ * the same folder lists as the delete: counted from the cache alone, it was 0
+ * right after "Empty folder" dropped them, and nobody was asked.
+ */
+export async function unifiedPermanentDeleteCount(
   emails: readonly UnifiedEmail[],
   opts: { permanent?: boolean; permanentlyDeleteJunk?: boolean; viewedRole?: string | null },
-): number {
+): Promise<number> {
   if (opts.permanent) return emails.length;
   let count = 0;
   for (const email of emails) {
-    const entry = entries.get(email.sourceAccountId);
-    const list = entry?.mailboxes.get(email.jmapAccountId)?.list ?? [];
+    const list = await mailboxesFor(await entryFor(email.sourceAccountId), email.jmapAccountId);
     const policy = deletePolicyFor(list, {
       viewedRole: opts.viewedRole ?? null,
       deleteAction: 'trash',

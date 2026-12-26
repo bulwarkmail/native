@@ -1792,7 +1792,8 @@
   },
   "notifications": {
     "none_in_spam": "Nie zmieniono: żadna z tych wiadomości nie znajduje się w folderze Spam.",
-    "vacation_filters_off": "Ustawienia nieobecności zapisane, ale Twoje filtry są wyłączone. Zapisz ponownie, aby je włączyć."
+    "vacation_filters_off": "Ustawienia nieobecności zapisane, ale Twoje filtry są wyłączone. Zapisz ponownie, aby je włączyć.",
+    "view_moved": "Nie zmieniono: w międzyczasie otwarto inny folder."
   },
   "offlineWipe": {
     "hidden_until_sign_in": "Serwer nie akceptuje już zapisanego logowania dla {account}. Poczta tego konta pozostaje ukryta na tym urządzeniu, dopóki nie zalogujesz się ponownie."

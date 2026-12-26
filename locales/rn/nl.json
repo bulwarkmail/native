@@ -1793,7 +1793,8 @@
   },
   "notifications": {
     "none_in_spam": "Niet gewijzigd: geen van deze berichten staat in Spam.",
-    "vacation_filters_off": "Afwezigheidsinstellingen opgeslagen, maar je filters staan uit. Sla opnieuw op om ze weer in te schakelen."
+    "vacation_filters_off": "Afwezigheidsinstellingen opgeslagen, maar je filters staan uit. Sla opnieuw op om ze weer in te schakelen.",
+    "view_moved": "Niet gewijzigd: intussen is een andere map geopend."
   },
   "offlineWipe": {
     "hidden_until_sign_in": "De server accepteert de opgeslagen inloggegevens voor {account} niet meer. De e-mail van dit account blijft op dit apparaat verborgen tot je opnieuw inlogt."

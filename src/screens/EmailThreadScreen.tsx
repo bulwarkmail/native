@@ -493,7 +493,10 @@ function EmailViewer({ route, navigation, embedded = false, onActiveChange }: Pr
   // >0 after that many milliseconds. Returns a cancel function.
   const scheduleMarkRead = React.useCallback((target: Email): (() => void) => {
     if (target.keywords?.$seen || markAsReadDelay === -1) return () => undefined;
+    // Another account opened during the delay: its ids name other messages.
+    const account = useEmailStore.getState().activeAccountId;
     const apply = () => {
+      if (useEmailStore.getState().activeAccountId !== account) return;
       // The keywords as they are now: a star or tag set during the delay stays.
       const current = peekDetail(target.id, ownerAccountId) ?? target;
       updateLocalKeywords(target.id, { ...current.keywords, $seen: true });
@@ -694,9 +697,15 @@ function EmailViewer({ route, navigation, embedded = false, onActiveChange }: Pr
 
   const onArchive = () => {
     if (!email || !canArchive) return;
+    // A switch of accounts leaves the question open.
+    const login = signedInLogin();
     void confirmMailRemoval('archive', 1, t).then((ok) => {
       if (!ok) return;
-      archiveEmailAction(email.id, { email, accountId: ownerAccountId })
+      const work = async () => {
+        assertSignedIn(login);
+        await archiveEmailAction(email.id, { email, accountId: ownerAccountId });
+      };
+      work()
         .catch((err) => toastFailure(t('notifications.error_archiving', 'Failed to archive email'), err));
       navigation.goBack();
     });

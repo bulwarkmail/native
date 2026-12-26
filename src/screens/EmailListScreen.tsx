@@ -49,7 +49,7 @@ import { resolveMailListViewState } from '../lib/mail-list-empty-state';
 import type { LoadListAttachments } from '../lib/list-attachments';
 import { useNetworkStore } from '../stores/network-store';
 import {
-  useEmailStore, effectiveFolderScope, spansAccounts, accountIdOfRow, permanentDeleteCount,
+  useEmailStore, effectiveFolderScope, spansAccounts, accountIdOfRow, rowOwners, permanentDeleteCount,
   searchSkipsTrashAndJunk, isTrashOrJunkRole, SCOPE_EXCEPT_TRASH_JUNK, spannedAccounts,
   type EmailFilters,
 } from '../stores/email-store';
@@ -95,6 +95,7 @@ import { patchUnloadedThreadMembers } from '../lib/complete-thread-selection';
 import { stayInLogin } from '../lib/login-guard';
 import { emptyFolderPrompt } from '../lib/empty-folder-text';
 import { moveSheetCurrentId } from '../lib/move-targets';
+import { askedInView } from '../lib/asked-in-view';
 import { listViewKey } from '../lib/list-view-key';
 import { dayStart, localDay } from '../lib/calendar-day';
 import { searchScopeFolders } from '../lib/search-scope-folders';
@@ -807,9 +808,7 @@ export default function EmailListScreen({
     () => mailboxesForSiblingOf(mailboxes, currentMailboxId),
     [mailboxes, currentMailboxId],
   );
-  const { loadAttachments, openAttachment, openerRef: attachmentOpenerRef } = useListRowAttachments(
-    mailboxes, currentMailboxId,
-  );
+  const { loadAttachments, openAttachment, openerRef: attachmentOpenerRef } = useListRowAttachments();
   const archiveMailboxId = React.useMemo(
     () => findArchiveMailbox(scopedMailboxes)?.id ?? null,
     [scopedMailboxes],
@@ -998,6 +997,11 @@ export default function EmailListScreen({
     }
   }, [t]);
 
+  const viewStillShown = React.useCallback(() => {
+    const now = useEmailStore.getState();
+    return listViewKey(now.activeAccountId, now.currentMailboxId, now.searchQuery, now.filters) === viewKey;
+  }, [viewKey]);
+
   // Trash / permanent delete with the confirm the webmail shows before any
   // destroy (Trash folder, "permanent" delete action, junk auto-permanent).
   const deleteIds = React.useCallback(async (ids: string[]) => {
@@ -1014,15 +1018,12 @@ export default function EmailListScreen({
     const foreverCount = permanentDeleteCount(ids, rowScope === 'current' ? currentMailboxId : null);
     // A switch of accounts leaves the question open.
     const login = signedInLogin();
-    if (foreverCount > 0) {
-      if (!(await confirmPermanentDelete(foreverCount, t))) return;
-    } else if (!(await confirmMailRemoval('delete', ids.length, t))) {
-      return;
-    }
+    const question = foreverCount > 0 ? confirmPermanentDelete(foreverCount, t) : confirmMailRemoval('delete', ids.length, t);
+    if (!(await askedInView(question, viewStillShown))) return;
     assertSignedIn(login);
     if (ids.length === 1) await deleteEmailAction(ids[0], trashMailboxId, currentMailboxId);
     else await deleteEmailsBatch(ids, trashMailboxId, currentMailboxId);
-  }, [currentMailboxId, trashMailboxId, rowScope, deleteEmailAction, deleteEmailsBatch, t]);
+  }, [viewStillShown, currentMailboxId, trashMailboxId, rowScope, deleteEmailAction, deleteEmailsBatch, t]);
 
   const handleSwipeAction = React.useCallback((id: string, action: SwipeAction) => {
     if (action === 'none') return;
@@ -1050,7 +1051,7 @@ export default function EmailListScreen({
             sayNothingTaken('archive', allKeys.length, emailsRef.current.filter((e) => allKeys.includes(rowKeyOf(e))));
             break;
           }
-          reportFailure(leave(confirmMailRemoval('archive', ids.length, t).then((ok) => {
+          reportFailure(leave(askedInView(confirmMailRemoval('archive', ids.length, t), viewStillShown).then((ok) => {
             if (!ok) return undefined;
             return ids.length > 1 ? archiveEmailsBatch(ids) : archiveEmailAction(ids[0]);
           })));
@@ -1099,7 +1100,7 @@ export default function EmailListScreen({
         if (ids.length > 1) reportFailure(setKeywordForEmails(ids, '$seen', nextSeen));
         else if (nextSeen) reportFailure(markRead(id));
         else reportFailure(markUnread(id));
-        void patchUnloadedThreadMembers([email], emailsRef.current, serverThreadCounts, disableThreading, ids, { $seen: nextSeen ? true : null }, stayInLogin(jmapClient)).catch(() => undefined);
+        void patchUnloadedThreadMembers([email], emailsRef.current, serverThreadCounts, disableThreading, ids, { $seen: nextSeen ? true : null }, stayInLogin(jmapClient), rowOwners()).catch(() => undefined);
         break;
       }
       case 'star': {
@@ -1109,7 +1110,7 @@ export default function EmailListScreen({
         const nextStarred = ids.length > 1 ? starToggleTarget(members) : !isStarred(email);
         if (ids.length > 1) reportFailure(setKeywordForEmails(ids, '$flagged', nextStarred));
         else reportFailure(toggleStar(id, nextStarred));
-        void patchUnloadedThreadMembers([email], emailsRef.current, serverThreadCounts, disableThreading, ids, { $flagged: nextStarred ? true : null }, stayInLogin(jmapClient)).catch(() => undefined);
+        void patchUnloadedThreadMembers([email], emailsRef.current, serverThreadCounts, disableThreading, ids, { $flagged: nextStarred ? true : null }, stayInLogin(jmapClient), rowOwners()).catch(() => undefined);
         break;
       }
       case 'pin': {
@@ -1117,7 +1118,7 @@ export default function EmailListScreen({
         const nextPinned = !isPinned(email);
         if (ids.length > 1) reportFailure(setKeywordForEmails(ids, '$pinned', nextPinned));
         else reportFailure(togglePin(id, nextPinned));
-        void patchUnloadedThreadMembers([email], emailsRef.current, serverThreadCounts, disableThreading, ids, { $pinned: nextPinned ? true : null }, stayInLogin(jmapClient)).catch(() => undefined);
+        void patchUnloadedThreadMembers([email], emailsRef.current, serverThreadCounts, disableThreading, ids, { $pinned: nextPinned ? true : null }, stayInLogin(jmapClient), rowOwners()).catch(() => undefined);
         break;
       }
       case 'move':
@@ -1126,7 +1127,7 @@ export default function EmailListScreen({
     }
   }, [
     currentMailboxId, archiveMailboxId, archiveOpen, inboxMailboxId, junkMailboxId, currentRole, inJunk,
-    archiveEmailAction, archiveEmailsBatch, moveEmailsToMailbox, deleteIds, markSpam, unmarkSpam, idsForRow,
+    archiveEmailAction, archiveEmailsBatch, moveEmailsToMailbox, deleteIds, viewStillShown, markSpam, unmarkSpam, idsForRow,
     sayNothingTaken, setKeywordForEmails, markRead, markUnread, toggleStar, togglePin, t, departures,
     serverThreadCounts, disableThreading,
   ]);
@@ -1198,12 +1199,13 @@ export default function EmailListScreen({
     });
   }, [visibleEmails]);
 
-  // Clear selection when mailbox changes. The account counts on its own:
-  // folder and message ids repeat across the accounts of a server.
+  // Clear the selection with the list it was made in. The account and the
+  // filters count on their own: folder and message ids repeat across the
+  // accounts of a server, and a filter can list another account's folder.
   React.useEffect(() => {
     setSelectedIds(new Set());
     setPendingMoveId(null);
-  }, [listAccountId, currentMailboxId]);
+  }, [viewKey]);
 
   // `selectedIds` holds the representative rows' keys (`rowKeyOf`, unique
   // across the accounts of a list spanning accounts); every action expands to
@@ -1231,9 +1233,10 @@ export default function EmailListScreen({
   const selectionMixedRead = !allSelectedAreRead && selectedEmails.some((e) => !isUnread(e));
   const handleBulkSetRead = async (read: boolean) => {
     const stay = stayInLogin(jmapClient);
+    const owners = rowOwners();
     try {
       await setKeywordForEmails(selectedMessageIds, '$seen', read);
-      void patchUnloadedThreadMembers(selectedEmails, emails, serverThreadCounts, disableThreading, selectedMessageIds, { $seen: read ? true : null }, stay).catch(() => undefined);
+      void patchUnloadedThreadMembers(selectedEmails, emails, serverThreadCounts, disableThreading, selectedMessageIds, { $seen: read ? true : null }, stay, owners).catch(() => undefined);
       clearSelection();
     } catch (err) {
       reportKeywordFailure(t('notifications.error_updating', 'Failed to update email'), err);
@@ -1249,10 +1252,11 @@ export default function EmailListScreen({
   // One Email/set for the whole selection, not a request per message.
   const handleBulkMarkReadToggle = async () => {
     const stay = stayInLogin(jmapClient);
+    const owners = rowOwners();
     try {
       const nextRead = !allSelectedAreRead;
       await setKeywordForEmails(selectedMessageIds, '$seen', nextRead);
-      void patchUnloadedThreadMembers(selectedEmails, emails, serverThreadCounts, disableThreading, selectedMessageIds, { $seen: nextRead ? true : null }, stay).catch(() => undefined);
+      void patchUnloadedThreadMembers(selectedEmails, emails, serverThreadCounts, disableThreading, selectedMessageIds, { $seen: nextRead ? true : null }, stay, owners).catch(() => undefined);
       clearSelection();
     } catch (err) {
       reportKeywordFailure(t('notifications.error_updating', 'Failed to update email'), err);
@@ -1261,10 +1265,11 @@ export default function EmailListScreen({
 
   const handleBulkStar = async () => {
     const stay = stayInLogin(jmapClient);
+    const owners = rowOwners();
     try {
       const nextStarred = starToggleTarget(selectedEmails);
       await setKeywordForEmails(selectedMessageIds, '$flagged', nextStarred);
-      void patchUnloadedThreadMembers(selectedEmails, emails, serverThreadCounts, disableThreading, selectedMessageIds, { $flagged: nextStarred ? true : null }, stay).catch(() => undefined);
+      void patchUnloadedThreadMembers(selectedEmails, emails, serverThreadCounts, disableThreading, selectedMessageIds, { $flagged: nextStarred ? true : null }, stay, owners).catch(() => undefined);
       clearSelection();
     } catch (err) {
       reportKeywordFailure(t('notifications.error_updating', 'Failed to update email'), err);
@@ -1289,11 +1294,8 @@ export default function EmailListScreen({
     const foreverCount = permanentDeleteCount(ids, rowScope === 'current' ? currentMailboxId : null);
     // A switch of accounts leaves the question open.
     const login = signedInLogin();
-    if (foreverCount > 0) {
-      if (!(await confirmPermanentDelete(foreverCount, t))) return;
-    } else if (!(await confirmMailRemoval('delete', ids.length, t))) {
-      return;
-    }
+    const question = foreverCount > 0 ? confirmPermanentDelete(foreverCount, t) : confirmMailRemoval('delete', ids.length, t);
+    if (!(await askedInView(question, viewStillShown))) return;
     assertSignedIn(login);
     await deleteEmailsBatch(ids, trash.id, currentMailboxId);
     clearSelection();
@@ -1305,7 +1307,7 @@ export default function EmailListScreen({
       sayNothingTaken('archive', selectedEmails.length, selectedEmails);
       return;
     }
-    if (!(await confirmMailRemoval('archive', ids.length, t))) return;
+    if (!(await askedInView(confirmMailRemoval('archive', ids.length, t), viewStillShown))) return;
     await archiveEmailsBatch(ids);
     clearSelection();
   };
@@ -1341,7 +1343,7 @@ export default function EmailListScreen({
   const handleBatchTagToggle = (token: string, on: boolean) => {
     setKeywordForEmails(selectedMessageIds, token, on, undefined, { undoGroup: tagUndoGroup }).catch((err) =>
       reportKeywordFailure(t('notifications.tag_failed', 'Tagging failed'), err));
-    void patchUnloadedThreadMembers(selectedEmails, emails, serverThreadCounts, disableThreading, selectedMessageIds, { [token]: on ? true : null }, stayInLogin(jmapClient)).catch(() => undefined);
+    void patchUnloadedThreadMembers(selectedEmails, emails, serverThreadCounts, disableThreading, selectedMessageIds, { [token]: on ? true : null }, stayInLogin(jmapClient), rowOwners()).catch(() => undefined);
   };
 
   // Local input state for uninterrupted typing. The search runs on submit,

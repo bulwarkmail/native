@@ -844,7 +844,8 @@
   },
   "notifications": {
     "none_in_spam": "Không thay đổi: không có thư nào trong số này nằm trong Thư rác.",
-    "vacation_filters_off": "Đã lưu cài đặt vắng mặt, nhưng bộ lọc của bạn đang tắt. Hãy lưu lại để bật lại bộ lọc."
+    "vacation_filters_off": "Đã lưu cài đặt vắng mặt, nhưng bộ lọc của bạn đang tắt. Hãy lưu lại để bật lại bộ lọc.",
+    "view_moved": "Không thay đổi: trong lúc đó một thư mục khác đã được mở."
   },
   "offline": {
     "banner": "Bạn đang ngoại tuyến",
