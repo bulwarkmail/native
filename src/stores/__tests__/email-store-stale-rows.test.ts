@@ -70,14 +70,15 @@ vi.mock('../settings-store', () => {
   };
 });
 
+const cached = vi.hoisted(() => [] as import('../../api/types').Email[]);
 vi.mock('../offline-cache-store', () => ({
   useOfflineCacheStore: {
     getState: () => ({
       hydrated: true,
       hydrate: vi.fn(),
       setAccount: vi.fn(async () => undefined),
-      totalCount: () => 0,
-      getEmailsInMailbox: vi.fn(async () => []),
+      totalCount: () => cached.length,
+      getEmailsInMailbox: vi.fn(async (_id: string, _limit: number, account?: string) => (account ? [] : [...cached])),
       has: () => false,
       get: vi.fn(async () => null),
       put: vi.fn(async () => undefined),
@@ -152,6 +153,7 @@ const settle = () => new Promise((r) => setTimeout(r, 20));
 
 beforeEach(async () => {
   holds = [];
+  cached.length = 0;
   const fake = createFakeJmap({
     c: N.map((n) => mail(`m${n}`, 'a', 20 - n, `own ${n}`)),
     team: N.map((n) => mail(`m${n}`, 'a', 20 - n, `team ${n}`)),
@@ -222,6 +224,22 @@ describe('rows of another account while a filtered folder loads', () => {
     expect(subjects()).toEqual([]);
   });
 
+  it('shows no cached mail of the open folder when the folder a filter lists can\'t be loaded', async () => {
+    cached.push(mail('m5', 'a', 1, 'cached own 5'));
+    await store().selectMailbox(TEAM.inbox);
+    store().setFilters({ folder: TEAM.other });
+    await settle();
+    expect(subjects()).toEqual([]);
+    const request = server.current!.request;
+    server.current!.request = async (calls: Calls) => {
+      if (calls.some(([name]) => name === 'Email/query')) throw new Error('unavailable');
+      return request(calls);
+    };
+    await store().selectMailbox(OWN.inbox);
+    expect(subjects()).toEqual([]);
+    expect(store().error).toBe('unavailable');
+  });
+
   it('drops them when a filter picks a folder of another account, and when it is taken off', async () => {
     await store().selectMailbox(OWN.inbox);
     useEmailStore.setState({ mailboxSnapshots: {} });
@@ -266,7 +284,9 @@ describe('a shared folder whose share is withdrawn while it is open', () => {
   ] as Array<[string, () => Promise<void>]>)('%s leaves the own message with the same id alone', async (_name, act) => {
     await store().selectMailbox(TEAM.inbox);
     useEmailStore.setState({ mailboxes: MAILBOXES.filter((m) => !m.isShared) });
+    const made = vi.spyOn(server.current!, 'request');
     await act().catch(() => undefined);
+    expect(made.mock.calls.flatMap(([calls]) => calls).filter(([name]) => name === 'Mailbox/set')).toEqual([]);
     for (const n of N) {
       expect(folderOf('c', `m${n}`)).toEqual(['a']);
       expect(server.current!.accounts.c.find((e) => e.id === `m${n}`)!.keywords).toEqual({});

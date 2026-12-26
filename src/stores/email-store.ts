@@ -3489,6 +3489,9 @@ export async function ensureArchiveMailbox(scope: () => Mailbox[]): Promise<Mail
     return undefined;
   };
   const sample = scope()[0];
+  // No folder of that account in a loaded list: a share that was withdrawn.
+  // Without its account the folder would be made among the user's own.
+  if (!sample && madeIn.mailboxes.length > 0) return missing();
   const accountId = sample?.isShared ? sample.accountId : undefined;
   const mail = jmapClient.getAccountCapability?.(CAPABILITIES.MAIL, accountId) as { mayCreateTopLevelMailbox?: boolean } | undefined;
   if (mail?.mayCreateTopLevelMailbox === false) return missing();
@@ -3772,8 +3775,9 @@ async function refreshEmailsImpl(): Promise<void> {
       if (get().activeAccountId !== activeAccountId || get().currentMailboxId !== currentMailboxId) return;
       // Keep whatever's visible; only surface the error when the list is
       // empty. With cached emails on screen the OfflineBanner already
-      // tells the user the data is stale.
-      if (existing.length === 0) {
+      // tells the user the data is stale. The cache holds the open folder's
+      // mail, which a search or filter (another folder, too) doesn't list.
+      if (existing.length === 0 && baseView) {
         try {
           const cacheStore = useOfflineCacheStore.getState();
           if (!cacheStore.hydrated) await cacheStore.hydrate();
@@ -3784,11 +3788,8 @@ async function refreshEmailsImpl(): Promise<void> {
               ref.accountId,
             );
             if (sortAscending) cached.reverse();
-            if (
-              get().activeAccountId === activeAccountId &&
-              get().currentMailboxId === currentMailboxId &&
-              cached.length > 0
-            ) {
+            if (viewChanged()) return;
+            if (cached.length > 0) {
               set({ emails: cached, totalEmails: cached.length, loading: false, error: null });
               return;
             }
