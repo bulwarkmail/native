@@ -1,0 +1,134 @@
+# A folder shared by another account, whose messages have the same ids as the
+# user's own Inbox mail. Swipe, undo, the selection and a folder that opens
+# behind a question must reach the shared message, never the own one.
+appId: org.bulwarkmail.mobile
+name: Shared folder
+tags:
+  - features
+---
+- runScript:
+    file: ../scripts/helper.js
+    env:
+      CALL: /shared?user=${ACCOUNT}
+- evalScript: ${output.pairs = output.helper.pairs; output.folder = output.helper.folder}
+# The app starts here, and reads the new share with its session.
+- runFlow: ../subflows/signed-in.yaml
+- runFlow:
+    file: ../subflows/go-to-folder.yaml
+    env:
+      FOLDER: ${output.folder}
+- extendedWaitUntil:
+    visible:
+      id: email-row
+      text: ".*${output.pairs[0].shared}.*"
+    timeout: 30000
+- takeScreenshot: shared-01-folder
+
+# Swipe left archives; UNDO at once (see 06-swipe-undo).
+- swipe:
+    from:
+      id: email-row
+      text: ".*${output.pairs[0].shared}.*"
+    direction: LEFT
+    duration: 400
+- tapOn:
+    text: "UNDO"
+    waitToSettleTimeoutMs: 500
+- runFlow: {file: ../subflows/assert-pair.yaml, env: {N: 0, WANT: "${output.folder}"}}
+- extendedWaitUntil:
+    visible:
+      id: email-row
+      text: ".*${output.pairs[0].shared}.*"
+    timeout: 15000
+
+# Archive, and leave for the own Inbox right away.
+- swipe:
+    from:
+      id: email-row
+      text: ".*${output.pairs[0].shared}.*"
+    direction: LEFT
+    duration: 400
+- runFlow: ../subflows/go-to-inbox.yaml
+- runFlow: {file: ../subflows/assert-pair.yaml, env: {N: 0, WANT: archive}}
+- extendedWaitUntil:
+    visible:
+      id: email-row
+      text: ".*${output.pairs[0].own.slice(0, 12)}.*"
+    timeout: 15000
+- takeScreenshot: shared-02-own-inbox
+
+# Two selected in the shared folder, deleted together.
+- runFlow:
+    file: ../subflows/go-to-folder.yaml
+    env:
+      FOLDER: ${output.folder}
+- extendedWaitUntil:
+    visible:
+      id: email-row
+      text: ".*${output.pairs[1].shared}.*"
+    timeout: 30000
+- longPressOn:
+    id: email-row
+    text: ".*${output.pairs[1].shared}.*"
+- extendedWaitUntil:
+    visible: "Clear selection"
+    timeout: 10000
+- tapOn:
+    id: email-row
+    text: ".*${output.pairs[2].shared}.*"
+- takeScreenshot: shared-03-selected
+- tapOn: "Delete"
+- runFlow: {file: ../subflows/assert-pair.yaml, env: {N: 1, WANT: trash}}
+- runFlow: {file: ../subflows/assert-pair.yaml, env: {N: 2, WANT: trash}}
+
+# In the shared Trash a delete is for good and asks. A link opens the own
+# Inbox behind the question: after the yes, nothing may go anywhere.
+- runFlow: ../subflows/open-drawer.yaml
+- scrollUntilVisible:
+    element: "Trash([ ,].*)?"
+    direction: DOWN
+    timeout: 15000
+- tapOn:
+    text: "Trash([ ,].*)?"
+    below: ".*${output.folder}.*"
+- extendedWaitUntil:
+    visible:
+      id: email-row
+      text: ".*${output.pairs[1].shared}.*"
+    timeout: 30000
+- longPressOn:
+    id: email-row
+    text: ".*${output.pairs[1].shared}.*"
+- extendedWaitUntil:
+    visible: "Clear selection"
+    timeout: 10000
+- tapOn: "Delete"
+- extendedWaitUntil:
+    visible: "Delete permanently."
+    timeout: 10000
+- runScript:
+    file: ../scripts/helper.js
+    env:
+      CALL: /openurl?url=${encodeURIComponent('bulwarkmobile://mail/folder/inbox')}
+- extendedWaitUntil:
+    visible: "Open in .*Bulwark Mobile.*"
+    timeout: 60000
+    optional: true
+- runFlow:
+    when:
+      visible: "Open in .*Bulwark Mobile.*"
+    commands:
+      - tapOn: "Open"
+# The simulator hands links over late (see confirm-link.yaml).
+- extendedWaitUntil:
+    visible: ".*${output.pairs[1].own.slice(0, 12)}.*"
+    timeout: 180000
+    optional: true
+- takeScreenshot: shared-04-question
+- tapOn: "Delete"
+- extendedWaitUntil:
+    visible: ".*Not changed.*"
+    timeout: 10000
+    optional: true
+- takeScreenshot: shared-05-not-changed
+- runFlow: {file: ../subflows/assert-pair.yaml, env: {N: 1, WANT: trash}}
