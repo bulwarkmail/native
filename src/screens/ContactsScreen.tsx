@@ -54,6 +54,7 @@ import ActionListSheet, { type ActionListItem } from '../components/contacts/Act
 import { selectionRecipients } from '../lib/contact-bulk';
 import { toast } from '../stores/toast-store';
 import ContactsSidebarDrawer from '../components/contacts/ContactsSidebarDrawer';
+import { SideDrawerPullArea, useSideDrawerPull } from '../components/SideDrawerModal';
 import { DirectoryBrowser } from '../components/contacts/DirectoryBrowser';
 import { supportsSharing } from '../api/files';
 import { useEmailStore } from '../stores/email-store';
@@ -174,6 +175,7 @@ export default function ContactsScreen({ onOpenContact, activeContactId = null }
   const [headerMenuOpen, setHeaderMenuOpen] = React.useState(false);
   const insets = useSafeAreaInsets();
   const [drawerOpen, setDrawerOpen] = React.useState(false);
+  const drawerPull = useSideDrawerPull({ onOpen: () => setDrawerOpen(true), onClose: () => setDrawerOpen(false) });
   const [selection, setSelection] = React.useState<Set<string>>(new Set());
   const [confirmBulkDelete, setConfirmBulkDelete] = React.useState(false);
   const [groupSheetOpen, setGroupSheetOpen] = React.useState(false);
@@ -456,9 +458,9 @@ export default function ContactsScreen({ onOpenContact, activeContactId = null }
   const allSelected = visible.length > 0 && visible.every((c) => selection.has(c.id));
   const showSubheader = showDirectory || selectedCategory.type !== 'all';
 
-  return (
+  const screen = (
     <SafeAreaView style={styles.container} edges={['top', 'left', 'right']}>
-      <ContactsSidebarDrawer visible={drawerOpen} onClose={() => setDrawerOpen(false)} />
+      <ContactsSidebarDrawer visible={drawerOpen} pull={drawerPull} onClose={() => setDrawerOpen(false)} />
 
       <View style={besideControls(styles.header)}>
         <HeaderMenuButton
@@ -806,6 +808,7 @@ export default function ContactsScreen({ onOpenContact, activeContactId = null }
       />
     </SafeAreaView>
   );
+  return <SideDrawerPullArea pull={drawerPull}>{screen}</SideDrawerPullArea>;
 }
 
 function makeStyles(c: ThemePalette) {

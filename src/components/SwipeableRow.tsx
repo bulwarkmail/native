@@ -1,5 +1,5 @@
 import React, { useContext, useEffect, useRef, useState } from 'react';
-import { View, Text, StyleSheet, Pressable, Dimensions } from 'react-native';
+import { View, Text, StyleSheet, Pressable, Dimensions, I18nManager } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, {
   cancelAnimation, Extrapolation, FadeIn, FadeOut, interpolate, interpolateColor, runOnJS,
@@ -22,6 +22,8 @@ import {
 } from './swipe-gesture';
 import { createSwipePressGuard } from './swipe-press-guard';
 import { SwipeScrollGestureContext, SwipeScrollLockContext } from './SwipeLockedFlatList';
+import { SideDrawerPullGestureContext } from './side-drawer-edge';
+import { sideDrawerRowHitSlop } from '../lib/side-drawer';
 
 interface SwipeableRowProps {
   children: React.ReactNode;
@@ -171,6 +173,8 @@ export const SwipeableRow = React.memo(function SwipeableRow({
   const hasClaimX = useSharedValue(false);
   const decided = useSharedValue(false);
   const rowWidth = useSharedValue(Dimensions.get('window').width || EXIT_DISTANCE);
+  const edgePull = useContext(SideDrawerPullGestureContext) !== null;
+  const rtl = I18nManager.isRTL;
   const started = useSharedValue(false);
   const leftIconWidth = useSharedValue(0);
   const rightIconWidth = useSharedValue(0);
@@ -412,10 +416,11 @@ export const SwipeableRow = React.memo(function SwipeableRow({
         runOnJS(releaseScroll)();
         if (!started.value) runOnJS(unmountBandsAtRest)();
       });
-    return scrollGestures.length > 0 ? gesture.blocksExternalGesture(...scrollGestures) : gesture;
+    const trimmed = edgePull && side === null ? gesture.hitSlop(sideDrawerRowHitSlop(rtl)) : gesture;
+    return scrollGestures.length > 0 ? trimmed.blocksExternalGesture(...scrollGestures) : trimmed;
   }, [
     leftAction, rightAction, mode, openSide, leaving, scrollGestures, tx, armed, armedProgress, armedSide,
-    startTx, downX, downY, claimX, hasClaimX, decided, started, rowWidth,
+    startTx, downX, downY, claimX, hasClaimX, decided, started, rowWidth, edgePull, rtl,
     prepare, begin, endDrag, setOpen, startLeaving, afterFly, fireInPlace, releaseScroll, unmountBandsAtRest,
   ]);
 

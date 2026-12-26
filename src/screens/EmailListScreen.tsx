@@ -24,6 +24,7 @@ import { useColors, useResolvedTheme } from '../theme/colors';
 import { useTypography, useDensity } from '../theme/dynamic';
 import SidebarDrawer from '../components/SidebarDrawer';
 import { MailListSubheader, MailPhoneHeader, MailSearchPill } from '../components/MailListHeader';
+import { SideDrawerPullArea, useSideDrawerPull } from '../components/SideDrawerModal';
 import SenderAvatar from '../components/SenderAvatar';
 import { SwipeableRow } from '../components/SwipeableRow';
 import { SwipeLockedFlatList } from '../components/SwipeLockedFlatList';
@@ -600,6 +601,7 @@ export default function EmailListScreen({
   const [drawerOpen, setDrawerOpen] = React.useState(false);
   const [drawerOpenAccountMenu, setDrawerOpenAccountMenu] = React.useState(false);
   const [headerMoreOpen, setHeaderMoreOpen] = React.useState(false);
+  const drawerPull = useSideDrawerPull({ onOpen: () => setDrawerOpen(true), onClose: () => setDrawerOpen(false) });
   const [filterMenuOpen, setFilterMenuOpen] = React.useState(false);
   const authAccountId = useAuthStore((s) => s.activeAccountId);
   const persistedAccountId = useAccountStore((s) => s.activeAccountId);
@@ -1910,7 +1912,7 @@ export default function EmailListScreen({
   const showPhoneFolderSubheader =
     !isSplit && !selectionMode && (Boolean(filters.keyword) || (!!currentMailbox && currentRole !== 'inbox'));
 
-  return (
+  const screen = (
     <View
       ref={rootRef}
       onLayout={reportListColumn}
@@ -2388,6 +2390,7 @@ export default function EmailListScreen({
       {!sidebarDocked && (
         <SidebarDrawer
           visible={drawerOpen}
+          pull={drawerPull}
           openAccountMenu={drawerOpenAccountMenu}
           onClose={() => {
             setDrawerOpen(false);
@@ -2820,6 +2823,7 @@ export default function EmailListScreen({
       />
     </View>
   );
+  return <SideDrawerPullArea pull={drawerPull}>{screen}</SideDrawerPullArea>;
 }
 
 function FilterChip({

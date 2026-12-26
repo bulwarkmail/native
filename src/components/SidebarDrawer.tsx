@@ -1,7 +1,7 @@
 import React from 'react';
 import {
   View, Text, StyleSheet, Pressable, ScrollView, Modal, TextInput, Alert,
-  Animated, Dimensions, Easing, ActivityIndicator,
+  ActivityIndicator,
 } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import {
@@ -18,7 +18,6 @@ import {
 import { moveSharedMailAccountBy, sharedMailOrderIds, sortSharedMailAccounts } from '../lib/shared-mail-order';
 import { spacing, radius, typography, type ThemePalette } from '../theme/tokens';
 import { useColors, tintWithAlpha } from '../theme/colors';
-import { useAnimDuration } from '../theme/dynamic';
 import { useEmailStore, spannedAccounts, trashAndJunkIds } from '../stores/email-store';
 import { useAuthStore } from '../stores/auth-store';
 import { useAccountStore } from '../stores/account-store';
@@ -55,7 +54,7 @@ import type { Mailbox } from '../api/types';
 import { MODAL_ORIENTATIONS } from '../lib/modal-orientations';
 import { confirmSignOut, withUnsentWarning } from '../lib/sign-out-confirm';
 import { unsentWorkOf } from '../lib/unsent-work';
-import { SafeAreaModal } from './SafeAreaModal';
+import { SideDrawerModal, type SideDrawerPull } from './SideDrawerModal';
 import { VacationDrawerBanner } from './VacationDrawerBanner';
 import { DrawerPanel } from './DrawerPanel';
 import { setPendingSettingsTab } from '../navigation/pending-settings-tab';
@@ -345,13 +344,14 @@ function NamePrompt({ title, message, initial, confirmLabel, onSubmit, onClose }
 interface SidebarDrawerProps {
   visible: boolean;
   onClose: () => void;
+  pull?: SideDrawerPull;
   /** Render as a permanent sidebar (wide screens) instead of a modal drawer. */
   docked?: boolean;
   /** Open with the account switcher expanded (e.g. from the header avatar). */
   openAccountMenu?: boolean;
 }
 
-export default function SidebarDrawer({ visible, onClose, docked = false, openAccountMenu = false }: SidebarDrawerProps) {
+export default function SidebarDrawer({ visible, onClose, pull, docked = false, openAccountMenu = false }: SidebarDrawerProps) {
   const c = useColors();
   const styles = React.useMemo(() => makeStyles(c), [c]);
   const t = useLocaleStore((s) => s.t);
@@ -967,35 +967,9 @@ export default function SidebarDrawer({ visible, onClose, docked = false, openAc
 
   const unifiedIcon = (role: UnifiedRole): AppIcon => mailboxIcon(role, false, false);
 
-  const slideX = React.useRef(new Animated.Value(-Dimensions.get('window').width)).current;
-  const overlayOpacity = React.useRef(new Animated.Value(0)).current;
-  const openDuration = useAnimDuration(240);
-  const closeDuration = useAnimDuration(200);
-
-  // Runs the slide-in. Kicked from both the visible effect and the Modal's
-  // onShow: on the very first open the modal's native view is not attached yet
-  // when the effect fires, so that first animation is dropped and the drawer
-  // stays parked off-screen. Re-running it once the modal is on screen commits
-  // the final offset (a no-op on every subsequent open).
-  const runOpen = React.useCallback(() => {
-    Animated.parallel([
-      Animated.timing(slideX, { toValue: 0, duration: openDuration, easing: Easing.out(Easing.cubic), useNativeDriver: true }),
-      Animated.timing(overlayOpacity, { toValue: 1, duration: openDuration, useNativeDriver: true }),
-    ]).start();
-  }, [slideX, overlayOpacity, openDuration]);
-
   React.useEffect(() => {
-    if (visible) {
-      if (openAccountMenu) setAccountMenuOpen(true);
-      runOpen();
-    } else {
-      setAccountMenuOpen(false);
-      Animated.parallel([
-        Animated.timing(slideX, { toValue: -Dimensions.get('window').width, duration: closeDuration, easing: Easing.in(Easing.cubic), useNativeDriver: true }),
-        Animated.timing(overlayOpacity, { toValue: 0, duration: closeDuration, useNativeDriver: true }),
-      ]).start();
-    }
-  }, [visible, openAccountMenu, runOpen, slideX, overlayOpacity, closeDuration]);
+    if (visible) setAccountMenuOpen(openAccountMenu);
+  }, [visible, openAccountMenu]);
 
   const hostname = React.useMemo(() => {
     if (!serverUrl) return '';
@@ -1560,57 +1534,37 @@ export default function SidebarDrawer({ visible, onClose, docked = false, openAc
     );
   }
 
-  // The Modal is its own window, with its own safe-area provider; the panel
-  // (DrawerPanel) pads itself from that provider's insets.
   return (
-    <SafeAreaModal supportedOrientations={MODAL_ORIENTATIONS}
+    <SideDrawerModal
       visible={visible}
-      transparent
-      animationType="none"
-      statusBarTranslucent
-      onRequestClose={onClose}
-      onShow={runOpen}
-    >
-      <Animated.View style={[styles.overlay, { opacity: overlayOpacity }]}>
-        <Pressable style={styles.overlayPress} onPress={onClose} />
-      </Animated.View>
-
-      <Animated.View style={[styles.drawer, { transform: [{ translateX: slideX }] }]}>
-        {panel}
-      </Animated.View>
-
-      {sheet && <ActionSheet title={sheet.title} note={sheet.note} actions={sheet.actions} onClose={() => setSheet(null)} />}
-      {prompt && (
-        <NamePrompt
-          title={prompt.title}
-          message={prompt.message}
-          initial={prompt.initial}
-          confirmLabel={prompt.confirmLabel}
-          onSubmit={prompt.onSubmit}
-          onClose={() => setPrompt(null)}
-        />
+      onClose={onClose}
+      pull={pull}
+      surface={styles.surface}
+      overlays={(
+        <>
+          {sheet && <ActionSheet title={sheet.title} note={sheet.note} actions={sheet.actions} onClose={() => setSheet(null)} />}
+          {prompt && (
+            <NamePrompt
+              title={prompt.title}
+              message={prompt.message}
+              initial={prompt.initial}
+              confirmLabel={prompt.confirmLabel}
+              onSubmit={prompt.onSubmit}
+              onClose={() => setPrompt(null)}
+            />
+          )}
+          <MailboxShareSheet mailbox={sharing?.mailbox ?? null} name={sharing?.name} onClose={() => setSharing(null)} />
+        </>
       )}
-      <MailboxShareSheet mailbox={sharing?.mailbox ?? null} name={sharing?.name} onClose={() => setSharing(null)} />
-    </SafeAreaModal>
+    >
+      {panel}
+    </SideDrawerModal>
   );
 }
 
 function makeStyles(c: ThemePalette) {
   return StyleSheet.create({
-  overlay: {
-    ...StyleSheet.absoluteFillObject,
-    backgroundColor: 'rgba(0,0,0,0.5)',
-  },
-  overlayPress: { flex: 1 },
-  drawer: {
-    position: 'absolute',
-    top: 0, bottom: 0, left: 0,
-    width: '85%',
-    maxWidth: 340,
-    backgroundColor: c.sidebar,
-    borderRightWidth: 1,
-    borderRightColor: c.sidebarBorder,
-  },
+  surface: { backgroundColor: c.sidebar, borderEndColor: c.sidebarBorder },
   drawerSafe: { flex: 1 },
   docked: {
     width: DOCKED_WIDTH,

@@ -80,6 +80,10 @@ describe('mailLayoutFor', () => {
     expect(mail(816, 616).isSplit).toBe(true);
   });
 
+  it('docks the sidebar at the webmail sidebar width', () => {
+    expect(DOCKED_WIDTH).toBe(256);
+  });
+
   it('splits from READING_PANE_MIN beside the list, and docks the sidebar from that plus its width', () => {
     const wide = layoutFor(1400, 900);
     expect(READING_PANE_MIN).toBe(360);
@@ -129,7 +133,7 @@ describe('reading pane width (#104)', () => {
   });
 
   it('keeps the docked folder list and a wide reader on a 1280 dp tablet', () => {
-    expect(mailTabPanes(1280, 800)).toMatchObject({ isSplit: true, hasSidebar: true, listWidth: 320, detailWidth: 602 });
+    expect(mailTabPanes(1280, 800)).toMatchObject({ isSplit: true, hasSidebar: true, listWidth: 320, detailWidth: 618 });
   });
 
   it('keeps a phone on one pane', () => {
@@ -149,8 +153,8 @@ describe('reading pane width (#104)', () => {
 
   it('shrinks the list next to the docked folder list before undocking it', () => {
     const wide = layoutFor(1000, 800);
-    expect(paneLayoutFor(wide, 914)).toMatchObject({ hasSidebar: true, listWidth: 282, detailWidth: READING_PANE_MIN });
-    expect(paneLayoutFor(wide, 911)).toMatchObject({ hasSidebar: false, listWidth: 320, detailWidth: 591 });
+    expect(paneLayoutFor(wide, 898)).toMatchObject({ hasSidebar: true, listWidth: 282, detailWidth: READING_PANE_MIN });
+    expect(paneLayoutFor(wide, 895)).toMatchObject({ hasSidebar: false, listWidth: 320, detailWidth: 575 });
   });
 
   it('never splits a window that is too short or narrow for it', () => {

@@ -1,4 +1,4 @@
-import React, { createContext, forwardRef, useCallback, useMemo, useRef } from 'react';
+import React, { createContext, forwardRef, useCallback, useContext, useMemo, useRef } from 'react';
 import {
   FlatList, Platform, RefreshControl, ScrollView, type FlatListProps, type LayoutChangeEvent,
   type ScrollViewProps, type StyleProp, type ViewStyle,
@@ -6,6 +6,7 @@ import {
 import { Gesture, GestureDetector, type NativeGesture } from 'react-native-gesture-handler';
 import Animated, { Easing, LinearTransition } from 'react-native-reanimated';
 import { createScrollLock, NO_SCROLL_LOCK, type ScrollLock } from './swipe-scroll-lock';
+import { SideDrawerPullGestureContext } from './side-drawer-edge';
 
 export const SwipeScrollLockContext = createContext<ScrollLock>(NO_SCROLL_LOCK);
 export const SwipeScrollGestureContext = createContext<readonly NativeGesture[]>([]);
@@ -76,7 +77,11 @@ function SwipeLockedFlatListInner<T>(props: FlatListProps<T>, ref: React.Forward
     listRef.current?.setNativeProps({ scrollEnabled: !locked && scrollEnabledRef.current });
   }), []);
   const hasRefresh = props.refreshControl != null || props.onRefresh != null;
-  const scrollGesture = useMemo(() => Gesture.Native().shouldCancelWhenOutside(false), []);
+  const pullGesture = useContext(SideDrawerPullGestureContext);
+  const scrollGesture = useMemo(() => {
+    const gesture = Gesture.Native().shouldCancelWhenOutside(false);
+    return pullGesture ? gesture.requireExternalGestureToFail(pullGesture) : gesture;
+  }, [pullGesture]);
   const refreshGesture = useMemo(() => Gesture.Native().disallowInterruption(true).shouldCancelWhenOutside(false), []);
   const externalGestures = useMemo(
     () => (Platform.OS === 'android' && hasRefresh ? [scrollGesture, refreshGesture] : [scrollGesture]),
