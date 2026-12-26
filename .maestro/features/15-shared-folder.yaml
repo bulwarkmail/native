@@ -132,3 +132,8 @@ tags:
     optional: true
 - takeScreenshot: shared-05-not-changed
 - runFlow: {file: ../subflows/assert-pair.yaml, env: {N: 1, WANT: trash}}
+# The messages go back, for the flows that use the other account.
+- runScript:
+    file: ../scripts/helper.js
+    env:
+      CALL: /tidy?user=${ACCOUNT}
