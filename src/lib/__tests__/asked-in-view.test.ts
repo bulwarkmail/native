@@ -26,10 +26,10 @@ describe('a question about rows of one list', () => {
     await expect(askedInView(Promise.resolve(false), () => false)).resolves.toBe(false);
   });
 
-  it('rejects queued swipes from the previous view before dispatch', () => {
+  it('drops a swipe that ends after another list was opened, and says so', () => {
     const list = source('screens/EmailListScreen.tsx');
     expect(list).toMatch(/<EmailListItem\s+key=\{viewKey\}/);
-    expect(list).toMatch(/if \(!viewStillShown\(\)\) return;\s+handleSwipeActionRef\.current\(id, action\)/);
+    expect(list).toMatch(/if \(!viewStillShown\(\)\) \{\s+if \(action !== 'none'\) toast\.info\(new ViewMovedError\(\)\.message\);\s+return;\s+\}\s+handleSwipeActionRef\.current\(id, action\)/);
   });
 
   it('is how the mail list asks, for a swipe and for the selection', () => {

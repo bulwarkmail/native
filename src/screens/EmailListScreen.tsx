@@ -95,7 +95,7 @@ import { patchUnloadedThreadMembers } from '../lib/complete-thread-selection';
 import { stayInLogin } from '../lib/login-guard';
 import { emptyFolderPrompt } from '../lib/empty-folder-text';
 import { moveSheetCurrentId } from '../lib/move-targets';
-import { askedInView } from '../lib/asked-in-view';
+import { askedInView, ViewMovedError } from '../lib/asked-in-view';
 import { listViewKey } from '../lib/list-view-key';
 import { dayStart, localDay } from '../lib/calendar-day';
 import { searchScopeFolders } from '../lib/search-scope-folders';
@@ -1138,7 +1138,10 @@ export default function EmailListScreen({
   React.useLayoutEffect(() => { handleSwipeActionRef.current = handleSwipeAction; }, [handleSwipeAction]);
   const handleRowSwipe = React.useCallback(
     (id: string, action: SwipeAction) => {
-      if (!viewStillShown()) return;
+      if (!viewStillShown()) {
+        if (action !== 'none') toast.info(new ViewMovedError().message);
+        return;
+      }
       handleSwipeActionRef.current(id, action);
     },
     [viewStillShown],
