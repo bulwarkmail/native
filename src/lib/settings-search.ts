@@ -261,6 +261,7 @@ export const SETTINGS_SEARCH_PATHS: Record<SettingsTabId, string[]> = {
   about_data: [
     'settings.offline.title',
     'settings.offline.enabled',
+    'settings.offline.show_banner',
     'settings.offline.keep_from',
     'settings.offline.use_at_most',
     'settings.sync.title',

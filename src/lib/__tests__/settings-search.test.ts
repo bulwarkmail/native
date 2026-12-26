@@ -118,6 +118,12 @@ describe('settings search index (English catalog)', () => {
     });
   }
 
+  it('finds the offline sync toggle when searching for banner', () => {
+    const index = buildSettingsSearchIndex(en, tEn);
+    expect(subResultsForQuery(index, 'about_data', 'banner').map(r => r.label))
+      .toContain('Show offline sync banner');
+  });
+
   // The emulator walkthrough: these three found nothing, and "out of office"
   // listed the filters page's banner as if it were a setting.
   it('finds Search in, Compact shared mailboxes and Timed events in month view', () => {

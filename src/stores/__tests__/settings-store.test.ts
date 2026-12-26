@@ -32,6 +32,14 @@ describe('settings-store', () => {
     });
   });
 
+  it('lets this device hide the banner without disabling offline mail', () => {
+    expect(useSettingsStore.getState().showOfflineCacheBanner).toBe(true);
+    const settings = mergeWithDefaults({ offlineCacheEnabled: true, showOfflineCacheBanner: false });
+    expect(settings.offlineCacheEnabled).toBe(true);
+    expect(settings.showOfflineCacheBanner).toBe(false);
+    expect(toExportShape(settings)).not.toHaveProperty('showOfflineCacheBanner');
+  });
+
   describe('week start', () => {
     it('keeps a Saturday week start across a restart', () => {
       expect(mergeWithDefaults({ calendarFirstDayOfWeek: 6 } as never).calendarFirstDayOfWeek).toBe(6);
