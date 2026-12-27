@@ -30,6 +30,9 @@ import { useTypography } from '../theme/dynamic';
 type ScaledTypography = ReturnType<typeof useTypography>;
 import { useColors, useResolvedTheme } from '../theme/colors';
 import { MoveSheet } from '../components/MoveSheet';
+import { MountWhenOpened } from '../components/MountWhenOpened';
+import { usePrepareBody } from '../lib/use-prepare-body';
+import { useTransitionEnded } from '../lib/use-transition-ended';
 import { ThreadMessageCard, ThreadCardPlaceholder } from '../components/email/ThreadMessageCard';
 import { QuickReplyBox } from '../components/email/QuickReplyBox';
 import { AddressActionSheet } from '../components/email/AddressActionSheet';
@@ -137,10 +140,13 @@ function toastFailure(title: string, err: unknown): void {
 export default function EmailThreadScreen(props: Props) {
   const instance = React.useRef<ViewerInstance | null>(null);
   instance.current = viewerInstance(instance.current, props.route.params);
-  return <EmailViewer key={instance.current.key} {...props} />;
+  const transitionEnded = useTransitionEnded(props.navigation, !props.embedded);
+  return <EmailViewer key={instance.current.key} {...props} transitionEnded={transitionEnded} />;
 }
 
-function EmailViewer({ route, navigation, embedded = false, onActiveChange }: Props) {
+function EmailViewer({
+  route, navigation, embedded = false, onActiveChange, transitionEnded,
+}: Props & { transitionEnded: boolean }) {
   const besideControls = useHeaderBesideWindowControls();
   const headerLeading = useHeaderLeading();
   const c = useColors();
@@ -167,9 +173,12 @@ function EmailViewer({ route, navigation, embedded = false, onActiveChange }: Pr
   // opened message to the wrong offset, and on a tablet the pane once stayed
   // empty (just the toolbar and the bottom bar) until the message was
   // reopened.
-  const [measuredWidth, setMeasuredWidth] = React.useState(0);
-  const pageWidth = measuredWidth || windowWidth;
+  // A phone's pager is as wide as the window's safe area, so its first render has the page.
   const wideWindow = useLayout().isSplit;
+  const [measuredWidth, setMeasuredWidth] = React.useState(
+    embedded || wideWindow ? 0 : windowWidth - insets.left - insets.right,
+  );
+  const pageWidth = measuredWidth || windowWidth;
   const markRead = useEmailStore((s) => s.markRead);
   const setKeywordForEmails = useEmailStore((s) => s.setKeywordForEmails);
   const deleteEmail = useEmailStore((s) => s.deleteEmail);
@@ -287,11 +296,21 @@ function EmailViewer({ route, navigation, embedded = false, onActiveChange }: Pr
     (id: string) => peekDetail(id, ownerAccountId),
     [ownerAccountId],
   );
+  const [initial] = React.useState(() => ({
+    hasBody: !!peekDetail(route.params.emailId, ownerAccountId),
+    hasThread: !!route.params.threadId && !!peekThread(route.params.threadId, ownerAccountId),
+  }));
+  const showBody = transitionEnded || initial.hasBody;
+  const showThread = transitionEnded || initial.hasThread;
   const email = React.useMemo(
     () => detailOf(activeEmailId) ?? null,
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [activeEmailId, cacheVersion, detailOf],
   );
+  const prepareBody = usePrepareBody();
+  React.useEffect(() => {
+    if (email && !showBody) prepareBody(email, ownerAccountId);
+  }, [email, showBody, prepareBody, ownerAccountId]);
   const activeThreadId = email?.threadId ?? emails[currentIndex]?.threadId;
   React.useEffect(() => { onActiveChangeRef.current?.(activeEmailId, activeThreadId); }, [activeEmailId, activeThreadId]);
   // Conversations whose fetch failed with nothing held: shown as one message.
@@ -375,9 +394,10 @@ function EmailViewer({ route, navigation, embedded = false, onActiveChange }: Pr
   // WebViews would otherwise compete with it for the network, the JS thread
   // and the WebView process while it opens. They are let go once its body has
   // reported its height, as soon as the user starts to swipe, or after a
-  // while regardless; until then they show their header and placeholders.
+  // while regardless, and never while the screen slides in; until then they are empty.
   const [neighboursReady, setNeighboursReady] = React.useState(false);
   const releaseNeighbours = React.useCallback(() => setNeighboursReady(true), []);
+  const showNeighbours = neighboursReady && transitionEnded;
   React.useEffect(() => {
     if (neighboursReady) return;
     const timer = setTimeout(releaseNeighbours, NEIGHBOUR_FALLBACK_MS);
@@ -386,11 +406,11 @@ function EmailViewer({ route, navigation, embedded = false, onActiveChange }: Pr
 
   // Both neighbours in one request once they may load (see neighboursReady).
   React.useEffect(() => {
-    if (!neighboursReady) return;
+    if (!showNeighbours) return;
     const ids = [prevId, nextId].filter((id): id is string => !!id && !peekDetail(id, ownerAccountId));
     if (ids.length === 0) return;
     void loadDetails(ids, ownerAccountId, Object.fromEntries(ids.map((id) => [id, hintFor(id)])));
-  }, [neighboursReady, prevId, nextId, ownerAccountId, hintFor]);
+  }, [showNeighbours, prevId, nextId, ownerAccountId, hintFor]);
 
   const goToIndex = React.useCallback((index: number) => {
     if (index < 0 || index >= emails.length) return;
@@ -1324,16 +1344,17 @@ function EmailViewer({ route, navigation, embedded = false, onActiveChange }: Pr
               const logicalIndex = windowState.logicalIndices[slotIdx];
               return (
               <View key={item.id} style={{ width: pageWidth, ...(isRtl ? styles.paneRtl : null) }}>
-                <EmailPane
+                {(item.id === activeEmailId || showNeighbours) && <EmailPane
                   id={item.id}
                   active={item.id === activeEmailId}
-                  bodyEnabled={item.id === activeEmailId || neighboursReady}
+                  transitionEnded={transitionEnded}
+                  showBody={showBody}
                   onBodySettled={item.id === activeEmailId ? releaseNeighbours : undefined}
                   threadIdHint={item.threadId}
-                  email={detailOf(item.id) ?? null}
+                  email={showBody ? detailOf(item.id) ?? null : null}
                   row={item}
                   threadIds={
-                    !disableThreading
+                    !disableThreading && showThread
                       ? threadIdsOf(detailOf(item.id)?.threadId ?? item.threadId)
                       : null
                   }
@@ -1360,7 +1381,7 @@ function EmailViewer({ route, navigation, embedded = false, onActiveChange }: Pr
                   onReply={navigateCompose}
                   onSwipe={(dir) => goToIndex(logicalIndex + ((isRtl ? dir === 'prev' : dir === 'next') ? 1 : -1))}
                   onZoomChange={(z) => setPagerLocked(z.pinching || z.zoomed)}
-                />
+                />}
               </View>
               );
             })}
@@ -1404,95 +1425,105 @@ function EmailViewer({ route, navigation, embedded = false, onActiveChange }: Pr
         </>
       )}
 
-      <MoreMenuSheet
-        visible={moreMenuOpen}
-        onClose={() => setMoreMenuOpen(false)}
-        unread={unread}
-        canArchive={canArchive}
-        canMarkUnread={true}
-        canMove={!!sourceMailbox}
-        showSpam={canToggleSpam}
-        isInJunk={isInJunk}
-        onReportPhishing={canReportPhishing ? onReportPhishing : undefined}
-        onRestore={restoreTo ? () => onMoveToMailbox(restoreTo) : undefined}
-        canViewSource={!!email?.blobId}
-        canExport={!!email?.blobId}
-        canTag
-        renderDark={activeRenderDark}
-        plainView={activeHasHtml ? activePlainView : null}
-        onTogglePlainView={() => {
-          setMoreMenuOpen(false);
-          if (!email) return;
-          setPlainOverrides((prev) => ({ ...prev, [email.id]: !activePlainView }));
-        }}
-        hasSender={!!email?.from?.[0]?.email}
-        onArchive={() => { setMoreMenuOpen(false); onArchive(); }}
-        onToggleUnread={() => { setMoreMenuOpen(false); onToggleUnread(); }}
-        onMove={() => { setMoveTargetMode('message'); setMoreMenuOpen(false); setMoveMenuOpen(true); }}
-        onMoveConversation={hasConversation && !!sourceMailbox ? () => { setMoveTargetMode('conversation'); setMoreMenuOpen(false); setMoveMenuOpen(true); } : undefined}
-        onDeleteConversation={hasConversation && !!sourceMailbox ? onDeleteConversation : undefined}
-        onTag={() => { setMoreMenuOpen(false); setTagMenuOpen(true); }}
-        onToggleSpam={onToggleSpam}
-        onToggleTheme={() => {
-          setMoreMenuOpen(false);
-          if (!email) return;
-          setThemeOverrides((prev) => ({ ...prev, [email.id]: activeRenderDark ? 'light' : 'dark' }));
-        }}
-        onSenderActions={() => {
-          setMoreMenuOpen(false);
-          const from = email?.from?.[0];
-          if (from) setAddressSheet(from);
-        }}
-        onForwardAsAttachment={onForwardAsAttachment}
-        // Rules go into the own account's filters; a shared account's are not the user's to set.
-        onRules={!ownerAccountId && email && isSieveSupported() ? () => { setMoreMenuOpen(false); setRulesOpen(true); } : undefined}
-        onViewSource={() => {
-          setMoreMenuOpen(false);
-          if (email?.blobId) {
-            navigation.navigate('EmailSource', {
-              emailId: email.id,
-              blobId: email.blobId,
-              subject: email.subject,
-              jmapAccountId: ownerAccountId,
-            });
-          }
-        }}
-        onPrint={printingAllowed && email ? () => { setMoreMenuOpen(false); printMessage(email); } : undefined}
-        onExport={async () => {
-          setMoreMenuOpen(false);
-          if (!email?.blobId) return;
-          try {
-            await shareEmailEml(email.blobId, email, undefined, ownerAccountId);
-          } catch (e) {
-            Alert.alert(t('email_viewer.export_failed', 'Export failed'), e instanceof Error ? e.message : String(e));
-            return;
-          }
-          // Post-export action (webmail `postExportAction`): file the message
-          // away once the export is out.
-          if (postExportAction === 'archive') onArchive();
-          else if (postExportAction === 'trash') onDelete();
-        }}
-      />
+      <MountWhenOpened open={moreMenuOpen}>
+        <MoreMenuSheet
+          visible={moreMenuOpen}
+          onClose={() => setMoreMenuOpen(false)}
+          unread={unread}
+          canArchive={canArchive}
+          canMarkUnread={true}
+          canMove={!!sourceMailbox}
+          showSpam={canToggleSpam}
+          isInJunk={isInJunk}
+          onReportPhishing={canReportPhishing ? onReportPhishing : undefined}
+          onRestore={restoreTo ? () => onMoveToMailbox(restoreTo) : undefined}
+          canViewSource={!!email?.blobId}
+          canExport={!!email?.blobId}
+          canTag
+          renderDark={activeRenderDark}
+          plainView={activeHasHtml ? activePlainView : null}
+          onTogglePlainView={() => {
+            setMoreMenuOpen(false);
+            if (!email) return;
+            setPlainOverrides((prev) => ({ ...prev, [email.id]: !activePlainView }));
+          }}
+          hasSender={!!email?.from?.[0]?.email}
+          onArchive={() => { setMoreMenuOpen(false); onArchive(); }}
+          onToggleUnread={() => { setMoreMenuOpen(false); onToggleUnread(); }}
+          onMove={() => { setMoveTargetMode('message'); setMoreMenuOpen(false); setMoveMenuOpen(true); }}
+          onMoveConversation={hasConversation && !!sourceMailbox ? () => { setMoveTargetMode('conversation'); setMoreMenuOpen(false); setMoveMenuOpen(true); } : undefined}
+          onDeleteConversation={hasConversation && !!sourceMailbox ? onDeleteConversation : undefined}
+          onTag={() => { setMoreMenuOpen(false); setTagMenuOpen(true); }}
+          onToggleSpam={onToggleSpam}
+          onToggleTheme={() => {
+            setMoreMenuOpen(false);
+            if (!email) return;
+            setThemeOverrides((prev) => ({ ...prev, [email.id]: activeRenderDark ? 'light' : 'dark' }));
+          }}
+          onSenderActions={() => {
+            setMoreMenuOpen(false);
+            const from = email?.from?.[0];
+            if (from) setAddressSheet(from);
+          }}
+          onForwardAsAttachment={onForwardAsAttachment}
+          // Rules go into the own account's filters; a shared account's are not the user's to set.
+          onRules={!ownerAccountId && email && isSieveSupported() ? () => { setMoreMenuOpen(false); setRulesOpen(true); } : undefined}
+          onViewSource={() => {
+            setMoreMenuOpen(false);
+            if (email?.blobId) {
+              navigation.navigate('EmailSource', {
+                emailId: email.id,
+                blobId: email.blobId,
+                subject: email.subject,
+                jmapAccountId: ownerAccountId,
+              });
+            }
+          }}
+          onPrint={printingAllowed && email ? () => { setMoreMenuOpen(false); printMessage(email); } : undefined}
+          onExport={async () => {
+            setMoreMenuOpen(false);
+            if (!email?.blobId) return;
+            try {
+              await shareEmailEml(email.blobId, email, undefined, ownerAccountId);
+            } catch (e) {
+              Alert.alert(t('email_viewer.export_failed', 'Export failed'), e instanceof Error ? e.message : String(e));
+              return;
+            }
+            // Post-export action (webmail `postExportAction`): file the message
+            // away once the export is out.
+            if (postExportAction === 'archive') onArchive();
+            else if (postExportAction === 'trash') onDelete();
+          }}
+        />
+      </MountWhenOpened>
 
-      <MoveSheet
-        visible={moveMenuOpen}
-        onClose={() => { setMoveMenuOpen(false); setMoveTargetMode('message'); }}
-        mailboxes={scopedMailboxes}
-        currentMailboxId={moveTargetMode === 'conversation' ? null : (sourceMailbox?.id ?? null)}
-        onPick={onMoveToMailbox}
-      />
+      <MountWhenOpened open={moveMenuOpen}>
+        <MoveSheet
+          visible={moveMenuOpen}
+          onClose={() => { setMoveMenuOpen(false); setMoveTargetMode('message'); }}
+          mailboxes={scopedMailboxes}
+          currentMailboxId={moveTargetMode === 'conversation' ? null : (sourceMailbox?.id ?? null)}
+          onPick={onMoveToMailbox}
+        />
+      </MountWhenOpened>
 
-      <TagMenuSheet
-        visible={tagMenuOpen}
-        onClose={() => setTagMenuOpen(false)}
-        keywords={keywordDefs}
-        activeKeywords={email?.keywords ?? {}}
-        onToggle={onToggleKeyword}
-        allowNewTag={!ownerAccountId}
-      />
+      <MountWhenOpened open={tagMenuOpen}>
+        <TagMenuSheet
+          visible={tagMenuOpen}
+          onClose={() => setTagMenuOpen(false)}
+          keywords={keywordDefs}
+          activeKeywords={email?.keywords ?? {}}
+          onToggle={onToggleKeyword}
+          allowNewTag={!ownerAccountId}
+        />
+      </MountWhenOpened>
 
-      <AddressActionSheet address={addressSheet} onClose={() => setAddressSheet(null)} />
-      <QuickRuleSheet visible={rulesOpen} email={email ?? null} mailboxes={scopedMailboxes} sourceMailboxId={sourceMailbox?.id ?? null} onClose={() => setRulesOpen(false)} />
+      <MountWhenOpened open={!!addressSheet}>
+        <AddressActionSheet address={addressSheet} onClose={() => setAddressSheet(null)} />
+      </MountWhenOpened>
+      <MountWhenOpened open={rulesOpen}>
+        <QuickRuleSheet visible={rulesOpen} email={email ?? null} mailboxes={scopedMailboxes} sourceMailboxId={sourceMailbox?.id ?? null} onClose={() => setRulesOpen(false)} />
+      </MountWhenOpened>
     </SafeAreaView>
   );
 }
@@ -1501,8 +1532,8 @@ interface EmailPaneProps {
   id: string;
   /** The page on screen; its neighbours are only pre-rendered. */
   active: boolean;
-  /** May fetch its conversation and mount its body WebViews (see neighboursReady). */
-  bodyEnabled: boolean;
+  transitionEnded: boolean;
+  showBody: boolean;
   /** The page's body loaded and reported its height. */
   onBodySettled?: () => void;
   threadIdHint?: string;
@@ -1546,7 +1577,7 @@ const NO_IDS: ReadonlySet<string> = new Set();
 // swipe slides ready content into view. A conversation is listed from its
 // members' headers; bodies are only downloaded for the cards that are open.
 function EmailPane({
-  id, active, bodyEnabled, onBodySettled, threadIdHint, email, row, threadIds, memberOf, threadSizeHint,
+  id, active, transitionEnded, showBody, onBodySettled, threadIdHint, email, row, threadIds, memberOf, threadSizeHint,
   threading, jmapAccountId, currentMailboxRole, identities, themeOverrides, plainOverrides, onShowFormatted,
   ensureDetail, ensureDetails,
   ensureThread, scheduleMarkRead, styles, bottomBarHeight, subjectStar, kbObstruction, onToggleStar, onAddressPress,
@@ -1601,11 +1632,11 @@ function EmailPane({
   // The conversation this page has seen loaded from the server for this open.
   const [freshThreadId, setFreshThreadId] = React.useState<string | null>(null);
   React.useEffect(() => {
-    if (!threading || !threadId || !bodyEnabled) return;
+    if (!threading || !threadId) return;
     let gone = false;
     void ensureThread(threadId).then(() => { if (!gone) setFreshThreadId(threadId); });
     return () => { gone = true; };
-  }, [threading, threadId, bodyEnabled, ensureThread]);
+  }, [threading, threadId, ensureThread]);
 
   // Seeded once the message itself is known: before that `threadId` may be
   // a guess (a page handed over by id only carries the opened one's). And
@@ -1626,12 +1657,12 @@ function EmailPane({
 
   // Bodies of the open cards, in one request, and kept while the cards are open.
   React.useEffect(() => {
-    if (!bodyEnabled || !expanded || !threadIds || threadIds.length < 2) return;
+    if (!expanded || !threadIds || threadIds.length < 2) return;
     const open = threadIds.filter((mid) => expanded.has(mid));
     const release = holdDetails(open, jmapAccountId);
     ensureDetails(open);
     return release;
-  }, [bodyEnabled, expanded, threadIds, ensureDetails, jmapAccountId]);
+  }, [expanded, threadIds, ensureDetails, jmapAccountId]);
 
   React.useEffect(() => () => { readTimers.forEach((cancel) => cancel()); readTimers.clear(); }, [readTimers]);
 
@@ -1870,7 +1901,7 @@ function EmailPane({
         {members.map((m) => {
           const open = !asConversation || (expanded?.has(m.id) ?? m.id === id);
           // An open card without its body yet shows its header over placeholder lines.
-          const full = peekDetail(m.id, jmapAccountId);
+          const full = transitionEnded || (showBody && m.id === id) ? peekDetail(m.id, jmapAccountId) : undefined;
           const card = (
             <ThreadMessageCard
               bare={!asConversation}
@@ -1879,7 +1910,7 @@ function EmailPane({
               email={full ?? m}
               expanded={open}
               replyActions={cardReplyActions(m, !!full, scheduledIds)}
-              deferBody={!full || !bodyEnabled || (Platform.OS === 'android' && !active)}
+              deferBody={!full || (Platform.OS === 'android' && !active)}
               onBodySettled={onBodySettled}
               onToggleExpanded={() => toggleCard(m.id)}
               onReply={onReply}

@@ -87,7 +87,7 @@ export function buildBodyDocument(input: BodyDocumentInput): BodyDocument {
   };
 }
 
-const MAX_DOCUMENTS = 10;
+const MAX_DOCUMENTS = 20;
 const documents = new Map<string, { input: BodyDocumentInput; doc: BodyDocument }>();
 
 function sameCidMap(a: Record<string, string>, b: Record<string, string>): boolean {

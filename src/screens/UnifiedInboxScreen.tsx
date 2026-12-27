@@ -19,6 +19,8 @@ import { MailListSubheader, MailPhoneHeader, MailSearchPill } from '../component
 import { HeaderMenuButton, screenHeaderRow } from '../components/ScreenHeader';
 import { ComposeFab, LIST_BOTTOM_CLEARANCE } from '../components/ComposeFab';
 import { SwipeableRow } from '../components/SwipeableRow';
+import { isDraftEmail } from '../lib/draft-context';
+import { useMessagePrefetch } from '../lib/use-message-prefetch';
 import { SwipeLockedFlatList } from '../components/SwipeLockedFlatList';
 import { usePullRefresh } from '../lib/pull-refresh';
 import { refreshWithSession } from '../lib/session-recovery';
@@ -531,6 +533,11 @@ export default function UnifiedInboxScreen({ navigation, role = 'inbox', view, w
 
   const selectionMode = selected.size > 0;
   const rowHoverListProps = useRowHoverList(emails);
+  const prefetchListProps = useMessagePrefetch<UnifiedEmail>((email) => (
+    isDraftEmail(email) || email.sourceAccountId !== activeAccountId
+      ? null
+      : { id: email.id, accountId: email.isShared ? email.jmapAccountId : undefined }
+  ));
   // No quick actions while rows are being picked: a click picks the row. No
   // Archive on a row whose account has no Archive folder.
   const hoverActionsFor = (email: UnifiedEmail): RowHoverAction[] => (selectionMode
@@ -920,6 +927,7 @@ export default function UnifiedInboxScreen({ navigation, role = 'inbox', view, w
           ) : null}
           contentContainerStyle={styles.listContent}
           {...rowHoverListProps}
+          {...prefetchListProps}
         />
       )}
       <ComposeFab onPress={onComposePress} split={layout.isSplit} />
