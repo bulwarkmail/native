@@ -15,7 +15,7 @@ import {
 } from './download-filename';
 import { getClientCertAlias, secureFetch } from './client-cert';
 import { sniffImageMime } from './email-html';
-import { fitToBytes, MAX_LOCAL_NAME_BYTES } from './file-name-rules';
+import { safeAttachmentName } from './file-name-rules';
 import { stripBidiControls } from './bidi';
 import { singleLine } from './single-line';
 import { ANDROID_PACKAGE_MIME, handoffMimeType } from './file-preview';
@@ -58,13 +58,6 @@ function attachmentFileOptions(): EmailFilenameOptions {
 /** The name "Save" gives an attachment of `email`: the user's attachment filename template. */
 export function attachmentSaveName(email: Email, name: string | undefined, type: string | undefined): string {
   return attachmentDownloadFilename(email, { name, type }, attachmentFileOptions());
-}
-
-function safeAttachmentName(name: string | undefined, type: string | undefined): string {
-  const fallbackExt = type?.split('/')[1]?.replace(/[^a-z0-9]/gi, '').slice(0, 8) || 'bin';
-  const cleaned = stripBidiControls(name ?? '').replace(/[\\/:*?"<>|]/g, '_').trim();
-  if (cleaned) return fitToBytes(cleaned, MAX_LOCAL_NAME_BYTES);
-  return `attachment.${fallbackExt}`;
 }
 
 // ─── Temp-file housekeeping ─────────────────────────────────────────────
@@ -513,6 +506,33 @@ export function writePreviewFile(bytes: Uint8Array, name: string | undefined, ty
   const file = new File(dir, safeAttachmentName(name, type));
   file.create();
   file.write(bytes);
+  return file;
+}
+
+/**
+ * {@link cachePreviewFile} for a file that arrives in pieces (a ZIP entry
+ * being unpacked): `fill` hands each to `write`. Nothing stays behind when it
+ * fails.
+ */
+export async function writePreviewPieces(
+  name: string | undefined,
+  type: string | undefined,
+  fill: (write: (chunk: Uint8Array) => void) => Promise<void>,
+): Promise<File> {
+  void sweepStaleExportFiles();
+  const dir = newTempDir();
+  ensureDir(dir);
+  const file = new File(dir, safeAttachmentName(name, type));
+  file.create();
+  const handle = file.open();
+  try {
+    await fill((chunk) => handle.writeBytes(chunk));
+  } catch (err) {
+    handle.close();
+    discardPreviewFile(file);
+    throw err;
+  }
+  handle.close();
   return file;
 }
 

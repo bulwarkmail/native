@@ -1,3 +1,5 @@
+import { stripBidiControls } from './bidi';
+
 /**
  * FileNode naming rules a server publishes in its filenode capability
  * (`forbiddenNameChars`, `forbiddenNodeNames`, `maxSizeFileNodeName`;
@@ -36,6 +38,24 @@ const DEFAULT_MAX_NAME_BYTES = 255;
  * name it already has.
  */
 export const MAX_LOCAL_NAME_BYTES = 240;
+
+/** A sender's file name as shown: without control and directional formatting characters. */
+export function visibleFileName(name: string): string {
+  return stripBidiControls([...name].filter((c) => !isControlChar(c)).join(''));
+}
+
+/**
+ * The name a file from somewhere else gets on the device: one path segment
+ * that names a file, so without separators and control characters, and never
+ * "." or "..". A name with nothing left but dots and spaces becomes
+ * "attachment" with an extension from `type`.
+ */
+export function safeAttachmentName(name: string | undefined, type: string | undefined): string {
+  const cleaned = visibleFileName(name ?? '').replace(/[\\/:*?"<>|]/g, '_').trim();
+  if (/[^.\s]/.test(cleaned)) return fitToBytes(cleaned, MAX_LOCAL_NAME_BYTES);
+  const ext = type?.split('/')[1]?.replace(/[^a-z0-9]/gi, '').slice(0, 8) || 'bin';
+  return `attachment.${ext}`;
+}
 
 export function fileNameRulesFrom(capability: unknown): FileNameRules | null {
   if (!capability || typeof capability !== 'object') return null;

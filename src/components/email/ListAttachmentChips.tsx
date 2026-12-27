@@ -18,6 +18,7 @@ import { ATTACHMENT_ICONS, attachmentIconColor } from './attachment-icons';
 import { getAttachmentDisplayName } from '../../lib/attachment-display';
 import { attachmentSaveName, downloadAttachment } from '../../lib/email-export';
 import { isPhishingMarked } from '../../lib/phishing-links';
+import { visibleFileName } from '../../lib/file-name-rules';
 import { AttachmentPreviewModal } from './AttachmentPreviewModal';
 import { useFilePreview } from './use-file-preview';
 
@@ -98,10 +99,10 @@ export const ListAttachmentChips = React.memo(function ListAttachmentChips({
             onPress={() => onOpen(email, a)}
             style={({ pressed }) => [styles.chip, pressed && styles.chipPressed]}
             accessibilityRole="button"
-            accessibilityLabel={a.name}
+            accessibilityLabel={visibleFileName(a.name ?? '')}
           >
             <Icon size={12} color={attachmentIconColor(kind, c)} />
-            <Text style={[styles.name, dyn.caption]} numberOfLines={1}>{shortAttachmentName(a.name ?? '')}</Text>
+            <Text style={[styles.name, dyn.caption]} numberOfLines={1}>{shortAttachmentName(visibleFileName(a.name ?? ''))}</Text>
           </Pressable>
         );
       })}
