@@ -135,6 +135,14 @@ describe('the mail notifications of one account on iOS', () => {
     expect(body('static func isSignedOut(')).toMatch(/readJSON\([\s\S]*\["credentialsKey"\] as\? String != login/);
     expect(body('static func enrich(')).toContain('body["login"] = credentialsKey');
   });
+
+  // Also the ones that show no message (app lock, the organisation's rule).
+  it('are made silent in quiet hours before anything else is decided', () => {
+    const swift = fs.readFileSync(path.resolve(__dirname, '../../../plugins/ios-push/NotificationService.swift'), 'utf8');
+    const enrich = swift.slice(swift.indexOf('static func enrich('));
+    const beforeFirstReturn = enrich.slice(0, enrich.indexOf('return content'));
+    expect(beforeFirstReturn).toMatch(/isQuietNow\(settings\) \{\s*content\.sound = nil[\s\S]*interruptionLevel = \.passive/);
+  });
 });
 
 describe('the mail notifications of one account on Android', () => {

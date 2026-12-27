@@ -90,6 +90,15 @@ final class NotificationService: UNNotificationServiceExtension {
   }
 
   static func enrich(_ content: UNMutableNotificationContent, push: [String: Any]?, identifier: String) async -> UNMutableNotificationContent {
+    // First of all: quiet hours hold for every notification, also for one
+    // that shows no message.
+    let settings = SharedKeychain.readJSON("bulwark_push_settings") ?? [:]
+    if isQuietNow(settings) {
+      content.sound = nil
+      if #available(iOS 15.0, *) {
+        content.interruptionLevel = .passive
+      }
+    }
     guard let push, let accountId = push["accountId"] as? String, !accountId.isEmpty else {
       pushLog.error("push without an account id")
       return content
@@ -130,19 +139,12 @@ final class NotificationService: UNNotificationServiceExtension {
       return content
     }
     let emailIds = push["emailIds"] as? [String] ?? []
-    let settings = SharedKeychain.readJSON("bulwark_push_settings") ?? [:]
     let strings = settings["strings"] as? [String: String] ?? [:]
     let appLocked = UserDefaults.standard.bool(forKey: "bulwark_app_lock_enabled") || (settings["appLockEnabled"] as? Bool == true)
     if appLocked {
       pushLog.info("app lock active; keeping placeholder for \(accountId, privacy: .public)")
       content.threadIdentifier = accountId
       return content
-    }
-    if isQuietNow(settings) {
-      content.sound = nil
-      if #available(iOS 15.0, *) {
-        content.interruptionLevel = .passive
-      }
     }
     let showCodes = settings["showVerificationCodes"] as? Bool ?? true
 
