@@ -54,7 +54,7 @@ import {
   teardownPushNotifications,
   teardownPushNotificationsForAccount,
 } from '../lib/push-notifications';
-import { clearUnnamedMailNotifications, forgetMailNotifications } from '../lib/mail-notifications';
+import { clearOtherMailNotifications, clearUnnamedMailNotifications, forgetMailNotifications } from '../lib/mail-notifications';
 import { reconcileServerFingerprint } from '../lib/server-change';
 import { readServerFingerprint, sessionFingerprint } from '../lib/server-fingerprint';
 import { deviceSyncSignedIn, releaseDeviceSyncBeforeSignOut } from '../device-sync/app/lifecycle';
@@ -233,8 +233,6 @@ async function forgetOfflineMail(accountId: string): Promise<void> {
 // What was kept for one login alone. `keepUnsent`: see logoutAll.
 async function forgetAccountData(accountId: string, keepUnsent = false): Promise<void> {
   void forgetCachedIdentities(accountId);
-  // Its credentials are gone by now, so no push finds anything new for it.
-  await forgetMailNotifications(accountId);
   if (!keepUnsent) {
     // Drafts its composers kept on the device while signed out of the server.
     void clearRescuedDrafts(accountId);
@@ -250,6 +248,8 @@ async function forgetAccountData(accountId: string, keepUnsent = false): Promise
 // until nobody is signed in. When it was the last account, the device-wide
 // data goes too.
 async function forgetRemovedAccount(accountId: string): Promise<void> {
+  // Its credentials are gone by now, so no push finds anything new for it.
+  await forgetMailNotifications(accountId);
   await forgetAccountData(accountId);
   try {
     const feeds = useCalendarSubscriptionsStore;
@@ -1234,6 +1234,9 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     await teardownPushNotifications().catch(() => undefined);
     for (const id of ids) await revokeStoredRefreshToken(id);
     await jmapClient.clearAllCredentials(ids);
+    // For all of them before anything that takes long, and while they are
+    // still registered.
+    for (const id of ids) await forgetMailNotifications(id);
     jmapClient.reset();
     clearAllFeatureStores();
 
@@ -1451,6 +1454,10 @@ export const useAuthStore = create<AuthState>((set, get) => ({
           const id = generateAccountId(legacy.username, legacy.serverUrl);
           accountStore.setActiveAccount(id);
         }
+      }
+
+      if (useAccountStore.persist.hasHydrated()) {
+        void clearOtherMailNotifications(useAccountStore.getState().accounts);
       }
 
       const target = accountStore.getActiveAccount() ?? accountStore.getDefaultAccount();

@@ -17,6 +17,7 @@ import com.facebook.react.bridge.Promise
 import com.facebook.react.bridge.ReactApplicationContext
 import com.facebook.react.bridge.ReactContextBaseJavaModule
 import com.facebook.react.bridge.ReactMethod
+import com.facebook.react.bridge.ReadableArray
 import com.facebook.react.bridge.ReadableMap
 import com.facebook.react.bridge.WritableMap
 import com.facebook.react.modules.core.DeviceEventManagerModule.RCTDeviceEventEmitter
@@ -180,6 +181,20 @@ class BulwarkFcmModule(reactContext: ReactApplicationContext)
     fun clearMailNotifications(accountId: String, promise: Promise) {
         try {
             clearForAccount(reactApplicationContext, accountId)
+            promise.resolve(null)
+        } catch (err: Exception) {
+            promise.reject("clear_notifications_failed", err)
+        }
+    }
+
+    /** [clearMailNotifications] for every account that is not among [accountIds], the ones on this device. */
+    @ReactMethod
+    fun clearOtherMailNotifications(accountIds: ReadableArray, promise: Promise) {
+        try {
+            val known = accountIds.toArrayList().filterIsInstance<String>().toSet()
+            for (id in AccountNotifications.others(known, shownNotifications(reactApplicationContext))) {
+                clearForAccount(reactApplicationContext, id)
+            }
             promise.resolve(null)
         } catch (err: Exception) {
             promise.reject("clear_notifications_failed", err)
@@ -754,12 +769,14 @@ class BulwarkFcmModule(reactContext: ReactApplicationContext)
         fun clearForAccount(ctx: Context, accountId: String) {
             val manager = ctx.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
             BulwarkNativePushFetcher.clearOnce(accountId) {
-                val shown = manager.activeNotifications.map {
-                    AccountNotifications.Shown(it.tag, it.id, it.notification.group)
-                }
-                for (one in AccountNotifications.of(accountId, shown)) manager.cancel(one.tag, one.id)
+                for (one in AccountNotifications.of(accountId, shownNotifications(ctx))) manager.cancel(one.tag, one.id)
             }
         }
+
+        private fun shownNotifications(ctx: Context): List<AccountNotifications.Shown> =
+            (ctx.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager).activeNotifications.map {
+                AccountNotifications.Shown(it.tag, it.id, it.notification.group)
+            }
 
         /**
          * Cancels notifications of the account (tag and id) and refreshes its

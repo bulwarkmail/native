@@ -18,6 +18,8 @@ import UserNotifications
 final class NotificationService: UNNotificationServiceExtension {
   private var contentHandler: ((UNNotificationContent) -> Void)?
   private var placeholder: UNMutableNotificationContent?
+  /// As the relay sent it, for an account that signed out meanwhile.
+  private var relayed: UNMutableNotificationContent?
   private var work: Task<Void, Never>?
 
   override func didReceive(
@@ -34,6 +36,7 @@ final class NotificationService: UNNotificationServiceExtension {
     // bundle, so the placeholder plays it too.
     content.sound = UNNotificationSound(named: UNNotificationSoundName("involved_notification.wav"))
     placeholder = content
+    relayed = content.mutableCopy() as? UNMutableNotificationContent
     let push = request.content.userInfo["body"] as? [String: Any]
     work = Task { [weak self] in
       let enriched = await NotificationService.enrich(content, push: push, identifier: request.identifier)
@@ -55,10 +58,28 @@ final class NotificationService: UNNotificationServiceExtension {
     finish(placeholder)
   }
 
+  /// Every way to deliver ends here, and here it is checked whether the
+  /// account is still signed in: the lookup and the renewal take time.
   private func finish(_ content: UNNotificationContent?) {
     guard let handler = contentHandler, let content else { return }
     contentHandler = nil
+    if let relayed, NotificationService.isSignedOut(content) {
+      pushLog.info("the account was signed out meanwhile")
+      relayed.sound = content.sound
+      handler(relayed)
+      return
+    }
     handler(content)
+  }
+
+  /// Whether the login enrich named in the notification has no shared entry
+  /// any more. The app removes that when the account is signed out.
+  static func isSignedOut(_ content: UNNotificationContent) -> Bool {
+    guard let body = content.userInfo["body"] as? [String: Any],
+          let login = body["login"] as? String,
+          let accountId = body["accountId"] as? String else { return false }
+    let account = SharedKeychain.readJSON("bulwark_push_account__\(sanitize(accountId))")
+    return account?["credentialsKey"] as? String != login
   }
 
   static func sanitize(_ id: String) -> String {
@@ -93,7 +114,6 @@ final class NotificationService: UNNotificationServiceExtension {
     var body = push
     body["login"] = credentialsKey
     content.userInfo["body"] = body
-    let withoutMessage = content.mutableCopy() as? UNMutableNotificationContent
     // The login's organisation wants notifications that say only that there
     // is new mail (organisation.devices.pushWithoutContent; the app sets the
     // flag from its policy). The relay's placeholder stays, nothing is
@@ -194,12 +214,6 @@ final class NotificationService: UNNotificationServiceExtension {
     var userInfo = content.userInfo
     userInfo["body"] = body
     content.userInfo = userInfo
-    // Signed out while the message was fetched: the relay's text stays.
-    if let withoutMessage,
-       SharedKeychain.readJSON("bulwark_push_account__\(sanitize(accountId))")?["credentialsKey"] as? String != credentialsKey {
-      pushLog.info("account \(accountId, privacy: .public) was signed out meanwhile")
-      return withoutMessage
-    }
     return content
   }
 

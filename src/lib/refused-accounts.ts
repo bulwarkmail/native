@@ -34,6 +34,8 @@ const STORAGE_KEY = 'bulwark.refused-accounts.v1';
 interface RefusedEntry {
   /** When the server refused it. */
   since: number;
+  /** Its data is being deleted; found at a start, the deletion was cut off and goes on. */
+  wiping?: boolean;
   /** Its data was deleted from the device. */
   wiped?: boolean;
 }
@@ -45,8 +47,11 @@ interface RefusedState {
 
 export const useRefusedAccounts = create<RefusedState>(() => ({ byAccount: {}, hydrated: false }));
 
-function persist(): void {
-  void AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(useRefusedAccounts.getState().byAccount)).catch(() => undefined);
+// The accounts whose data this run of the app is deleting now.
+const underWay = new Set<string>();
+
+function persist(): Promise<void> {
+  return AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(useRefusedAccounts.getState().byAccount)).catch(() => undefined);
 }
 
 async function hydrate(): Promise<void> {
@@ -58,7 +63,7 @@ async function hydrate(): Promise<void> {
     if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
       for (const [id, value] of Object.entries(parsed as Record<string, unknown>)) {
         const v = value as Partial<RefusedEntry> | null;
-        if (v && typeof v.since === 'number' && Number.isFinite(v.since)) stored[id] = { since: v.since, ...(v.wiped ? { wiped: true } : {}) };
+        if (v && typeof v.since === 'number' && Number.isFinite(v.since)) stored[id] = { since: v.since, ...(v.wiping ? { wiping: true } : {}), ...(v.wiped ? { wiped: true } : {}) };
       }
     }
   } catch {
@@ -70,10 +75,12 @@ async function hydrate(): Promise<void> {
 /**
  * Delete what the device keeps of an account, its unsent mail included:
  * its mail lists and bodies, the offline copies, the outbox, the drafts
- * kept on the device, the identities and its notifications. Shared stores (contacts,
- * calendar, the message viewer) go too when it is the account on screen.
+ * kept on the device, the identities and its notifications. Shared stores
+ * (contacts, calendar, the message viewer) go too when it is the account on
+ * screen. Stops once the account is no longer `refused`: it was signed in to
+ * again meanwhile.
  */
-export async function dropAccountData(accountId: string): Promise<void> {
+async function dropAccountData(accountId: string, refused: () => boolean): Promise<void> {
   const steps: Array<() => unknown> = [
     () => clearMailNotifications(accountId),
     () => useEmailStore.getState().removeAccount(accountId),
@@ -91,6 +98,7 @@ export async function dropAccountData(accountId: string): Promise<void> {
     );
   }
   for (const step of steps) {
+    if (!refused()) break;
     try {
       await step();
     } catch (err) {
@@ -127,25 +135,39 @@ export async function sweepRefusedAccounts(now: number = Date.now()): Promise<vo
       byAccount[account.id] = entry;
       changed = true;
     }
-    if (entry.wiped) continue;
+    if (entry.wiped || underWay.has(account.id)) continue;
     const expired = now - entry.since >= REFUSED_KEEP_MS;
     const orgWipe = hasFullPolicy(account.id) && devicesForAccount(account.id).wipeOnForcedSignOut;
-    if (expired || orgWipe) {
-      byAccount[account.id] = { ...entry, wiped: true };
+    if (entry.wiping || expired || orgWipe) {
+      byAccount[account.id] = { ...entry, wiping: true };
       changed = true;
+      underWay.add(account.id);
       toWipe.push(account.id);
     }
   }
   if (changed) {
     useRefusedAccounts.setState({ byAccount });
-    persist();
+    await persist();
   }
-  for (const id of toWipe) await dropAccountData(id);
+  for (const id of toWipe) {
+    // Signing in again takes the entry away (above).
+    const refused = () => !!useRefusedAccounts.getState().byAccount[id]?.wiping
+      && useAccountStore.getState().accounts.some((a) => a.id === id && a.needsSignIn);
+    try {
+      await dropAccountData(id, refused);
+      if (!refused()) continue;
+      const now = useRefusedAccounts.getState().byAccount;
+      useRefusedAccounts.setState({ byAccount: { ...now, [id]: { since: now[id].since, wiped: true } } });
+      await persist();
+    } finally {
+      underWay.delete(id);
+    }
+  }
 }
 
 /** When a refused account's data goes, or null when it isn't refused (or is gone already). */
 export function refusedDataGoesAt(entry: RefusedEntry | undefined): number | null {
-  if (!entry || entry.wiped) return null;
+  if (!entry || entry.wiping || entry.wiped) return null;
   return entry.since + REFUSED_KEEP_MS;
 }
 

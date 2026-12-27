@@ -128,6 +128,32 @@ export async function forgetMailNotifications(accountId: string): Promise<void> 
   await bestEffort(() => forgetNotifiedIds(accountId));
 }
 
+/**
+ * At start: take the mail notifications away of accounts that are not among
+ * `accounts`, the ones on this device. A sign-out may have been cut off
+ * between removing the account and its notifications.
+ */
+export async function clearOtherMailNotifications(accounts: ReadonlyArray<{ id: string; username: string }>): Promise<void> {
+  await bestEffort(async () => {
+    if (Platform.OS === 'android') {
+      const native = (NativeModules as Record<string, unknown>).BulwarkFcm as {
+        clearOtherMailNotifications?: (ids: string[]) => Promise<void>;
+      } | undefined;
+      await native?.clearOtherMailNotifications?.(accounts.map((a) => a.id));
+      return;
+    }
+    if (Platform.OS !== 'ios') return;
+    const logins = new Set(await Promise.all(accounts.map((a) => storedCredentialsKey(a.id))));
+    await removeIosNotifications((data) => {
+      const mail = mailDataOf(data);
+      if (!mail) return false;
+      if (typeof mail.login === 'string' && mail.login) return !logins.has(mail.login);
+      const label = typeof mail.accountLabel === 'string' ? mail.accountLabel : '';
+      return !accounts.some((a) => !label || accountMatchesPushLabel(a.id, label, a.username));
+    });
+  });
+}
+
 /** Once no account is left: take the mail notifications away that name none. */
 export async function clearUnnamedMailNotifications(): Promise<void> {
   clears.set(UNNAMED_MAIL, mailNotificationMark(UNNAMED_MAIL) + 1);

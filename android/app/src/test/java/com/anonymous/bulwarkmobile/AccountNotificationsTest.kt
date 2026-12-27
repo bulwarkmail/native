@@ -25,4 +25,18 @@ class AccountNotificationsTest {
         )
         assertEquals(listOf(mail, notice, summary), AccountNotifications.of(here, shown))
     }
+
+    @Test
+    fun `accounts that are no longer on the device are found`() {
+        val shown = listOf(
+            Shown("mail:m1", 1, "bulwark-mail:$here"),
+            Shown("mail:m1", 1, "bulwark-mail:$there"),
+            Shown("bulwark-mail:$there", 2, "bulwark-mail:$there"),
+            Shown("mail-plain:c:m1", 3, "bulwark-mail:plain"),
+            Shown("reminder", 4, "calendar"),
+            Shown(null, 5, null),
+        )
+        assertEquals(setOf(there), AccountNotifications.others(setOf(here), shown))
+        assertEquals(setOf(here, there, "plain"), AccountNotifications.others(emptySet(), shown))
+    }
 }

@@ -13,7 +13,9 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { NativeModules, Platform } from 'react-native';
 import * as Notifications from 'expo-notifications';
 import { credentialsKey } from '../../api/jmap-client';
-import { clearMailNotifications, clearUnnamedMailNotifications, forgetMailNotifications } from '../mail-notifications';
+import {
+  clearMailNotifications, clearOtherMailNotifications, clearUnnamedMailNotifications, forgetMailNotifications,
+} from '../mail-notifications';
 import { notifiedIdsKey } from '../push-notifications';
 
 // Two servers, each with a login "alice" and the same JMAP account id.
@@ -79,13 +81,39 @@ describe('the mail notifications of one account on iOS', () => {
     expect(dismissed()).toEqual(['someAlice']);
   });
 
-  it('name their login, and stay without the message when it signed out during the lookup', () => {
-    const swift = fs.readFileSync(path.resolve(__dirname, '../../../plugins/ios-push/NotificationService.swift'), 'utf8');
-    const enrich = swift.slice(swift.indexOf('static func enrich('), swift.indexOf('static func isQuietNow('));
-    const named = enrich.indexOf('body["login"] = credentialsKey');
-    expect(named).toBeGreaterThan(0);
-    expect(named).toBeLessThan(enrich.indexOf('account["withoutContent"]'));
-    expect(enrich.lastIndexOf('return withoutMessage')).toBeGreaterThan(enrich.indexOf('Jmap.fetch('));
+  it('go at a start when their account is not on the device any more', async () => {
+    given({
+      here: push({ login: credentialsKey(HERE) }),
+      gone: push({ login: credentialsKey(THERE) }),
+      bob: push({ accountId: 'x', accountLabel: 'bob' }),
+      carol: push({ accountLabel: 'carol' }),
+      unnamed: push({ accountLabel: undefined }),
+      reminder: { tag: 'bulwark-calendar' },
+    });
+    await clearOtherMailNotifications([{ id: HERE, username: 'alice' }, { id: BOB, username: 'bob' }]);
+    expect(dismissed()).toEqual(['gone', 'carol']);
+  });
+
+  // The extension can't run here; this reads its source. It delivers in one
+  // place, right after the check, so nothing that takes time comes between.
+  it('are delivered with the message only after a check that the account is still signed in', () => {
+    const swift = fs.readFileSync(path.resolve(__dirname, '../../../plugins/ios-push/NotificationService.swift'), 'utf8')
+      .replace(/\/\/.*$/gm, '');
+    const body = (from: string) => {
+      const start = swift.indexOf(from);
+      expect(start, from).toBeGreaterThan(0);
+      return swift.slice(start, swift.indexOf('\n  }', start));
+    };
+    const finish = body('private func finish(');
+    expect(finish).toMatch(/if let relayed, NotificationService\.isSignedOut\(content\) \{[^}]*handler\(relayed\)\s*return\s*\}\s*handler\(content\)\s*$/);
+    expect(finish).not.toContain('await');
+    // The timeout and the end of the renewal both go through it.
+    expect(body('override func serviceExtensionTimeWillExpire(')).toContain('finish(placeholder)');
+    expect(body('override func didReceive(')).toMatch(/renewIfDue[\s\S]*finish\(enriched\)/);
+    // Elsewhere only the request that could not be copied is delivered, as it came.
+    expect(swift.replace(finish, '').match(/[hH]andler\((?!UNNotif)[^)]*\)/g)).toEqual(['Handler(request.content)']);
+    expect(body('static func isSignedOut(')).toMatch(/readJSON\([\s\S]*\["credentialsKey"\] as\? String != login/);
+    expect(body('static func enrich(')).toContain('body["login"] = credentialsKey');
   });
 });
 
