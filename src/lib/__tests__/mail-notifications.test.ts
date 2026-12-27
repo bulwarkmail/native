@@ -123,7 +123,9 @@ describe('the mail notifications of one account on iOS', () => {
       return swift.slice(start, swift.indexOf('\n  }', start));
     };
     const finish = body('private func finish(');
-    expect(finish).toMatch(/if let relayed, NotificationService\.isSignedOut\(content\) \{[^}]*handler\(relayed\)\s*return\s*\}\s*handler\(content\)\s*$/);
+    expect(finish).toMatch(/if let relayed, NotificationService\.isSignedOut\(content\) \{[\s\S]*handler\(relayed\)\s*return\s*\}\s*handler\(content\)\s*$/);
+    // Silent in quiet hours, as the one it replaces.
+    expect(finish).toMatch(/relayed\.sound = content\.sound[\s\S]*relayed\.interruptionLevel = content\.interruptionLevel/);
     expect(finish).not.toContain('await');
     // The timeout and the end of the renewal both go through it.
     expect(body('override func serviceExtensionTimeWillExpire(')).toContain('finish(placeholder)');

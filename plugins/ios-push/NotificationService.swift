@@ -66,6 +66,9 @@ final class NotificationService: UNNotificationServiceExtension {
     if let relayed, NotificationService.isSignedOut(content) {
       pushLog.info("the account was signed out meanwhile")
       relayed.sound = content.sound
+      if #available(iOS 15.0, *) {
+        relayed.interruptionLevel = content.interruptionLevel
+      }
       handler(relayed)
       return
     }
