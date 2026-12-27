@@ -237,6 +237,7 @@ class FakeStyle {
   getPropertyValue(name: string) { return this.props.get(name)?.value ?? ''; }
   getPropertyPriority(name: string) { return this.props.get(name)?.priority ?? ''; }
   removeProperty(name: string) { this.props.delete(name); }
+  get cssText() { return [...this.props].map(([name, { value }]) => `${name}: ${value};`).join(' '); }
 }
 
 class FakeElement {
@@ -252,6 +253,8 @@ class FakeElement {
   isConnected = true;
   ownerDocument: unknown = null;
   constructor(public tagName: string, public css: Css = {}, public id = '') {}
+
+  getAttribute(name: string): string | null { return name === 'style' ? this.style.cssText : null; }
 
   contains(other: FakeElement | null): boolean {
     for (let n = other; n; n = n.parentElement) if (n === this) return true;
