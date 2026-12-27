@@ -16,6 +16,7 @@ class BulwarkFcmPackage : ReactPackage {
             add(BulwarkDeviceSyncModule(reactContext))
             add(BulwarkWidgetsModule(reactContext))
             add(BulwarkPdfModule(reactContext))
+            add(BulwarkFilesModule(reactContext))
             add(BulwarkBuildModule(reactContext))
             add(BulwarkPointerModule(reactContext))
             add(BulwarkWebViewModule(reactContext))

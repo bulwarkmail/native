@@ -14,7 +14,7 @@ import { markdownToHtml } from '../../lib/markdown-html';
 import { imageViewerHtml, mediaViewerHtml, pdfViewerHtml, type ViewerColors } from '../../lib/preview-viewer-html';
 import { closePdfPages, openPdfPages, PdfOpenError } from '../../lib/pdf-pages';
 import { openZip, ZipEncryptedError } from '../../lib/zip-preview';
-import { ZipEntryTooLargeError } from '../../lib/zip-entry';
+import { ZipEntryDamagedError, ZipEntryTooLargeError } from '../../lib/zip-entry';
 import { useLocaleStore } from '../../stores/locale-store';
 import { useColors, useResolvedTheme } from '../../theme/colors';
 import type { PreviewItem } from './AttachmentPreviewModal';
@@ -223,11 +223,14 @@ export function useFilePreview(opts: {
     onCloseRef.current?.();
   }, [reset]);
 
-  /** `e` with a text for the user where it is a file too large to unpack. */
-  const readable = React.useCallback(
-    (e: unknown) => (e instanceof ZipEntryTooLargeError ? new Error(t('composeRecentLimit.too_large', 'Too large')) : e),
-    [t],
-  );
+  /** `e` with a text for the user where it is a file that can't be unpacked. */
+  const readable = React.useCallback((e: unknown) => {
+    if (e instanceof ZipEntryTooLargeError) return new Error(t('composeRecentLimit.too_large', 'Too large'));
+    if (e instanceof ZipEntryDamagedError) {
+      return new Error(t('email_viewer.preview.archive_unreadable', "This archive can't be opened here."));
+    }
+    return e;
+  }, [t]);
 
   /**
    * Show `src` in the preview, or hand it to another app when the preview
@@ -286,7 +289,8 @@ export function useFilePreview(opts: {
           return;
         }
         close();
-        Alert.alert(t('files.preview_error', 'Failed to load preview'), e instanceof Error ? e.message : String(e));
+        const shown = readable(e);
+        Alert.alert(t('files.preview_error', 'Failed to load preview'), shown instanceof Error ? shown.message : String(shown));
       } finally {
         if (current()) setLoading(false);
       }

@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import JSZip from 'jszip';
 import { openZip, isZipArchive, ZipEncryptedError, MAX_ZIP_ENTRIES } from '../zip-preview';
-import { ZipEntryTooLargeError } from '../zip-entry';
+import { ZipEntryDamagedError, ZipEntryTooLargeError } from '../zip-entry';
 
 async function makeZip(files: Record<string, string>): Promise<Uint8Array> {
   const zip = new JSZip();
@@ -67,6 +67,11 @@ describe('openZip', () => {
     await expect(archive.unpack('a.txt', limit, (chunk) => { unpacked += chunk.byteLength; }))
       .rejects.toBeInstanceOf(ZipEntryTooLargeError);
     expect(unpacked).toBeLessThanOrEqual(limit);
+  });
+
+  it('takes an entry within the limit for damaged when its size is not the stated one', async () => {
+    const archive = await openZip(stateSize(await makeZip({ 'a.txt': 'a'.repeat(100) }), 10));
+    await expect(archive.unpack('a.txt', 1000, () => undefined)).rejects.toBeInstanceOf(ZipEntryDamagedError);
   });
 
   it('shows names without control characters and still finds the file', async () => {

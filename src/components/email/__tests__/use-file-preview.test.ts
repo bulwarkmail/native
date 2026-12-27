@@ -48,6 +48,7 @@ vi.mock('../use-body-override', () => ({ emlPreviewFromBytes: async () => ({}) }
 import { Alert } from 'react-native';
 import JSZip from 'jszip';
 import { FILE_PREVIEW_MAX_BYTES } from '../../../lib/file-preview';
+import { ZipEntryDamagedError } from '../../../lib/zip-entry';
 import { openZip } from '../../../lib/zip-preview';
 import { renderHook, unmountAllHooks } from '../structured-mail/__tests__/render-native';
 import { UNPACK_MAX_BYTES, useFilePreview, type PreviewSource } from '../use-file-preview';
@@ -126,6 +127,40 @@ describe('a file inside an archive', () => {
     await expect(hook.current.open(entry('b.docx', 2000, UNPACK_MAX_BYTES + 1, asked))).rejects.toThrow('Too large');
     expect(asked).toEqual([UNPACK_MAX_BYTES]);
     expect(handed).toHaveLength(1);
+  });
+
+  it('stops being unpacked when the preview is closed', async () => {
+    // As in React Native, where setImmediate goes before any timer or touch.
+    vi.stubGlobal('setImmediate', (fn: (...args: unknown[]) => void, ...args: unknown[]) => queueMicrotask(() => fn(...args)));
+    try {
+      const total = 40 * 1024 * 1024;
+      let written = 0;
+      let settled = false;
+      const source = entry('a.txt', total, total, []) as Extract<PreviewSource, { from: 'archive' }>;
+      const hook = renderHook(() => useFilePreview());
+      await hook.current.open({
+        ...source,
+        unpack: (maxBytes, write) => source.unpack(maxBytes, (chunk) => {
+          if (written === 0) setTimeout(() => hook.current.modalProps.onClose(), 0);
+          write(chunk);
+          written += chunk.length;
+        }).finally(() => { settled = true; }),
+      });
+      hook.current.modalProps.onOpenExternal();
+      await vi.waitFor(() => expect(settled).toBe(true), { timeout: 5000 });
+      expect(written).toBeLessThan(total / 2);
+      await vi.waitFor(() => expect(files.size).toBe(0));
+      expect(handed).toEqual([]);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('that is not what the archive says of it is called unreadable', async () => {
+    const hook = renderHook(() => useFilePreview());
+    const damaged = entry('a.docx', 10, 10, []);
+    const unpack = async () => { throw new ZipEntryDamagedError('uncompressed data size mismatch'); };
+    await expect(hook.current.open({ ...damaged, unpack } as PreviewSource)).rejects.toThrow("This archive can't be opened here.");
   });
 
   it('named ".." is written under a name of its own', async () => {
