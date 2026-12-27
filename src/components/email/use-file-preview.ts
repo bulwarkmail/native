@@ -88,15 +88,27 @@ async function materialize(
   }
 }
 
-/** Hand a file the app doesn't show to the app that owns its type ("Open with"). */
-async function handOff(source: PreviewSource): Promise<void> {
+/**
+ * Hand a file the app doesn't show to the app that owns its type ("Open
+ * with"). One in an archive only while it is `wanted`: unpacking takes time.
+ */
+async function handOff(source: PreviewSource, wanted: () => boolean): Promise<void> {
   switch (source.from) {
     case 'blob':
       return shareAttachment(source.blobId, source.name, source.type, source.email, source.accountId);
     case 'bytes':
       return shareBytes(source.bytes, source.name, source.type);
-    case 'archive':
-      return shareLocalFile(await materialize(source), source.type, source.name);
+    case 'archive': {
+      let file: File;
+      try {
+        file = await materialize(source, UNPACK_MAX_BYTES, wanted);
+      } catch (e) {
+        if (!wanted()) return;
+        throw e;
+      }
+      if (!wanted()) return discardPreviewFile(file);
+      return shareLocalFile(file, source.type, source.name);
+    }
     case 'local':
       // A copy, so the cleanup after the hand-off never removes the original.
       return shareLocalFile(copyPreviewFile(source.uri, source.name, source.type), source.type, source.name);
@@ -243,7 +255,10 @@ export function useFilePreview(opts: {
       kind: 'none', name: src.name, mimeType: src.type, notice: t('files.preview_too_large', 'This file is too large to preview.'),
     };
     if (kind === 'none') {
-      if (!tooLargeInArchive(src)) return handOff(src).catch((e) => { throw readable(e); });
+      if (!tooLargeInArchive(src)) {
+        const mine = seq.current;
+        return handOff(src, () => mine === seq.current).catch((e) => { throw readable(e); });
+      }
       end();
       source.current = src;
       setTitle(src.name);
@@ -359,4 +374,15 @@ export function useFilePreview(opts: {
   }), [item, loading, title, close, act, t]);
 
   return { open, close, reset, modalProps };
+}
+
+/**
+ * The preview for the files inside `item`, the file another preview shows. It
+ * ends with that one: a file still being unpacked goes nowhere any more.
+ */
+export function useNestedFilePreview(item: PreviewItem | null) {
+  const nested = useFilePreview();
+  const { reset } = nested;
+  React.useEffect(() => reset, [item, reset]);
+  return nested;
 }

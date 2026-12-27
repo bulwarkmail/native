@@ -22,7 +22,7 @@ import { getAttachmentDisplayName } from '../../lib/attachment-display';
 import { formatFullDateTime } from '../../lib/email-date';
 import { subjectLine } from '../../lib/single-line';
 import type { EmlPreview } from './use-body-override';
-import { useFilePreview } from './use-file-preview';
+import { useNestedFilePreview } from './use-file-preview';
 import { ArchiveSummary, PreviewPartList, type PreviewPart } from './PreviewPartList';
 import { SafeAreaModal } from '../SafeAreaModal';
 import { MODAL_ORIENTATIONS } from '../../lib/modal-orientations';
@@ -181,7 +181,7 @@ export function AttachmentPreviewModal({
   const timeFormat = useSettingsStore((s) => s.timeFormat);
   const { width } = useWindowDimensions();
   // Files inside this one (archive entries, an .eml's attachments).
-  const nested = useFilePreview();
+  const nested = useNestedFilePreview(item);
   const { open: openNested } = nested;
   const openPart = React.useCallback(async (part: PreviewPart) => {
     try {

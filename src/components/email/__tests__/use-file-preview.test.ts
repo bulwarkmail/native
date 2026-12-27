@@ -51,7 +51,7 @@ import { FILE_PREVIEW_MAX_BYTES } from '../../../lib/file-preview';
 import { ZipEntryDamagedError } from '../../../lib/zip-entry';
 import { openZip } from '../../../lib/zip-preview';
 import { renderHook, unmountAllHooks } from '../structured-mail/__tests__/render-native';
-import { UNPACK_MAX_BYTES, useFilePreview, type PreviewSource } from '../use-file-preview';
+import { UNPACK_MAX_BYTES, useFilePreview, useNestedFilePreview, type PreviewSource } from '../use-file-preview';
 
 const TOO_LARGE = 'This file is too large to preview.';
 const LIMIT = FILE_PREVIEW_MAX_BYTES.text;
@@ -154,6 +154,33 @@ describe('a file inside an archive', () => {
     } finally {
       vi.unstubAllGlobals();
     }
+  });
+
+  it('without a preview goes nowhere when the archive is closed while it is unpacked', async () => {
+    const hook = renderHook(() => {
+      const outer = useFilePreview();
+      return { outer, nested: useNestedFilePreview(outer.modalProps.item) };
+    });
+    const zip = await new JSZip().file('f', 'x').generateAsync({ type: 'uint8array' });
+    const openArchive = async () => {
+      void hook.current.outer.open({ from: 'bytes', name: 'a.zip', type: 'application/zip', bytes: zip });
+      await vi.waitFor(() => expect(hook.current.outer.modalProps.item).not.toBeNull());
+    };
+    const source = entry('a.docx', 100, 100, []) as Extract<PreviewSource, { from: 'archive' }>;
+
+    await openArchive();
+    await hook.current.nested.open({
+      ...source,
+      unpack: (maxBytes, write) => {
+        hook.current.outer.modalProps.onClose();
+        return source.unpack(maxBytes, write);
+      },
+    });
+    expect(handed).toEqual([]);
+
+    await openArchive();
+    await hook.current.nested.open(source);
+    expect(handed).toEqual(['a.docx']);
   });
 
   it('that is not what the archive says of it is called unreadable', async () => {
