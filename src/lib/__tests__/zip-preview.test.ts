@@ -1,11 +1,24 @@
 import { describe, it, expect } from 'vitest';
 import JSZip from 'jszip';
 import { openZip, isZipArchive, ZipEncryptedError, MAX_ZIP_ENTRIES } from '../zip-preview';
+import { ZipEntryDamagedError, ZipEntryTooLargeError } from '../zip-entry';
 
 async function makeZip(files: Record<string, string>): Promise<Uint8Array> {
   const zip = new JSZip();
   for (const [path, text] of Object.entries(files)) zip.file(path, text);
   return zip.generateAsync({ type: 'uint8array', compression: 'DEFLATE' });
+}
+
+/** The archive with every entry's unpacked size stated as `size`. */
+function stateSize(bytes: Uint8Array, size: number): Uint8Array {
+  const out = bytes.slice();
+  const view = new DataView(out.buffer);
+  for (let i = 0; i + 4 <= out.length; i++) {
+    const sig = view.getUint32(i, true);
+    if (sig === 0x04034b50) view.setUint32(i + 22, size, true);
+    if (sig === 0x02014b50) view.setUint32(i + 24, size, true);
+  }
+  return out;
 }
 
 // Set the "encrypted" bit in every local and central header, as a
@@ -37,10 +50,36 @@ describe('openZip', () => {
     expect(archive.truncated).toBe(false);
   });
 
-  it('reads an entry from the loaded archive', async () => {
+  it('unpacks an entry of the loaded archive, up to the limit itself', async () => {
     const archive = await openZip(await makeZip({ 'docs/notes.txt': 'Grüße' }));
-    expect(new TextDecoder().decode(await archive.read('docs/notes.txt'))).toBe('Grüße');
-    await expect(archive.read('missing.txt')).rejects.toThrow(/not in the archive/);
+    const chunks: Uint8Array[] = [];
+    await archive.unpack('docs/notes.txt', 7, (chunk) => { chunks.push(chunk); });
+    expect(Buffer.concat(chunks).toString('utf8')).toBe('Grüße');
+    await expect(archive.unpack('missing.txt', 7, () => undefined)).rejects.toThrow(/not in the archive/);
+  });
+
+  it.each([['its true size', null], ['a size of 10 bytes', 10]])('stops unpacking at the limit when the archive states %s', async (_what, stated) => {
+    const limit = 256 * 1024;
+    const zip = await makeZip({ 'a.txt': 'a'.repeat(4 * 1024 * 1024) });
+    const archive = await openZip(stated === null ? zip : stateSize(zip, stated));
+    expect(archive.entries[0].size).toBe(stated ?? 4 * 1024 * 1024);
+    let unpacked = 0;
+    await expect(archive.unpack('a.txt', limit, (chunk) => { unpacked += chunk.byteLength; }))
+      .rejects.toBeInstanceOf(ZipEntryTooLargeError);
+    expect(unpacked).toBeLessThanOrEqual(limit);
+  });
+
+  it('takes an entry within the limit for damaged when its size is not the stated one', async () => {
+    const archive = await openZip(stateSize(await makeZip({ 'a.txt': 'a'.repeat(100) }), 10));
+    await expect(archive.unpack('a.txt', 1000, () => undefined)).rejects.toBeInstanceOf(ZipEntryDamagedError);
+  });
+
+  it('shows names without control characters and still finds the file', async () => {
+    const archive = await openZip(await makeZip({ 'do\u0007cs/no\u0000te\u202e.txt': 'x' }));
+    expect(archive.entries[0]).toMatchObject({ name: 'note.txt', folder: 'docs' });
+    let text = '';
+    await archive.unpack(archive.entries[0].path, 10, (chunk) => { text += Buffer.from(chunk).toString(); });
+    expect(text).toBe('x');
   });
 
   it('stops listing at the cap', async () => {

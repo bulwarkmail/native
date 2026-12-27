@@ -18,6 +18,8 @@ import UserNotifications
 final class NotificationService: UNNotificationServiceExtension {
   private var contentHandler: ((UNNotificationContent) -> Void)?
   private var placeholder: UNMutableNotificationContent?
+  /// As the relay sent it, for an account that signed out meanwhile.
+  private var relayed: UNMutableNotificationContent?
   private var work: Task<Void, Never>?
 
   override func didReceive(
@@ -34,6 +36,7 @@ final class NotificationService: UNNotificationServiceExtension {
     // bundle, so the placeholder plays it too.
     content.sound = UNNotificationSound(named: UNNotificationSoundName("involved_notification.wav"))
     placeholder = content
+    relayed = content.mutableCopy() as? UNMutableNotificationContent
     let push = request.content.userInfo["body"] as? [String: Any]
     work = Task { [weak self] in
       let enriched = await NotificationService.enrich(content, push: push, identifier: request.identifier)
@@ -55,10 +58,31 @@ final class NotificationService: UNNotificationServiceExtension {
     finish(placeholder)
   }
 
+  /// Every way to deliver ends here, and here it is checked whether the
+  /// account is still signed in: the lookup and the renewal take time.
   private func finish(_ content: UNNotificationContent?) {
     guard let handler = contentHandler, let content else { return }
     contentHandler = nil
+    if let relayed, NotificationService.isSignedOut(content) {
+      pushLog.info("the account was signed out meanwhile")
+      relayed.sound = content.sound
+      if #available(iOS 15.0, *) {
+        relayed.interruptionLevel = content.interruptionLevel
+      }
+      handler(relayed)
+      return
+    }
     handler(content)
+  }
+
+  /// Whether the login enrich named in the notification has no shared entry
+  /// any more. The app removes that when the account is signed out.
+  static func isSignedOut(_ content: UNNotificationContent) -> Bool {
+    guard let body = content.userInfo["body"] as? [String: Any],
+          let login = body["login"] as? String,
+          let accountId = body["accountId"] as? String else { return false }
+    let account = SharedKeychain.readJSON("bulwark_push_account__\(sanitize(accountId))")
+    return account?["credentialsKey"] as? String != login
   }
 
   static func sanitize(_ id: String) -> String {
@@ -85,6 +109,14 @@ final class NotificationService: UNNotificationServiceExtension {
       pushLog.error("push label does not fit the shared account for \(accountId, privacy: .public)")
       return content
     }
+    // Names the login the notification is of, which the JMAP account id
+    // doesn't when two servers use the same one: the app takes the
+    // notifications of a login that is signed out away by it
+    // (src/lib/mail-notifications.ts). It also reads userInfo.body when the
+    // notification is tapped.
+    var body = push
+    body["login"] = credentialsKey
+    content.userInfo["body"] = body
     // The login's organisation wants notifications that say only that there
     // is new mail (organisation.devices.pushWithoutContent; the app sets the
     // flag from its policy). The relay's placeholder stays, nothing is
@@ -115,8 +147,6 @@ final class NotificationService: UNNotificationServiceExtension {
     let showCodes = settings["showVerificationCodes"] as? Bool ?? true
 
     content.threadIdentifier = accountId
-    // The app reads userInfo.body when the notification is tapped.
-    var body = push
 
     do {
       let authorization = try await Jmap.authorization(credentialsKey: credentialsKey)

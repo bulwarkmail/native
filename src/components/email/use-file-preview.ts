@@ -4,20 +4,28 @@ import { File } from 'expo-file-system';
 import type { Email } from '../../api/types';
 import {
   cachePreviewFile, copyPreviewFile, discardPreviewFile, saveLocalFileCopy, shareAttachment,
-  shareBytes, shareLocalFile, writePreviewFile,
+  shareBytes, shareLocalFile, writePreviewFile, writePreviewPieces,
 } from '../../lib/email-export';
 import {
-  exceedsPreviewLimit, inAppPreviewKind, type FilePreviewOptions,
+  exceedsPreviewLimit, FILE_PREVIEW_MAX_BYTES, filePreviewKind, inAppPreviewKind, type FilePreviewOptions,
 } from '../../lib/file-preview';
 import type { PreviewKind } from '../../lib/file-preview';
 import { markdownToHtml } from '../../lib/markdown-html';
 import { imageViewerHtml, mediaViewerHtml, pdfViewerHtml, type ViewerColors } from '../../lib/preview-viewer-html';
 import { closePdfPages, openPdfPages, PdfOpenError } from '../../lib/pdf-pages';
 import { openZip, ZipEncryptedError } from '../../lib/zip-preview';
+import { ZipEntryDamagedError, ZipEntryTooLargeError } from '../../lib/zip-entry';
 import { useLocaleStore } from '../../stores/locale-store';
 import { useColors, useResolvedTheme } from '../../theme/colors';
 import type { PreviewItem } from './AttachmentPreviewModal';
+import type { UnpackPart } from './PreviewPartList';
 import { emlPreviewFromBytes } from './use-body-override';
+
+/**
+ * Most of an archive's file that is unpacked for another app, onto the
+ * device's storage. The preview stops earlier, at FILE_PREVIEW_MAX_BYTES.
+ */
+export const UNPACK_MAX_BYTES = 250 * 1024 * 1024;
 
 export const PREVIEW_OPTIONS: FilePreviewOptions = { platform: Platform.OS === 'ios' ? 'ios' : 'android' };
 
@@ -34,6 +42,7 @@ interface PreviewSourceBase {
 export type PreviewSource = PreviewSourceBase & (
   | { from: 'blob'; blobId: string; accountId?: string; email?: Email | null }
   | { from: 'bytes'; bytes: Uint8Array }
+  | { from: 'archive'; unpack: UnpackPart }
   | { from: 'local'; uri: string }
 );
 
@@ -42,25 +51,64 @@ export function previewKindOf(source: Pick<PreviewSource, 'name' | 'type' | 'siz
   return inAppPreviewKind(source, PREVIEW_OPTIONS);
 }
 
-/** Copy the source into a preview folder of its own (see cachePreviewFile). */
-async function materialize(source: PreviewSource): Promise<File> {
+/**
+ * Whether a file inside an archive has a preview but is, by the size the
+ * archive states, too large for it. It is not unpacked then until the user
+ * asks for it in another app.
+ */
+function tooLargeInArchive(source: PreviewSource): boolean {
+  return source.from === 'archive' && exceedsPreviewLimit(filePreviewKind(source, PREVIEW_OPTIONS), source.size);
+}
+
+/**
+ * Copy the source into a preview folder of its own (see cachePreviewFile). A
+ * file inside an archive is unpacked up to `maxBytes`, and only while it is
+ * `wanted`.
+ */
+async function materialize(
+  source: PreviewSource,
+  maxBytes = UNPACK_MAX_BYTES,
+  wanted: () => boolean = () => true,
+): Promise<File> {
   switch (source.from) {
     case 'blob':
       return cachePreviewFile(source.blobId, source.name, source.type, source.accountId);
     case 'bytes':
       return writePreviewFile(source.bytes, source.name, source.type);
+    case 'archive': {
+      const limit = Math.min(maxBytes, UNPACK_MAX_BYTES);
+      if ((source.size ?? 0) > limit) throw new ZipEntryTooLargeError(source.name);
+      return writePreviewPieces(source.name, source.type, (write) => source.unpack(limit, (chunk) => {
+        if (!wanted()) throw new Error('The preview was closed');
+        write(chunk);
+      }));
+    }
     case 'local':
       return copyPreviewFile(source.uri, source.name, source.type);
   }
 }
 
-/** Hand a file the app doesn't show to the app that owns its type ("Open with"). */
-function handOff(source: PreviewSource): Promise<void> {
+/**
+ * Hand a file the app doesn't show to the app that owns its type ("Open
+ * with"). One in an archive only while it is `wanted`: unpacking takes time.
+ */
+async function handOff(source: PreviewSource, wanted: () => boolean): Promise<void> {
   switch (source.from) {
     case 'blob':
       return shareAttachment(source.blobId, source.name, source.type, source.email, source.accountId);
     case 'bytes':
       return shareBytes(source.bytes, source.name, source.type);
+    case 'archive': {
+      let file: File;
+      try {
+        file = await materialize(source, UNPACK_MAX_BYTES, wanted);
+      } catch (e) {
+        if (!wanted()) return;
+        throw e;
+      }
+      if (!wanted()) return discardPreviewFile(file);
+      return shareLocalFile(file, source.type, source.name);
+    }
     case 'local':
       // A copy, so the cleanup after the hand-off never removes the original.
       return shareLocalFile(copyPreviewFile(source.uri, source.name, source.type), source.type, source.name);
@@ -187,6 +235,15 @@ export function useFilePreview(opts: {
     onCloseRef.current?.();
   }, [reset]);
 
+  /** `e` with a text for the user where it is a file that can't be unpacked. */
+  const readable = React.useCallback((e: unknown) => {
+    if (e instanceof ZipEntryTooLargeError) return new Error(t('composeRecentLimit.too_large', 'Too large'));
+    if (e instanceof ZipEntryDamagedError) {
+      return new Error(t('email_viewer.preview.archive_unreadable', "This archive can't be opened here."));
+    }
+    return e;
+  }, [t]);
+
   /**
    * Show `src` in the preview, or hand it to another app when the preview
    * can't show it. The promise settles once that hand-off is done (and
@@ -194,7 +251,21 @@ export function useFilePreview(opts: {
    */
   const open = React.useCallback((src: PreviewSource): Promise<void> => {
     const kind = previewKindOf(src);
-    if (kind === 'none') return handOff(src);
+    const tooLarge: PreviewItem = {
+      kind: 'none', name: src.name, mimeType: src.type, notice: t('files.preview_too_large', 'This file is too large to preview.'),
+    };
+    if (kind === 'none') {
+      if (!tooLargeInArchive(src)) {
+        const mine = seq.current;
+        return handOff(src, () => mine === seq.current).catch((e) => { throw readable(e); });
+      }
+      end();
+      source.current = src;
+      setTitle(src.name);
+      setItem(tooLarge);
+      setLoading(false);
+      return Promise.resolve();
+    }
     end();
     source.current = src;
     const mine = seq.current;
@@ -204,14 +275,14 @@ export function useFilePreview(opts: {
     setLoading(true);
     void (async () => {
       try {
-        const local = await materialize(src);
+        const local = await materialize(src, FILE_PREVIEW_MAX_BYTES[kind], current);
         if (!current()) {
           discardPreviewFile(local);
           return;
         }
         session.current = { file: local, handedOff: false };
         const next = await buildItem(kind, src, local, {
-          tooLarge: t('files.preview_too_large', 'This file is too large to preview.'),
+          tooLarge: tooLarge.notice ?? '',
           pdfProtected: t(
             'email_viewer.preview.pdf_protected',
             'This PDF is password-protected. Open it in another app to enter the password.',
@@ -228,27 +299,57 @@ export function useFilePreview(opts: {
         else closePdfPages(local.uri);
       } catch (e) {
         if (!current()) return;
+        if (e instanceof ZipEntryTooLargeError) {
+          setItem(tooLarge);
+          return;
+        }
         close();
-        Alert.alert(t('files.preview_error', 'Failed to load preview'), e instanceof Error ? e.message : String(e));
+        const shown = readable(e);
+        Alert.alert(t('files.preview_error', 'Failed to load preview'), shown instanceof Error ? shown.message : String(shown));
       } finally {
         if (current()) setLoading(false);
       }
     })();
     return Promise.resolve();
-  }, [end, close, t]);
+  }, [end, close, readable, t]);
 
-  // The preview's own buttons, all on the downloaded copy.
+  // The preview's own buttons, all on the downloaded copy. A file too large
+  // for the preview has none yet: it is unpacked now.
   const act = React.useCallback((run: (local: File, src: PreviewSource) => Promise<void>, handsOff: boolean, failTitle: string) => {
-    const open = session.current;
     const src = source.current;
-    if (!open || !src || busy.current) return;
+    if (!src || busy.current || (!session.current && src.from !== 'archive')) return;
     busy.current = true;
-    // Another app may keep reading the file after the sheet or viewer returns.
-    if (handsOff) open.handedOff = true;
-    run(open.file, src)
-      .catch((e) => Alert.alert(failTitle, e instanceof Error ? e.message : String(e)))
-      .finally(() => { busy.current = false; });
-  }, []);
+    const mine = seq.current;
+    const current = () => mine === seq.current;
+    void (async () => {
+      try {
+        if (!session.current) {
+          setLoading(true);
+          let file: File | null = null;
+          try {
+            file = await materialize(src, UNPACK_MAX_BYTES, current);
+          } catch (e) {
+            if (current()) throw e;
+          } finally {
+            if (current()) setLoading(false);
+          }
+          if (!file || !current()) {
+            if (file) discardPreviewFile(file);
+            return;
+          }
+          session.current = { file, handedOff: false };
+        }
+        // Another app may keep reading the file after the sheet or viewer returns.
+        if (handsOff) session.current.handedOff = true;
+        await run(session.current.file, src);
+      } catch (e) {
+        const shown = readable(e);
+        Alert.alert(failTitle, shown instanceof Error ? shown.message : String(shown));
+      } finally {
+        busy.current = false;
+      }
+    })();
+  }, [readable]);
 
   const modalProps = React.useMemo(() => ({
     item,
@@ -273,4 +374,15 @@ export function useFilePreview(opts: {
   }), [item, loading, title, close, act, t]);
 
   return { open, close, reset, modalProps };
+}
+
+/**
+ * The preview for the files inside `item`, the file another preview shows. It
+ * ends with that one: a file still being unpacked goes nowhere any more.
+ */
+export function useNestedFilePreview(item: PreviewItem | null) {
+  const nested = useFilePreview();
+  const { reset } = nested;
+  React.useEffect(() => reset, [item, reset]);
+  return nested;
 }

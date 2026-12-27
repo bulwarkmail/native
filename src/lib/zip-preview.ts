@@ -3,15 +3,17 @@
 // paths; an opened entry goes through the same preview as any attachment.
 
 import type JSZip from 'jszip';
+import { visibleFileName } from './file-name-rules';
+import { unpackZipEntry } from './zip-entry';
 
 export interface ZipEntry {
   /** Full path inside the archive, as stored. */
   path: string;
-  /** Last path segment. */
+  /** Last path segment, as shown. */
   name: string;
   /** Folder path, '' at the top. */
   folder: string;
-  /** Uncompressed size, when the archive records it. */
+  /** Uncompressed size as the archive states it, which need not be true. */
   size?: number;
   modified?: Date;
 }
@@ -20,8 +22,8 @@ export interface ZipArchive {
   entries: ZipEntry[];
   /** True when the listing stopped at {@link MAX_ZIP_ENTRIES}. */
   truncated: boolean;
-  /** One entry's bytes. */
-  read(path: string): Promise<Uint8Array>;
+  /** Unpack one entry into `write`, at most `maxBytes` of it (see unpackZipEntry). */
+  unpack(path: string, maxBytes: number, write: (chunk: Uint8Array) => void): Promise<void>;
 }
 
 /** The archive is password-protected; JSZip can't decrypt it. */
@@ -64,8 +66,8 @@ export async function openZip(bytes: Uint8Array): Promise<ZipArchive> {
     const size = (file as unknown as ZipObjectInternals)._data?.uncompressedSize;
     entries.push({
       path,
-      name: slash >= 0 ? path.slice(slash + 1) : path,
-      folder: slash >= 0 ? path.slice(0, slash) : '',
+      name: visibleFileName(path.slice(slash + 1)) || '_',
+      folder: slash >= 0 ? visibleFileName(path.slice(0, slash)) : '',
       size: typeof size === 'number' && size >= 0 ? size : undefined,
       modified: file.date instanceof Date && !Number.isNaN(file.date.getTime()) ? file.date : undefined,
     });
@@ -74,10 +76,10 @@ export async function openZip(bytes: Uint8Array): Promise<ZipArchive> {
   return {
     entries,
     truncated,
-    read: async (path) => {
+    unpack: async (path, maxBytes, write) => {
       const file = zip.file(path);
       if (!file) throw new Error(`${path} is not in the archive`);
-      return file.async('uint8array');
+      await unpackZipEntry(file, maxBytes, write);
     },
   };
 }
