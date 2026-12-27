@@ -569,7 +569,10 @@ const routes = {
     return result;
   },
   async '/shared'(q) {
-    return shareWith(q.get('user') || '');
+    const user = q.get('user') || '';
+    // Mail of the flows before pushes the Inbox's older rows out of view.
+    await tidy(user);
+    return shareWith(user);
   },
   // Waits for the shared message to be in `want`, for a change still on its way.
   async '/where'(q) {
