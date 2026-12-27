@@ -12,7 +12,7 @@ describe('nested tags and tag visibility on screen', () => {
     const source = read('components/SidebarDrawer.tsx');
     expect(source).toMatch(/sidebarTagRows\(keywordDefs, nestedTags, tagCounts/);
     expect(source).toMatch(/depth=\{node\.depth\}/);
-    expect(source).toMatch(/onToggleExpand=\{\(\) => toggleTagExpand\(node\.id\)\}/);
+    expect(source).toMatch(/onToggleExpand=\{toggleTagExpand\}/);
     expect(source).toMatch(/sidebar\.show_all_tags/);
   });
 

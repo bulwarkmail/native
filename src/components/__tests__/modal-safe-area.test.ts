@@ -66,15 +66,14 @@ describe('modals that slide in with a SafeAreaView', () => {
     expect(offenders).toEqual([]);
   });
 
-  // The drawers' panels read their insets from the modal's own provider
-  // (DrawerPanel, below), so they need SafeAreaModal as well.
-  it('include the side drawers', () => {
+  // The app's own provider covers the drawers, which are drawn in its window.
+  it('leave out the side drawers, which are no modals', () => {
     const drawers = sourceFiles(SRC).filter((file) => /SidebarDrawer\.tsx$/.test(file));
     expect(drawers.length).toBeGreaterThanOrEqual(3);
     for (const file of drawers) {
       const source = fs.readFileSync(file, 'utf8');
       expect(modalTags(source).filter((tag) => /animationType="none"/.test(tag)), path.relative(SRC, file)).toEqual([]);
-      expect(source).toContain('<SafeAreaModal');
+      expect(source, path.relative(SRC, file)).toMatch(/<DrawerOverlay\s/);
     }
   });
 

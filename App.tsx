@@ -74,6 +74,8 @@ import { BesideWindowControls, WindowControlsSafeArea } from './src/lib/window-c
 import { toast } from './src/stores/toast-store';
 import { useNetworkStore } from './src/stores/network-store';
 import { useUpdatesStore } from './src/stores/updates-store';
+import { DrawerBackground, Drawers } from './src/components/Drawers';
+import { closeDrawer } from './src/stores/drawer-store';
 import { UpdateBanner } from './src/components/UpdateBanner';
 import { PushOnboardingPrompt } from './src/components/PushOnboardingPrompt';
 import { ToastHost } from './src/components/ToastHost';
@@ -365,6 +367,7 @@ function MainTabsNavigator({ navigation }: NativeStackScreenProps<RootStackParam
 
   return (
     <View style={{ flex: 1, backgroundColor: c.background, paddingBottom: isSplit ? bottomInset : 0 }}>
+      <DrawerBackground>
       <UpdateBanner />
       <OfflineCacheBanner />
       <PushOnboardingPrompt active={activeTab === 'Mail'} />
@@ -377,6 +380,7 @@ function MainTabsNavigator({ navigation }: NativeStackScreenProps<RootStackParam
         ...(perfMarksEnabled() ? { tabPress: () => perfStart('tab-switch') } : null),
         focus: () => {
           setActiveTab(route.name);
+          closeDrawer();
           if (perfMarksEnabled()) perfEndAfterPaint('tab-switch', { to: route.name });
         },
       })}
@@ -534,6 +538,8 @@ function MainTabsNavigator({ navigation }: NativeStackScreenProps<RootStackParam
         {() => <SettingsScreen onLogout={logout} />}
       </Tab.Screen>
     </Tab.Navigator>
+      </DrawerBackground>
+      <Drawers />
     </View>
   );
 }
