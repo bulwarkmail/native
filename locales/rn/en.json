@@ -1647,6 +1647,8 @@
         "invitation_parsing_desc": "Detect calendar invitations in email attachments and show calendar actions"
       },
       "email": {
+        "prefer_mark_read": "Show Mark as read instead of Archive",
+        "prefer_mark_read_desc": "Applies to new mail notifications on this phone.",
         "app_icon_badge": "Unread count on app icon",
         "app_icon_badge_desc": "Show the inbox unread count as a badge on the app icon.",
         "do_not_disturb": "Pause notifications",

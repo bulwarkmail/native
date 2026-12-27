@@ -131,6 +131,7 @@ export function NotificationSettings() {
   const calEnabledLocked = useSettingLocked('calendarNotificationsEnabled');
   const calEnabledHidden = useSettingHidden('calendarNotificationsEnabled');
   const invitationParsing = useSettingsStore((s) => s.calendarInvitationParsingEnabled);
+  const preferMarkRead = useSettingsStore((s) => s.preferMarkReadNotification);
   const appIconBadge = useSettingsStore((s) => s.appIconUnreadBadge);
 
   const supported = isPushSupported();
@@ -744,6 +745,14 @@ export function NotificationSettings() {
                 if (ownJmapAccountId) update('notificationMutes', setAccountMuted(notificationMutes, ownJmapAccountId, v));
               }}
             />
+          </SettingItem>
+        )}
+        {Platform.OS === 'android' && (
+          <SettingItem
+            label={t('settings.notifications.email.prefer_mark_read', 'Show Mark as read instead of Archive')}
+            description={t('settings.notifications.email.prefer_mark_read_desc', 'Applies to new mail notifications on this phone.')}
+          >
+            <ToggleSwitch checked={preferMarkRead} onChange={(v) => update('preferMarkReadNotification', v)} />
           </SettingItem>
         )}
         {canBadgeAppIcon() && (

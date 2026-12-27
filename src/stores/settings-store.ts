@@ -204,6 +204,7 @@ export interface PersistedSettings {
   mobileFontSize: LocalFontSize;
   density: Density;
   showToolbarLabels: boolean;
+  preferMarkReadNotification: boolean;
   showCalendarTab: boolean;
   showContactsTab: boolean;
   showFilesTab: boolean;
@@ -472,6 +473,7 @@ export const DEFAULT_PERSISTED: PersistedSettings = {
   mobileFontSize: 'default',
   density: 'regular',
   showToolbarLabels: true,
+  preferMarkReadNotification: false,
   showCalendarTab: true,
   showContactsTab: true,
   showFilesTab: true,
@@ -825,6 +827,7 @@ const VALIDATORS: Partial<Record<keyof PersistedSettings, (v: unknown) => boolea
   readingPane: oneOf(['auto', 'off']),
   appLockEnabled: (v) => typeof v === 'boolean',
   appLockGraceSeconds: oneOf(APP_LOCK_GRACE_OPTIONS),
+  preferMarkReadNotification: (v) => typeof v === 'boolean',
   showCalendarTab: (v) => typeof v === 'boolean',
   showContactsTab: (v) => typeof v === 'boolean',
   showFilesTab: (v) => typeof v === 'boolean',
@@ -921,6 +924,7 @@ export const DEVICE_LOCAL_KEYS: ReadonlySet<keyof PersistedSettings> = new Set<k
   'openAtStart',
   'widgetOpacity',
   'widgetOpacities',
+  'preferMarkReadNotification',
   'showCalendarTab',
   'showContactsTab',
   'showFilesTab',

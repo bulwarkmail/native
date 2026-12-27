@@ -70,6 +70,7 @@ interface PushPersistedSettings {
   emailNotificationsEnabled?: boolean;
   senderFavicons?: boolean;
   deleteAction?: string;
+  preferMarkReadNotification?: boolean;
   notificationMutes?: unknown;
 }
 
@@ -145,6 +146,7 @@ interface ShowNotificationOptions {
   deleteNeedsUnlock?: boolean;
   replyLabel?: string;
   // Left out where the organisation turned archiving off.
+  preferMarkRead?: boolean;
   archiveLabel?: string;
   // A sign-in code to offer for copying, with its labels.
   verificationCode?: string;
@@ -714,7 +716,8 @@ async function notifyForPush(accountId: string, session: DetachedSession, payloa
     ? translate(locale, 'email_viewer.archive', 'Archive')
     : undefined;
   const { showVerificationCodes } = actionSettings;
-  const mutes = normalizeNotificationMutes((await readPersistedSettings()).notificationMutes);
+  const settings = await readPersistedSettings();
+  const mutes = normalizeNotificationMutes(settings.notificationMutes);
   const unmuted = ordered.filter((email) => {
     const mbIds = Object.keys(email.mailboxIds ?? {});
     if (mbIds.length === 0) return !mutes.accounts.includes(emailAccountId);
@@ -796,6 +799,7 @@ async function notifyForPush(accountId: string, session: DetachedSession, payloa
       deleteNeedsUnlock: !hasTrash,
       replyLabel,
       archiveLabel,
+      preferMarkRead: settings.preferMarkReadNotification === true,
       ...(code
         ? {
           verificationCode: code,

@@ -722,6 +722,15 @@ describe('pushBackgroundTask notifications', () => {
 
     const push = { kind: 'jmap-email-push', accountLabel: 'alice', accountId: 'jmap-primary', emailIds: JSON.stringify(['m1']) };
 
+    it('passes the phone preference without removing Archive from watch actions', async () => {
+      await AsyncStorage.setItem('webmail:settings:v1', JSON.stringify({ preferMarkReadNotification: true }));
+      serveEmail({ subject: 'Hello' });
+      await pushBackgroundTask(push);
+      expect(showNotification).toHaveBeenLastCalledWith(expect.objectContaining({
+        preferMarkRead: true, archiveLabel: 'Archive',
+      }));
+    });
+
     it('offers Archive unless the organisation turned archiving off', async () => {
       serveEmail({ subject: 'Hello' });
       await pushBackgroundTask(push);

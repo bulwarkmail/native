@@ -48,6 +48,7 @@ export const SETTINGS_SEARCH_PATHS: Record<SettingsTabId, string[]> = {
   ],
   notifications: [
     'ux_p3_words.dnd_title',
+    'settings.notifications.email.prefer_mark_read',
     'settings.notifications.email.do_not_disturb',
     'settings.notifications.email.quiet_hours',
     'settings.notifications.push.title',

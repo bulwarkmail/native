@@ -1464,6 +1464,8 @@
         "invitation_parsing_desc": "Kalendereinladungen in E-Mail-Anhängen erkennen und Kalenderaktionen anzeigen"
       },
       "email": {
+        "prefer_mark_read": "„Als gelesen markieren“ statt „Archivieren“ anzeigen",
+        "prefer_mark_read_desc": "Gilt für neue E-Mail-Benachrichtigungen auf diesem Gerät.",
         "app_icon_badge": "Ungelesen-Zähler auf dem App-Symbol",
         "app_icon_badge_desc": "Die Anzahl ungelesener Nachrichten im Posteingang als Badge auf dem App-Symbol anzeigen.",
         "mute_account": "Dieses Konto stummschalten",

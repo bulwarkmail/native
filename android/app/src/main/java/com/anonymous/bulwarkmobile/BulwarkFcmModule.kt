@@ -117,6 +117,7 @@ class BulwarkFcmModule(reactContext: ReactApplicationContext)
         val deleteNeedsUnlock = !options.hasKey("deleteNeedsUnlock") || options.getBoolean("deleteNeedsUnlock")
         // The login's organisation wants notifications without content.
         val withoutContent = options.hasKey("withoutContent") && options.getBoolean("withoutContent")
+        val preferMarkRead = options.hasKey("preferMarkRead") && options.getBoolean("preferMarkRead")
         // Left out where the organisation turned archiving off.
         val archiveLabel = options.takeIf { it.hasKey("archiveLabel") }?.getString("archiveLabel")
         val code = options.takeIf { it.hasKey("verificationCode") }?.getString("verificationCode")
@@ -152,7 +153,7 @@ class BulwarkFcmModule(reactContext: ReactApplicationContext)
                         reactApplicationContext, notificationId, title, body, preview, largeIcon, bgColorHex,
                         emailId, threadId, subject, accountId, jmapAccountId, mailboxIds, groupKey,
                         groupTitle, markReadLabel, deleteLabel, replyLabel, deleteNeedsUnlock,
-                        archiveLabel, copyCode,
+                        archiveLabel, copyCode, preferMarkRead,
                     )
                     if (groupKey != null) {
                         postGroupSummary(reactApplicationContext, groupKey, groupTitle, bgColorHex, accountId, withoutContent)
@@ -254,6 +255,7 @@ class BulwarkFcmModule(reactContext: ReactApplicationContext)
         deleteNeedsUnlock: Boolean,
         archiveLabel: String?,
         copyCode: NotificationCopyCode?,
+        preferMarkRead: Boolean,
     ) {
         val intent = Intent(ctx, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
@@ -346,7 +348,7 @@ class BulwarkFcmModule(reactContext: ReactApplicationContext)
                 "delete" -> deleteAction(ctx, notificationId, emailId, accountId, jmapAccountId, deleteLabel, deleteNeedsUnlock)
                 else -> replyAction(ctx, notificationId, emailId, threadId, subject, accountId, jmapAccountId, replyLabel)
             }
-            for (name in mailActions(hasCode = copyCode != null, archive = archiveLabel != null)) {
+            for (name in mailActions(hasCode = copyCode != null, archive = archiveLabel != null, preferMarkRead = preferMarkRead)) {
                 builder.addAction(actionFor(name))
             }
             // A watch shows these in place of the phone's three.
@@ -663,18 +665,15 @@ class BulwarkFcmModule(reactContext: ReactApplicationContext)
         /**
          * The buttons of a mail notification, in the webmail's order (Copy
          * code, Archive, Mark read, Delete, then Reply). Android shows three:
-         * a sign-in mail drops Reply, and past three Mark read goes, since
-         * opening the message marks it read too (webmail public/sw.js).
+         * a sign-in mail drops Reply. Prefer Archive over Mark read by default.
          */
-        fun mailActions(hasCode: Boolean, archive: Boolean): List<String> {
-            val all = buildList {
+        fun mailActions(hasCode: Boolean, archive: Boolean, preferMarkRead: Boolean = false): List<String> {
+            return buildList {
                 if (hasCode) add("copyCode")
-                if (archive) add("archive")
-                add("markRead")
+                add(if (archive && !preferMarkRead) "archive" else "markRead")
                 add("delete")
                 if (!hasCode) add("reply")
             }
-            return if (all.size > 3) all.filter { it != "markRead" }.take(3) else all
         }
 
         /**
@@ -724,6 +723,7 @@ class BulwarkFcmModule(reactContext: ReactApplicationContext)
             deleteNeedsUnlock: Boolean = true,
             archiveLabel: String? = null,
             copyCode: NotificationCopyCode? = null,
+            preferMarkRead: Boolean = false,
         ): Boolean {
             val largeIcon = iconUrl?.let { fetchBitmap(it) }
                 ?: makeLetterAvatar(initials, bgColorHex)
@@ -732,7 +732,7 @@ class BulwarkFcmModule(reactContext: ReactApplicationContext)
                     context, notificationId, title, body, preview, largeIcon, bgColorHex,
                     emailId, threadId, subject, accountId, jmapAccountId, mailboxIds, groupKey,
                     groupTitle, markReadLabel, deleteLabel, replyLabel, deleteNeedsUnlock,
-                    archiveLabel, copyCode,
+                    archiveLabel, copyCode, preferMarkRead,
                 )
                 if (groupKey != null) {
                     postGroupSummary(context, groupKey, groupTitle ?: "Bulwark Mail", bgColorHex, accountId)
