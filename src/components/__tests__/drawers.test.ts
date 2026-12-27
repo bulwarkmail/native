@@ -76,6 +76,14 @@ describe('drawer slide', () => {
     expect(overlay).not.toMatch(/<Modal|onShow|Animated\.timing|from 'react-native-reanimated'/);
   });
 
+  it('is on the right, and closes to the right, in a right-to-left language', () => {
+    expect(overlay).toMatch(/const direction = I18nManager\.isRTL \? -1 : 1;/);
+    expect(overlay).toMatch(/outputRange: \[-direction \* \(width \+ 1\), 0\]/);
+    expect(overlay).toMatch(/draggedProgress\(1, direction \* e\.translationX, width\)/);
+    expect(overlay).toMatch(/const velocityX = direction \* e\.velocityX;/);
+    expect(overlay).not.toMatch(/\b(left|right): 0|borderRight/);
+  });
+
   it('is shared by every tab, and opens without rendering the screen', () => {
     for (const [file, name] of [
       ['components/SidebarDrawer.tsx', 'mail'],

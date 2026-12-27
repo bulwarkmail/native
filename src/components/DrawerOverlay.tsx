@@ -1,6 +1,6 @@
 import React from 'react';
 import {
-  AccessibilityInfo, Animated, Keyboard, Pressable, StyleSheet, useWindowDimensions,
+  AccessibilityInfo, Animated, I18nManager, Keyboard, Pressable, StyleSheet, useWindowDimensions,
   type ScrollView, type View,
 } from 'react-native';
 import { PanGestureHandler, State, type PanGestureHandlerStateChangeEvent } from 'react-native-gesture-handler';
@@ -42,6 +42,8 @@ export function DrawerOverlay({
 }: DrawerOverlayProps) {
   const { width: windowWidth } = useWindowDimensions();
   const width = Math.min(MAX_WIDTH, Math.round(windowWidth * WIDTH_RATIO));
+  // In a right-to-left language the drawer is on the right.
+  const direction = I18nManager.isRTL ? -1 : 1;
   const animate = useShouldAnimate();
   const visible = useDrawerStore((s) => s.open === name);
   const progress = React.useRef(new Animated.Value(0)).current;
@@ -49,13 +51,15 @@ export function DrawerOverlay({
   const shown = React.useRef(false);
 
   const { opacity, translateX } = React.useMemo(() => {
-    const dragged = dragX.interpolate({ inputRange: [-width, 0], outputRange: [-1, 0], extrapolate: 'clamp' });
+    const dragged = dragX.interpolate(direction === 1
+      ? { inputRange: [-width, 0], outputRange: [-1, 0], extrapolate: 'clamp' }
+      : { inputRange: [0, width], outputRange: [0, -1], extrapolate: 'clamp' });
     const position = Animated.add(progress, dragged);
     return {
       opacity: position.interpolate({ inputRange: [0, 1], outputRange: [0, 1], extrapolate: 'clamp' }),
-      translateX: position.interpolate({ inputRange: [0, 1], outputRange: [-(width + 1), 0], extrapolate: 'clamp' }),
+      translateX: position.interpolate({ inputRange: [0, 1], outputRange: [-direction * (width + 1), 0], extrapolate: 'clamp' }),
     };
-  }, [progress, dragX, width]);
+  }, [progress, dragX, width, direction]);
 
   const settle = (open: boolean) => {
     if (!open) {
@@ -104,11 +108,12 @@ export function DrawerOverlay({
       dragX.setValue(0);
       return;
     }
-    const released = draggedProgress(1, e.translationX, width);
+    const released = draggedProgress(1, direction * e.translationX, width);
     progress.setValue(released);
     dragX.setValue(0);
-    const close = e.state === State.END && closesOnRelease(released, e.velocityX);
-    slide(!close, e.velocityX / width);
+    const velocityX = direction * e.velocityX;
+    const close = e.state === State.END && closesOnRelease(released, velocityX);
+    slide(!close, velocityX / width);
     if (close) onClose();
   });
 
@@ -137,7 +142,7 @@ export function DrawerOverlay({
         <Animated.View
           style={[
             styles.drawer,
-            { width, backgroundColor, borderRightColor: borderColor, transform: [{ translateX }] },
+            { width, backgroundColor, borderEndColor: borderColor, transform: [{ translateX }] },
           ]}
         >
           {children}
@@ -150,5 +155,5 @@ export function DrawerOverlay({
 const styles = StyleSheet.create({
   scrim: { ...StyleSheet.absoluteFillObject, backgroundColor: 'rgba(0,0,0,0.5)' },
   scrimPress: { flex: 1 },
-  drawer: { position: 'absolute', top: 0, bottom: 0, left: 0, borderRightWidth: 1 },
+  drawer: { position: 'absolute', top: 0, bottom: 0, start: 0, borderEndWidth: 1 },
 });
