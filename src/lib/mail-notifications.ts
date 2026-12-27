@@ -4,9 +4,10 @@
 // writes them (plugins/ios-push/NotificationService.swift). Calendar
 // reminders go with rescheduleCalendarNotifications.
 
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { NativeModules, Platform } from 'react-native';
 import * as Notifications from 'expo-notifications';
-import { storedCredentialsKey } from '../api/jmap-client';
+import { readCredentialsKey, storedCredentialsKey } from '../api/jmap-client';
 import {
   accountMatchesPushLabel,
   forgetNotifiedIds,
@@ -130,11 +131,16 @@ export async function forgetMailNotifications(accountId: string): Promise<void> 
 
 /**
  * At start: take the mail notifications away of accounts that are not among
- * `accounts`, the ones on this device. A sign-out may have been cut off
- * between removing the account and its notifications.
+ * `loaded`, the ones on this device. A sign-out may have been cut off
+ * between removing the account and its notifications. Nothing goes when the
+ * stored registry or a sign-in can't be read: the account store starts empty
+ * then, although the accounts are still signed in.
  */
-export async function clearOtherMailNotifications(accounts: ReadonlyArray<{ id: string; username: string }>): Promise<void> {
+export async function clearOtherMailNotifications(loaded: ReadonlyArray<{ id: string; username: string }>): Promise<void> {
   await bestEffort(async () => {
+    const raw = await AsyncStorage.getItem('account-registry');
+    const stored = raw ? (JSON.parse(raw) as { state: { accounts: Array<{ id: string; username: string }> } }).state.accounts : [];
+    const accounts = [...loaded, ...stored.filter((s) => !loaded.some((a) => a.id === s.id))];
     if (Platform.OS === 'android') {
       const native = (NativeModules as Record<string, unknown>).BulwarkFcm as {
         clearOtherMailNotifications?: (ids: string[]) => Promise<void>;
@@ -143,7 +149,7 @@ export async function clearOtherMailNotifications(accounts: ReadonlyArray<{ id: 
       return;
     }
     if (Platform.OS !== 'ios') return;
-    const logins = new Set(await Promise.all(accounts.map((a) => storedCredentialsKey(a.id))));
+    const logins = new Set(await Promise.all(accounts.map((a) => readCredentialsKey(a.id))));
     await removeIosNotifications((data) => {
       const mail = mailDataOf(data);
       if (!mail) return false;

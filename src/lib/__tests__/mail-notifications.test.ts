@@ -12,6 +12,7 @@ vi.mock('expo-notifications', () => ({
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { NativeModules, Platform } from 'react-native';
 import * as Notifications from 'expo-notifications';
+import * as SecureStore from 'expo-secure-store';
 import { credentialsKey } from '../../api/jmap-client';
 import {
   clearMailNotifications, clearOtherMailNotifications, clearUnnamedMailNotifications, forgetMailNotifications,
@@ -92,6 +93,23 @@ describe('the mail notifications of one account on iOS', () => {
     });
     await clearOtherMailNotifications([{ id: HERE, username: 'alice' }, { id: BOB, username: 'bob' }]);
     expect(dismissed()).toEqual(['gone', 'carol']);
+  });
+
+  it('stay at a start when the accounts or a sign-in cannot be read', async () => {
+    given({ here: push({ login: credentialsKey(HERE) }), gone: push({ login: credentialsKey(THERE) }) });
+    // The store starts empty when its read fails, also when a later one works.
+    vi.mocked(AsyncStorage.getItem).mockRejectedValueOnce(new Error('locked'));
+    await clearOtherMailNotifications([]);
+    expect(dismissed()).toEqual([]);
+
+    const accounts = [{ id: HERE, username: 'alice' }];
+    await AsyncStorage.setItem('account-registry', JSON.stringify({ state: { accounts }, version: 0 }));
+    vi.mocked(SecureStore.getItemAsync).mockRejectedValueOnce(new Error('locked'));
+    await clearOtherMailNotifications(accounts);
+    expect(dismissed()).toEqual([]);
+
+    await clearOtherMailNotifications([]);
+    expect(dismissed()).toEqual(['gone']);
   });
 
   // The extension can't run here; this reads its source. It delivers in one
