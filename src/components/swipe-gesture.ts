@@ -36,6 +36,7 @@ export interface SwipeConfig {
   leftAction: SwipeAction;
   rightAction: SwipeAction;
   mode: SwipeMode;
+  preferScroll?: boolean;
 }
 
 /** The subset of RN's PanResponder gesture state this logic needs. */
@@ -87,6 +88,11 @@ export function decidePanActivation(
   'worklet';
   const ax = Math.abs(dx);
   const ay = Math.abs(dy);
+  // Let the iOS list start before a diagonal thumb movement becomes a row swipe.
+  if (config.preferScroll) {
+    if (ay >= 6 && ay * 1.5 >= ax) return 'fail';
+    if (ax < 12) return 'wait';
+  }
   if (ax < CLAIM_DX && ay < SCROLL_FAIL_DY) return 'wait';
   if (ax >= CLAIM_DX && ay <= ax * SWIPE_SLOPE_MAX) {
     if (config.mode === 'reveal' && openSide !== null) return 'activate';

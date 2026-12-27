@@ -1,5 +1,5 @@
 import React, { useContext, useEffect, useRef, useState } from 'react';
-import { View, Text, StyleSheet, Pressable, Dimensions } from 'react-native';
+import { View, Text, StyleSheet, Pressable, Platform, Dimensions } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, {
   cancelAnimation, Extrapolation, FadeIn, FadeOut, interpolate, interpolateColor, runOnJS,
@@ -182,10 +182,11 @@ export const SwipeableRow = React.memo(function SwipeableRow({
   const scrollLockRef = useRef(scrollLock);
   scrollLockRef.current = scrollLock;
 
+  const preferScroll = Platform.OS === 'ios';
   const latest = useRef<SwipeConfig & { onAction: (a: SwipeAction) => void }>({
-    leftAction, rightAction, mode, onAction,
+    leftAction, rightAction, mode, preferScroll, onAction,
   });
-  latest.current = { leftAction, rightAction, mode, onAction };
+  latest.current = { leftAction, rightAction, mode, preferScroll, onAction };
 
   const openSideRef = useRef<'left' | 'right' | null>(null);
   const [openSide, setOpenSide] = useState<'left' | 'right' | null>(null);
@@ -278,7 +279,7 @@ export const SwipeableRow = React.memo(function SwipeableRow({
   }, []);
 
   const pan = React.useMemo(() => {
-    const config: SwipeConfig = { leftAction, rightAction, mode };
+    const config: SwipeConfig = { leftAction, rightAction, mode, preferScroll };
     const side = openSide;
     const springBack = (toValue: number, velocity: number) => {
       'worklet';
@@ -414,7 +415,7 @@ export const SwipeableRow = React.memo(function SwipeableRow({
       });
     return scrollGestures.length > 0 ? gesture.blocksExternalGesture(...scrollGestures) : gesture;
   }, [
-    leftAction, rightAction, mode, openSide, leaving, scrollGestures, tx, armed, armedProgress, armedSide,
+    leftAction, rightAction, mode, preferScroll, openSide, leaving, scrollGestures, tx, armed, armedProgress, armedSide,
     startTx, downX, downY, claimX, hasClaimX, decided, started, rowWidth,
     prepare, begin, endDrag, setOpen, startLeaving, afterFly, fireInPlace, releaseScroll, unmountBandsAtRest,
   ]);

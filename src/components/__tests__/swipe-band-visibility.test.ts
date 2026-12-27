@@ -256,6 +256,7 @@ function mountSwipeableRow(initialProps: {
         Text: 'Text',
         Pressable: 'Pressable',
         StyleSheet: { create: <T,>(s: T) => s, absoluteFill: { position: 'absolute', left: 0, right: 0, top: 0, bottom: 0 } },
+        Platform: { OS: 'ios' },
         Dimensions: { get: () => ({ width: 390, height: 844 }) },
       };
     }
@@ -547,6 +548,30 @@ describe('swipe action band visibility', () => {
         expect(center + half).toBeLessThanOrEqual(threshold);
       }
     }
+  });
+
+  it('yields the first diagonal iOS drag to scrolling and accepts a fresh horizontal swipe', () => {
+    const row = mountSwipeableRow({
+      leftAction: 'archive', rightAction: 'read', mode: 'instant',
+      context: { unread: true, starred: false, pinned: false },
+    });
+    const gesture = row.getGesture();
+    const decisions: string[] = [];
+    const manager = { fail: () => decisions.push('scroll'), activate: () => decisions.push('swipe') };
+    const start = () => {
+      gesture.onTouchesDown({ changedTouches: [{ absoluteX: 100, absoluteY: 100 }] });
+      gesture.onBegin();
+    };
+    const move = (absoluteX: number, absoluteY: number) =>
+      gesture.onTouchesMove({ allTouches: [{ absoluteX, absoluteY }] }, manager);
+    start();
+    move(108, 106);
+    move(125, 110);
+    expect(decisions).toEqual(['scroll']);
+    gesture.onFinalize();
+    start();
+    move(120, 101);
+    expect(decisions).toEqual(['scroll', 'swipe']);
   });
 
   it('resets the armed state when reversing directly across zero without an intermediate zero frame', () => {
