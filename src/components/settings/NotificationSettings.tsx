@@ -750,7 +750,7 @@ export function NotificationSettings() {
         {Platform.OS === 'android' && (
           <SettingItem
             label={t('settings.notifications.email.prefer_mark_read', 'Show Mark as read instead of Archive')}
-            description={t('settings.notifications.email.prefer_mark_read_desc', 'Applies to new mail notifications on this phone.')}
+            description={t('settings.notifications.email.prefer_mark_read_desc', 'Applies to new mail notifications on this device.')}
           >
             <ToggleSwitch checked={preferMarkRead} onChange={(v) => update('preferMarkReadNotification', v)} />
           </SettingItem>
