@@ -85,6 +85,15 @@ final class NotificationService: UNNotificationServiceExtension {
       pushLog.error("push label does not fit the shared account for \(accountId, privacy: .public)")
       return content
     }
+    // Names the login the notification is of, which the JMAP account id
+    // doesn't when two servers use the same one: the app takes the
+    // notifications of a login that is signed out away by it
+    // (src/lib/mail-notifications.ts). It also reads userInfo.body when the
+    // notification is tapped.
+    var body = push
+    body["login"] = credentialsKey
+    content.userInfo["body"] = body
+    let withoutMessage = content.mutableCopy() as? UNMutableNotificationContent
     // The login's organisation wants notifications that say only that there
     // is new mail (organisation.devices.pushWithoutContent; the app sets the
     // flag from its policy). The relay's placeholder stays, nothing is
@@ -115,8 +124,6 @@ final class NotificationService: UNNotificationServiceExtension {
     let showCodes = settings["showVerificationCodes"] as? Bool ?? true
 
     content.threadIdentifier = accountId
-    // The app reads userInfo.body when the notification is tapped.
-    var body = push
 
     do {
       let authorization = try await Jmap.authorization(credentialsKey: credentialsKey)
@@ -187,6 +194,12 @@ final class NotificationService: UNNotificationServiceExtension {
     var userInfo = content.userInfo
     userInfo["body"] = body
     content.userInfo = userInfo
+    // Signed out while the message was fetched: the relay's text stays.
+    if let withoutMessage,
+       SharedKeychain.readJSON("bulwark_push_account__\(sanitize(accountId))")?["credentialsKey"] as? String != credentialsKey {
+      pushLog.info("account \(accountId, privacy: .public) was signed out meanwhile")
+      return withoutMessage
+    }
     return content
   }
 

@@ -16,6 +16,7 @@ import { clearBodyHeights } from './body-heights';
 import { devicesForAccount } from './device-policy';
 import { hasFullPolicy } from './account-organisation';
 import { forgetQuickRepliesOf } from './quick-reply-drafts';
+import { clearMailNotifications } from './mail-notifications';
 
 // An account the server refused (auth store keepForSignIn: `needsSignIn`)
 // keeps its data on the device, hidden, until the user signs in again
@@ -69,11 +70,12 @@ async function hydrate(): Promise<void> {
 /**
  * Delete what the device keeps of an account, its unsent mail included:
  * its mail lists and bodies, the offline copies, the outbox, the drafts
- * kept on the device and the identities. Shared stores (contacts,
+ * kept on the device, the identities and its notifications. Shared stores (contacts,
  * calendar, the message viewer) go too when it is the account on screen.
  */
 export async function dropAccountData(accountId: string): Promise<void> {
   const steps: Array<() => unknown> = [
+    () => clearMailNotifications(accountId),
     () => useEmailStore.getState().removeAccount(accountId),
     () => useOfflineCacheStore.getState().clearAccount(accountId),
     () => useOutboxStore.getState().clearAccount(accountId),

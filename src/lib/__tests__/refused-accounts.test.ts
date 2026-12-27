@@ -13,6 +13,7 @@ vi.mock('../../stores/auth-store', async () => {
 });
 
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { NativeModules } from 'react-native';
 import { useAccountStore } from '../../stores/account-store';
 import { useEmailStore } from '../../stores/email-store';
 import { useOfflineCacheStore } from '../../stores/offline-cache-store';
@@ -90,6 +91,21 @@ describe('sweepRefusedAccounts', () => {
     await sweepRefusedAccounts(NOW);
     expect(readQuickReply(quickReplyKey(ADA, undefined, 'M1'))).toBe('');
     expect(readQuickReply(quickReplyKey(BOB, undefined, 'M1'))).toBe('See you');
+  });
+
+  it('takes the account\'s notifications away with its data, not while it is only refused', async () => {
+    const clearNotifications = vi.fn(async () => undefined);
+    (NativeModules as Record<string, unknown>).BulwarkFcm = { clearMailNotifications: clearNotifications };
+    try {
+      givenPolicy({}, { accounts: accounts(true) });
+      await sweepRefusedAccounts(NOW);
+      expect(clearNotifications).not.toHaveBeenCalled();
+      givenPolicy({ organisation: { devices: { wipeOnForcedSignOut: true } } }, { accounts: accounts(true) });
+      await sweepRefusedAccounts(NOW);
+      expect(clearNotifications.mock.calls).toEqual([[ADA]]);
+    } finally {
+      delete (NativeModules as Record<string, unknown>).BulwarkFcm;
+    }
   });
 
   it('forgets the refusal once the account is signed in again, and remembers it across starts', async () => {

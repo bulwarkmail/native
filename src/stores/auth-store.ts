@@ -54,6 +54,7 @@ import {
   teardownPushNotifications,
   teardownPushNotificationsForAccount,
 } from '../lib/push-notifications';
+import { clearUnnamedMailNotifications, forgetMailNotifications } from '../lib/mail-notifications';
 import { reconcileServerFingerprint } from '../lib/server-change';
 import { readServerFingerprint, sessionFingerprint } from '../lib/server-fingerprint';
 import { deviceSyncSignedIn, releaseDeviceSyncBeforeSignOut } from '../device-sync/app/lifecycle';
@@ -212,6 +213,7 @@ function clearDeviceWideAccountData(): void {
   void import('../lib/session-limits').then((m) => m.forgetActivity()).catch(() => undefined);
   // Cookies a server or its proxy set for the app (lib/app-cookies).
   void clearAppCookies();
+  void clearUnnamedMailNotifications();
 }
 
 // The message copies an account kept for reading offline, and the window and
@@ -231,6 +233,8 @@ async function forgetOfflineMail(accountId: string): Promise<void> {
 // What was kept for one login alone. `keepUnsent`: see logoutAll.
 async function forgetAccountData(accountId: string, keepUnsent = false): Promise<void> {
   void forgetCachedIdentities(accountId);
+  // Its credentials are gone by now, so no push finds anything new for it.
+  await forgetMailNotifications(accountId);
   if (!keepUnsent) {
     // Drafts its composers kept on the device while signed out of the server.
     void clearRescuedDrafts(accountId);

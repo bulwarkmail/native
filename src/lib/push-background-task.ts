@@ -29,6 +29,7 @@ import { singleLine, subjectLine } from './single-line';
 import { cleanPreview } from './preview-text';
 import { makeKeyedLane } from './lane';
 import { isMailboxMuted, normalizeNotificationMutes } from './notification-mutes';
+import { mailNotificationMark, UNNAMED_MAIL } from './mail-notifications';
 import {
   lastNotifiedKey,
   migrateLegacyPushKeys,
@@ -158,7 +159,8 @@ interface ShowNotificationOptions {
   // notification for messages of an account is posted once per message: the
   // native side reads the account's notified ids, posts unless all of them
   // are there and records them, under one lock per account shared with the
-  // native push lookup.
+  // native push lookup. Without ids it is posted each time, but not once the
+  // account's notifications were cleared.
   notified?: { accountId: string; ids: string[] };
 }
 
@@ -560,11 +562,13 @@ export async function pushBackgroundTask(data: unknown): Promise<void> {
     setKnownAccounts(registry.filter((a): a is KnownAccount => !!a.username && !!a.serverUrl));
     const jmapAccountIds = await readPushJmapAccountIds();
     const match = matchAccountsForPush(payload, accountIds, jmapAccountIds, registry);
-    if (match.ambiguous && !quiet) await showPlainNotification(payload, match.accountIds, registry);
+    const marks = new Map([UNNAMED_MAIL, ...match.accountIds].map((id) => [id, mailNotificationMark(id)]));
+    if (match.ambiguous && !quiet) await showPlainNotification(payload, match.accountIds, registry, marks.get(UNNAMED_MAIL)!);
 
     for (const accountId of match.accountIds) {
+      const mark = marks.get(accountId)!;
       try {
-        await processAccountForPush(accountId, payload, !match.ambiguous);
+        await processAccountForPush(accountId, payload, !match.ambiguous, mark);
       } catch (err) {
         console.warn(
           '[push] background check failed for account',
@@ -576,7 +580,7 @@ export async function pushBackgroundTask(data: unknown): Promise<void> {
         // turns it on counts) the group summary takes no lines either.
         if (!quiet && !match.ambiguous && !(payload.kind === 'jmap-state-change' && payload.emailIds.length === 0 && payload.changed && !Object.values(payload.changed).some((entry) => !!entry && typeof entry === 'object' && 'EmailDelivery' in entry))) {
           const withoutContent = await pushWithoutContentFor(accountId, null).catch(() => true);
-          await showAccountNotification(accountId, payload, registry, withoutContent).catch(() => undefined);
+          await showAccountNotification(accountId, payload, registry, mark, withoutContent).catch(() => undefined);
         }
       }
     }
@@ -636,17 +640,17 @@ async function extendPushSubscription(accountId: string, session: DetachedSessio
 
 // `notify` is false for an ambiguous push (see matchAccountsForPush): each
 // login it may belong to still keeps its subscription alive.
-async function processAccountForPush(accountId: string, payload: RelayPushData, notify: boolean): Promise<void> {
+async function processAccountForPush(accountId: string, payload: RelayPushData, notify: boolean, mark: number): Promise<void> {
   const session = await openDetachedSession(accountId);
   if (!session) return;
   try {
-    if (notify) await notifiedIdsLane(accountId, () => notifyForPush(accountId, session, payload));
+    if (notify) await notifiedIdsLane(accountId, () => notifyForPush(accountId, session, payload, mark));
   } finally {
     await extendPushSubscription(accountId, session).catch(() => undefined);
   }
 }
 
-async function notifyForPush(accountId: string, session: DetachedSession, payload: RelayPushData): Promise<void> {
+async function notifyForPush(accountId: string, session: DetachedSession, payload: RelayPushData, mark: number): Promise<void> {
   const actionSettings = await notificationActionSettings();
   if (isNotificationQuietNow(actionSettings)) return;
   const alreadyNotified = await readNotifiedIds(accountId);
@@ -693,7 +697,7 @@ async function notifyForPush(accountId: string, session: DetachedSession, payloa
     // One notification per account, however many messages came: the
     // account's name and nothing about them, no actions, and a tap opens
     // the app as it is.
-    await showAccountNotification(accountId, payload, registry, true, ordered.map((e) => e.id).reverse());
+    await showAccountNotification(accountId, payload, registry, mark, true, ordered.map((e) => e.id).reverse());
     return;
   }
 
@@ -771,7 +775,7 @@ async function notifyForPush(accountId: string, session: DetachedSession, payloa
     const replyLabel = translate(locale, 'email_viewer.reply', 'Reply');
     const code = notificationCode(email, showVerificationCodes) ?? (showVerificationCodes ? (bodyCodes.get(email.id) ?? null) : null);
 
-    await native.showNotification({
+    await postUnlessCleared(native, accountId, mark, {
       notificationId: `mail:${email.id}`,
       title,
       body,
@@ -804,6 +808,22 @@ async function notifyForPush(accountId: string, session: DetachedSession, payloa
 }
 
 /**
+ * Post a notification of `accountId`, unless the account's notifications were
+ * cleared since `mark` was taken (see lib/mail-notifications): it was signed
+ * out, or its data deleted, while the push was looked up. The native side
+ * covers the time from this call on.
+ */
+async function postUnlessCleared(
+  native: BulwarkFcmNative,
+  accountId: string,
+  mark: number,
+  opts: ShowNotificationOptions,
+): Promise<void> {
+  if (mailNotificationMark(accountId) !== mark) return;
+  await native.showNotification(opts);
+}
+
+/**
  * New mail without saying which message: for a push more than one login may
  * belong to. It carries no message and no login, so it has no actions and a
  * tap opens the app as it is; empty ids, which the tap handler refuses, keep
@@ -813,13 +833,14 @@ async function showPlainNotification(
   payload: RelayPushData,
   candidateIds: readonly string[],
   registry: RegistryAccount[],
+  mark: number,
 ): Promise<void> {
   const native = NativeModules.BulwarkFcm as BulwarkFcmNative | undefined;
   if (!native?.showNotification) return;
   const locale = await notificationLocale();
   // The same username on two servers: name the servers it may be from.
   const label = ambiguousPushLabel(candidateIds, payload.accountLabel ?? '', registry);
-  await native.showNotification({
+  await postUnlessCleared(native, UNNAMED_MAIL, mark, {
     notificationId: `mail-plain:${payload.jmapAccountId ?? ''}:${payload.emailIds[0] ?? ''}`,
     title: translate(locale, 'notifications.new_email', 'New email'),
     body: label,
@@ -827,8 +848,9 @@ async function showPlainNotification(
     bgColorHex: hslToHex(generateEmailAvatarColor(label, '')),
     emailId: '',
     threadId: '',
-    groupKey: 'bulwark-mail:plain',
+    groupKey: `bulwark-mail:${UNNAMED_MAIL}`,
     groupTitle: label || 'Bulwark',
+    notified: { accountId: UNNAMED_MAIL, ids: [] },
   });
 }
 
@@ -843,14 +865,15 @@ async function showAccountNotification(
   accountId: string,
   payload: RelayPushData,
   registry: RegistryAccount[],
+  mark: number,
   withoutContent = false,
-  notifiedIds?: string[],
+  notifiedIds: string[] = [],
 ): Promise<void> {
   const native = NativeModules.BulwarkFcm as BulwarkFcmNative | undefined;
   if (!native?.showNotification) return;
   const locale = await notificationLocale();
   const label = pushAccountLabel(accountId, payload.accountLabel ?? accountId.split('@')[0] ?? accountId, registry);
-  await native.showNotification({
+  await postUnlessCleared(native, accountId, mark, {
     notificationId: `mail-unknown:${accountId}`,
     title: translate(locale, 'notifications.new_email', 'New email'),
     body: label,
@@ -861,7 +884,7 @@ async function showAccountNotification(
     groupKey: `bulwark-mail:${accountId}`,
     groupTitle: label,
     ...(withoutContent ? { withoutContent: true as const } : {}),
-    ...(notifiedIds ? { notified: { accountId, ids: notifiedIds } } : {}),
+    notified: { accountId, ids: notifiedIds },
   });
 }
 

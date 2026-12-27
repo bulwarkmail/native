@@ -134,6 +134,9 @@ class BulwarkFcmModule(reactContext: ReactApplicationContext)
         val notifiedAccountId = notified?.getString("accountId") ?: accountId
         val notifiedIds = notified?.getArray("ids")?.toArrayList()?.filterIsInstance<String>()
             ?: listOfNotNull(emailId)
+        // Taken here, not on the thread below: an account cleared while the
+        // icon loads gets no notification any more.
+        val mark = notifiedAccountId?.let { BulwarkNativePushFetcher.notificationMark(it) } ?: 0
 
         // Bitmap fetch + draw off the bridge thread so the caller doesn't
         // block waiting for the favicon request. Resolves whether it posted:
@@ -143,7 +146,7 @@ class BulwarkFcmModule(reactContext: ReactApplicationContext)
             try {
                 val largeIcon = iconUrl?.let { fetchBitmap(it) }
                     ?: makeLetterAvatar(initials, bgColorHex)
-                val posted = postOnceForAccount(reactApplicationContext, notifiedAccountId, notifiedIds) {
+                val posted = postOnceForAccount(reactApplicationContext, notifiedAccountId, notifiedIds, mark) {
                     postNotification(
                         reactApplicationContext, notificationId, title, body, preview, largeIcon, bgColorHex,
                         emailId, threadId, subject, accountId, jmapAccountId, mailboxIds, groupKey,
@@ -166,6 +169,21 @@ class BulwarkFcmModule(reactContext: ReactApplicationContext)
     fun forgetNotifiedIds(accountId: String, promise: Promise) {
         BulwarkNativePushFetcher.forgetNotifiedIds(reactApplicationContext, accountId)
         promise.resolve(null)
+    }
+
+    /**
+     * Takes every mail notification of the account out of the tray, its group
+     * summary included, and drops what pushes already being handled for it
+     * would still post.
+     */
+    @ReactMethod
+    fun clearMailNotifications(accountId: String, promise: Promise) {
+        try {
+            clearForAccount(reactApplicationContext, accountId)
+            promise.resolve(null)
+        } catch (err: Exception) {
+            promise.reject("clear_notifications_failed", err)
+        }
     }
 
     @ReactMethod
@@ -666,8 +684,10 @@ class BulwarkFcmModule(reactContext: ReactApplicationContext)
             ctx.getJSModule(RCTDeviceEventEmitter::class.java).emit(eventName, params)
         }
 
+        /** [mark]: BulwarkNativePushFetcher.notificationMark, taken before the message was looked up. */
         fun postNotificationNatively(
             context: Context,
+            mark: Int,
             notificationId: String,
             title: String,
             body: String,
@@ -692,7 +712,7 @@ class BulwarkFcmModule(reactContext: ReactApplicationContext)
         ): Boolean {
             val largeIcon = iconUrl?.let { fetchBitmap(it) }
                 ?: makeLetterAvatar(initials, bgColorHex)
-            return postOnceForAccount(context, accountId, listOfNotNull(emailId)) {
+            return postOnceForAccount(context, accountId, listOfNotNull(emailId), mark) {
                 postNotification(
                     context, notificationId, title, body, preview, largeIcon, bgColorHex,
                     emailId, threadId, subject, accountId, jmapAccountId, mailboxIds, groupKey,
@@ -708,16 +728,37 @@ class BulwarkFcmModule(reactContext: ReactApplicationContext)
         /**
          * A notification for messages of an account is posted once per
          * message, whichever push and runtime brings it
-         * (BulwarkNativePushFetcher.postOnce). One for no message, or for
-         * no account, is posted as it is.
+         * (BulwarkNativePushFetcher.postOnce), and none once the account's
+         * notifications were cleared after [mark] was taken. One for no
+         * account is posted as it is.
          */
-        private fun postOnceForAccount(ctx: Context, accountId: String?, ids: List<String>, post: () -> Unit): Boolean {
-            val messageIds = ids.filter { it.isNotBlank() }
-            if (accountId == null || messageIds.isEmpty()) {
+        private fun postOnceForAccount(
+            ctx: Context,
+            accountId: String?,
+            ids: List<String>,
+            mark: Int,
+            post: () -> Unit,
+        ): Boolean {
+            if (accountId == null) {
                 post()
                 return true
             }
-            return BulwarkNativePushFetcher.postOnce(ctx, accountId, messageIds, post)
+            return BulwarkNativePushFetcher.postOnce(ctx, accountId, ids.filter { it.isNotBlank() }, mark, post)
+        }
+
+        /**
+         * Cancels all mail notifications of the account, with its group
+         * summary. They are found by their group, which names the account on
+         * its server and which every version of the app has set.
+         */
+        fun clearForAccount(ctx: Context, accountId: String) {
+            val manager = ctx.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+            BulwarkNativePushFetcher.clearOnce(accountId) {
+                val shown = manager.activeNotifications.map {
+                    AccountNotifications.Shown(it.tag, it.id, it.notification.group)
+                }
+                for (one in AccountNotifications.of(accountId, shown)) manager.cancel(one.tag, one.id)
+            }
         }
 
         /**
