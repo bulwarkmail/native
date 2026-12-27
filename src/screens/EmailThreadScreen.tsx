@@ -2414,7 +2414,7 @@ function ToolbarButton({
   return (
     <Pressable
       onPress={onPress}
-      style={[styles.toolbarAction, mode === 'icons' && styles.iconOnlyAction]}
+      style={[styles.toolbarAction, mode === 'overflow' && styles.iconOnlyAction]}
       accessibilityRole="button"
       hitSlop={6}
       accessibilityLabel={label}

@@ -33,10 +33,10 @@ function renderBar(available: number, required: number) {
 describe('reader action captions', () => {
   it('decides independently for each bar, including exact fits and changes of text size', () => {
     expect(renderBar(350, 0).mode).toBe('icons');
-    expect(renderBar(350, 420).mode).toBe('icons');
+    expect(renderBar(350, 420).mode).toBe('overflow');
     expect(renderBar(400, 390).mode).toBe('labels');
     expect(renderBar(420, 420).mode).toBe('labels');
-    expect(renderBar(420, 421).mode).toBe('icons');
+    expect(renderBar(420, 421).mode).toBe('overflow');
   });
 
   it('keeps measuring while icons are visible without adding touch or screen reader targets', () => {
@@ -52,11 +52,11 @@ describe('reader action captions', () => {
     expect(updateRequired).toHaveBeenCalledWith(410);
   });
 
-  it('respects the global preference and short windows even when there is room', () => {
+  it('respects the global preference and short windows even with a stale overflow measurement', () => {
     prefs.showToolbarLabels = false;
-    expect(renderBar(800, 200)).toMatchObject({ mode: 'icons', probe: false });
+    expect(renderBar(300, 450)).toMatchObject({ mode: 'icons', probe: false });
     prefs.showToolbarLabels = true;
     prefs.shortHeight = true;
-    expect(renderBar(800, 200)).toMatchObject({ mode: 'icons', probe: false });
+    expect(renderBar(300, 450)).toMatchObject({ mode: 'icons', probe: false });
   });
 });

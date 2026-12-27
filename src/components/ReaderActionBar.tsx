@@ -3,7 +3,7 @@ import { StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 import { useLayout } from '../lib/use-layout';
 import { useSettingsStore } from '../stores/settings-store';
 
-export const ReaderLabelMode = React.createContext<'measure' | 'labels' | 'icons'>('icons');
+export const ReaderLabelMode = React.createContext<'measure' | 'labels' | 'icons' | 'overflow'>('icons');
 
 /** Each bar measures its own translated captions, including button padding.
  * Keep the probe independent of the visible row so hiding labels cannot cause
@@ -17,11 +17,13 @@ export function ReaderActionBar({ children, style }: {
   const [available, setAvailable] = React.useState(0);
   const [required, setRequired] = React.useState(0);
   const measure = enabled && !shortHeight;
-  const show = measure && required > 0 && required <= available;
+  // Keep the original right-aligned buttons unless captions actually overflow.
+  const mode = !measure || !required || !available ? 'icons'
+    : required <= available ? 'labels' : 'overflow';
   return (
     <View style={style}>
       <View style={styles.row} onLayout={(e) => setAvailable(e.nativeEvent.layout.width)}>
-        <ReaderLabelMode.Provider value={show ? 'labels' : 'icons'}>
+        <ReaderLabelMode.Provider value={mode}>
           {children}
         </ReaderLabelMode.Provider>
         {measure && (
