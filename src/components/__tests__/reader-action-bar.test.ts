@@ -1,0 +1,62 @@
+import React from 'react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { ReaderActionBar } from '../ReaderActionBar';
+
+const prefs = vi.hoisted(() => ({ showToolbarLabels: true, shortHeight: false }));
+vi.mock('react-native', () => ({
+  View: 'View',
+  StyleSheet: { create: (styles: unknown) => styles, absoluteFillObject: {} },
+}));
+vi.mock('../../lib/use-layout', () => ({ useLayout: () => prefs }));
+vi.mock('../../stores/settings-store', () => ({
+  useSettingsStore: (select: (settings: typeof prefs) => boolean) => select(prefs),
+}));
+
+afterEach(() => {
+  vi.restoreAllMocks();
+  prefs.showToolbarLabels = true;
+  prefs.shortHeight = false;
+});
+
+function renderBar(available: number, required: number) {
+  const updateWidth = vi.fn();
+  const updateRequired = vi.fn();
+  vi.spyOn(React, 'useState')
+    .mockReturnValueOnce([available, updateWidth])
+    .mockReturnValueOnce([required, updateRequired]);
+  const bar = ReaderActionBar({ children: 'actions', style: {} });
+  const row = bar.props.children;
+  const [visible, probe] = row.props.children;
+  return { mode: visible.props.value, row, probe, updateWidth, updateRequired };
+}
+
+describe('reader action captions', () => {
+  it('decides independently for each bar, including exact fits and changes of text size', () => {
+    expect(renderBar(350, 0).mode).toBe('icons');
+    expect(renderBar(350, 420).mode).toBe('icons');
+    expect(renderBar(400, 390).mode).toBe('labels');
+    expect(renderBar(420, 420).mode).toBe('labels');
+    expect(renderBar(420, 421).mode).toBe('icons');
+  });
+
+  it('keeps measuring while icons are visible without adding touch or screen reader targets', () => {
+    const { row, probe, updateWidth, updateRequired } = renderBar(300, 450);
+    expect(probe.props).toMatchObject({
+      pointerEvents: 'none', accessibilityElementsHidden: true, importantForAccessibility: 'no-hide-descendants',
+    });
+    const natural = probe.props.children;
+    expect(natural.props.children.props.value).toBe('measure');
+    row.props.onLayout({ nativeEvent: { layout: { width: 540 } } });
+    natural.props.onLayout({ nativeEvent: { layout: { width: 410 } } });
+    expect(updateWidth).toHaveBeenCalledWith(540);
+    expect(updateRequired).toHaveBeenCalledWith(410);
+  });
+
+  it('respects the global preference and short windows even when there is room', () => {
+    prefs.showToolbarLabels = false;
+    expect(renderBar(800, 200)).toMatchObject({ mode: 'icons', probe: false });
+    prefs.showToolbarLabels = true;
+    prefs.shortHeight = true;
+    expect(renderBar(800, 200)).toMatchObject({ mode: 'icons', probe: false });
+  });
+});

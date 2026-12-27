@@ -16,6 +16,7 @@ import {
   Code, Download, Tag, Sun, Moon, FileText, Type,
   MailForward, Printer, FishHook, FilterCog, User, Restore,
 } from '../components/icons';
+import { ReaderActionBar, ReaderLabelMode } from '../components/ReaderActionBar';
 import { pickEmailBody } from '../lib/email-body';
 import { confirmMailRemoval } from '../lib/mail-removal-confirm';
 import { useTagUndoGroup } from '../lib/tag-undo-group';
@@ -1145,7 +1146,7 @@ function EmailViewer({ route, navigation, embedded = false, onActiveChange }: Pr
             <ArrowLeft size={22} color={c.text} />
           </Pressable>
         )}
-        <View style={styles.toolbarActions}>
+        <ReaderActionBar style={styles.toolbarActions}>
           {!wideWindow ? (
             <>
               {canArchive && (
@@ -1247,7 +1248,7 @@ function EmailViewer({ route, navigation, embedded = false, onActiveChange }: Pr
               />
             </>
           )}
-        </View>
+        </ReaderActionBar>
       </View>
 
       {error && !email ? (() => {
@@ -1370,7 +1371,7 @@ function EmailViewer({ route, navigation, embedded = false, onActiveChange }: Pr
 
           {/* Bottom action bar (hidden while keyboard is up so quick reply stays visible) */}
           {kbObstruction === 0 && (
-            <View style={[styles.bottomBar, { paddingBottom: Math.max(insets.bottom, 4), paddingLeft: insets.left, paddingRight: insets.right }]}>
+            <ReaderActionBar style={[styles.bottomBar, { paddingBottom: Math.max(insets.bottom, 4), paddingLeft: insets.left, paddingRight: insets.right }]}>
               {paged && (
                 <BottomBarButton
                   icon={<ChevronLeft size={20} color={c.textMuted} />}
@@ -1399,7 +1400,7 @@ function EmailViewer({ route, navigation, embedded = false, onActiveChange }: Pr
                   disabled={!nextEmail}
                 />
               )}
-            </View>
+            </ReaderActionBar>
           )}
         </>
       )}
@@ -2406,19 +2407,20 @@ function ToolbarButton({
   const c = useColors();
   const scaledType = useTypography();
   const styles = React.useMemo(() => makeStyles(c, scaledType), [c, scaledType]);
-  // Icons only in a short (landscape) window, which leaves room for the message.
-  const labelsSetting = useSettingsStore((s) => s.showToolbarLabels);
-  const { shortHeight } = useLayout();
-  const showLabels = labelsSetting && !shortHeight;
+  const mode = React.useContext(ReaderLabelMode);
+  if (mode === 'measure') {
+    return <View style={styles.toolbarAction}><Text style={styles.toolbarActionLabel}>{label}</Text></View>;
+  }
   return (
     <Pressable
       onPress={onPress}
-      style={styles.toolbarAction}
+      style={[styles.toolbarAction, mode === 'icons' && styles.iconOnlyAction]}
+      accessibilityRole="button"
       hitSlop={6}
       accessibilityLabel={label}
     >
       {icon}
-      {showLabels && <Text style={styles.toolbarActionLabel} numberOfLines={1}>{label}</Text>}
+      {mode === 'labels' && <Text style={styles.toolbarActionLabel} numberOfLines={1}>{label}</Text>}
     </Pressable>
   );
 }
@@ -2429,20 +2431,22 @@ function BottomBarButton({
   const c = useColors();
   const scaledType = useTypography();
   const styles = React.useMemo(() => makeStyles(c, scaledType), [c, scaledType]);
-  // Icons only in a short (landscape) window, which leaves room for the message.
-  const labelsSetting = useSettingsStore((s) => s.showToolbarLabels);
-  const { shortHeight } = useLayout();
-  const showLabels = labelsSetting && !shortHeight;
+  const mode = React.useContext(ReaderLabelMode);
+  if (mode === 'measure') {
+    return <View style={styles.bottomBarBtn}><Text style={styles.bottomBarLabel}>{label}</Text></View>;
+  }
   return (
     <Pressable
       onPress={disabled ? undefined : onPress}
-      style={[styles.bottomBarBtn, disabled && styles.bottomBarBtnDisabled]}
+      style={[styles.bottomBarBtn, styles.growingAction, disabled && styles.bottomBarBtnDisabled]}
+      accessibilityRole="button"
+      accessibilityState={{ disabled: !!disabled }}
       hitSlop={4}
       accessibilityLabel={label}
     >
       {icon}
-      {showLabels && (
-        <Text style={[styles.bottomBarLabel, disabled && styles.bottomBarLabelDisabled]}>
+      {mode === 'labels' && (
+        <Text numberOfLines={1} style={[styles.bottomBarLabel, disabled && styles.bottomBarLabelDisabled]}>
           {label}
         </Text>
       )}
@@ -2474,15 +2478,10 @@ function makeStyles(c: ThemePalette, typography: ScaledTypography = tokenTypogra
     borderRadius: radius.full,
   },
   toolbarEmbedded: { justifyContent: 'flex-end' },
-  // The actions shrink (labels truncate) rather than push "More" off a
-  // narrow screen, as long German labels at a large font did.
-  toolbarActions: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    flexShrink: 1,
-  },
+  toolbarActions: { flex: 1, flexDirection: 'row' },
+  growingAction: { flexGrow: 1 },
+  iconOnlyAction: { flex: 1, minWidth: 0, paddingHorizontal: 0 },
   toolbarAction: {
-    flexShrink: 1,
     minWidth: TOOLBAR_ACTION_MIN,
     alignItems: 'center',
     justifyContent: 'center',
@@ -2678,7 +2677,8 @@ function makeStyles(c: ThemePalette, typography: ScaledTypography = tokenTypogra
     borderTopColor: c.border,
   },
   bottomBarBtn: {
-    flex: 1,
+    minWidth: 44,
+    paddingHorizontal: spacing.xs,
     alignItems: 'center',
     justifyContent: 'center',
     paddingVertical: spacing.sm,
