@@ -17,7 +17,7 @@ import { haptic } from '../lib/haptics';
 import {
   dragOffset, resolveRelease, exitsRow, releaseWouldAct, nextArmedState, flyPlan, flyProgress,
   panTravel, decidePanActivation, restingOffset, armChange, releaseHaptic,
-  CLAIM_DX, COMMIT_THRESHOLD, DISARM_THRESHOLD, REVEAL_WIDTH, SETTLE_SPRING,
+  swipeClaimDistance, COMMIT_THRESHOLD, DISARM_THRESHOLD, REVEAL_WIDTH, SETTLE_SPRING,
   type SwipeConfig,
 } from './swipe-gesture';
 import { createSwipePressGuard } from './swipe-press-guard';
@@ -280,6 +280,7 @@ export const SwipeableRow = React.memo(function SwipeableRow({
 
   const pan = React.useMemo(() => {
     const config: SwipeConfig = { leftAction, rightAction, mode, preferScroll };
+    const threshold = swipeClaimDistance(config);
     const side = openSide;
     const springBack = (toValue: number, velocity: number) => {
       'worklet';
@@ -314,7 +315,7 @@ export const SwipeableRow = React.memo(function SwipeableRow({
         const verdict = decidePanActivation(dx, dy, config, side);
         if (verdict === 'activate') {
           decided.value = true;
-          claimX.value = downX.value + (dx > 0 ? Math.min(dx, CLAIM_DX) : Math.max(dx, -CLAIM_DX));
+          claimX.value = downX.value + (dx > 0 ? Math.min(dx, threshold) : Math.max(dx, -threshold));
           hasClaimX.value = true;
           stateManager.activate();
         } else if (verdict === 'fail') {
@@ -348,7 +349,7 @@ export const SwipeableRow = React.memo(function SwipeableRow({
         runOnJS(begin)();
       })
       .onUpdate((e) => {
-        const travel = panTravel(e.absoluteX, claimX.value, hasClaimX.value, e.translationX);
+        const travel = panTravel(e.absoluteX, claimX.value, hasClaimX.value, e.translationX, threshold);
         const next = dragOffset({ dx: travel, dy: e.translationY, vx: 0 }, config, side, startTx.value);
         tx.value = next;
         if ((armedSide.value === 1 && next <= 0) || (armedSide.value === -1 && next >= 0)) {

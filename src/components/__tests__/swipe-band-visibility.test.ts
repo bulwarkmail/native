@@ -574,6 +574,22 @@ describe('swipe action band visibility', () => {
     expect(decisions).toEqual(['scroll', 'swipe']);
   });
 
+  it.each([-1, 1])('starts an iOS swipe at zero in direction %i', (sign) => {
+    const row = mountSwipeableRow({
+      leftAction: 'archive', rightAction: 'read', mode: 'instant',
+      context: { unread: true, starred: false, pinned: false },
+    });
+    const gesture = row.getGesture();
+    const absoluteX = 100 + sign * 12;
+    gesture.onTouchesDown({ changedTouches: [{ absoluteX: 100, absoluteY: 100 }] });
+    gesture.onBegin();
+    gesture.onTouchesMove({ allTouches: [{ absoluteX, absoluteY: 100 }] }, { activate: () => gesture.onStart() });
+    gesture.onUpdate({ absoluteX, translationX: sign * 12, translationY: 0 });
+    expect(row.getSharedValues().tx.value).toBe(0);
+    gesture.onUpdate({ absoluteX: absoluteX + sign, translationX: sign * 13, translationY: 0 });
+    expect(row.getSharedValues().tx.value).toBe(sign);
+  });
+
   it('resets the armed state when reversing directly across zero without an intermediate zero frame', () => {
     const row = mountSwipeableRow({
       leftAction: 'archive',
@@ -588,7 +604,7 @@ describe('swipe action band visibility', () => {
     gesture.onUpdate?.({ translationX: 108, translationY: 0 });
     expect(row.getSharedValues().armed.value).toBe(true);
 
-    gesture.onUpdate?.({ translationX: -93, translationY: 0 });
+    gesture.onUpdate?.({ translationX: -97, translationY: 0 });
     expect(row.getSharedValues().tx.value).toBe(-85);
     expect(row.getSharedValues().armed.value).toBe(false);
 
