@@ -95,7 +95,7 @@ import { patchUnloadedThreadMembers } from '../lib/complete-thread-selection';
 import { stayInLogin } from '../lib/login-guard';
 import { emptyFolderPrompt } from '../lib/empty-folder-text';
 import { moveSheetCurrentId } from '../lib/move-targets';
-import { askedInView } from '../lib/asked-in-view';
+import { askedInView, ViewMovedError } from '../lib/asked-in-view';
 import { listViewKey } from '../lib/list-view-key';
 import { dayStart, localDay } from '../lib/calendar-day';
 import { searchScopeFolders } from '../lib/search-scope-folders';
@@ -910,7 +910,7 @@ export default function EmailListScreen({
   const selectionModeRef = React.useRef(selectionMode);
   React.useEffect(() => { selectionModeRef.current = selectionMode; }, [selectionMode]);
   const emailsRef = React.useRef(emails);
-  React.useEffect(() => { emailsRef.current = emails; }, [emails]);
+  React.useLayoutEffect(() => { emailsRef.current = emails; }, [emails]);
 
   const toggleSelect = React.useCallback((id: string) => {
     setSelectedIds((prev) => {
@@ -973,7 +973,7 @@ export default function EmailListScreen({
     };
   }, [mailboxes, rowScope, currentMailboxId]);
   const rowWhereRef = React.useRef(rowWhere);
-  React.useEffect(() => { rowWhereRef.current = rowWhere; }, [rowWhere]);
+  React.useLayoutEffect(() => { rowWhereRef.current = rowWhere; }, [rowWhere]);
   const idsForRow = React.useCallback(
     (id: string, action?: RowAction) => {
       const keys = expandThreadSelection([id], emailsRef.current, disableThreading);
@@ -1132,14 +1132,19 @@ export default function EmailListScreen({
     serverThreadCounts, disableThreading,
   ]);
 
-  // Rows keep one swipe callback for their whole life. It reads the current
-  // handler, so a rebuilt handler (say, once the folder ids load) neither
-  // goes stale in a row nor re-renders every row.
+  // FlatList can reuse a cell when two accounts share a message id. Remount
+  // its swipe state per view and reject callbacks queued by the previous view.
   const handleSwipeActionRef = React.useRef(handleSwipeAction);
-  React.useEffect(() => { handleSwipeActionRef.current = handleSwipeAction; }, [handleSwipeAction]);
+  React.useLayoutEffect(() => { handleSwipeActionRef.current = handleSwipeAction; }, [handleSwipeAction]);
   const handleRowSwipe = React.useCallback(
-    (id: string, action: SwipeAction) => handleSwipeActionRef.current(id, action),
-    [],
+    (id: string, action: SwipeAction) => {
+      if (!viewStillShown()) {
+        if (action !== 'none') toast.info(new ViewMovedError().message);
+        return;
+      }
+      handleSwipeActionRef.current(id, action);
+    },
+    [viewStillShown],
   );
 
   const renderEmailRow = React.useCallback(
@@ -1148,6 +1153,7 @@ export default function EmailListScreen({
       const flags = rowFlags.get(key);
       return (
         <EmailListItem
+          key={viewKey}
           swipeLeftAction={selectionMode ? 'none' : swipeLeftAction}
           swipeRightAction={selectionMode ? 'none' : swipeRightAction}
           swipeMode={swipeMode}
@@ -1178,7 +1184,7 @@ export default function EmailListScreen({
     },
     [
       selectedIds, activeRowKey, selectionMode, handleRowPress, toggleSelect, swipeLeftAction, swipeRightAction,
-      swipeMode, handleRowSwipe, hoverActions, disableThreading, rowFlags, rowTagIds, threadCountFor,
+      viewKey, swipeMode, handleRowSwipe, hoverActions, disableThreading, rowFlags, rowTagIds, threadCountFor,
       showPreview, showRecipientFor, formatAddress, keywordDefsByAccount, folderKeywordDefs, inJunk, showAvatarsInJunk,
       loadAttachments, openAttachment, showAttachmentChips, isAppearing, archiveOpen,
     ],
