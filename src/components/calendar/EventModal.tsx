@@ -95,6 +95,7 @@ import { saveOfferingWithoutInvitations } from '../../lib/calendar-scheduling-de
 import { recipientsToConfirm } from '../../lib/outgoing/external-recipients';
 import { confirmExternalRecipientsAlert } from '../../lib/outgoing/confirm-external-alert';
 import { descriptionAsText, descriptionFieldsToSave } from '../../lib/calendar-description';
+import { savedStatusFields } from '../../lib/calendar-event-form-values';
 import { useCollectionNames } from '../../lib/use-collection-names';
 
 type RecurrenceOption = 'none' | 'daily' | 'weekly' | 'monthly' | 'yearly' | 'custom';
@@ -501,9 +502,7 @@ export function EventModal({
         // Only when their text changed: the event can hold more places and
         // links than the two fields show.
         ...locationFieldsToSave(event, location, videoUrl),
-        freeBusyStatus,
-        privacy,
-        status: eventStatus,
+        ...savedStatusFields(event, { freeBusyStatus, privacy, status: eventStatus }),
       };
       // What changes about when the event happens: moved by the user as its
       // organizer, the attendees are asked again. The dates are those of
