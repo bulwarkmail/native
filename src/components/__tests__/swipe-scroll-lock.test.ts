@@ -139,6 +139,14 @@ describe('swipe scroll lock wiring', () => {
       const renderScroll = flatList.props.renderScrollComponent as (sp: Record<string, unknown>) => El;
       const wrapperEl = renderScroll(scrollProps);
       const rendered = (wrapperEl.type as (p: Record<string, unknown>, r: unknown) => El)(wrapperEl.props, null);
+      const setNativeProps = vi.fn();
+      (flatList.props.ref as (node: unknown) => void)({ setNativeProps });
+      const lock = (gestureProvider.props.children as El).props.value as { hold: () => () => void };
+      const release = lock.hold();
+      release();
+      expect(setNativeProps.mock.calls).toEqual(os === 'ios' ? [] : [
+        [{ scrollEnabled: false }], [{ scrollEnabled: true }],
+      ]);
       return { contextValue: gestureProvider.props.value as unknown[], rendered };
     };
 
