@@ -983,6 +983,7 @@
       "nothing_cached": "Vahemälus pole veel midagi",
       "queued_changes": "{count, plural, one {# muudatus ootab} other {# muudatust ootab}} sünkroonimist",
       "scanning": "Hiljutiste kirjade skannimine…",
+      "show_banner": "Näita võrguühenduseta sünkroonimise riba",
       "sync_now": "Sünkrooni kohe",
       "synced": "Sünkroonitud {when}",
       "syncing": "Sünkroonimine…",

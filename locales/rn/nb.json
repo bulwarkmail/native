@@ -1353,6 +1353,7 @@
       "nothing_cached": "Ingenting er bufret ennå",
       "queued_changes": "{count, plural, one {# endring venter} other {# endringer venter}} på synkronisering",
       "scanning": "Går gjennom nylig e-post…",
+      "show_banner": "Vis banner for synkronisering uten nett",
       "sync_now": "Synkroniser nå",
       "syncing": "Synkroniserer…",
       "title": "E-post uten nett",

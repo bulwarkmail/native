@@ -1290,6 +1290,7 @@
       "nothing_cached": "尚未快取任何內容",
       "queued_changes": "{count, plural, other {# 項變更}}等待同步",
       "scanning": "正在掃描最近的郵件…",
+      "show_banner": "顯示離線同步橫幅",
       "sync_now": "立即同步",
       "syncing": "正在同步…",
       "title": "離線郵件",

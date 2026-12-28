@@ -1737,6 +1737,7 @@
       "nothing_cached": "Nothing cached yet",
       "queued_changes": "{count, plural, one {# change} other {# changes}} waiting to sync",
       "scanning": "Scanning recent mail…",
+      "show_banner": "Show offline sync banner",
       "sync_now": "Sync now",
       "synced": "Synced {when}",
       "syncing": "Syncing…",

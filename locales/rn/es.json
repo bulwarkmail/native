@@ -1297,6 +1297,7 @@
       "nothing_cached": "Aún no hay nada en caché",
       "queued_changes": "{count, plural, one {# cambio pendiente} other {# cambios pendientes}} de sincronizar",
       "scanning": "Analizando el correo reciente…",
+      "show_banner": "Mostrar el aviso de sincronización sin conexión",
       "sync_now": "Sincronizar ahora",
       "syncing": "Sincronizando…",
       "title": "Correo sin conexión",

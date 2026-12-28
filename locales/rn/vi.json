@@ -1446,6 +1446,7 @@
       "nothing_cached": "Chưa lưu đệm gì",
       "queued_changes": "{count, plural, other {# thay đổi}} đang chờ đồng bộ",
       "scanning": "Đang quét thư gần đây…",
+      "show_banner": "Hiện biểu ngữ đồng bộ ngoại tuyến",
       "sync_now": "Đồng bộ ngay",
       "synced": "Đã đồng bộ {when}",
       "syncing": "Đang đồng bộ…",

@@ -1295,6 +1295,7 @@
       "nothing_cached": "Rien en cache pour le moment",
       "queued_changes": "{count, plural, one {# modification en attente} other {# modifications en attente}} de synchronisation",
       "scanning": "Analyse des e-mails récents…",
+      "show_banner": "Afficher la bannière de synchronisation hors ligne",
       "sync_now": "Synchroniser maintenant",
       "syncing": "Synchronisation…",
       "title": "E-mails hors ligne",

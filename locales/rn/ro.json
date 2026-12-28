@@ -1291,6 +1291,7 @@
       "nothing_cached": "Nimic în cache încă",
       "queued_changes": "{count, plural, one {# modificare așteaptă} few {# modificări așteaptă} other {# de modificări așteaptă}} sincronizarea",
       "scanning": "Se scanează e-mailurile recente…",
+      "show_banner": "Afișați bannerul de sincronizare offline",
       "sync_now": "Sincronizați acum",
       "syncing": "Se sincronizează…",
       "title": "E-mailuri offline",

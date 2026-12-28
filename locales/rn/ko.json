@@ -1289,6 +1289,7 @@
       "nothing_cached": "아직 캐시된 항목이 없어요",
       "queued_changes": "{count, plural, other {변경 사항 #개}}가 동기화를 기다리고 있어요",
       "scanning": "최근 메일을 검색하는 중…",
+      "show_banner": "오프라인 동기화 배너 표시",
       "sync_now": "지금 동기화",
       "syncing": "동기화 중…",
       "title": "오프라인 메일",

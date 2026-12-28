@@ -1292,6 +1292,7 @@
       "nothing_cached": "Henüz önbellekte bir şey yok",
       "queued_changes": "{count, plural, one {# değişiklik} other {# değişiklik}} senkronizasyonu bekliyor",
       "scanning": "Son postalar taranıyor…",
+      "show_banner": "Çevrimdışı senkronizasyon bandını göster",
       "sync_now": "Şimdi senkronize et",
       "syncing": "Senkronize ediliyor…",
       "title": "Çevrimdışı posta",

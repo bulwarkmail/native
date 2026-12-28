@@ -1291,6 +1291,7 @@
       "nothing_cached": "Nic jeszcze nie zapisano",
       "queued_changes": "{count, plural, one {# zmiana czeka} few {# zmiany czekają} many {# zmian czeka} other {# zmiany czeka}} na synchronizację",
       "scanning": "Skanowanie najnowszej poczty…",
+      "show_banner": "Pokazuj baner synchronizacji offline",
       "sync_now": "Synchronizuj teraz",
       "syncing": "Synchronizowanie…",
       "title": "Poczta offline",

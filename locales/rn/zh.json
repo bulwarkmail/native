@@ -1290,6 +1290,7 @@
       "nothing_cached": "尚未缓存任何内容",
       "queued_changes": "{count, plural, other {# 项更改}}等待同步",
       "scanning": "正在扫描最近的邮件…",
+      "show_banner": "显示离线同步横幅",
       "sync_now": "立即同步",
       "syncing": "正在同步…",
       "title": "离线邮件",
