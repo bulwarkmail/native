@@ -28,13 +28,16 @@ diff --git a/node_modules/react-native-android-widget/android/src/main/java/com/
 index c138d81..bcd490d 100644
 --- a/node_modules/react-native-android-widget/android/src/main/java/com/reactnativeandroidwidget/RNWidgetProvider.java
 +++ b/node_modules/react-native-android-widget/android/src/main/java/com/reactnativeandroidwidget/RNWidgetProvider.java
-@@ -133,6 +133,9 @@ public class RNWidgetProvider extends AppWidgetProvider {
+@@ -133,6 +133,11 @@ public class RNWidgetProvider extends AppWidgetProvider {
          try {
-             Intent intent = new Intent(Intent.ACTION_VIEW, Uri.parse(uri));
+-            Intent intent = new Intent(Intent.ACTION_VIEW, Uri.parse(uri));
++            Uri target = Uri.parse(uri).normalizeScheme();
++            Intent intent = new Intent(Intent.ACTION_VIEW, target);
              intent.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-+            // This app's own activity, never a chooser: another build of the app
-+            // (another flavor) handles the same scheme and would be offered too.
-+            intent.setPackage(context.getPackageName());
++            // Let Android resolve meeting links. Keep internal links in this build.
++            if (!"https".equals(target.getScheme()) && !"http".equals(target.getScheme())) {
++                intent.setPackage(context.getPackageName());
++            }
              context.startActivity(intent);
          } catch (Exception e) {
              e.printStackTrace();
