@@ -16,6 +16,7 @@
  *
  * policy.json is written by hand, so everything read here is checked.
  */
+import { appThemeId } from '../theme/builtin-themes';
 import { parseTrustedAuthservIds } from './trusted-authserv';
 
 export interface SettingRestriction {
@@ -176,7 +177,7 @@ function sanitizeThemePolicy(raw: unknown): ThemePolicy {
   return {
     disabledBuiltinThemes: stringList(raw.disabledBuiltinThemes),
     disabledThemes: stringList(raw.disabledThemes),
-    defaultThemeId: typeof raw.defaultThemeId === 'string' && raw.defaultThemeId ? raw.defaultThemeId : null,
+    defaultThemeId: typeof raw.defaultThemeId === 'string' && raw.defaultThemeId ? appThemeId(raw.defaultThemeId) : null,
     defaultColorMode: COLOR_MODES.find((m) => m === raw.defaultColorMode) ?? null,
     lockColorMode: raw.lockColorMode === true,
   };
@@ -216,7 +217,7 @@ export function sanitizePolicy(raw: unknown): OrgPolicy | null {
     features: sanitizeFeatures(raw.features),
     defaults: sanitizeDefaults(raw.defaults),
     themePolicy: sanitizeThemePolicy(raw.themePolicy),
-    forceEnabledThemes: stringList(raw.forceEnabledThemes),
+    forceEnabledThemes: stringList(raw.forceEnabledThemes).map(appThemeId),
     ...(isRecord(raw.organisation) ? { organisation: raw.organisation } : {}),
     scopes: sanitizeScopes(raw.scopes),
     // The directory rules (webmail lib/directory-scope.ts); global only.

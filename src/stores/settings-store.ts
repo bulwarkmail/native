@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import { BUILTIN_THEMES } from '../theme/builtin-themes';
+import { appThemeId, BUILTIN_THEMES } from '../theme/builtin-themes';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import type { Identity } from '../api/types';
 import { getIdentities as fetchIdentities } from '../api/identity';
@@ -1021,6 +1021,7 @@ export function toWebmailValue(key: string, value: unknown): unknown {
 
 /** The app's value for one the webmail, or the app itself, stored. */
 function fromWebmailValue(key: string, value: unknown): unknown {
+  if (key === 'activeThemeId') return appThemeId(value);
   return isSwipeKey(key) && value === 'markRead' ? 'read' : value;
 }
 
