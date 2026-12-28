@@ -65,6 +65,11 @@ describe('the pager while the window is resized', () => {
     const viewer = read('src/screens/EmailThreadScreen.tsx');
     expect(viewer).toMatch(/onDragBegin = React\.useCallback\(\(\) => \{\n\s+settleUntil\.current = 0;/);
   });
+
+  it('turns one page per swipe when Android reports the end of the swipe twice', () => {
+    const viewer = read('src/screens/EmailThreadScreen.tsx');
+    expect(viewer).toMatch(/settleUntil\.current = Date\.now\(\) \+ PAGER_SETTLE_MS;\n\s+setActiveEmailId\(target\.id\);/);
+  });
 });
 
 describe('the quick reply while the message moves between the pane and the full-screen reader', () => {

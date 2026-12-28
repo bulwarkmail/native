@@ -415,7 +415,11 @@ function EmailViewer({ route, navigation, embedded = false, onActiveChange }: Pr
       return;
     }
     const target = windowState.pages[slot];
-    if (target && target.id !== activeEmailId) setActiveEmailId(target.id);
+    if (target && target.id !== activeEmailId) {
+      // Android reports the end of one swipe twice; the second would turn another page.
+      settleUntil.current = Date.now() + PAGER_SETTLE_MS;
+      setActiveEmailId(target.id);
+    }
   }, [windowState, pageWidth, activeEmailId]);
 
   const snapToActive = React.useCallback(() => {
