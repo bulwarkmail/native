@@ -105,6 +105,7 @@ import {
 } from '../lib/search-utils';
 import { useKeyboardObstruction } from '../lib/use-keyboard-obstruction';
 import { draftContextFromEmail, isDraftEmail } from '../lib/draft-context';
+import { useMessagePrefetch } from '../lib/use-message-prefetch';
 import { getFullEmail, emptyMailbox as apiEmptyMailbox } from '../api/email';
 import { assertSignedIn, signedInLogin } from '../api/signed-in-login';
 import { jmapClient } from '../api/jmap-client';
@@ -752,6 +753,9 @@ export default function EmailListScreen({
     [departures, departureTick, lastRestored],
   );
   const rowHoverListProps = useRowHoverList(visibleEmails);
+  const prefetchListProps = useMessagePrefetch<Email>((email) => (
+    isDraftEmail(email, currentRole) ? null : { id: email.id, accountId: accountIdOfRow(email) }
+  ), !covered);
   // Performance harness (off unless launched with -perfMarks YES).
   const scrollMonitor = React.useMemo(() => createFrameMonitor('list-scroll'), []);
   React.useEffect(() => { perfOnce('list-mounted'); }, []);
@@ -2383,6 +2387,7 @@ export default function EmailListScreen({
           onRefresh={pullRefresh.onRefresh}
           {...rowHoverListProps}
           {...dragSelection}
+          {...prefetchListProps}
         />
         );
       })()}

@@ -82,7 +82,7 @@ describe('bodyDocument', () => {
 
   it('forgets the least recently used documents', () => {
     const first = bodyDocument(input({ key: '|m0' }));
-    for (let i = 1; i <= 10; i++) bodyDocument(input({ key: `|m${i}` }));
+    for (let i = 1; i <= 20; i++) bodyDocument(input({ key: `|m${i}` }));
     expect(bodyDocument(input({ key: '|m0' }))).not.toBe(first);
   });
 });
