@@ -22,7 +22,7 @@ export const androidDistribution: 'github' | 'play' =
  * Store, the Play build through Play. The whole updater surface (banner,
  * settings pane, launch-time check) is hidden when this is false.
  */
-export const supportsSideloadUpdates = Platform.OS === 'android' && androidDistribution === 'github';
+export const supportsSideloadUpdates: boolean = false;
 
 /**
  * Device sync: address books and calendars in Android's Contacts and Calendar

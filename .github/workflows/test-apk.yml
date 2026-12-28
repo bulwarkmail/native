@@ -1,0 +1,74 @@
+name: Bulwark Test APK
+
+on:
+  push:
+    branches: ['test/phone-try-*']
+
+permissions:
+  contents: read
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 20
+
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4.0.4
+        with:
+          packages: platform-tools
+
+      - run: npm ci
+
+      - name: Build with a single-use signing key
+        working-directory: android
+        run: |
+          set -euo pipefail
+          umask 077
+          store="$RUNNER_TEMP/phone-try.p12"
+          trap 'rm -f "$store"' EXIT
+          export BULWARK_RELEASE_STORE_FILE="$store"
+          export BULWARK_RELEASE_KEY_ALIAS=phone-try
+          BULWARK_RELEASE_STORE_PASSWORD=$(openssl rand -hex 32)
+          export BULWARK_RELEASE_STORE_PASSWORD
+          export BULWARK_RELEASE_KEY_PASSWORD="$BULWARK_RELEASE_STORE_PASSWORD"
+          keytool -genkeypair -storetype PKCS12 -keystore "$store" -alias phone-try \
+            -storepass:env BULWARK_RELEASE_STORE_PASSWORD -keyalg RSA -keysize 3072 \
+            -validity 365 -dname 'CN=Bulwark Test'
+          keytool -exportcert -keystore "$store" -alias phone-try \
+            -storepass:env BULWARK_RELEASE_STORE_PASSWORD -file "$RUNNER_TEMP/test.der"
+          ./gradlew assembleGithubRelease --no-daemon -PreactNativeArchitectures=arm64-v8a,x86_64
+          cp app/build/outputs/apk/github/release/app-github-release.apk ../bulwark-test-1228.apk
+
+      - name: Verify the test app, bundled JavaScript and signer
+        run: |
+          set -euo pipefail
+          export PATH="$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1):$PATH"
+          apk=bulwark-test-1228.apk
+          aapt dump badging "$apk" > "$RUNNER_TEMP/badging"
+          grep "^package: name='com.anonymous.bulwarkmobile.test' " "$RUNNER_TEMP/badging"
+          grep -Fx "application-label:'Bulwark Test'" "$RUNNER_TEMP/badging"
+          if grep -q '^application-debuggable' "$RUNNER_TEMP/badging"; then exit 1; fi
+          unzip -t "$apk" assets/index.android.bundle
+          cert=$(sha256sum "$RUNNER_TEMP/test.der" | cut -d' ' -f1)
+          apksigner verify --verbose --print-certs "$apk" | tee "$RUNNER_TEMP/signers"
+          grep -F "certificate SHA-256 digest: $cert" "$RUNNER_TEMP/signers"
+          sha256sum "$apk"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: bulwark-test-1228
+          path: bulwark-test-1228.apk
+          retention-days: 7
+          if-no-files-found: error

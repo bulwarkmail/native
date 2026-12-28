@@ -7,7 +7,7 @@
       android:shortcutShortLabel="@string/shortcut_compose">
     <intent
         android:action="android.intent.action.VIEW"
-        android:targetPackage="com.anonymous.bulwarkmobile"
+        android:targetPackage="com.anonymous.bulwarkmobile.test"
         android:targetClass="com.anonymous.bulwarkmobile.MainActivity"
         android:data="bulwarkmobile://compose" />
   </shortcut>
@@ -18,7 +18,7 @@
       android:shortcutShortLabel="@string/shortcut_calendar">
     <intent
         android:action="android.intent.action.VIEW"
-        android:targetPackage="com.anonymous.bulwarkmobile"
+        android:targetPackage="com.anonymous.bulwarkmobile.test"
         android:targetClass="com.anonymous.bulwarkmobile.MainActivity"
         android:data="bulwarkmobile://calendar" />
   </shortcut>
@@ -29,7 +29,7 @@
       android:shortcutShortLabel="@string/shortcut_contacts">
     <intent
         android:action="android.intent.action.VIEW"
-        android:targetPackage="com.anonymous.bulwarkmobile"
+        android:targetPackage="com.anonymous.bulwarkmobile.test"
         android:targetClass="com.anonymous.bulwarkmobile.MainActivity"
         android:data="bulwarkmobile://contacts" />
   </shortcut>
@@ -40,7 +40,7 @@
       android:shortcutShortLabel="@string/shortcut_tasks">
     <intent
         android:action="android.intent.action.VIEW"
-        android:targetPackage="com.anonymous.bulwarkmobile"
+        android:targetPackage="com.anonymous.bulwarkmobile.test"
         android:targetClass="com.anonymous.bulwarkmobile.MainActivity"
         android:data="bulwarkmobile://calendar/tasks" />
   </shortcut>

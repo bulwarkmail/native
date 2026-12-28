@@ -21,7 +21,6 @@ import com.facebook.react.bridge.ReadableArray
 import com.facebook.react.bridge.ReadableMap
 import com.facebook.react.bridge.WritableMap
 import com.facebook.react.modules.core.DeviceEventManagerModule.RCTDeviceEventEmitter
-import com.google.firebase.messaging.FirebaseMessaging
 import java.io.ByteArrayOutputStream
 import java.net.HttpURLConnection
 import java.net.URL
@@ -41,16 +40,12 @@ class BulwarkFcmModule(reactContext: ReactApplicationContext)
 
     @ReactMethod
     fun getToken(promise: Promise) {
-        FirebaseMessaging.getInstance().token
-            .addOnSuccessListener { token -> promise.resolve(token) }
-            .addOnFailureListener { err -> promise.reject("fcm_token_failed", err) }
+        promise.reject("fcm_unavailable", "Firebase push is unavailable in Bulwark Test.")
     }
 
     @ReactMethod
     fun deleteToken(promise: Promise) {
-        FirebaseMessaging.getInstance().deleteToken()
-            .addOnSuccessListener { promise.resolve(null) }
-            .addOnFailureListener { err -> promise.reject("fcm_delete_failed", err) }
+        promise.resolve(null)
     }
 
     @ReactMethod

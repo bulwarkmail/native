@@ -1,7 +1,7 @@
 apply plugin: "com.android.application"
 apply plugin: "org.jetbrains.kotlin.android"
 apply plugin: "com.facebook.react"
-apply plugin: "com.google.gms.google-services"
+// The disposable test package has no Firebase registration.
 
 def projectRoot = rootDir.getAbsoluteFile().getParentFile().getAbsolutePath()
 
@@ -171,6 +171,7 @@ android {
     flavorDimensions = ["distribution"]
     productFlavors {
         github {
+            applicationIdSuffix ".test"
             dimension "distribution"
             applicationId 'com.anonymous.bulwarkmobile'
             buildConfigField "String", "DISTRIBUTION", '"github"'
