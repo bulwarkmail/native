@@ -892,11 +892,12 @@ several commits, which can apply partially), one request in flight, and one
      and adopting it would overwrite an unrelated event: the item is poisoned
      as `uidConflict`.
   3. Otherwise `create`.
-  4. `invalidProperties` on `uid` means the object exists: Stalwart's
+  4. `invalidProperties` on `uid` means the object exists, and so does
+     `alreadyExists` for an event from Stalwart 1.4 on: the server's
      duplicate check is synchronous but the `uid` query reads an asynchronous
      search index, so a just-created object can be invisible to the query. The
-     card error names the existing id; for events the lookup is retried with
-     back-off and, failing that, left to the next run's download, which adopts
+     card error names the existing id, and 1.4 an event's (`existingId`); for
+     events on older servers the lookup is retried with back-off and, failing that, left to the next run's download, which adopts
      the row by uid.
   5. From the `/set` to the identity write nothing is interruptible, and a
      create batch starts only with at least two request timeouts (60 s) of
@@ -952,7 +953,7 @@ several commits, which can apply partially), one request in flight, and one
     as a new copy, and the rows are removed when the object is gone or
     outside the selection;
   - `stateMismatch` → as above;
-  - `invalidProperties` on `uid` → as above;
+  - `invalidProperties` on `uid`, `alreadyExists` → as above;
   - `invalidProperties`, `invalidPatch`, `tooLarge`, `overQuota` and the rest →
     the item is poisoned.
 - **Poison markers.** The engine writes the marker (`SYNC4` / `SYNC_DATA5`,
