@@ -11,7 +11,7 @@ import { useSettingsStore } from '../../stores/settings-store';
 import { getEventEditability } from '../calendar-editability';
 import { eventToICS } from '../calendar-ics-export';
 import { getInvitationMethod } from '../calendar-invitation';
-import { getParticipantList, isOrganizer, participantsAskedAgain } from '../calendar-participants';
+import { buildParticipantMap, getParticipantList, isOrganizer, participantsAskedAgain } from '../calendar-participants';
 import { readParticipantRoles, writeParticipantRoles } from '../calendar-participant-roles';
 import { applyOverridePatch } from '../recurrence-instances';
 
@@ -207,6 +207,47 @@ describe('writing participants', () => {
       guest = (patch.participants as Record<string, Fields>).a;
       expect(guest).toMatchObject({ roles: { required: true, attendee: true }, role: 'required' });
     }
+  });
+
+  // Any changed ATTENDEE line mails all guests on Stalwart (seen on 1.4.0, 2026-12-28).
+  describe('a save in the editor', () => {
+    const GIVEN = {
+      boss: person('boss@ext.test', { role: 'chair', isOwner: true, participationStatus: 'accepted' }),
+      stated: person('stated@ext.test', { role: 'required', roles: { attendee: true } }), opt: person('opt@ext.test', { role: 'optional' }),
+      plain: person('plain@ext.test'), chair: person('chair@ext.test', { role: 'chair' }),
+      // Written by an app that knew `roles` only: optional in the stored form alone.
+      old: person('old@ext.test', { roles: { attendee: true, optional: true } }),
+    };
+    const save = (added: string[] = []) => {
+      const { participants } = readParticipantRoles(event(GIVEN, BOSS), 'server');
+      const attendees = [...Object.keys(GIVEN).filter((id) => id !== 'boss'), ...added].map((id) => ({ name: '', email: `${id}@ext.test` }));
+      const patch: Record<string, unknown> = { participants: buildParticipantMap({ name: '', email: 'boss@ext.test' }, attendees, participants) };
+      writeParticipantRoles(patch, true);
+      return patch.participants as Record<string, Fields>;
+    };
+
+    it('sends everybody back as they came when nobody was touched', () => {
+      expect(save()).toEqual(GIVEN);
+    });
+
+    it('sends the others back as they came next to somebody new', () => {
+      const { boss, stated, opt, plain, chair, old, ...added } = save(['new']);
+      expect({ boss, stated, opt, plain, chair, old }).toEqual(GIVEN);
+      expect(Object.values(added)).toEqual([expect.objectContaining({ calendarAddress: 'mailto:new@ext.test', roles: { attendee: true } })]);
+      expect(Object.values(added)[0]).not.toHaveProperty('role');
+    });
+
+    it('keeps the roles of people who are asked again', () => {
+      const answered = { ...GIVEN, opt: { ...GIVEN.opt, participationStatus: 'accepted' } };
+      const { participants } = readParticipantRoles(event(answered, BOSS), 'server');
+      const patch: Record<string, unknown> = {
+        participants: buildParticipantMap({ name: '', email: 'boss@ext.test' }, [{ name: '', email: 'opt@ext.test' }], participants, { askAgain: true }),
+      };
+      writeParticipantRoles(patch, true);
+      const { opt } = patch.participants as Record<string, Fields>;
+      expect(opt).toMatchObject({ role: 'optional', participationStatus: 'needs-action' });
+      expect(opt).not.toHaveProperty('roles');
+    });
   });
 
   it('leaves an override as the server gave it', () => {
