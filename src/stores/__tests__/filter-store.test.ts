@@ -335,6 +335,28 @@ describe('filter-store and the server vacation script', () => {
       serve(false, true, true);
       expect((await readVacationFilters()).includesVacation).toBe(true);
     });
+
+    it('goes by the legacy include next to the managed script only while the server has the legacy script', async () => {
+      const legacy = generateScript([makeRule()], undefined, { includeVacation: true, vacationScriptName: 'vacation' });
+      serveManaged(legacy);
+      expect((await readVacationFilters()).includesVacation).toBe(false);
+
+      api.getSieveScripts.mockResolvedValue([
+        { id: 's1', name: 'filters', blobId: 'b1', isActive: true },
+        { id: 'm1', name: 'managed', blobId: 'bm', isActive: false },
+        { id: 'v1', name: 'vacation', blobId: 'bv', isActive: false },
+      ]);
+      expect((await readVacationFilters()).includesVacation).toBe(true);
+    });
+
+    it('reads a script that includes both as off while VacationResponse is off', async () => {
+      serveManaged(`${generateScript([makeRule()], undefined, { includeVacation: true, vacationScriptName: 'managed' })}
+include :personal :optional "vacation";
+`);
+      expect((await readVacationFilters()).includesVacation).toBe(false);
+      await syncVacationWithFilters(false);
+      expect(api.updateSieveScript).not.toHaveBeenCalled();
+    });
   });
 });
 
