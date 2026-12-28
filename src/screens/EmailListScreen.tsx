@@ -22,7 +22,7 @@ import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { spacing, radius, typography, componentSizes, mix, type ThemePalette } from '../theme/tokens';
 import { useColors, useResolvedTheme } from '../theme/colors';
 import { useTypography, useDensity } from '../theme/dynamic';
-import SidebarDrawer from '../components/SidebarDrawer';
+import { openMailDrawer } from '../stores/drawer-store';
 import { MailListSubheader, MailPhoneHeader, MailSearchPill } from '../components/MailListHeader';
 import SenderAvatar from '../components/SenderAvatar';
 import { SwipeableRow } from '../components/SwipeableRow';
@@ -597,8 +597,6 @@ export default function EmailListScreen({
     return () => setPromptListColumn(null);
   }, [reportListColumn]);
   const selectionCountOnly = isSplit || widthClass === 'compact';
-  const [drawerOpen, setDrawerOpen] = React.useState(false);
-  const [drawerOpenAccountMenu, setDrawerOpenAccountMenu] = React.useState(false);
   const [headerMoreOpen, setHeaderMoreOpen] = React.useState(false);
   const [filterMenuOpen, setFilterMenuOpen] = React.useState(false);
   const authAccountId = useAuthStore((s) => s.activeAccountId);
@@ -1979,10 +1977,7 @@ export default function EmailListScreen({
         <MailPhoneHeader
           key="phone-header"
           sidebarDocked={sidebarDocked}
-          onOpenDrawer={(accountMenu) => {
-            setDrawerOpenAccountMenu(accountMenu);
-            setDrawerOpen(true);
-          }}
+          onOpenDrawer={openMailDrawer}
           action={{
             icon: importing
               ? <ActivityIndicator size="small" color={c.textMuted} />
@@ -1997,10 +1992,7 @@ export default function EmailListScreen({
         <View key="header" style={besideControls([styles.header, sidebarDocked && styles.headerWithoutMenu])}>
           {!sidebarDocked && (
             <HeaderMenuButton
-              onPress={() => {
-                setDrawerOpenAccountMenu(false);
-                setDrawerOpen(true);
-              }}
+              onPress={() => openMailDrawer(false)}
               accessibilityLabel={t('sidebar.mobile.toggle_menu', 'Toggle menu')}
             />
           )}
@@ -2391,16 +2383,6 @@ export default function EmailListScreen({
 
       <ComposeFab onPress={() => onComposePress?.()} split={isSplit} />
 
-      {!sidebarDocked && (
-        <SidebarDrawer
-          visible={drawerOpen}
-          openAccountMenu={drawerOpenAccountMenu}
-          onClose={() => {
-            setDrawerOpen(false);
-            setDrawerOpenAccountMenu(false);
-          }}
-        />
-      )}
       <GlobalSearchSheet
         visible={globalSearchOpen}
         initialQuery={searchInput}
