@@ -1,5 +1,6 @@
 import type { CalendarEvent, Calendar, CalendarRights } from '../api/types';
 import { isOrganizer, getUserParticipantId } from './calendar-participants';
+import { ownsEventOnServer } from './calendar-participant-roles';
 
 // Port of the webmail's lib/calendar-editability.ts.
 
@@ -75,7 +76,8 @@ export function getEventEditability(
   // Every calendar must grant the right (a read-only member blocks edit).
   const may = (k: keyof CalendarRights) => rights.every((r) => r[k]);
   const isOwner =
-    isOrganizer(event, ctx.userCalendarAddresses) || eventHasNoOwner(event);
+    (isOrganizer(event, ctx.userCalendarAddresses) && ownsEventOnServer(event, ctx.userCalendarAddresses))
+    || eventHasNoOwner(event);
 
   if (may('mayWriteAll')) return 'editable';
   if (may('mayWriteOwn') && isOwner) return 'editable';

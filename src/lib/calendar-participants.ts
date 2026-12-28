@@ -1,5 +1,6 @@
 import type { CalendarEvent, Participant } from '../api/types';
 import type { MessageParams } from '../i18n/format';
+import { calendarEmail, participantMatchesEmail } from './calendar-address';
 import { generateUUID } from './uuid';
 
 // Port of the webmail's lib/calendar-participants.ts.
@@ -17,25 +18,6 @@ export interface StatusCounts {
   declined: number;
   tentative: number;
   'needs-action': number;
-}
-
-/**
- * Check if a participant matches any of the given email addresses.
- * Checks p.email, p.calendarAddress (mailto:...), and p.sendTo values.
- */
-function participantMatchesEmail(p: Participant, lowerEmails: string[]): boolean {
-  if (p.email && lowerEmails.includes(p.email.toLowerCase())) return true;
-  if (p.calendarAddress) {
-    const addr = p.calendarAddress.replace(/^mailto:/i, '').toLowerCase();
-    if (addr && lowerEmails.includes(addr)) return true;
-  }
-  if (p.sendTo) {
-    for (const addr of Object.values(p.sendTo)) {
-      const normalized = addr.replace(/^mailto:/i, '').toLowerCase();
-      if (normalized && lowerEmails.includes(normalized)) return true;
-    }
-  }
-  return false;
 }
 
 /** Best-effort scheduling address for a participant, without the mailto: scheme. */
