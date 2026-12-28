@@ -446,7 +446,8 @@ export function settingsRulesFromPolicy(
   // Themes: forced > the user's choice > the policy default; a disabled one
   // can't be kept. With themes turned off, the built-in default.
   const known = new Set(opts.themeIds);
-  const disabled = tp.disabledBuiltinThemes.filter((id) => known.has(id));
+  // One the webmail has as a package now is hidden there under the package's id.
+  const disabled = [...new Set([...tp.disabledBuiltinThemes, ...tp.disabledThemes.map(appThemeId)])].filter((id) => known.has(id));
   if (disabled.length) rules.blocked.activeThemeId = disabled;
   const forced = policy.forceEnabledThemes.find((id) => known.has(id));
   if (!isFeatureEnabled(policy, 'themesEnabled')) rules.locks.activeThemeId = null;

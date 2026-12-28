@@ -135,6 +135,7 @@ describe('settingsRulesFromPolicy', () => {
     const themed = settingsRulesFromPolicy(policy({ themePolicy: { defaultThemeId: 'builtin-qui', disabledBuiltinThemes: ['builtin-nord', 'builtin-unknown'] } }), opts);
     expect(themed.defaults.activeThemeId).toBe('builtin-qui');
     expect(themed.blocked.activeThemeId).toEqual(['builtin-nord']);
+    expect(settingsRulesFromPolicy(policy({ themePolicy: { disabledThemes: ['nord', 'corp'] } }), opts).blocked.activeThemeId).toEqual(['builtin-nord']);
     expect(settingsRulesFromPolicy(policy({ forceEnabledThemes: ['webmail-zip', 'builtin-nord'] }), opts).locks.activeThemeId).toBe('builtin-nord');
     expect(settingsRulesFromPolicy(policy({ features: { themesEnabled: false } }), opts).locks.activeThemeId).toBeNull();
   });
