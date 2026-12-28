@@ -70,7 +70,7 @@ import { loginMovedFrom } from '../lib/compose-login';
 import { zipFiles } from '../lib/files-zip';
 import { getUniqueName } from '../lib/filenode-name';
 import { composedName, fileNameProblem, type FileNameProblem } from '../lib/file-name-rules';
-import { fileErrorMessage } from '../lib/file-errors';
+import { failedItem, fileErrorMessage } from '../lib/file-errors';
 import { filesGridLayout } from '../lib/files-grid';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { formatListDate } from '../lib/date-format';
@@ -1038,7 +1038,10 @@ export default function FilesScreen() {
       await emptyTrash();
       toast.success(t('files.trash_emptied', 'Trash emptied'));
     } catch (e) {
-      Alert.alert(t('files.empty_trash_error', "Couldn't empty the trash"), fileErrorMessage(e, t));
+      Alert.alert(
+        t('files.empty_trash_error', "Couldn't empty the trash"),
+        [failedItem(e), fileErrorMessage(e, t)].filter(Boolean).join(': '),
+      );
     }
     await loadFiles('refresh');
   }, [clearSelection, loadFiles, refuseOtherLogin, t]);

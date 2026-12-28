@@ -24,6 +24,7 @@ import type { FileNode } from '../types';
 import {
   TrashUnavailableError, emptyTrash, moveToTrash, purgeFromTrash, restoreFromTrash, undoMoveToTrash,
 } from '../files-trash';
+import { failedItem, fileErrorKind } from '../../lib/file-errors';
 import { trashedItems } from '../../lib/files-trash';
 
 // A Stalwart-like FileNode store for the user's own account: destroy without
@@ -33,6 +34,8 @@ let store: Node[];
 let nextId: number;
 let calls: Array<Record<string, unknown>>;
 let refuseUpdate: Set<string>;
+/** Folders with a role: Stalwart 1.4 destroys none of them, nor what holds one. */
+let withRole: Set<string>;
 
 function serve(method: string, args: Record<string, any>) {
   if (method === 'FileNode/get') return { list: store.map((n) => ({ ...n })) };
@@ -78,6 +81,10 @@ function serve(method: string, args: Record<string, any>) {
       grew = false;
       for (const n of store) if (n.parentId && gone.has(n.parentId) && !gone.has(n.id)) { gone.add(n.id); grew = true; }
     }
+    if ([...gone].some((each) => withRole.has(each))) {
+      (out.notDestroyed ??= {})[id] = { type: 'forbidden', description: 'A Directory with a role cannot be destroyed, renamed, moved or replaced.' };
+      continue;
+    }
     store = store.filter((n) => !gone.has(n.id));
     (out.destroyed ??= []).push(id);
   }
@@ -101,6 +108,7 @@ beforeEach(() => {
   nextId = 1;
   calls = [];
   refuseUpdate = new Set();
+  withRole = new Set();
   store = [
     { id: 'docs', parentId: null, name: 'Docs', blobId: null },
     { id: 'a', parentId: 'docs', name: 'a.txt', blobId: 'ba' },
@@ -477,6 +485,18 @@ describe('purgeFromTrash and emptyTrash', () => {
     await moveToTrash(nodes, nodes.filter((n) => n.parentId === 'docs'), 1730112000007);
     await emptyTrash();
     expect(store.map((n) => n.id).sort()).toEqual(['docs', 'top']);
+  });
+
+  it('empties the trash around a folder Stalwart 1.4 keeps, and names it', async () => {
+    store.push({ id: 'r', parentId: null, name: 'Rolle', blobId: null }, { id: 'inner', parentId: 'plain', name: 'Inner', blobId: null }, { id: 'plain', parentId: null, name: 'Plain', blobId: null });
+    await moveToTrash(listed(), listed().filter((n) => ['r', 'top'].includes(n.id)), 1);
+    await moveToTrash(listed(), listed().filter((n) => ['a', 'plain'].includes(n.id)), 2);
+    withRole.add('r');
+    const failure = await emptyTrash().then(() => null, (error: unknown) => error);
+    expect(failedItem(failure)).toBe('Rolle');
+    expect(fileErrorKind(failure)).toBe('forbidden');
+    expect(store.filter((n) => ['r', 'top', 'a', 'plain', 'inner'].includes(n.id)).map((n) => n.id)).toEqual(['r']);
+    expect(trashedItems(listed(), listed().find((n) => n.name === '.Trash'))).toHaveLength(1);
   });
 
   it('empties the trash as it is now, not a folder that was the trash on screen', async () => {
