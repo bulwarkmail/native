@@ -18,9 +18,15 @@ afterEach(() => {
   prefs.shortHeight = false;
 });
 
-function renderBar(available: number, required: number) {
+function renderBar(available: number, required: number, measured: { row?: number; natural?: number } = {}) {
   const updateWidth = vi.fn();
   const updateRequired = vi.fn();
+  const view = (width?: number) => ({
+    current: width === undefined ? null
+      : { measure: (done: (x: number, y: number, width: number, height: number) => void) => done(0, 0, width, 40) },
+  });
+  vi.spyOn(React, 'useRef').mockReturnValueOnce(view(measured.row)).mockReturnValueOnce(view(measured.natural));
+  vi.spyOn(React, 'useLayoutEffect').mockImplementationOnce((effect) => { effect(); });
   vi.spyOn(React, 'useState')
     .mockReturnValueOnce([available, updateWidth])
     .mockReturnValueOnce([required, updateRequired]);
@@ -50,6 +56,12 @@ describe('reader action captions', () => {
     natural.props.onLayout({ nativeEvent: { layout: { width: 410 } } });
     expect(updateWidth).toHaveBeenCalledWith(540);
     expect(updateRequired).toHaveBeenCalledWith(410);
+  });
+
+  it('takes the widths before the first frame, so a message does not open with icons that turn into captions', () => {
+    const { updateWidth, updateRequired } = renderBar(0, 0, { row: 400, natural: 390 });
+    expect(updateWidth).toHaveBeenCalledWith(400);
+    expect(updateRequired).toHaveBeenCalledWith(390);
   });
 
   it('respects the global preference and short windows even with a stale overflow measurement', () => {

@@ -17,19 +17,28 @@ export function ReaderActionBar({ children, style }: {
   const [available, setAvailable] = React.useState(0);
   const [required, setRequired] = React.useState(0);
   const measure = enabled && !shortHeight;
+  const rowRef = React.useRef<View>(null);
+  const naturalRef = React.useRef<View>(null);
+  // onLayout reports after the first frame, which would show the icons and then
+  // the captions each time a message opens. Read here, the widths are in before it.
+  React.useLayoutEffect(() => {
+    if (!measure) return;
+    rowRef.current?.measure((_x, _y, width) => setAvailable(width));
+    naturalRef.current?.measure((_x, _y, width) => setRequired(width));
+  }, [measure]);
   // Keep the original right-aligned buttons unless captions actually overflow.
   const mode = !measure || !required || !available ? 'icons'
     : required <= available ? 'labels' : 'overflow';
   return (
     <View style={style}>
-      <View style={styles.row} onLayout={(e) => setAvailable(e.nativeEvent.layout.width)}>
+      <View ref={rowRef} style={styles.row} onLayout={(e) => setAvailable(e.nativeEvent.layout.width)}>
         <ReaderLabelMode.Provider value={mode}>
           {children}
         </ReaderLabelMode.Provider>
         {measure && (
           <View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants"
             style={styles.probe}>
-            <View style={styles.natural} onLayout={(e) => setRequired(e.nativeEvent.layout.width)}>
+            <View ref={naturalRef} style={styles.natural} onLayout={(e) => setRequired(e.nativeEvent.layout.width)}>
               <ReaderLabelMode.Provider value="measure">{children}</ReaderLabelMode.Provider>
             </View>
           </View>
