@@ -14,7 +14,7 @@ import {
 } from '../api/files';
 import { jmapClient } from '../api/jmap-client';
 import type { FileNode } from '../api/types';
-import { acceptedFileName } from './file-name-rules';
+import { acceptedFileName, composedName } from './file-name-rules';
 import { getUniqueName } from './filenode-name';
 
 /** The Files trash the webmail keeps (lib/files-trash): hidden like any dot folder. */
@@ -111,7 +111,7 @@ export async function saveAttachmentToFiles(
   const taken = new Set(
     (await getAllFileNodes())
       .filter((n) => !n.isShared && (n.parentId ?? null) === parentId)
-      .map((n) => n.name),
+      .map((n) => composedName(n.name)),
   );
   const name = getUniqueName(acceptedFileName(attachment.name || 'attachment', getFileNameRules()), taken);
   let blobId: string;
