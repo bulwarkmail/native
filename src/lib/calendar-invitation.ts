@@ -1,31 +1,13 @@
 import type { CalendarEvent, Participant, Email, Attachment, BodyPart, EmailAddress } from '../api/types';
-import { normalizeEmailAddress, normalizedParticipantEmail } from './calendar-address';
+import { eventOrganizer, normalizeEmailAddress, normalizedParticipantEmail } from './calendar-address';
 import { parseDuration, parseLocalDateTime } from './calendar-utils';
 import { getEffectiveTimeZone, isValidTimeZone, localDateTimeToInstant, toDisplayDate } from './calendar-timezone';
 import { authenticationResultsUsable, isImportedMessage } from './email-headers';
 
 // ─── Organizer ───────────────────────────────────────────
 
-export function isOrganizerParticipant(p: Participant): boolean {
+function isOrganizerParticipant(p: Participant): boolean {
   return Boolean(p.roles?.owner || p.roles?.chair);
-}
-
-export function getOrganizerEmail(event: Partial<CalendarEvent>): string | null {
-  if (event.participants) {
-    for (const p of Object.values(event.participants)) {
-      if (isOrganizerParticipant(p)) {
-        const e = normalizedParticipantEmail(p);
-        if (e) return e;
-      }
-    }
-  }
-  if (event.organizerCalendarAddress) return normalizeEmailAddress(event.organizerCalendarAddress);
-  return null;
-}
-
-/** The organizer of a stored event: its ORGANIZER address first, as the server keeps it. */
-function storedEventOrganizer(event: Partial<CalendarEvent>): string | null {
-  return normalizeEmailAddress(event.organizerCalendarAddress) ?? getOrganizerEmail(event);
 }
 
 /**
@@ -37,30 +19,21 @@ export function isFromOrganizerOf(
   email: Pick<Email, 'from'> | null | undefined,
 ): boolean {
   const sender = normalizeEmailAddress(email?.from?.[0]?.email);
-  return !!sender && events.length > 0 && events.every((event) => storedEventOrganizer(event) === sender);
+  return !!sender && events.length > 0 && events.every((event) => eventOrganizer(event).email === sender);
 }
 
 /** The organizer email of the first stored event in `events` that names one. */
 export function storedOrganizerEmail(events: readonly Partial<CalendarEvent>[]): string | null {
   for (const event of events) {
-    const organizer = storedEventOrganizer(event);
+    const organizer = eventOrganizer(event).email;
     if (organizer) return organizer;
   }
   return null;
 }
 
 export function getOrganizerName(event: Partial<CalendarEvent>): string | null {
-  if (event.participants) {
-    for (const p of Object.values(event.participants)) {
-      if (isOrganizerParticipant(p)) return p.name || normalizedParticipantEmail(p);
-    }
-    if (event.organizerCalendarAddress) {
-      for (const p of Object.values(event.participants)) {
-        if (p.calendarAddress === event.organizerCalendarAddress) return p.name || normalizedParticipantEmail(p);
-      }
-    }
-  }
-  return getOrganizerEmail(event);
+  const { email, participant } = eventOrganizer(event);
+  return participant?.name || email;
 }
 
 // Find the participant entry that matches one of the given user emails.
@@ -565,7 +538,7 @@ export function getInvitationTrustAssessment(
   ownAddresses: readonly string[] = [],
   internalMailDomains: readonly string[] = [],
 ): InvitationTrustAssessment {
-  const organizerEmail = getOrganizerEmail(event);
+  const organizerEmail = eventOrganizer(event).email;
   const senderEmail = getPrimaryAddressEmail(email?.from) || getPrimaryAddressEmail(email?.replyTo);
   const auth = getEmailAuthenticationResults(email);
   const hasAnyAuthHeader = Boolean(email?.headers?.some((h) => h.name.toLowerCase() === 'authentication-results'));

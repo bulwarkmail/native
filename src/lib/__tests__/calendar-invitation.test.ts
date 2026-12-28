@@ -13,6 +13,7 @@ import {
   getInvitationDisplayRange,
   getInvitationMethod,
   getInvitationTrustAssessment,
+  getOrganizerName,
   invitationZoneLabel,
   isResponseOnly,
   parseAuthenticationResults,
@@ -352,5 +353,23 @@ describe('calendarInvitationKey', () => {
     expect(calendarInvitationKey(invite, findCalendarAttachment(invite))).toBe('|e1|b1');
     expect(calendarInvitationKey(other, findCalendarAttachment(other))).toBe('|e1|b2');
     expect(calendarInvitationKey({ id: 'e2' }, null)).toBeNull();
+  });
+});
+
+// A guest who leads the meeting (ROLE=CHAIR) can be listed before its organizer.
+describe('a chair who does not organize', () => {
+  const chair = { calendarAddress: 'mailto:chair@example.org', name: 'Carla Chair', roles: { chair: true } };
+  const boss = { calendarAddress: 'mailto:boss@example.com', name: 'Bea Boss' };
+
+  it('is not shown as the organizer, nor compared with the sender', () => {
+    const event = { organizerCalendarAddress: 'mailto:Boss@example.com', participants: { chair, boss } };
+    expect(getOrganizerName(event)).toBe('Bea Boss');
+    expect(getInvitationTrustAssessment(event, { from: [{ email: 'boss@example.com' }] } as never, 'request').organizerEmail).toBe('boss@example.com');
+  });
+
+  it('stands in only where nobody is named or marked', () => {
+    expect(getOrganizerName({ participants: { chair, boss: { ...boss, roles: { owner: true } } } })).toBe('Bea Boss');
+    expect(getOrganizerName({ participants: { boss, chair } })).toBe('Carla Chair');
+    expect(getOrganizerName({ organizerCalendarAddress: 'mailto:gone@example.com', participants: { chair } })).toBe('gone@example.com');
   });
 });
