@@ -1291,6 +1291,7 @@
       "nothing_cached": "Zatím nic uloženo",
       "queued_changes": "{count, plural, one {# změna čeká} few {# změny čekají} many {# změny čeká} other {# změn čeká}} na synchronizaci",
       "scanning": "Prohledávání nedávné pošty…",
+      "show_banner": "Zobrazovat banner offline synchronizace",
       "sync_now": "Synchronizovat nyní",
       "syncing": "Synchronizace…",
       "title": "Offline pošta",

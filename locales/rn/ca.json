@@ -1291,6 +1291,7 @@
       "nothing_cached": "Encara no hi ha res a la memòria cau",
       "queued_changes": "{count, plural, one {# canvi pendent} other {# canvis pendents}} de sincronitzar",
       "scanning": "S'està analitzant el correu recent…",
+      "show_banner": "Mostra el bàner de sincronització sense connexió",
       "sync_now": "Sincronitza ara",
       "syncing": "S'està sincronitzant…",
       "title": "Correu sense connexió",

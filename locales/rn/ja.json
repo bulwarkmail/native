@@ -1291,6 +1291,7 @@
       "nothing_cached": "まだ何もキャッシュされていません",
       "queued_changes": "{count, plural, other {#件の変更}}が同期待ちです",
       "scanning": "最近のメールをスキャンしています…",
+      "show_banner": "オフライン同期のバナーを表示",
       "sync_now": "今すぐ同期",
       "syncing": "同期中…",
       "title": "オフラインメール",

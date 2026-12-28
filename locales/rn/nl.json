@@ -1291,6 +1291,7 @@
       "nothing_cached": "Nog niets in de cache",
       "queued_changes": "{count, plural, one {# wijziging wacht} other {# wijzigingen wachten}} op synchronisatie",
       "scanning": "Recente e-mail doorzoeken…",
+      "show_banner": "Banner voor offline synchronisatie tonen",
       "sync_now": "Nu synchroniseren",
       "syncing": "Synchroniseren…",
       "title": "Offline e-mail",

@@ -1294,6 +1294,7 @@
       "nothing_cached": "Nada em cache ainda",
       "queued_changes": "{count, plural, one {# alteração aguardando} other {# alterações aguardando}} sincronização",
       "scanning": "Analisando e-mails recentes…",
+      "show_banner": "Mostrar a faixa de sincronização offline",
       "sync_now": "Sincronizar agora",
       "syncing": "Sincronizando…",
       "title": "E-mails offline",

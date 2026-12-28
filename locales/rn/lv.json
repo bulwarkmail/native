@@ -1290,6 +1290,7 @@
       "nothing_cached": "Kešatmiņā vēl nekā nav",
       "queued_changes": "{count, plural, zero {# izmaiņas gaida} one {# izmaiņa gaida} other {# izmaiņas gaida}} sinhronizāciju",
       "scanning": "Skenē jaunāko pastu…",
+      "show_banner": "Rādīt bezsaistes sinhronizācijas joslu",
       "sync_now": "Sinhronizēt tagad",
       "syncing": "Sinhronizē…",
       "title": "Bezsaistes pasts",

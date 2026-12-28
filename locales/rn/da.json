@@ -1288,6 +1288,7 @@
       "nothing_cached": "Intet i cachen endnu",
       "queued_changes": "{count, plural, one {# ændring venter} other {# ændringer venter}} på synkronisering",
       "scanning": "Scanner seneste mail…",
+      "show_banner": "Vis banner for offlinesynkronisering",
       "sync_now": "Synkronisér nu",
       "syncing": "Synkroniserer…",
       "title": "Offlinemail",

@@ -1517,6 +1517,7 @@
       "nothing_cached": "Ingenting mellomlagra enno",
       "queued_changes": "{count, plural, one {# endring} other {# endringar}} ventar på synkronisering",
       "scanning": "Skannar ny e-post …",
+      "show_banner": "Vis banner for synkronisering til fråkopla bruk",
       "sync_now": "Synkroniser no",
       "synced": "Synkronisert {when}",
       "syncing": "Synkroniserer …",

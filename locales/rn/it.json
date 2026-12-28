@@ -1293,6 +1293,7 @@
       "nothing_cached": "Ancora nulla in cache",
       "queued_changes": "{count, plural, one {# modifica in attesa} other {# modifiche in attesa}} di sincronizzazione",
       "scanning": "Analisi della posta recente…",
+      "show_banner": "Mostra il banner della sincronizzazione offline",
       "sync_now": "Sincronizza ora",
       "syncing": "Sincronizzazione…",
       "title": "Posta offline",

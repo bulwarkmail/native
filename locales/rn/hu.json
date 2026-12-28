@@ -1287,6 +1287,7 @@
       "nothing_cached": "Még nincs semmi gyorsítótárazva",
       "queued_changes": "{count, plural, one {# módosítás} other {# módosítás}} vár szinkronizálásra",
       "scanning": "Legutóbbi levelek vizsgálata…",
+      "show_banner": "Offline szinkronizálás sávjának megjelenítése",
       "sync_now": "Szinkronizálás most",
       "syncing": "Szinkronizálás…",
       "title": "Offline levelek",
