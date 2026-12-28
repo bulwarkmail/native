@@ -1310,7 +1310,7 @@ map (a patch below a missing property fails).
 | `freeBusyStatus` busy / free | `AVAILABILITY` 0 / 1; device TENTATIVE (2) uploads as `busy` |
 | `privacy` absent / public / private / secret | `ACCESS_LEVEL` DEFAULT / PUBLIC / PRIVATE / CONFIDENTIAL |
 | `color` | `EVENT_COLOR` (CSS name or `#rrggbb` → ARGB; upload `#rrggbb`); no Colors table in v1 |
-| participants with a `mailto:` `calendarAddress` | Attendees rows: `ATTENDEE_EMAIL` (the user's own address normalised to exactly `OWNER_ACCOUNT`: Android matches "me" case-sensitively), `ATTENDEE_NAME`, `ATTENDEE_RELATIONSHIP` (owner or organizer address → ORGANIZER, else ATTENDEE), `ATTENDEE_TYPE` (`optional` role → OPTIONAL, kind `resource`/`location` → RESOURCE, else REQUIRED), `ATTENDEE_STATUS` (accepted 1, declined 2, needs-action 3, tentative 4, delegated/other 0); participant ids stay in the shadow |
+| participants with a `mailto:` `calendarAddress` | Attendees rows: `ATTENDEE_EMAIL` (the user's own address normalised to exactly `OWNER_ACCOUNT`: Android matches "me" case-sensitively), `ATTENDEE_NAME`, `ATTENDEE_RELATIONSHIP` (organizer address, or the owner of an event without one → ORGANIZER, else ATTENDEE), `ATTENDEE_TYPE` (`optional` in `roles`, or `role` from Stalwart 1.4 on → OPTIONAL, kind `resource`/`location` → RESOURCE, else REQUIRED), `ATTENDEE_STATUS` (accepted 1, declined 2, needs-action 3, tentative 4, delegated/other 0); participant ids stay in the shadow |
 | `organizerCalendarAddress` | `ORGANIZER` when the event has participants; otherwise unset (the provider uses the owner, which keeps the event editable) |
 | — | `HAS_ATTENDEE_DATA=1`; `SELF_ATTENDEE_STATUS` is never written (the provider derives it and throws on update) |
 | alerts with an offset before start (`relativeTo` start or absent, offset ≤ 0) | Reminders: `MINUTES` = −offset, `METHOD` = EMAIL for `action: email`, else ALERT |
@@ -1325,7 +1325,11 @@ like the app's `rsvpEvent`; on an exception row it goes into the override's
 whole `participants` map. Added attendees get new participant keys with
 `roles: {attendee: true}`, `participationStatus: needs-action` and
 `expectReply: true`; removed ones are deleted (`participants/<id>: null` is
-clean on Stalwart).
+clean on Stalwart). Up to 1.3 Stalwart goes by `roles`, from 1.4 on by `role`
+and `isOwner`, and each stores the form it doesn't know: new events, new
+attendees and changed attendee types carry both
+(`src/lib/calendar-participant-roles.ts`), and everybody else goes back as
+the server gave them.
 
 Reminders upload: the representable alerts are replaced by the device's
 reminders, matched by (minutes, method) to keep existing alert keys; the others

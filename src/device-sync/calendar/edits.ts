@@ -3,7 +3,8 @@
  * JSCalendar values (docs/device-sync.md, "Other properties").
  *
  * - Attendees: the user's own status is their RSVP; an added row is a new
- *   participant (`roles: {attendee: true}`, `needs-action`, `expectReply`);
+ *   participant (`roles: {attendee: true}`, `needs-action`, `expectReply`),
+ *   and one who is optional gets both forms of that (calendar-participant-roles);
  *   a removed row deletes its participants. Other people's statuses, the
  *   organizer relationship and, for lossy editors, the attendee type are not
  *   the device's to change.
@@ -18,6 +19,7 @@ import type { Alert, Participant } from '../../api/types';
 import { Attendees, AttendeeType, Events } from '../android-columns';
 import type { Row } from '../types';
 import type { CalendarLike, CalendarEventWire } from '../wire';
+import { participantPlace, readParticipantRoles, writeParticipantRoles } from '../../lib/calendar-participant-roles';
 import { clone } from '../common/json';
 import { addressGroups, isSelfAddress, participantIdFor, type SelfContext } from './attendees';
 import { attendeeDiffers, attendeesByKey } from './units';
@@ -59,6 +61,14 @@ export function isSelfKey(key: string): boolean {
   return key.startsWith('self:');
 }
 
+/** `p` with `roles` for its own, in both forms Stalwart knows. */
+function withRoles(p: Participant, roles: Record<string, boolean>): Participant {
+  const { role: _role, ...rest } = p;
+  const patch = { participants: { p: { ...rest, roles } } };
+  writeParticipantRoles(patch);
+  return patch.participants.p;
+}
+
 /** A participant for an attendee row an app added. */
 export function newParticipant(row: Row, self: SelfContext): Participant {
   const email = String(row[Attendees.ATTENDEE_EMAIL] ?? '').trim();
@@ -72,14 +82,13 @@ export function newParticipant(row: Row, self: SelfContext): Participant {
   const name = row[Attendees.ATTENDEE_NAME];
   if (typeof name === 'string' && name.trim()) p.name = name.trim();
   const type = Number(row[Attendees.ATTENDEE_TYPE]);
-  if (type === AttendeeType.OPTIONAL) p.roles = { attendee: true, optional: true };
   if (type === AttendeeType.RESOURCE) p.kind = 'resource';
   if (isSelfAddress(email, self)) {
     const status = participationFromDevice(row[Attendees.ATTENDEE_STATUS]);
     if (status) p.participationStatus = status;
     delete p.expectReply;
   }
-  return p;
+  return type === AttendeeType.OPTIONAL ? withRoles(p, { attendee: true, optional: true }) : p;
 }
 
 export interface AttendeeChanges {
@@ -93,15 +102,18 @@ export interface AttendeeChanges {
   others: boolean;
 }
 
-/** Applies attendee edits to a participants map (not changed in place). */
+/**
+ * Applies attendee edits to an event's participants map (not changed in place).
+ * Whoever the edits don't touch stays as the server gave them.
+ */
 export function applyAttendeeEdits(
-  participants: Record<string, Participant> | null | undefined,
+  event: Pick<CalendarEventWire, 'organizerCalendarAddress' | 'participants'>,
   edits: AttendeeEdit[],
   self: SelfContext,
   mintKey: MintKey,
   lossy: boolean,
 ): AttendeeChanges {
-  const map = clone(participants ?? {}) as Record<string, Participant>;
+  const map = clone(event.participants ?? {}) as Record<string, Participant>;
   const changes: PathChange[] = [];
   let rsvp = false;
   let others = false;
@@ -155,11 +167,16 @@ export function applyAttendeeEdits(
       }
       const type = Number(edit.row![Attendees.ATTENDEE_TYPE]);
       if (!lossy && type !== Number(edit.baseline![Attendees.ATTENDEE_TYPE])) {
-        const roles = { ...(map[id].roles ?? { attendee: true }) };
+        const read = readParticipantRoles({ organizerCalendarAddress: event.organizerCalendarAddress, participants: map }).participants[id];
+        const { optional, ...roles } = read.roles ?? { attendee: true };
         if (type === AttendeeType.OPTIONAL) roles.optional = true;
-        else delete roles.optional;
-        map[id] = { ...map[id], roles };
-        changes.push({ path: [id, 'roles'], value: roles });
+        // Said, now that somebody chose it.
+        else if (optional && !participantPlace({ roles })) roles.required = true;
+        const next = withRoles(map[id], roles);
+        for (const name of ['roles', 'role', 'isOwner'] as const) {
+          if (name === 'roles' || next[name] !== map[id][name]) changes.push({ path: [id, name], value: next[name] ?? null });
+        }
+        map[id] = next;
         if (type === AttendeeType.RESOURCE && map[id].kind !== 'resource') {
           map[id] = { ...map[id], kind: 'resource' };
           changes.push({ path: [id, 'kind'], value: 'resource' });
