@@ -1794,7 +1794,8 @@
   },
   "notifications": {
     "none_in_spam": "Nessuna modifica: nessuno di questi messaggi è in Spam.",
-    "vacation_filters_off": "Impostazioni di assenza salvate, ma i tuoi filtri sono disattivati. Salva di nuovo per riattivarli."
+    "vacation_filters_off": "Impostazioni di assenza salvate, ma i tuoi filtri sono disattivati. Salva di nuovo per riattivarli.",
+    "view_moved": "Nessuna modifica: nel frattempo è stata aperta un'altra cartella."
   },
   "offlineWipe": {
     "hidden_until_sign_in": "Il server non accetta più l'accesso salvato per {account}. La sua posta resta nascosta su questo dispositivo finché non accedi di nuovo."

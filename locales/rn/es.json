@@ -1798,7 +1798,8 @@
   },
   "notifications": {
     "none_in_spam": "Sin cambios: ninguno de estos mensajes está en Spam.",
-    "vacation_filters_off": "Configuración de ausencia guardada, pero tus filtros están desactivados. Vuelve a guardar para activarlos de nuevo."
+    "vacation_filters_off": "Configuración de ausencia guardada, pero tus filtros están desactivados. Vuelve a guardar para activarlos de nuevo.",
+    "view_moved": "Sin cambios: mientras tanto se abrió otra carpeta."
   },
   "offlineWipe": {
     "hidden_until_sign_in": "El servidor ya no acepta el inicio de sesión guardado de {account}. Su correo sigue oculto en este dispositivo hasta que vuelvas a iniciar sesión."

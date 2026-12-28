@@ -1791,7 +1791,8 @@
   },
   "notifications": {
     "none_in_spam": "未變更：這些郵件都不在垃圾郵件中。",
-    "vacation_filters_off": "外出設定已儲存，但您的篩選規則已關閉。再次儲存即可重新開啟。"
+    "vacation_filters_off": "外出設定已儲存，但您的篩選規則已關閉。再次儲存即可重新開啟。",
+    "view_moved": "未變更：期間開啟了另一個資料夾。"
   },
   "offlineWipe": {
     "hidden_until_sign_in": "伺服器不再接受 {account} 已儲存的登入資訊。在您重新登入之前，此帳號的郵件會在這部裝置上保持隱藏。"

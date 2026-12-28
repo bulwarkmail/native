@@ -1607,7 +1607,8 @@
   },
   "notifications": {
     "none_in_spam": "Muutmata: ükski neist kirjadest ei ole kaustas Rämpspost.",
-    "vacation_filters_off": "Puhkusevastaja seaded salvestati, kuid sinu filtrid on välja lülitatud. Nende uuesti sisselülitamiseks salvesta veel kord."
+    "vacation_filters_off": "Puhkusevastaja seaded salvestati, kuid sinu filtrid on välja lülitatud. Nende uuesti sisselülitamiseks salvesta veel kord.",
+    "view_moved": "Muutmata: vahepeal avati teine kaust."
   },
   "offline": {
     "banner": "Võrguühendus puudub",

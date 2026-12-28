@@ -54,7 +54,7 @@ describe('confirmMailRemoval', () => {
     const list = src('screens/EmailListScreen.tsx');
     // deleteIds (swipe) and the selection bar's delete, each in the
     // non-permanent branch only.
-    expect(list.match(/\} else if \(!\(await confirmMailRemoval\('delete', ids\.length, t\)\)\) \{/g)).toHaveLength(2);
+    expect(list.match(/foreverCount > 0 \? confirmPermanentDelete\(foreverCount, t\) : confirmMailRemoval\('delete', ids\.length, t\);/g)).toHaveLength(2);
     expect(list.match(/confirmMailRemoval\('archive', ids\.length, t\)/g)).toHaveLength(2);
     const unified = src('screens/UnifiedInboxScreen.tsx');
     expect(unified).toMatch(/confirmMailRemoval\('archive', targets\.length, t\)/);

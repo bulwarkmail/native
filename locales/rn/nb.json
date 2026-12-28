@@ -1879,7 +1879,8 @@
     "vacation_filters_off": "Fraværsinnstillingene er lagret, men filtrene dine er slått av. Lagre på nytt for å slå dem på igjen.",
     "archive_own_copies": "{count, plural, one {Ikke arkivert: Du sendte denne meldingen, så den blir liggende i Sendt.} other {Ikke arkivert: Du sendte disse meldingene, så de blir liggende i Sendt.}}",
     "row_only_drafts": "{count, plural, one {Ikke endret: Dette er et utkast. Åpne Utkast for å endre det.} other {Ikke endret: Dette er utkast. Åpne Utkast for å endre dem.}}",
-    "spam_own_copies": "{count, plural, one {Ikke rapportert som søppelpost: Du sendte denne meldingen.} other {Ikke rapportert som søppelpost: Du sendte disse meldingene.}}"
+    "spam_own_copies": "{count, plural, one {Ikke rapportert som søppelpost: Du sendte denne meldingen.} other {Ikke rapportert som søppelpost: Du sendte disse meldingene.}}",
+    "view_moved": "Ikke endret: En annen mappe ble åpnet i mellomtiden."
   },
   "offlineWipe": {
     "hidden_until_sign_in": "Serveren godtar ikke lenger den lagrede påloggingen for {account}. E-posten for kontoen forblir skjult på denne enheten til du logger på igjen."

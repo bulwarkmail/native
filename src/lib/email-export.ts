@@ -1,4 +1,4 @@
-import { Alert, Platform } from 'react-native';
+import { Alert, NativeModules, Platform } from 'react-native';
 import { Directory, File, Paths } from 'expo-file-system';
 import * as IntentLauncher from 'expo-intent-launcher';
 import * as Sharing from 'expo-sharing';
@@ -15,7 +15,7 @@ import {
 } from './download-filename';
 import { getClientCertAlias, secureFetch } from './client-cert';
 import { sniffImageMime } from './email-html';
-import { fitToBytes, MAX_LOCAL_NAME_BYTES } from './file-name-rules';
+import { safeAttachmentName } from './file-name-rules';
 import { stripBidiControls } from './bidi';
 import { singleLine } from './single-line';
 import { ANDROID_PACKAGE_MIME, handoffMimeType } from './file-preview';
@@ -60,13 +60,6 @@ export function attachmentSaveName(email: Email, name: string | undefined, type:
   return attachmentDownloadFilename(email, { name, type }, attachmentFileOptions());
 }
 
-function safeAttachmentName(name: string | undefined, type: string | undefined): string {
-  const fallbackExt = type?.split('/')[1]?.replace(/[^a-z0-9]/gi, '').slice(0, 8) || 'bin';
-  const cleaned = stripBidiControls(name ?? '').replace(/[\\/:*?"<>|]/g, '_').trim();
-  if (cleaned) return fitToBytes(cleaned, MAX_LOCAL_NAME_BYTES);
-  return `attachment.${fallbackExt}`;
-}
-
 // ─── Temp-file housekeeping ─────────────────────────────────────────────
 
 // Every temp file we hand to another app lives in one sub-directory of the
@@ -81,7 +74,7 @@ function ensureDir(dir: Directory): void {
   } catch { /* best effort - the download will surface a real error */ }
 }
 
-function deleteQuietly(file: File): void {
+function deleteQuietly(file: { readonly exists: boolean; delete(): void }): void {
   try {
     if (file.exists) file.delete();
   } catch { /* already gone or still in use - the sweep gets it later */ }
@@ -89,6 +82,32 @@ function deleteQuietly(file: File): void {
 
 // Every temp file gets a folder of its own with this prefix (see cacheBlobFile).
 const TEMP_DIR_PREFIX = 'preview-';
+// The folders of files unpacked from an archive (see writePreviewPieces).
+const UNPACKED_DIR_PREFIX = `${TEMP_DIR_PREFIX}unpacked-`;
+
+/** How much of the files unpacked earlier stays when another one is unpacked. */
+const UNPACKED_KEEP_BYTES = 250 * 1024 * 1024;
+
+/**
+ * Drop the oldest unpacked files over UNPACKED_KEEP_BYTES. One handed to
+ * another app is not deleted afterwards, as that app may still be reading it;
+ * so the latest always stays.
+ */
+function dropOldUnpackedFiles(): void {
+  try {
+    const dir = exportsDir();
+    if (!dir.exists) return;
+    // Their names start with the time they were made.
+    const newestFirst = dir.list()
+      .filter((e): e is Directory => e instanceof Directory && e.name.startsWith(UNPACKED_DIR_PREFIX))
+      .sort((a, b) => (a.name < b.name ? 1 : -1));
+    let kept = 0;
+    newestFirst.forEach((unpacked, i) => {
+      kept += unpacked.size ?? 0;
+      if (i > 0 && kept > UNPACKED_KEEP_BYTES) unpacked.delete();
+    });
+  } catch { /* housekeeping only */ }
+}
 
 function deleteStaleFiles(dir: Directory, now: number, maxAgeMs: number): void {
   for (const entry of dir.list()) {
@@ -286,9 +305,9 @@ async function downloadInto(
 
 let tempSeq = 0;
 
-function newTempDir(): Directory {
+function newTempDir(prefix = TEMP_DIR_PREFIX): Directory {
   tempSeq += 1;
-  return new Directory(exportsDir(), `${TEMP_DIR_PREFIX}${Date.now().toString(36)}-${tempSeq.toString(36)}`);
+  return new Directory(exportsDir(), `${prefix}${Date.now().toString(36)}-${tempSeq.toString(36)}`);
 }
 
 /**
@@ -390,7 +409,8 @@ function pickerCancelled(err: unknown): boolean {
 
 /**
  * Android's Download: the system folder picker, then a copy of `read()`'s
- * bytes in the folder picked. The share sheet that Share opens offers no
+ * file in the folder picked, made by native code in pieces. A copy that fails
+ * leaves no file there. The share sheet that Share opens offers no
  * place on the device to keep a file on most phones. Nothing happens when
  * the user cancels the picker.
  */
@@ -405,7 +425,13 @@ async function saveIntoPickedFolder(filename: string, mimeType: string, read: ()
   lastSaveFolderUri = folder.uri;
   const source = await read();
   const saved = folder.createFile(filename, handoffMimeType(filename, mimeType));
-  saved.write(await source.bytes());
+  const { copyToDocument } = NativeModules.BulwarkFiles as { copyToDocument(from: string, to: string): Promise<void> };
+  try {
+    await copyToDocument(source.uri, saved.uri);
+  } catch (err) {
+    deleteQuietly(saved);
+    throw err;
+  }
   toast.success(t('files.saved', 'Saved {name}', { name: filename }));
 }
 
@@ -513,6 +539,34 @@ export function writePreviewFile(bytes: Uint8Array, name: string | undefined, ty
   const file = new File(dir, safeAttachmentName(name, type));
   file.create();
   file.write(bytes);
+  return file;
+}
+
+/**
+ * {@link cachePreviewFile} for a file that arrives in pieces (a ZIP entry
+ * being unpacked): `fill` hands each to `write`. Nothing stays behind when it
+ * fails.
+ */
+export async function writePreviewPieces(
+  name: string | undefined,
+  type: string | undefined,
+  fill: (write: (chunk: Uint8Array) => void) => Promise<void>,
+): Promise<File> {
+  void sweepStaleExportFiles();
+  dropOldUnpackedFiles();
+  const dir = newTempDir(UNPACKED_DIR_PREFIX);
+  ensureDir(dir);
+  const file = new File(dir, safeAttachmentName(name, type));
+  file.create();
+  const handle = file.open();
+  try {
+    await fill((chunk) => handle.writeBytes(chunk));
+  } catch (err) {
+    handle.close();
+    discardPreviewFile(file);
+    throw err;
+  }
+  handle.close();
   return file;
 }
 

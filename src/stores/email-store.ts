@@ -44,7 +44,7 @@ import { JMAPMethodError, failedIdsOf } from '../api/jmap-result';
 import { isTransientNetworkError } from '../lib/network-error';
 import { LoginMovedError, stayInLogin } from '../lib/login-guard';
 import {
-  mailboxesForSiblingOf, mailboxesOfAccount, findJunkMailbox, findArchiveMailbox, findTrashMailbox, ownMailboxes,
+  mailboxesForSiblingOf, sharedAccountOf, mailboxesOfAccount, findJunkMailbox, findArchiveMailbox, findTrashMailbox, ownMailboxes,
 } from '../lib/mailbox-tree';
 import { dayEnd, dayStart } from '../lib/calendar-day';
 import { sizeFilterBytes, textConditions } from '../lib/search-utils';
@@ -152,6 +152,10 @@ interface MailboxRef {
 
 function refFor(mailboxes: Mailbox[], mailboxId: string): MailboxRef {
   const mailbox = mailboxes.find((m) => m.id === mailboxId);
+  // A shared folder that is gone from the list (the share was withdrawn) still
+  // names its account: read as an own folder, its ids would name own mail.
+  const gone = mailbox ? undefined : sharedAccountOf(mailboxId);
+  if (gone) return { accountId: gone, id: mailboxId.slice(gone.length + 1) };
   if (!mailbox?.isShared) return { id: mailboxId };
   return { accountId: mailbox.accountId, id: mailbox.originalId ?? mailboxId };
 }
@@ -172,6 +176,18 @@ function listedMailboxId(state: EmailState): string | null {
 function currentAccountId(state: EmailState): string | undefined {
   const mailboxId = listedMailboxId(state);
   return mailboxId ? refFor(state.mailboxes, mailboxId).accountId : undefined;
+}
+
+/**
+ * What stays on screen while the list of `next` loads, when the rows of
+ * `state` would. A folder's rows don't carry their JMAP account, it is read
+ * from the folder listed: once that is another account's, the same ids name
+ * other messages there, and an action on such a row would hit those.
+ */
+function withoutRowsOfOthers(state: EmailState, next: Partial<EmailState>): Partial<EmailState> {
+  if (currentAccountId(state) === currentAccountId({ ...state, ...next })) return {};
+  const emails = state.emails.filter((e) => !!e.jmapAccountId);
+  return emails.length === state.emails.length ? {} : { emails, totalEmails: emails.length, queryState: undefined };
 }
 
 /**
@@ -1031,6 +1047,20 @@ export function accountIdOfRow(email: Email): string | undefined {
 }
 
 /**
+ * The JMAP account behind the rows of one folder, undefined for the user's
+ * own: the folder a search filter picked, else the open one.
+ */
+export function listedAccountId(state: EmailState = useEmailStore.getState()): string | undefined {
+  return currentAccountId(state);
+}
+
+/** accountIdOfRow for the list as it is now, also once another one is open. */
+export function rowOwners(): (email: Email) => string | undefined {
+  const state = useEmailStore.getState();
+  return (email) => rowAccountId(state, email);
+}
+
+/**
  * The loaded rows that live in one JMAP account (undefined = the user's own):
  * the open folder's rows when it is that account's, that account's rows of a
  * list spanning accounts. Ids are unique among them.
@@ -1208,12 +1238,39 @@ function sameLogin(state: Pick<EmailState, 'activeAccountId'>): boolean {
   return useEmailStore.getState().activeAccountId === state.activeAccountId;
 }
 
-/** What an action works on: the view once every undo still out reached the server. */
+/** The current state, looking at the folder and search `view` was read in. */
+function inViewOf(view: EmailState): EmailState {
+  const { currentMailboxId, searchQuery, filters } = view;
+  return { ...useEmailStore.getState(), currentMailboxId, searchQuery, filters };
+}
+
+/**
+ * What an action works on: the view it was made in, once every undo still out
+ * reached the server. Another folder may be open by then, and in another
+ * JMAP account the same ids name other messages, so the action keeps the
+ * folder and rows it was tapped on.
+ */
 async function afterUndo(): Promise<EmailState> {
   const tapped = useEmailStore.getState();
   await undoReachedServer;
   if (!sameLogin(tapped)) throw new LoginMovedError();
-  return useEmailStore.getState();
+  const now = useEmailStore.getState();
+  const sameView = now.currentMailboxId === tapped.currentMailboxId
+    && now.searchQuery === tapped.searchQuery
+    && now.filters === tapped.filters;
+  return sameView ? now : { ...inViewOf(tapped), emails: tapped.emails };
+}
+
+/**
+ * The rows on screen without `gone`, which were read in `state`. Compared
+ * with their JMAP account: a folder of another account may have been opened
+ * while the request was out, and a row there can have the same id.
+ */
+function rowsWithout(state: EmailState, gone: Email[]): Email[] {
+  const now = useEmailStore.getState();
+  const keyIn = (view: EmailState, e: Email) => `${rowAccountId(view, e) ?? ''}:${e.id}`;
+  const keys = new Set(gone.map((e) => keyIn(state, e)));
+  return now.emails.filter((e) => !keys.has(keyIn(now, e)));
 }
 
 export const useEmailStore = create<EmailState>()(
@@ -1397,8 +1454,10 @@ export const useEmailStore = create<EmailState>()(
     // a blank list — better than the previous flash to "Loading…".
     // With a search/filter active the search is kept and re-run in the new
     // folder (#553), so the current results stay on screen until it lands.
-    let seededEmails: Email[] = browse ? incoming?.emails ?? [] : state.emails;
-    let seededTotal = browse ? incoming?.total ?? 0 : state.totalEmails;
+    // Not when the folder is another account's: see withoutRowsOfOthers.
+    const kept = { ...state, ...(browse ? {} : withoutRowsOfOthers(state, { currentMailboxId: mailboxId })) };
+    let seededEmails: Email[] = browse ? incoming?.emails ?? [] : kept.emails;
+    let seededTotal = browse ? incoming?.total ?? 0 : kept.totalEmails;
     const seededQueryState = browse ? incoming?.queryState : undefined;
 
     if (browse && seededEmails.length === 0) {
@@ -1691,6 +1750,7 @@ export const useEmailStore = create<EmailState>()(
     set({
       searchQuery: query,
       retainedIds: [],
+      ...withoutRowsOfOthers(state, { searchQuery: query }),
       ...(backToBase ? restoredBaseView(state) : {}),
     });
     void get().refreshEmails();
@@ -1703,6 +1763,7 @@ export const useEmailStore = create<EmailState>()(
     set({
       filters,
       retainedIds: [],
+      ...withoutRowsOfOthers(state, { filters }),
       ...(backToBase ? restoredBaseView(state) : {}),
     });
     void get().refreshEmails();
@@ -1731,7 +1792,13 @@ export const useEmailStore = create<EmailState>()(
   clearSearchAndFilters: () => {
     const state = get();
     if (!state.searchQuery && activeFilterKeys(state.filters).length === 0) return;
-    set({ searchQuery: '', filters: {}, retainedIds: [], ...restoredBaseView(state) });
+    set({
+      searchQuery: '',
+      filters: {},
+      retainedIds: [],
+      ...withoutRowsOfOthers(state, { searchQuery: '', filters: {} }),
+      ...restoredBaseView(state),
+    });
     void get().refreshEmails();
   },
 
@@ -1837,7 +1904,7 @@ export const useEmailStore = create<EmailState>()(
     // A list spanning accounts files each row in its own account (#1082);
     // the viewer names its message's account itself.
     const spanning = viewed ? [] : spanningRows(state, emailIds);
-    if (spanning.length > 0) return fileAcrossAccounts('spam', spanning);
+    if (spanning.length > 0) return fileAcrossAccounts(state, 'spam', spanning);
     const { targets, listed } = actionTargets(state, emailIds, viewed);
     if (targets.length === 0) return;
     const scoped = actionMailboxes(state, viewed);
@@ -1869,9 +1936,8 @@ export const useEmailStore = create<EmailState>()(
     );
     if (!sameLogin(state)) return;
 
-    const removed = new Set(listed ? targets.map(rowKeyOf) : []);
     set({
-      emails: get().emails.filter((e) => !removed.has(rowKeyOf(e))),
+      emails: rowsWithout(state, listed ? targets : []),
       pendingUndo: {
         kind: 'spam',
         label: opts?.label ?? (targets.length === 1
@@ -1891,7 +1957,7 @@ export const useEmailStore = create<EmailState>()(
     // A list spanning accounts files each row in its own account (#1082);
     // the viewer names its message's account itself.
     const spanning = viewed ? [] : spanningRows(state, emailIds);
-    if (spanning.length > 0) return fileAcrossAccounts('notSpam', spanning);
+    if (spanning.length > 0) return fileAcrossAccounts(state, 'notSpam', spanning);
     const { targets, listed } = actionTargets(state, emailIds, viewed);
     if (targets.length === 0) return;
     const scoped = actionMailboxes(state, viewed);
@@ -1915,9 +1981,8 @@ export const useEmailStore = create<EmailState>()(
     );
     if (!sameLogin(state)) return;
 
-    const removed = new Set(listed ? targets.map(rowKeyOf) : []);
     set({
-      emails: get().emails.filter((e) => !removed.has(rowKeyOf(e))),
+      emails: rowsWithout(state, listed ? targets : []),
       pendingUndo: {
         kind: 'spam',
         label: targets.length === 1
@@ -1937,11 +2002,9 @@ export const useEmailStore = create<EmailState>()(
     // A list spanning accounts files each row in its own account (#1082);
     // the viewer names its message's account itself.
     const spanning = viewed ? [] : spanningRows(state, [emailId]);
-    if (spanning.length > 0) return fileAcrossAccounts('move', spanning, toMailboxId);
+    if (spanning.length > 0) return fileAcrossAccounts(state, 'move', spanning, toMailboxId);
     const { email, listed } = actionTarget(state, emailId, viewed);
     if (isGoneSpanningRow(emailId, email)) return;
-    // The list row it is, by `rowKeyOf`: ids repeat across accounts.
-    const rowKey = email ? rowKeyOf(email) : emailId;
     // A hit found in a folder picked in the search filter is in that folder,
     // not in the open one.
     const fromListed = !viewed && fromMailboxId === state.currentMailboxId ? listedMailboxId(state) : null;
@@ -1961,7 +2024,7 @@ export const useEmailStore = create<EmailState>()(
         return;
       }
       if (!sameLogin(state)) return;
-      if (listed) set({ emails: get().emails.filter((e) => rowKeyOf(e) !== rowKey) });
+      if (listed && email) set({ emails: rowsWithout(state, [email]) });
       dropFromCache([emailId], from.accountId);
       return;
     }
@@ -1975,7 +2038,7 @@ export const useEmailStore = create<EmailState>()(
         : restoreEmailMailboxes([{ id: emailId, mailboxIds: target }], from.accountId)),
     );
     if (!sameLogin(state)) return;
-    if (listed) set({ emails: get().emails.filter((e) => rowKeyOf(e) !== rowKey) });
+    if (listed && email) set({ emails: rowsWithout(state, [email]) });
     patchCache(emailId, { mailboxIds: target }, from.accountId);
 
     if (email && original) {
@@ -1999,19 +2062,18 @@ export const useEmailStore = create<EmailState>()(
     // A list spanning accounts files each row in its own account (#1082);
     // the viewer names its message's account itself.
     const spanning = viewed ? [] : spanningRows(state, [emailId]);
-    if (spanning.length > 0) return fileAcrossAccounts('archive', spanning);
+    if (spanning.length > 0) return fileAcrossAccounts(state, 'archive', spanning);
     // The viewer's copy stands in for a message the list doesn't hold
     // (unified inbox, notification, deep link).
     const { email, listed } = actionTarget(state, emailId, viewed);
     if (!email) return;
-    const rowKey = rowKeyOf(email);
 
     // Archive into the *same account's* Archive folder — a shared mailbox's
     // messages can't be filed into the user's own.
-    const archiveMailbox = await ensureArchiveMailbox(() => actionMailboxes(get(), viewed));
+    const archiveMailbox = await ensureArchiveMailbox(() => actionMailboxes(inViewOf(state), viewed));
     if (!sameLogin(state)) throw new LoginMovedError();
     if (!archiveMailbox) return;
-    const scoped = actionMailboxes(get(), viewed);
+    const scoped = actionMailboxes(inViewOf(state), viewed);
     const archive = refFor(get().mailboxes, archiveMailbox.id);
     if (email.mailboxIds?.[archive.id]) return;
 
@@ -2041,7 +2103,7 @@ export const useEmailStore = create<EmailState>()(
     if (!sameLogin(state)) return;
 
     set({
-      ...(listed ? { emails: get().emails.filter((e) => rowKeyOf(e) !== rowKey) } : {}),
+      ...(listed ? { emails: rowsWithout(state, [email]) } : {}),
       pendingUndo: {
         kind: 'archive',
         label: t('notifications.email_archived', 'Email archived'),
@@ -2065,14 +2127,13 @@ export const useEmailStore = create<EmailState>()(
     // A list spanning accounts files each row in its own account (#1082);
     // the viewer names its message's account itself.
     const spanning = viewed ? [] : spanningRows(state, [emailId]);
-    if (spanning.length > 0) return fileAcrossAccounts('delete', spanning);
+    if (spanning.length > 0) return fileAcrossAccounts(state, 'delete', spanning);
     const { email, listed } = actionTarget(state, emailId, viewed);
     if (isGoneSpanningRow(emailId, email)) return;
     // The folder picked in the search filter can be another account's.
     if (!viewed && email && currentAccountId(state) !== refFor(state.mailboxes, currentMailboxId).accountId) {
-      return fileAcrossAccounts('delete', [email]);
+      return fileAcrossAccounts(state, 'delete', [email]);
     }
-    const rowKey = email ? rowKeyOf(email) : emailId;
     const original = email ? { ...email.mailboxIds } : null;
     const settings = useSettingsStore.getState();
     const trash = refFor(state.mailboxes, trashMailboxId);
@@ -2147,7 +2208,7 @@ export const useEmailStore = create<EmailState>()(
         patchCache(emailId, { mailboxIds: target }, source.accountId);
       }
     }
-    if (listed) set({ emails: get().emails.filter((e) => rowKeyOf(e) !== rowKey) });
+    if (listed && email) set({ emails: rowsWithout(state, [email]) });
 
     // Permanent destroy can't be undone - skip the snackbar so we don't
     // promise an undo we can't deliver.
@@ -2174,11 +2235,11 @@ export const useEmailStore = create<EmailState>()(
     const state = await afterUndo();
     // A list spanning accounts files each row in its own account (#1082).
     const spanning = spanningRows(state, emailIds);
-    if (spanning.length > 0) return fileAcrossAccounts('archive', spanning);
-    const archiveMailbox = await ensureArchiveMailbox(() => actionMailboxes(get()));
+    if (spanning.length > 0) return fileAcrossAccounts(state, 'archive', spanning);
+    const archiveMailbox = await ensureArchiveMailbox(() => actionMailboxes(inViewOf(state)));
     if (!sameLogin(state)) throw new LoginMovedError();
     if (!archiveMailbox) return;
-    const scoped = actionMailboxes(get());
+    const scoped = actionMailboxes(inViewOf(state));
     const archive = refFor(get().mailboxes, archiveMailbox.id);
     const targets = rowsByKey(state, emailIds).filter((e) => !e.mailboxIds?.[archive.id]);
     if (targets.length === 0) return;
@@ -2206,9 +2267,8 @@ export const useEmailStore = create<EmailState>()(
     );
     if (!sameLogin(state)) return;
 
-    const removed = new Set(targets.map(rowKeyOf));
     set({
-      emails: get().emails.filter((e) => !removed.has(rowKeyOf(e))),
+      emails: rowsWithout(state, targets),
       pendingUndo: {
         kind: 'archive',
         label: targets.length === 1
@@ -2230,7 +2290,7 @@ export const useEmailStore = create<EmailState>()(
     const listedId = listedMailboxId(state);
     // A list spanning accounts files each row in its own account (#1082).
     const spanning = spanningRows(state, emailIds);
-    if (spanning.length > 0) return fileAcrossAccounts('move', spanning, toMailboxId);
+    if (spanning.length > 0) return fileAcrossAccounts(state, 'move', spanning, toMailboxId);
     if (!listedId || toMailboxId === listedId) return;
     const source = refFor(mailboxes, listedId);
     const to = refFor(mailboxes, toMailboxId);
@@ -2246,8 +2306,7 @@ export const useEmailStore = create<EmailState>()(
         return;
       }
       if (!sameLogin(state)) return;
-      const moved = new Set(targets.map(rowKeyOf));
-      set({ emails: get().emails.filter((e) => !moved.has(rowKeyOf(e))) });
+      set({ emails: rowsWithout(state, targets) });
       dropFromCache(targets.map((e) => e.id), source.accountId);
       return;
     }
@@ -2273,13 +2332,12 @@ export const useEmailStore = create<EmailState>()(
     );
     if (!sameLogin(state)) return;
 
-    const removed = new Set(targets.map(rowKeyOf));
     for (const e of targets) {
       patchCache(e.id, { mailboxIds: moveTarget(e, source.id, to.id) }, source.accountId);
     }
     const targetName = mailboxPath(mailboxes, toMailboxId);
     set({
-      emails: get().emails.filter((e) => !removed.has(rowKeyOf(e))),
+      emails: rowsWithout(state, targets),
       pendingUndo: {
         kind: 'move',
         label: targetName
@@ -2301,7 +2359,7 @@ export const useEmailStore = create<EmailState>()(
     const { mailboxes } = state;
     // A list spanning accounts files each row in its own account (#1082).
     const spanning = spanningRows(state, emailIds);
-    if (spanning.length > 0) return fileAcrossAccounts('delete', spanning);
+    if (spanning.length > 0) return fileAcrossAccounts(state, 'delete', spanning);
     const settings = useSettingsStore.getState();
     const trash = refFor(mailboxes, trashMailboxId);
     const source = refFor(mailboxes, currentMailboxId);
@@ -2315,7 +2373,7 @@ export const useEmailStore = create<EmailState>()(
     const targets = rowsByKey(state, emailIds);
     if (targets.length === 0) return;
     // The folder picked in the search filter can be another account's.
-    if (currentAccountId(state) !== source.accountId) return fileAcrossAccounts('delete', targets);
+    if (currentAccountId(state) !== source.accountId) return fileAcrossAccounts(state, 'delete', targets);
 
     // Partition by each message's own mailbox membership (#2175) so mixed
     // search results never depend solely on the previously browsed folder.
@@ -2459,8 +2517,7 @@ export const useEmailStore = create<EmailState>()(
       }, source.accountId);
     }
 
-    const removed = new Set([...destroyed, ...left.map((item) => item.email), ...trashed].map(rowKeyOf));
-    set({ emails: get().emails.filter((e) => !removed.has(rowKeyOf(e))) });
+    set({ emails: rowsWithout(state, [...destroyed, ...left.map((item) => item.email), ...trashed]) });
 
     // Only the moved-to-trash and removed-from-folder items are recoverable;
     // destroyed ones are gone.
@@ -2940,10 +2997,14 @@ type SpanningAction = 'archive' | 'delete' | 'spam' | 'notSpam' | 'move';
 // list is not one folder it could be taken out of. `move` goes to the picked
 // folder, copying across accounts when it is another account's. One undo
 // covers all accounts.
-async function fileAcrossAccounts(action: SpanningAction, targets: Email[], toMailboxId?: string): Promise<void> {
+async function fileAcrossAccounts(
+  state: EmailState,
+  action: SpanningAction,
+  targets: Email[],
+  toMailboxId?: string,
+): Promise<void> {
   const get = useEmailStore.getState;
   const set = useEmailStore.setState;
-  const state = get();
   const settings = useSettingsStore.getState();
   const to = toMailboxId ? refFor(state.mailboxes, toMailboxId) : undefined;
   const ops: OutboxOp[] = [];
@@ -3150,7 +3211,7 @@ async function fileAcrossAccounts(action: SpanningAction, targets: Email[], toMa
     items.push(...filed);
   }
 
-  const goneKeys = new Set(gone.filter(({ key }) => !refused.has(key)).map(({ email }) => rowKeyOf(email)));
+  const filedRows = gone.filter(({ key }) => !refused.has(key)).map(({ email }) => email);
   const count = items.length;
   const targetName = toMailboxId ? mailboxPath(state.mailboxes, toMailboxId) : undefined;
   const label = action === 'archive'
@@ -3169,7 +3230,7 @@ async function fileAcrossAccounts(action: SpanningAction, targets: Email[], toMa
               ? t('notifications.email_moved', 'Email moved')
               : t('notifications.emails_moved', `${count} emails moved`, { count }));
   set({
-    emails: get().emails.filter((e) => !goneKeys.has(rowKeyOf(e))),
+    emails: rowsWithout(state, filedRows),
     ...(count > 0
       ? {
         pendingUndo: {
@@ -3463,6 +3524,9 @@ export async function ensureArchiveMailbox(scope: () => Mailbox[]): Promise<Mail
     return undefined;
   };
   const sample = scope()[0];
+  // No folder of that account in a loaded list: a share that was withdrawn.
+  // Without its account the folder would be made among the user's own.
+  if (!sample && madeIn.mailboxes.length > 0) return missing();
   const accountId = sample?.isShared ? sample.accountId : undefined;
   const mail = jmapClient.getAccountCapability?.(CAPABILITIES.MAIL, accountId) as { mayCreateTopLevelMailbox?: boolean } | undefined;
   if (mail?.mayCreateTopLevelMailbox === false) return missing();
@@ -3746,8 +3810,9 @@ async function refreshEmailsImpl(): Promise<void> {
       if (get().activeAccountId !== activeAccountId || get().currentMailboxId !== currentMailboxId) return;
       // Keep whatever's visible; only surface the error when the list is
       // empty. With cached emails on screen the OfflineBanner already
-      // tells the user the data is stale.
-      if (existing.length === 0) {
+      // tells the user the data is stale. The cache holds the open folder's
+      // mail, which a search or filter (another folder, too) doesn't list.
+      if (existing.length === 0 && baseView) {
         try {
           const cacheStore = useOfflineCacheStore.getState();
           if (!cacheStore.hydrated) await cacheStore.hydrate();
@@ -3758,11 +3823,8 @@ async function refreshEmailsImpl(): Promise<void> {
               ref.accountId,
             );
             if (sortAscending) cached.reverse();
-            if (
-              get().activeAccountId === activeAccountId &&
-              get().currentMailboxId === currentMailboxId &&
-              cached.length > 0
-            ) {
+            if (viewChanged()) return;
+            if (cached.length > 0) {
               set({ emails: cached, totalEmails: cached.length, loading: false, error: null });
               return;
             }

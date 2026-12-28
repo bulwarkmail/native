@@ -1792,7 +1792,8 @@
   },
   "notifications": {
     "none_in_spam": "Nicio modificare: niciunul dintre aceste mesaje nu se află în Spam.",
-    "vacation_filters_off": "Setările de absență au fost salvate, dar filtrele dvs. sunt dezactivate. Salvați din nou pentru a le reactiva."
+    "vacation_filters_off": "Setările de absență au fost salvate, dar filtrele dvs. sunt dezactivate. Salvați din nou pentru a le reactiva.",
+    "view_moved": "Nicio modificare: între timp a fost deschis alt dosar."
   },
   "offlineWipe": {
     "hidden_until_sign_in": "Serverul nu mai acceptă autentificarea salvată pentru {account}. E-mailurile acestui cont rămân ascunse pe acest dispozitiv până când vă autentificați din nou."

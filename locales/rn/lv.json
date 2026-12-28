@@ -1791,7 +1791,8 @@
   },
   "notifications": {
     "none_in_spam": "Nav mainīts: neviens no šiem ziņojumiem nav mapē Mēstules.",
-    "vacation_filters_off": "Prombūtnes iestatījumi saglabāti, taču jūsu filtri ir izslēgti. Saglabājiet vēlreiz, lai tos atkal ieslēgtu."
+    "vacation_filters_off": "Prombūtnes iestatījumi saglabāti, taču jūsu filtri ir izslēgti. Saglabājiet vēlreiz, lai tos atkal ieslēgtu.",
+    "view_moved": "Nav mainīts: pa to laiku tika atvērta cita mape."
   },
   "offlineWipe": {
     "hidden_until_sign_in": "Serveris vairs nepieņem saglabāto pierakstīšanos kontam {account}. Tā pasts šajā ierīcē paliek paslēpts, līdz pierakstīsieties vēlreiz."

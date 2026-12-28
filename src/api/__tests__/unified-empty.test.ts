@@ -61,7 +61,7 @@ vi.mock('../jmap-client', () => {
   };
 });
 
-import { emptyUnifiedRole, resetUnifiedCache } from '../unified-inbox';
+import { emptyUnifiedRole, resetUnifiedCache, unifiedPermanentDeleteCount, type UnifiedEmail } from '../unified-inbox';
 import { setKnownAccounts } from '../../lib/account-utils';
 
 const LIVE = 'me@mail.example:8080';
@@ -90,6 +90,21 @@ describe('emptying the unified Trash and Junk', () => {
     expect(state.folders['own-junk']).toHaveLength(2);
     // The group's Trash only when the view takes group mail in.
     expect(state.folders['grp-trash']).toHaveLength(4);
+  });
+
+  it('still counts a row left on screen as deleted for good, so the app asks first', async () => {
+    await emptyUnifiedRole([LIVE], 'trash');
+    const row = { id: 't0', mailboxIds: { 'own-trash': true }, sourceAccountId: LIVE, jmapAccountId: 'own' } as unknown as UnifiedEmail;
+    expect(await unifiedPermanentDeleteCount([row], { viewedRole: 'trash' })).toBe(1);
+    // From then on the lists are there: a delete doesn't wait for the server to ask.
+    state.requests.length = 0;
+    expect(await unifiedPermanentDeleteCount([row], { viewedRole: 'trash' })).toBe(1);
+    expect(state.requests).toEqual([]);
+  });
+
+  it('counts a row whose account is out of reach as deleted for good', async () => {
+    const row = { id: 'x', mailboxIds: { in: true }, sourceAccountId: 'gone@other.example', jmapAccountId: 'own' } as unknown as UnifiedEmail;
+    expect(await unifiedPermanentDeleteCount([row], { viewedRole: 'inbox' })).toBe(1);
   });
 
   it('empties the folder on a server that takes or gives fewer at once', async () => {

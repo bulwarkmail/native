@@ -1792,7 +1792,8 @@
   },
   "notifications": {
     "none_in_spam": "Beze změny: žádná z těchto zpráv není ve složce Spam.",
-    "vacation_filters_off": "Nastavení nepřítomnosti bylo uloženo, ale vaše filtry jsou vypnuté. Uložte znovu, aby se zase zapnuly."
+    "vacation_filters_off": "Nastavení nepřítomnosti bylo uloženo, ale vaše filtry jsou vypnuté. Uložte znovu, aby se zase zapnuly.",
+    "view_moved": "Beze změny: mezitím byla otevřena jiná složka."
   },
   "offlineWipe": {
     "hidden_until_sign_in": "Server už nepřijímá uložené přihlášení pro {account}. Jeho pošta zůstane na tomto zařízení skrytá, dokud se znovu nepřihlásíte."

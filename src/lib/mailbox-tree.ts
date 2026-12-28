@@ -20,16 +20,24 @@ export function ownMailboxes(mailboxes: Mailbox[]): Mailbox[] {
   return mailboxes.filter((m) => !m.isShared);
 }
 
+/** The account in a shared folder's id (`<accountId>:<raw id>`), undefined for an own folder's. */
+export function sharedAccountOf(mailboxId: string | null): string | undefined {
+  const cut = mailboxId ? mailboxId.indexOf(':') : -1;
+  return cut > 0 ? mailboxId!.slice(0, cut) : undefined;
+}
+
 /**
  * Folders belonging to the same account as `mailboxId`. Role lookups (trash,
  * archive, junk…) must run inside one account: moving a message out of a
  * shared folder into the user's own Trash isn't a thing JMAP can express.
- * Falls back to the user's own folders when the id isn't known.
+ * Falls back to the user's own folders when the id isn't known, unless it is
+ * the id of a shared folder: the share was withdrawn while it was open.
  */
 export function mailboxesForSiblingOf(mailboxes: Mailbox[], mailboxId: string | null): Mailbox[] {
   const current = mailboxId ? mailboxes.find((m) => m.id === mailboxId) : undefined;
-  if (!current?.isShared) return ownMailboxes(mailboxes);
-  return mailboxes.filter((m) => m.isShared && m.accountId === current.accountId);
+  const accountId = current ? (current.isShared ? current.accountId : undefined) : sharedAccountOf(mailboxId);
+  if (!accountId) return ownMailboxes(mailboxes);
+  return mailboxes.filter((m) => m.isShared && m.accountId === accountId);
 }
 
 /** The JMAP account a folder lives in: its owner when shared, undefined for the user's own. */

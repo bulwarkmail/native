@@ -248,10 +248,23 @@ export async function pushWithoutContentFor(
   return emails.some((email) => pushWithoutContent(policy, policySubjectFromSession(email, sessionAccounts)));
 }
 
+// Kept for this run of the app once push ends for an account: its
+// notifications still in the tray name it by this id (lib/mail-notifications).
+const formerPushJmapAccountIds = new Map<string, string>();
+
+/** The JMAP account id the account has, or last had, push for. */
+export async function knownPushJmapAccountId(accountId: string): Promise<string | undefined> {
+  return (await readPushJmapAccountIds())[accountId] ?? formerPushJmapAccountIds.get(accountId);
+}
+
 async function writePushJmapAccountId(accountId: string, jmapAccountId: string | null): Promise<void> {
   const map = await readPushJmapAccountIds();
-  if (jmapAccountId) map[accountId] = jmapAccountId;
-  else delete map[accountId];
+  if (jmapAccountId) {
+    map[accountId] = jmapAccountId;
+  } else {
+    if (map[accountId]) formerPushJmapAccountIds.set(accountId, map[accountId]);
+    delete map[accountId];
+  }
   if (Object.keys(map).length === 0) {
     await AsyncStorage.removeItem(PUSH_JMAP_ACCOUNT_IDS_KEY);
   } else {
@@ -2019,7 +2032,7 @@ async function clearAccountPushKeys(accountId: string): Promise<void> {
  * being handled at that moment cannot write the old ids back after them.
  * Without that module (iOS) nothing posts through it, and they go here.
  */
-async function forgetNotifiedIds(accountId: string): Promise<void> {
+export async function forgetNotifiedIds(accountId: string): Promise<void> {
   const native = (NativeModules as Record<string, unknown>).BulwarkFcm as {
     forgetNotifiedIds?: (id: string) => Promise<void>;
   } | undefined;

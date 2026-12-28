@@ -104,10 +104,15 @@ async function findStoredSignIn(accountId: string): Promise<{ key: string; store
  */
 export async function storedCredentialsKey(accountId: string): Promise<string> {
   try {
-    return (await findStoredSignIn(accountId)).key;
+    return await readCredentialsKey(accountId);
   } catch {
     return credentialsKey(accountId);
   }
+}
+
+/** {@link storedCredentialsKey}, but throws when the sign-in can't be read. */
+export async function readCredentialsKey(accountId: string): Promise<string> {
+  return (await findStoredSignIn(accountId)).key;
 }
 
 async function writeCredentials(accountId: string, credentials: StoredCredentials): Promise<void> {

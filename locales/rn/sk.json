@@ -1791,7 +1791,8 @@
   },
   "notifications": {
     "none_in_spam": "Bez zmeny: žiadna z týchto správ nie je v priečinku Spam.",
-    "vacation_filters_off": "Nastavenia neprítomnosti boli uložené, ale vaše filtre sú vypnuté. Ak ich chcete znova zapnúť, uložte ešte raz."
+    "vacation_filters_off": "Nastavenia neprítomnosti boli uložené, ale vaše filtre sú vypnuté. Ak ich chcete znova zapnúť, uložte ešte raz.",
+    "view_moved": "Bez zmeny: medzitým bol otvorený iný priečinok."
   },
   "offlineWipe": {
     "hidden_until_sign_in": "Server už neprijíma uložené prihlásenie pre {account}. Jeho pošta zostane v tomto zariadení skrytá, kým sa znova neprihlásite."

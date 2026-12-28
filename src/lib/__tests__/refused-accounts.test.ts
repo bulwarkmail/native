@@ -13,6 +13,7 @@ vi.mock('../../stores/auth-store', async () => {
 });
 
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { NativeModules } from 'react-native';
 import { useAccountStore } from '../../stores/account-store';
 import { useEmailStore } from '../../stores/email-store';
 import { useOfflineCacheStore } from '../../stores/offline-cache-store';
@@ -90,6 +91,69 @@ describe('sweepRefusedAccounts', () => {
     await sweepRefusedAccounts(NOW);
     expect(readQuickReply(quickReplyKey(ADA, undefined, 'M1'))).toBe('');
     expect(readQuickReply(quickReplyKey(BOB, undefined, 'M1'))).toBe('See you');
+  });
+
+  it('takes the account\'s notifications away with its data, not while it is only refused', async () => {
+    const clearNotifications = vi.fn(async () => undefined);
+    (NativeModules as Record<string, unknown>).BulwarkFcm = { clearMailNotifications: clearNotifications };
+    try {
+      givenPolicy({}, { accounts: accounts(true) });
+      await sweepRefusedAccounts(NOW);
+      expect(clearNotifications).not.toHaveBeenCalled();
+      givenPolicy({ organisation: { devices: { wipeOnForcedSignOut: true } } }, { accounts: accounts(true) });
+      await sweepRefusedAccounts(NOW);
+      expect(clearNotifications.mock.calls).toEqual([[ADA]]);
+    } finally {
+      delete (NativeModules as Record<string, unknown>).BulwarkFcm;
+    }
+  });
+
+  describe('a deletion', () => {
+    const KEY = 'bulwark.refused-accounts.v1';
+    const stored = async () => JSON.parse((await AsyncStorage.getItem(KEY)) ?? '{}')[ADA];
+
+    it('counts as done only once it is, and runs once at a time', async () => {
+      const during: unknown[] = [];
+      clearOutbox.mockImplementationOnce(async () => {
+        during.push(await stored());
+        await sweepRefusedAccounts(NOW);
+        return 0;
+      });
+      givenPolicy({ organisation: { devices: { wipeOnForcedSignOut: true } } }, { accounts: accounts(true) });
+      await sweepRefusedAccounts(NOW);
+      expect(during).toEqual([{ since: NOW, wiping: true }]);
+      expect(clearOutbox).toHaveBeenCalledTimes(1);
+      expect(await stored()).toEqual({ since: NOW, wiped: true });
+    });
+
+    it('that was cut off goes on at the next start, then is over', async () => {
+      await AsyncStorage.setItem(KEY, JSON.stringify({ [ADA]: { since: NOW, wiping: true } }));
+      givenPolicy({}, { accounts: accounts(true) });
+      await sweepRefusedAccounts(NOW + DAY);
+      await sweepRefusedAccounts(NOW + 2 * DAY);
+      expect(clearOutbox.mock.calls).toEqual([[ADA]]);
+      expect(await stored()).toEqual({ since: NOW, wiped: true });
+    });
+
+    it('that was cut off leaves an account alone that is signed in again', async () => {
+      await AsyncStorage.setItem(KEY, JSON.stringify({ [ADA]: { since: NOW, wiping: true } }));
+      givenPolicy({}, { accounts: accounts(false) });
+      await sweepRefusedAccounts(NOW + DAY);
+      expect(removeAccount).not.toHaveBeenCalled();
+      expect(await stored()).toBeUndefined();
+    });
+
+    it('stops when the account is signed in again meanwhile', async () => {
+      clearOffline.mockImplementationOnce(async () => {
+        useAccountStore.setState({ accounts: accounts(false) });
+        await sweepRefusedAccounts(NOW);
+        return undefined;
+      });
+      givenPolicy({ organisation: { devices: { wipeOnForcedSignOut: true } } }, { accounts: accounts(true) });
+      await sweepRefusedAccounts(NOW);
+      expect(clearOutbox).not.toHaveBeenCalled();
+      expect(await stored()).toBeUndefined();
+    });
   });
 
   it('forgets the refusal once the account is signed in again, and remembers it across starts', async () => {

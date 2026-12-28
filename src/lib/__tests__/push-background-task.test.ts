@@ -25,6 +25,7 @@ import {
   senderFaviconsAllowed,
 } from '../push-background-task';
 import type { Email } from '../../api/types';
+import { clearMailNotifications } from '../mail-notifications';
 import { showNotificationOnce } from './native-notified-ids';
 
 describe('parseRelayPushData', () => {
@@ -405,6 +406,30 @@ describe('pushBackgroundTask notifications', () => {
       expect(bobFirst).toBe('bob done');
       const accounts = showNotification.mock.calls.map((call) => ((call as unknown[])[0] as { accountId: string }).accountId);
       expect(accounts).toEqual([BOB, BOB, LOCAL, LOCAL]);
+    });
+
+    it.each([
+      ['finds new mail', { ok: true }],
+      ['fails', { ok: false }],
+    ])("shows nothing when the account's notifications were cleared while the lookup, which %s, was under way", async (_what, { ok }) => {
+      const lookup = vi.mocked(secureFetch).getMockImplementation()!;
+      (secureFetch as ReturnType<typeof vi.fn>).mockImplementation(async (url: string, init?: { body?: string }) => {
+        const [[method] = []] = JSON.parse(init?.body ?? '{}').methodCalls ?? [];
+        if (method === 'Email/get') {
+          await clearMailNotifications(LOCAL);
+          if (!ok) return { ok: false, status: 401 };
+        }
+        return lookup(url, init);
+      });
+      const push = { kind: 'jmap-state-change', accountLabel: 'alice', changed: '{"jmap-primary":{"EmailDelivery":"s"}}' };
+
+      await pushBackgroundTask(push);
+      expect(showNotification).not.toHaveBeenCalled();
+
+      // Signed in again: the next push shows its mail.
+      (secureFetch as ReturnType<typeof vi.fn>).mockImplementation(lookup);
+      await pushBackgroundTask(push);
+      expect(showNotification).toHaveBeenCalled();
     });
 
     it('a push whose lookup fails does not hold up the next one', async () => {

@@ -1071,7 +1071,8 @@
     "row_only_drafts": "{count, plural, one {Not changed: this is a draft. Open Drafts to change it.} other {Not changed: these are drafts. Open Drafts to change them.}}",
     "spam_own_copies": "{count, plural, one {Not reported as spam: you sent this message.} other {Not reported as spam: you sent these messages.}}",
     "tag_removed_count": "{count, plural, one {Tag removed from # email} other {Tag removed from # emails}}",
-    "vacation_filters_off": "Out of office settings saved, but your filters are switched off. Save again to turn them back on."
+    "vacation_filters_off": "Out of office settings saved, but your filters are switched off. Save again to turn them back on.",
+    "view_moved": "Not changed: another folder was opened in the meantime."
   },
   "offline": {
     "banner": "You are offline",

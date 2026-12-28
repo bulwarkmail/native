@@ -1793,7 +1793,8 @@
   },
   "notifications": {
     "none_in_spam": "Değiştirilmedi: Bu iletilerin hiçbiri Spam klasöründe değil.",
-    "vacation_filters_off": "Ofis dışında ayarları kaydedildi, ancak filtreleriniz kapalı. Yeniden açmak için tekrar kaydedin."
+    "vacation_filters_off": "Ofis dışında ayarları kaydedildi, ancak filtreleriniz kapalı. Yeniden açmak için tekrar kaydedin.",
+    "view_moved": "Değiştirilmedi: Bu arada başka bir klasör açıldı."
   },
   "offlineWipe": {
     "hidden_until_sign_in": "Sunucu, {account} için kaydedilmiş girişi artık kabul etmiyor. Tekrar giriş yapana kadar bu hesabın postaları bu cihazda gizli kalır."

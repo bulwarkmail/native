@@ -1796,7 +1796,8 @@
   },
   "notifications": {
     "none_in_spam": "Aucun changement : aucun de ces messages ne se trouve dans Spam.",
-    "vacation_filters_off": "Paramètres d'absence enregistrés, mais vos filtres sont désactivés. Enregistrez à nouveau pour les réactiver."
+    "vacation_filters_off": "Paramètres d'absence enregistrés, mais vos filtres sont désactivés. Enregistrez à nouveau pour les réactiver.",
+    "view_moved": "Aucun changement : un autre dossier a été ouvert entre-temps."
   },
   "offlineWipe": {
     "hidden_until_sign_in": "Le serveur n'accepte plus la connexion enregistrée pour {account}. Ses e-mails restent masqués sur cet appareil jusqu'à ce que vous vous reconnectiez."
