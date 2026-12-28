@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { acceptedFileName, fileNameProblem, fileNameRulesFrom } from '../file-name-rules';
+import { acceptedFileName, fileNameProblem, fileNameRulesFrom, safeAttachmentName, visibleFileName } from '../file-name-rules';
 
 const RESERVED = [
   '.', '..', 'CON', 'PRN', 'AUX', 'NUL', 'COM0', 'COM1', 'COM2', 'COM3', 'COM4', 'COM5', 'COM6', 'COM7',
@@ -123,5 +123,26 @@ describe('file name rules', () => {
     for (const name of awkward) {
       expect(fileNameProblem(acceptedFileName(name, STALWART_10), STALWART_10), JSON.stringify(name)).toBeNull();
     }
+  });
+});
+
+describe('safeAttachmentName', () => {
+  it.each(['.', '..', '...', ' .. ', '. .', '', '\u0000..', '.\u0007.', '\u202e..', '\n', undefined])('gives %j a name of its own', (name) => {
+    expect(safeAttachmentName(name, 'image/png')).toBe('attachment.png');
+  });
+
+  it('drops control characters, replaces separators and keeps the rest', () => {
+    expect(safeAttachmentName('pic\u0000\u009f.png', 'image/png')).toBe('pic.png');
+    expect(safeAttachmentName('../../a\\b.txt', 'text/plain')).toBe('.._.._a_b.txt');
+    expect(safeAttachmentName('.gitignore', undefined)).toBe('.gitignore');
+    expect(safeAttachmentName('Größe 1.pdf', 'application/pdf')).toBe('Größe 1.pdf');
+    expect(safeAttachmentName('..', undefined)).toBe('attachment.bin');
+  });
+});
+
+describe('visibleFileName', () => {
+  it('keeps the name as sent but for characters that do not show', () => {
+    expect(visibleFileName('re\u0000port\u202e.pdf')).toBe('report.pdf');
+    expect(visibleFileName('..')).toBe('..');
   });
 });

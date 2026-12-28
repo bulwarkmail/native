@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
 // Signing out of the active account: the app moves on to the next signed-in
 // account, and to the sign-in screen after the last one.
@@ -126,6 +126,7 @@ vi.mock('../../device-sync/app/lifecycle', async (importOriginal) => {
 });
 
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { NativeModules } from 'react-native';
 import type { JMAPSession } from '../../api/types';
 import { AuthenticationError, NetworkError, jmapClient } from '../../api/jmap-client';
 import { forgetRefreshRotations } from '../../lib/oauth';
@@ -408,6 +409,71 @@ describe('the out-of-office reply of an account that signs out', () => {
     await useAuthStore.getState()[signOut]();
 
     expect(useVacationStore.getState()).toMatchObject({ hasLoaded: false, isEnabled: false, subject: '' });
+  });
+});
+
+describe('the mail notifications of an account that signs out', () => {
+  // What the tray holds when each account's notifications are cleared: its
+  // credentials have to be gone by then, so that no push finds new mail.
+  const cleared: string[] = [];
+  const registered: number[] = [];
+  const startedWith: string[][] = [];
+  const credentialsGone = new Set<string>();
+
+  beforeEach(() => {
+    cleared.length = 0;
+    registered.length = 0;
+    startedWith.length = 0;
+    credentialsGone.clear();
+    vi.mocked(jmapClient.clearAccountCredentials).mockImplementation(async (id) => { credentialsGone.add(id); });
+    vi.mocked(jmapClient.clearAllCredentials).mockImplementation(async (ids) => { ids?.forEach((id) => credentialsGone.add(id)); });
+    (NativeModules as Record<string, unknown>).BulwarkFcm = {
+      clearMailNotifications: async (id: string) => {
+        cleared.push(id === 'plain' || credentialsGone.has(id) ? id : `${id} too early`);
+        registered.push(useAccountStore.getState().accounts.length);
+      },
+      clearOtherMailNotifications: async (ids: string[]) => { startedWith.push(ids); },
+    };
+  });
+  afterEach(() => {
+    delete (NativeModules as Record<string, unknown>).BulwarkFcm;
+    vi.mocked(jmapClient.clearAccountCredentials).mockImplementation(async () => undefined);
+    vi.mocked(jmapClient.clearAllCredentials).mockImplementation(async () => undefined);
+  });
+
+  it('go when the active account signs out, and the next one keeps its own', async () => {
+    await signedIn(A, B);
+    await useAuthStore.getState().logout();
+    await settle();
+    expect(cleared).toEqual([A]);
+  });
+
+  it('go when another account is removed', async () => {
+    await signedIn(A, B);
+    await useAuthStore.getState().removeAccount(B);
+    expect(cleared).toEqual([B]);
+  });
+
+  it('go for every account when all sign out, with those that name none', async () => {
+    await signedIn(A, B);
+    await useAuthStore.getState().logoutAll({ keepUnsent: true });
+    expect(cleared).toEqual([A, B, 'plain']);
+    // Both before the first one leaves the registry.
+    expect(registered.slice(0, 2)).toEqual([2, 2]);
+  });
+
+  it('go at a start when they are of an account that is not registered any more', async () => {
+    await signedIn(A, B);
+    await useAuthStore.getState().restoreSession();
+    expect(startedWith).toEqual([[A, B]]);
+  });
+
+  it('stay when the sign-in of an account is refused', async () => {
+    await signedIn(A, B);
+    client.loadErrors = { [B]: new AuthenticationError('Invalid credentials') };
+    await useAuthStore.getState().switchAccount(B);
+    expect(useAccountStore.getState().getAccountById(B)?.needsSignIn).toBe(true);
+    expect(cleared).toEqual([]);
   });
 });
 

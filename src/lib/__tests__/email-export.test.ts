@@ -35,7 +35,7 @@ const { fsState } = vi.hoisted(() => ({
     listings: new Map<string, Array<{ uri: string }>>(),
     // Android's folder picker: what it answers, and what was saved there.
     picker: { cancel: false, asked: [] as Array<string | undefined> },
-    saved: [] as Array<{ folder: string; name: string; mimeType: string | null; bytes: number }>,
+    saved: [] as Array<{ folder: string; name: string; mimeType: string | null; from?: string }>,
   },
 }));
 
@@ -62,12 +62,14 @@ vi.mock('expo-file-system', () => {
     write() {}
     copy(dest: { uri: string }) { fsState.copies.push([this.uri, dest.uri]); }
     async bytes() { return new Uint8Array(3); }
+    open() { return { writeBytes: () => undefined, close: () => undefined }; }
     static downloadFileAsync = vi.fn(async () => undefined);
   }
   class Directory {
     uri: string;
     name: string;
     exists = true;
+    size: number | null = null;
     constructor(parent: { uri: string }, name: string) {
       this.name = name;
       this.uri = `${parent.uri}${name}/`;
@@ -79,7 +81,9 @@ vi.mock('expo-file-system', () => {
     }
     createFile(name: string, mimeType: string | null) {
       const folder = this.uri;
-      return { uri: `${folder}${name}`, write: (b: Uint8Array) => fsState.saved.push({ folder, name, mimeType, bytes: b.length }) };
+      const document = { folder, name, mimeType };
+      fsState.saved.push(document);
+      return { uri: `${folder}${name}`, exists: true, delete: () => { fsState.saved.splice(fsState.saved.indexOf(document), 1); } };
     }
     static pickDirectoryAsync = vi.fn(async (initialUri?: string) => {
       fsState.picker.asked.push(initialUri);
@@ -140,7 +144,7 @@ import { File, Directory } from 'expo-file-system';
 import { getDownloadUrl } from '../../api/blob';
 import {
   shareAttachment, downloadAttachment, cachePreviewFile, discardPreviewFile, saveLocalFileCopy,
-  shareLocalFile, writePreviewFile,
+  shareLocalFile, writePreviewFile, writePreviewPieces,
 } from '../email-export';
 
 /** A temp file's path: a folder of its own in the exports cache. */
@@ -267,6 +271,34 @@ describe('shareAttachment (preview)', () => {
   });
 });
 
+// The native copy into a picked folder: notes on the document what it got.
+const copyToDocument = vi.fn(async (from: string, to: string) => {
+  const document = fsState.saved.find((d) => `${d.folder}${d.name}` === to);
+  if (document) document.from = from;
+});
+beforeEach(() => { nativeModules.BulwarkFiles = { copyToDocument }; });
+
+describe('writePreviewPieces', () => {
+  const MB = 1024 * 1024;
+  const unpacked = (stamp: string, size: number) => Object.assign(
+    new Directory({ uri: 'file:///cache/bulwark-exports/' } as never, `preview-unpacked-${stamp}`), { size },
+  );
+
+  it('drops the oldest files unpacked earlier when they add up, never the latest', async () => {
+    const other = Object.assign(new Directory({ uri: 'file:///cache/bulwark-exports/' } as never, 'preview-a0-1'), { size: 900 * MB });
+    fsState.listings.set('file:///cache/bulwark-exports/', [unpacked('a1-1', 10 * MB), other, unpacked('a3-1', 200 * MB), unpacked('a2-1', 100 * MB)]);
+    fsState.deleted.length = 0;
+    await writePreviewPieces('a.pdf', 'application/pdf', async (write) => write(new Uint8Array(1)));
+    expect(fsState.deleted.sort()).toEqual(['a1-1', 'a2-1'].map((stamp) => `file:///cache/bulwark-exports/preview-unpacked-${stamp}/`));
+
+    fsState.listings.set('file:///cache/bulwark-exports/', [unpacked('a3-1', 400 * MB)]);
+    fsState.deleted.length = 0;
+    await writePreviewPieces('a.pdf', 'application/pdf', async (write) => write(new Uint8Array(1)));
+    expect(fsState.deleted).toEqual([]);
+    fsState.listings.clear();
+  });
+});
+
 describe('downloadAttachment (save a copy)', () => {
   beforeEach(() => {
     platform.OS = 'android';
@@ -284,12 +316,18 @@ describe('downloadAttachment (save a copy)', () => {
 
     expect(Sharing.shareAsync).not.toHaveBeenCalled();
     expect(IntentLauncher.startActivityAsync).not.toHaveBeenCalled();
-    expect(fsState.saved).toEqual([{ folder: 'content://tree/Download/', name: 'report.pdf', mimeType: 'application/pdf', bytes: 3 }]);
+    expect(fsState.saved).toEqual([{ folder: 'content://tree/Download/', name: 'report.pdf', mimeType: 'application/pdf', from: expect.stringMatching(/^file:.*\/report\.pdf$/) }]);
     // The download it copied from is gone.
     expect(fsState.deleted).toEqual([tempDir]);
 
     await downloadAttachment('blob-6', 'other.pdf', 'application/pdf');
     expect(fsState.picker.asked).toEqual([undefined, 'content://tree/Download/']);
+  });
+
+  it('leaves no file in the folder picked when the copy fails', async () => {
+    copyToDocument.mockRejectedValueOnce(new Error('No space left on device'));
+    await expect(downloadAttachment('blob-9', 'report.pdf', 'application/pdf')).rejects.toThrow('No space left on device');
+    expect(fsState.saved).toEqual([]);
   });
 
   it('downloads nothing when the folder picker is cancelled', async () => {
@@ -431,7 +469,7 @@ describe('saveLocalFileCopy (Download from a preview)', () => {
 
     expect(File.downloadFileAsync).not.toHaveBeenCalled();
     expect(Sharing.shareAsync).not.toHaveBeenCalled();
-    expect(fsState.saved).toEqual([{ folder: 'content://tree/Download/', name: 'report.pdf', mimeType: 'application/pdf', bytes: 3 }]);
+    expect(fsState.saved).toEqual([{ folder: 'content://tree/Download/', name: 'report.pdf', mimeType: 'application/pdf', from: expect.stringMatching(/^file:.*\/report\.pdf$/) }]);
   });
 
   it('offers a temporary copy in the share sheet on iOS without downloading again', async () => {

@@ -159,6 +159,7 @@ import type { Email, EmailAddress, FileNode, Identity } from '../api/types';
 import type { RootStackParamList } from '../navigation/types';
 import { MODAL_ORIENTATIONS } from '../lib/modal-orientations';
 import { discardDraft, draftThreadOf, refreshDraftThread } from '../lib/draft-thread-refresh';
+import { visibleFileName } from '../lib/file-name-rules';
 import ToggleSwitch from '../components/ToggleSwitch';
 import { AttachmentPreviewModal } from '../components/email/AttachmentPreviewModal';
 import { useFilePreview } from '../components/email/use-file-preview';
@@ -685,7 +686,7 @@ export default function ComposeScreen({ route, navigation }: Props) {
       .filter((a) => !!a.blobId && !isSeedInline(a))
       .map((a) => ({
         localId: `seed-${a.blobId}`,
-        name: a.name || 'attachment',
+        name: visibleFileName(a.name ?? '') || 'attachment',
         type: a.type || 'application/octet-stream',
         size: a.size ?? 0,
         uri: '',
