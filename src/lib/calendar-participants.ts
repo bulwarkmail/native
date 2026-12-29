@@ -1,3 +1,4 @@
+import { hasOwnerMark } from './calendar-participant-roles';
 import type { CalendarEvent, Participant } from '../api/types';
 import type { MessageParams } from '../i18n/format';
 import { calendarEmail, participantMatchesEmail } from './calendar-address';
@@ -328,8 +329,8 @@ function attendeeSettings(p: Participant): KnownParticipant['settings'] {
 function attendeeRoles(p: Participant): Record<string, boolean> | undefined {
   const roles = Object.entries(p.roles ?? {}).filter(([role, has]) => has && role !== 'owner');
   if (roles.length === 0) return undefined;
-  // The object itself while nothing is left out: writeParticipantRoles knows people nobody changed by it.
-  return roles.length === Object.keys(p.roles!).length ? p.roles : Object.fromEntries(roles);
+  // The object itself while nothing is left out, no mark of an owner either: writeParticipantRoles knows people nobody changed by it.
+  return roles.length === Object.keys(p.roles!).length && !hasOwnerMark(p) ? p.roles : Object.fromEntries(roles);
 }
 
 /**
@@ -358,14 +359,18 @@ function participantsByAddress(
   return known;
 }
 
+/** What an answer or a delivery left on somebody. Stalwart mails it to the other guests with the next change (1.0.3 to 1.4.0). */
+const LEFT_BEHIND = ['participationComment', 'scheduleStatus', 'scheduleUpdated', 'scheduleSequence'] as const;
+
 /**
  * Whether `given` already says all that the editor would write in `next`, and
  * gets its mails from the server. A name only the contacts know is none that
- * the meeting has to take over.
+ * the meeting has to take over. A guest marked as an owner is written anew,
+ * without the mark, and so is whoever has something LEFT_BEHIND.
  */
 function saysTheSame(given: Participant | undefined, next: Participant): given is Participant {
-  if (!given?.calendarAddress) return false;
   const owner = !!next.roles?.owner;
+  if (!given?.calendarAddress || hasOwnerMark(given) !== owner || LEFT_BEHIND.some((name) => given[name] != null)) return false;
   const same = (name: 'name' | 'participationStatus' | 'scheduleAgent' | 'kind', unsaid = '') =>
     (given[name] ?? unsaid).trim() === (next[name] ?? unsaid);
   return (given.roles ? given.roles === next.roles : !owner)

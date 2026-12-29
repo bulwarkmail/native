@@ -957,11 +957,11 @@ describe('the new series from this and the following occurrences', () => {
 
   it('leaves what the guests answered to the old series there', () => {
     const ben = { '@type': 'Participant', name: 'Ben', calendarAddress: 'mailto:ben@example.org', roles: { attendee: true } };
-    const boss = { ...ben, roles: { owner: true }, sentBy: 'delegate@example.org', participationStatus: 'accepted' };
+    const boss = { ...ben, isOwner: true, roles: { owner: true }, sentBy: 'delegate@example.org', participationStatus: 'accepted' };
     const data = followingSeriesData(serverOccurrence('1.0'), series('1.0'), { participants: {
       boss,
       b: {
-        ...ben, participationStatus: 'accepted', participationComment: 'Bringing slides', sentBy: 'assistant@example.org',
+        ...ben, isOwner: true, participationStatus: 'accepted', participationComment: 'Bringing slides', sentBy: 'assistant@example.org',
         scheduleStatus: ['2.0'], scheduleUpdated: '2026-10-01T08:00:00Z', scheduleSequence: 2,
       },
     } as unknown as CalendarEvent['participants'] }, null);

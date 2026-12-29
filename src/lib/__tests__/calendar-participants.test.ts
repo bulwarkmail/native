@@ -63,7 +63,7 @@ describe('people another program wrote', () => {
     '@type': 'Participant' as const, name: 'Me', calendarAddress: 'mailto:me@example.com', roles: { chair: true, attendee: true, owner: true },
     isOwner: true, sentBy: 'assistant@example.org', participationStatus: 'accepted',
   };
-  const ben = { '@type': 'Participant' as const, name: 'Ben', calendarAddress: 'mailto:Ben@example.org', participationStatus: 'declined', scheduleStatus: ['1.1'] };
+  const ben = { '@type': 'Participant' as const, name: 'Ben', calendarAddress: 'mailto:Ben@example.org', participationStatus: 'declined', language: 'de' };
   const save = (given: object, attendee: object = {}, options = {}) => buildParticipantMap(
     { name: 'Me', email: 'me@example.com' }, [{ name: 'Ben', email: 'ben@example.org', ...attendee }],
     { o: boss, b: given } as CalendarEvent['participants'], options,

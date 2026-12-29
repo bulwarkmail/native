@@ -237,6 +237,39 @@ describe('writing participants', () => {
       expect(Object.values(added)[0]).not.toHaveProperty('role');
     });
 
+    describe.each([['an update', true], ['a new event', false]])('of %s', (_label, update) => {
+      const written = (guest: Fields, boss: Fields = GIVEN.boss) => {
+        const { participants } = readParticipantRoles(event({ boss, g: person('g@ext.test', guest) }, BOSS), 'server');
+        const patch: Record<string, unknown> = { participants: buildParticipantMap({ name: '', email: 'boss@ext.test' }, [{ name: '', email: 'g@ext.test' }], participants) };
+        writeParticipantRoles(patch, update);
+        return patch.participants as Record<string, Fields>;
+      };
+
+      it.each([
+        ['isOwner', { isOwner: true }, GIVEN.boss],
+        ['isOwner next to roles', { isOwner: true, roles: { attendee: true } }, GIVEN.boss],
+        ['roles.owner', { roles: { owner: true, attendee: true } }, GIVEN.boss],
+        // Up to 1.3 such a mark only lies there, but 1.4 counts it after the upgrade.
+        ['isOwner on 1.3', { roles: { attendee: true }, isOwner: true }, person('boss@ext.test', { roles: { owner: true } })],
+      ])("takes a guest's %s away", (_form, marks, organizer) => {
+        const { boss, g } = written(marks, organizer);
+        expect(JSON.stringify(g)).not.toMatch(/owner/i);
+        expect(g.roles).toEqual({ attendee: true });
+        expect(JSON.stringify(boss)).toMatch(/owner/i);
+      });
+
+      // Stalwart sends it to the other guests with the next change (1.0.3 to 1.4.0).
+      it.each([
+        ['the comment', { participationComment: 'secret' }],
+        ['the delivery status', { scheduleStatus: ['5.1;Unknown'] }],
+        ['when they answered', { scheduleUpdated: '2027-01-01T00:00:00Z', scheduleSequence: 2 }],
+      ])('leaves out %s of a guest', (_what, left) => {
+        const { g } = written({ roles: { attendee: true }, participationStatus: 'accepted', ...left });
+        expect(g).toMatchObject({ roles: { attendee: true }, participationStatus: 'accepted' });
+        for (const name of Object.keys(left)) expect(g).not.toHaveProperty(name);
+      });
+    });
+
     it('keeps the roles of people who are asked again', () => {
       const answered = { ...GIVEN, opt: { ...GIVEN.opt, participationStatus: 'accepted' } };
       const { participants } = readParticipantRoles(event(answered, BOSS), 'server');

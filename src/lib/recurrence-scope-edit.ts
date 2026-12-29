@@ -933,9 +933,9 @@ export function followingSeriesData(
     data.organizerCalendarAddress ??= master.organizerCalendarAddress;
     // What the old series' invitations and answers left on them stays there.
     const participants = Object.fromEntries(Object.entries(data.participants).map(([id, p]): [string, Participant] => {
-      const { participationComment: _comment, scheduleStatus: _status, scheduleUpdated: _updated, scheduleSequence: _sequence, sentBy, ...rest } = p;
-      // A guest's is who answered for them, the organizer's who organizes for them.
-      return [id, sentBy && p.roles?.owner ? { ...rest, sentBy } : rest];
+      const { participationComment: _comment, scheduleStatus: _status, scheduleUpdated: _updated, scheduleSequence: _sequence, sentBy, isOwner, ...rest } = p;
+      // A guest's sentBy is who answered for them, the organizer's who organizes for them.
+      return [id, { ...rest, ...(p.roles?.owner ? { ...(sentBy ? { sentBy } : {}), ...(isOwner ? { isOwner } : {}) } : {}) }];
     }));
     data.participants = participantsAskedAgain({ participants, organizerCalendarAddress: data.organizerCalendarAddress }) ?? participants;
   }
