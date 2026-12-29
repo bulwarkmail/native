@@ -1618,12 +1618,14 @@ app's system settings when Android no longer asks.
   still tears down waits for it, then sets everything up again.
 - **Logout** (`auth-store.logout`, `logoutAll`, `removeAccount`): the same as
   disabling both, before the credentials go, with the same question when
-  changes would be lost; "stay signed in" keeps the accounts syncing. Several
-  accounts are released in parallel, a toast says it is working, and an
-  internal error never blocks signing out (the next reconcile suspends what
-  was left). The release waits for a turn-on or turn-off of the account that
-  is under way (they run one at a time per account); one asked for while it
-  runs comes after it and does nothing once the account was released.
+  changes would be lost; "stay signed in" keeps the accounts syncing. An
+  authority that isn't on and has no permission is left out: it has no rows,
+  and the provider would refuse the teardown. Several accounts are released in
+  parallel, a toast says it is working, and an internal error never blocks
+  signing out (the next reconcile suspends what was left). The release waits
+  for a turn-on or turn-off of the account that is under way (they run one at a
+  time per account); one asked for while it runs comes after it and does
+  nothing once the account was released.
 - **Registry evictions** (the app drops an account on its own, e.g. after an
   `AuthenticationError`): reconciling Android accounts against the registry at
   launch, on foreground and whenever accounts of our type change finds an

@@ -13,6 +13,8 @@ const h = vi.hoisted(() => {
   const state = {
     available: true,
     permitted: true,
+    /** Authorities the user never allowed. */
+    refused: [] as string[],
     master: true,
     accounts: [] as Array<{ name: string; registryId: string | null; collection?: string; sync: Record<string, Settings> }>,
     log: [] as string[],
@@ -84,7 +86,7 @@ vi.mock('../../native', () => ({
 vi.mock('../../task', () => ({ teardownAuthority: vi.fn(h.teardown) }));
 
 vi.mock('../../app/permissions', () => ({
-  hasSyncPermissions: vi.fn(async () => h.state.permitted),
+  hasSyncPermissions: vi.fn(async (authority: string) => h.state.permitted && !h.state.refused.includes(authority)),
 }));
 
 vi.mock('../../../lib/push-notifications', () => ({
@@ -152,6 +154,7 @@ beforeEach(async () => {
   vi.clearAllMocks();
   h.state.available = true;
   h.state.permitted = true;
+  h.state.refused = [];
   h.state.master = true;
   h.state.accounts = [];
   h.state.log = [];
@@ -368,6 +371,34 @@ describe('sign-out', () => {
     expect(confirm).toHaveBeenCalledWith(4);
     expect(h.find('alice')?.sync[CONTACTS_AUTHORITY].automatic).toBe(true);
     expect(accountDeviceSync(ALICE).androidAccountName).toBe('alice');
+  });
+
+  // Android refuses the provider of an authority without a permission.
+  const refuseContacts = () => {
+    h.state.refused = [CONTACTS_AUTHORITY];
+    teardown.mockImplementation(async (_r: string, _n: string, authority: string) => {
+      if (authority === CONTACTS_AUTHORITY) throw new Error('Permission Denial');
+      return { pending: 0 };
+    });
+  };
+
+  it('does not ask about contacts that never synced when only the calendar does', async () => {
+    await enableDeviceSync(ALICE, CALENDAR_AUTHORITY);
+    refuseContacts();
+    const confirm = vi.fn(async () => false);
+    expect(await releaseDeviceSyncBeforeSignOut([ALICE], confirm)).toBe(true);
+    expect(confirm).not.toHaveBeenCalled();
+    expect(h.state.accounts).toEqual([]);
+  });
+
+  it('asks when contacts synced and the permission was taken away since', async () => {
+    await enableDeviceSync(ALICE, CONTACTS_AUTHORITY);
+    refuseContacts();
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const confirm = vi.fn(async () => false);
+    expect(await releaseDeviceSyncBeforeSignOut([ALICE], confirm)).toBe(false);
+    expect(confirm).toHaveBeenCalledWith(0);
+    warn.mockRestore();
   });
 
   it('deletes what is left once the user agrees', async () => {
