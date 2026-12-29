@@ -69,8 +69,8 @@ import { assertCanDownload } from '../lib/download-guard';
 import { loginMovedFrom } from '../lib/compose-login';
 import { zipFiles } from '../lib/files-zip';
 import { getUniqueName } from '../lib/filenode-name';
-import { fileNameProblem, type FileNameProblem } from '../lib/file-name-rules';
-import { fileErrorMessage } from '../lib/file-errors';
+import { composedName, fileNameProblem, type FileNameProblem } from '../lib/file-name-rules';
+import { failedItem, fileErrorMessage } from '../lib/file-errors';
 import { filesGridLayout } from '../lib/files-grid';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { formatListDate } from '../lib/date-format';
@@ -759,7 +759,7 @@ export default function FilesScreen() {
 
   const submitRename = useCallback(async () => {
     if (!renameTarget) return;
-    const name = renameValue.trim();
+    const name = composedName(renameValue.trim());
     if (!name || name === renameTarget.displayName) {
       setRenameTarget(null);
       return;
@@ -1038,7 +1038,10 @@ export default function FilesScreen() {
       await emptyTrash();
       toast.success(t('files.trash_emptied', 'Trash emptied'));
     } catch (e) {
-      Alert.alert(t('files.empty_trash_error', "Couldn't empty the trash"), fileErrorMessage(e, t));
+      Alert.alert(
+        t('files.empty_trash_error', "Couldn't empty the trash"),
+        [failedItem(e), fileErrorMessage(e, t)].filter(Boolean).join(': '),
+      );
     }
     await loadFiles('refresh');
   }, [clearSelection, loadFiles, refuseOtherLogin, t]);

@@ -168,7 +168,7 @@ describe('calendar planner: new events', () => {
     expect(create.sendSchedulingMessages).toBe(true);
     const participants = Object.values(create.object.participants ?? {});
     expect(participants).toEqual([
-      { '@type': 'Participant', calendarAddress: `mailto:${ME}`, roles: { owner: true, attendee: true }, participationStatus: 'accepted' },
+      { '@type': 'Participant', calendarAddress: `mailto:${ME}`, roles: { owner: true, attendee: true }, isOwner: true, participationStatus: 'accepted' },
       { '@type': 'Participant', calendarAddress: 'mailto:guest@example.net', name: 'Guest', roles: { attendee: true }, participationStatus: 'needs-action', expectReply: true },
     ]);
     expect(create.object.organizerCalendarAddress).toBe(`mailto:${ME}`);

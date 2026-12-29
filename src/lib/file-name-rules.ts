@@ -14,7 +14,9 @@ import { stripBidiControls } from './bidi';
  *   "." (unless that is empty): "con.txt" and "Aux.tar.gz" are refused too.
  * 1.0's rules take in 0.16's, so they are applied wherever the server
  * publishes rules; on 0.16.6-0.16.23 "con.txt" is renamed although it would
- * have been taken.
+ * have been taken. From 1.4 on it refuses the reserved names without listing
+ * them, and any name that isn't in Unicode NFC, as an iPhone or a Mac writes
+ * "ü" (u and the two dots): see composedName.
  */
 export interface FileNameRules {
   forbiddenChars: string;
@@ -31,6 +33,17 @@ export type FileNameProblem =
 
 // Every Stalwart release refuses names over 255 bytes.
 const DEFAULT_MAX_NAME_BYTES = 255;
+
+// What Stalwart published up to 1.3, and still refuses.
+const DEFAULT_FORBIDDEN_NAMES = [
+  '.', '..', 'CON', 'PRN', 'AUX', 'NUL',
+  ...Array.from({ length: 10 }, (_, i) => `COM${i}`), ...Array.from({ length: 10 }, (_, i) => `LPT${i}`),
+];
+
+/** `name` with its accents in one form (Unicode NFC): how names are sent and compared. */
+export function composedName(name: string): string {
+  return name.normalize('NFC');
+}
 
 /**
  * Longest name of a file on the device, in bytes of UTF-8. Android's file
@@ -63,7 +76,7 @@ export function fileNameRulesFrom(capability: unknown): FileNameRules | null {
   const forbiddenChars = typeof cap.forbiddenNameChars === 'string' ? cap.forbiddenNameChars : '';
   const forbiddenNames = Array.isArray(cap.forbiddenNodeNames)
     ? cap.forbiddenNodeNames.filter((n): n is string => typeof n === 'string')
-    : [];
+    : forbiddenChars ? DEFAULT_FORBIDDEN_NAMES : [];
   if (!forbiddenChars && forbiddenNames.length === 0) return null;
   const maxNameBytes = typeof cap.maxSizeFileNodeName === 'number' && cap.maxSizeFileNodeName > 0
     ? cap.maxSizeFileNodeName
@@ -144,15 +157,16 @@ function unreserved(name: string, maxBytes: number): string {
 }
 
 /**
- * A variant of `name` the server accepts: forbidden and control characters
+ * A variant of `name` the server accepts: in NFC, forbidden and control characters
  * become "_", a reserved name or stem gets "_" after the stem, and a name over
  * the byte limit is shortened, keeping its extension. Used for uploads,
  * where the name comes from the local file system and cannot be asked for
  * again.
  */
 export function acceptedFileName(name: string, rules: FileNameRules | null): string {
-  if (!rules) return name;
-  let out = [...name].map(c => (isControlChar(c) || rules.forbiddenChars.includes(c) ? '_' : c)).join('');
+  const composed = composedName(name);
+  if (!rules) return composed;
+  let out = [...composed].map(c => (isControlChar(c) || rules.forbiddenChars.includes(c) ? '_' : c)).join('');
   out = fitToBytes(out, rules.maxNameBytes);
   if (isReservedName(out, rules.forbiddenNames)) out = unreserved(out, rules.maxNameBytes);
   return out;

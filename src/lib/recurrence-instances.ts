@@ -23,6 +23,7 @@
 import type { CalendarEvent, Participant } from '../api/types';
 import { jmapErrorType } from '../api/jmap-result';
 import { pointerTokenValue } from '../api/patch-pointer';
+import { readParticipantRoles } from './calendar-participant-roles';
 import { RECURRENCE_OVERRIDE_IMMUTABLE_KEYS } from './recurrence-overrides';
 
 /**
@@ -197,10 +198,12 @@ export function applyOverridePatch<T extends Partial<CalendarEvent>>(event: T, p
         value as CalendarEvent['participants'],
       );
     } else {
-      result = patchedAt(result, pointerPath(key), value);
+      // Stalwart 1.4 says "required again" as a removed `role`.
+      const again = value === null && /^participants\/[^/]+\/role$/.test(key) && !!valueAt(result, key.slice(0, -'/role'.length));
+      result = patchedAt(result, pointerPath(key), again ? 'required' : value);
     }
   }
-  return result as T;
+  return (keys.some((key) => key.startsWith('participants')) ? readParticipantRoles(result) : result) as T;
 }
 
 /**

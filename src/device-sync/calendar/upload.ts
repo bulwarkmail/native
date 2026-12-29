@@ -390,7 +390,7 @@ export function computeUpdate(local: LocalEvent, ctx: CalendarContext): UploadCo
   if (bl && local.dirty) {
     const edits = attendeeEdits(cur.attendees, bl.attendees, ctx, lossy);
     if (edits.length) {
-      const result = applyAttendeeEdits(shadow.participants, edits, ctx, ctx.mintKey, lossy);
+      const result = applyAttendeeEdits(shadow, edits, ctx, ctx.mintKey, lossy);
       if (result.changes.length) {
         if (!Object.keys(shadow.participants ?? {}).length) put(patch, ['participants'], result.participants);
         else putAll(patch, ['participants'], result.changes);
@@ -560,7 +560,7 @@ function exceptionChanges(
   // A new exception row without attendees or reminders did not copy them: the series' apply.
   const edits = existing || cur.attendees.length ? attendeeEdits(cur.attendees, reference.attendees, ctx, lossy) : [];
   if (edits.length) {
-    const result = applyAttendeeEdits(instance.participants, edits, ctx, ctx.mintKey, lossy);
+    const result = applyAttendeeEdits(instance, edits, ctx, ctx.mintKey, lossy);
     if (result.changes.length) {
       values.participants = result.participants;
       rsvp = result.rsvp;

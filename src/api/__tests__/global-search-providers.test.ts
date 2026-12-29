@@ -39,6 +39,7 @@ vi.mock('../../stores/calendar-store', () => ({ useCalendarStore: { getState: ()
 
 import { accountsFor, mailProvider, contactsProvider, calendarProvider, filesProvider, resetGlobalSearchCache } from '../global-search';
 import { parseSearchQuery } from '../../lib/global-search/query-parser';
+import type { CalendarHit } from '../../lib/global-search/types';
 import { generateAccountId } from '../../lib/account-utils';
 import { useSettingsStore } from '../../stores/settings-store';
 import type { JMAPSession } from '../types';
@@ -268,6 +269,27 @@ describe('a shared account that refuses the search', () => {
     });
     const { hits } = await calendarProvider.remote(parseSearchQuery('anna'), live, options());
     expect(hits.map((h) => [h.id, h.jmapAccountId])).toEqual([['e1', 'own']]);
+  });
+
+  // Stalwart 1.4 gives `role` and `isOwner`; the mark on a guest came with an outside invitation.
+  it('reads the people of an event from Stalwart 1.4', async () => {
+    client.request.mockImplementation(async (calls: unknown[][]) => {
+      const { accountId } = calls[0][1] as { accountId: string };
+      if (accountId === 'gone') return { methodResponses: refused(accountId, ['q', 'g', 'c']) };
+      const event: Record<string, unknown> = {
+        id: 'e1', calendarIds: {}, title: 'Anna lunch', start: '2027-06-01T12:00:00', organizerCalendarAddress: 'mailto:anna@example.org',
+        participants: {
+          o: { calendarAddress: 'mailto:anna@example.org', isOwner: true },
+          g: { calendarAddress: 'mailto:guest@example.org', role: 'optional', isOwner: true },
+        },
+      };
+      const { properties } = calls[1][1] as { properties: string[] };
+      const asked = Object.fromEntries(Object.entries(event).filter(([name]) => properties.includes(name)));
+      return { methodResponses: [['CalendarEvent/query', { ids: ['e1'] }, 'q'], ['CalendarEvent/get', { list: [asked] }, 'g'], ['Calendar/get', { list: [] }, 'c']] };
+    });
+    const { hits } = await calendarProvider.remote(parseSearchQuery('anna'), live, options());
+    const { participants } = (hits[0] as CalendarHit).event;
+    expect([participants?.o.roles, participants?.g.roles]).toEqual([{ owner: true }, { optional: true }]);
   });
 
   it('dates an event by the day the calendar shows it on', async () => {
