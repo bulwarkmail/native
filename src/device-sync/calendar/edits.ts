@@ -61,9 +61,9 @@ export function isSelfKey(key: string): boolean {
   return key.startsWith('self:');
 }
 
-/** `p` with `roles` for its own, in both forms Stalwart knows. */
+/** `p` with `roles` for its own, in both forms Stalwart knows. Without `owner` in them a mark of one goes. */
 function withRoles(p: Participant, roles: Record<string, boolean>): Participant {
-  const { role: _role, ...rest } = p;
+  const { role: _role, isOwner: _isOwner, ...rest } = p;
   const patch = { participants: { p: { ...rest, roles } } };
   writeParticipantRoles(patch);
   return patch.participants.p;

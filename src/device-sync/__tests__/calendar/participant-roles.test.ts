@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { Attendees, Events } from '../../android-columns';
+import { addressGroups } from '../../calendar/attendees';
+import { applyAttendeeEdits } from '../../calendar/edits';
 import { calendarPlanner } from '../../calendar/planner';
 import type { CalendarEventWire } from '../../wire';
 import { Harness, ME, serverApply, single, utc } from './harness';
@@ -78,6 +80,32 @@ describe('writing both forms', () => {
     const after = serverApply(own(), patch);
     await h.download(after);
     expect(attendees(h, id)).toEqual([[ME, 2, 1], ['bob@example.net', 1, 2], ['opt@example.net', 1, 1]]);
+  });
+
+  const older = { ...mine, me: person(ME, { roles: { owner: true }, isOwner: true, participationStatus: 'accepted' }) };
+  it.each([
+    ['1.4', mine, { isOwner: true, role: 'required' }],
+    ['1.4, next to roles', mine, { isOwner: true, roles: { attendee: true } }],
+    ['1.3', older, { roles: { owner: true, attendee: true } }],
+    ['1.3, only stored', older, { roles: { attendee: true }, isOwner: true }],
+  ])('leaves the organizer the only one when the type of a guest changes, on %s', async (_label, people, guest) => {
+    const { h, id } = await synced(meeting({ ...people, g: person('g@example.net', guest) }, { organizerCalendarAddress: `mailto:${ME}` }));
+    setType(h, id, 'g@example.net', 2);
+    const patch = await patchOf(h);
+    expect(patch).toMatchObject({ 'participants/g/roles': expect.objectContaining({ optional: true }), 'participants/g/role': 'optional' });
+    expect(Object.keys(patch).every((path) => path.startsWith('participants/g/'))).toBe(true);
+    expect(JSON.stringify(patch)).not.toContain('"owner"');
+    expect(patch['participants/g/isOwner'] ?? null).toBeNull();
+    expect('participants/g/isOwner' in patch).toBe('isOwner' in guest);
+  });
+
+  it.each([['1.4', { isOwner: true, role: 'required' }], ['1.3', { roles: { owner: true, attendee: true } }]])('keeps the organizer when their own type changes, on %s', (_label, boss) => {
+    const row = (type: number) => ({ [Attendees.ATTENDEE_EMAIL]: 'boss@example.net', [Attendees.ATTENDEE_NAME]: null, [Attendees.ATTENDEE_TYPE]: type, [Attendees.ATTENDEE_STATUS]: 1, [Attendees.ATTENDEE_RELATIONSHIP]: 2 });
+    const event = meeting({ boss: person('boss@example.net', boss), g: person('g@example.net') });
+    const self = { ownerAccount: ME, selfAddresses: [ME] };
+    const [group] = addressGroups(event.participants, self).filter((g) => g.ids.includes('boss'));
+    const { participants } = applyAttendeeEdits(event, [{ kind: 'change', key: group.key, row: row(2), baseline: row(1) }], self, () => 'k', false);
+    expect(participants.boss).toMatchObject({ isOwner: true, role: 'optional', roles: { owner: true, optional: true } });
   });
 
   it('for a new guest', async () => {
