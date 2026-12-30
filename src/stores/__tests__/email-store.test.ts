@@ -107,16 +107,32 @@ vi.mock('../settings-store', () => {
 // offline-cache-store is touched by selectMailbox (cache-seed fallback) and
 // setActiveAccount (account switch). Stub it as an empty cache so tests don't need to set up
 // AsyncStorage.
-const deviceCache = vi.hoisted(() => ({ count: 0, inMailbox: async (): Promise<unknown[]> => [] }));
+const deviceCache = vi.hoisted(() => ({
+  accountId: null as string | null,
+  count: 0,
+  inMailbox: async (
+    _mailboxId?: string,
+    _limit?: number,
+    _jmapAccountId?: string,
+    _skip?: ReadonlySet<string>,
+    _ascending?: boolean,
+  ): Promise<unknown[]> => [],
+}));
 vi.mock('../offline-cache-store', () => ({
   useOfflineCacheStore: {
     getState: () => ({
-      activeAccountId: null,
+      activeAccountId: deviceCache.accountId,
       hydrated: true,
       hydrate: vi.fn(),
       setAccount: vi.fn(async () => undefined),
       totalCount: () => deviceCache.count,
-      getEmailsInMailbox: () => deviceCache.inMailbox(),
+      getEmailsInMailbox: (
+        mailboxId: string,
+        limit?: number,
+        jmapAccountId?: string,
+        skip?: ReadonlySet<string>,
+        ascending?: boolean,
+      ) => deviceCache.inMailbox(mailboxId, limit, jmapAccountId, skip, ascending),
       has: () => false,
       get: vi.fn(async () => null),
       put: vi.fn(async () => undefined),
@@ -579,6 +595,108 @@ describe('email-store', () => {
       await useEmailStore.getState().loadMoreEmails();
 
       expect(mockQueryEmails).not.toHaveBeenCalled();
+    });
+
+    it('pages through cached folder mail offline past the initial seed and stops at the end', async () => {
+      const { useNetworkStore } = await import('../network-store');
+      const allCached = Array.from({ length: 60 }, (_, idx) => {
+        const i = 60 - idx;
+        const day = String(Math.floor((i - 1) / 24) + 1).padStart(2, '0');
+        const hour = String((i - 1) % 24).padStart(2, '0');
+        return {
+          id: `c-${i}`,
+          threadId: `t-${i}`,
+          mailboxIds: { 'mb-1': true },
+          keywords: {},
+          subject: `Msg ${i}`,
+          receivedAt: `2026-06-${day}T${hour}:00:00Z`,
+          size: 100,
+          hasAttachment: false,
+        } as any;
+      });
+      const inMailboxSpy = vi.fn(async (
+        _mailboxId?: string,
+        limit = 200,
+        _jmapAccountId?: string,
+        skip?: ReadonlySet<string>,
+        ascending?: boolean,
+      ) => {
+        const ordered = ascending ? [...allCached].reverse() : allCached;
+        return ordered.filter((e) => !skip?.has(e.id)).slice(0, limit);
+      });
+      deviceCache.accountId = TEST_ACCOUNT_ID;
+      deviceCache.count = allCached.length;
+      deviceCache.inMailbox = inMailboxSpy;
+
+      useEmailStore.setState({
+        mailboxes: [{ id: 'mb-1', name: 'Inbox', role: 'inbox', isShared: false } as any],
+        currentMailboxId: null,
+        mailboxSnapshots: {},
+        emails: [],
+        totalEmails: 0,
+        loading: false,
+      });
+      useSettingsStore.getState().updateSetting('emailsPerPage', 15);
+      useNetworkStore.setState({ online: false });
+      mockQueryEmailPage.mockRejectedValue(new Error('Network request failed'));
+      try {
+        await useEmailStore.getState().selectMailbox('mb-1');
+        // Initial offline seed loads 50 (Math.max(limit, 50)).
+        expect(useEmailStore.getState().emails).toHaveLength(50);
+        expect(useEmailStore.getState().emails[0].id).toBe('c-60');
+
+        // Scrolling loads the remaining 10 cached emails without calling the server.
+        mockQueryEmailPage.mockClear();
+        inMailboxSpy.mockClear();
+        await useEmailStore.getState().loadMoreEmails();
+        expect(mockQueryEmailPage).not.toHaveBeenCalled();
+        expect(inMailboxSpy).toHaveBeenCalledTimes(1);
+        expect(useEmailStore.getState().emails).toHaveLength(60);
+        expect(useEmailStore.getState().emails[59].id).toBe('c-1');
+        expect(useEmailStore.getState().totalEmails).toBe(60);
+
+        // Once exhausted, further loadMoreEmails calls do nothing.
+        inMailboxSpy.mockClear();
+        await useEmailStore.getState().loadMoreEmails();
+        expect(inMailboxSpy).not.toHaveBeenCalled();
+      } finally {
+        useNetworkStore.setState({ online: true });
+        useSettingsStore.getState().updateSetting('emailsPerPage', 25);
+        deviceCache.accountId = null;
+        deviceCache.count = 0;
+        deviceCache.inMailbox = async () => [];
+      }
+    });
+
+    it('falls back to cached pages when a supposedly online load-more hits a network error', async () => {
+      const cached = [
+        { id: 'c-3', receivedAt: '2026-06-03T12:00:00Z', mailboxIds: { 'mb-1': true }, keywords: {} },
+        { id: 'c-2', receivedAt: '2026-06-02T12:00:00Z', mailboxIds: { 'mb-1': true }, keywords: {} },
+        { id: 'c-1', receivedAt: '2026-06-01T12:00:00Z', mailboxIds: { 'mb-1': true }, keywords: {} },
+      ] as any[];
+      deviceCache.accountId = TEST_ACCOUNT_ID;
+      deviceCache.count = cached.length;
+      deviceCache.inMailbox = async (_mb, limit = 200, _acc, skip) =>
+        cached.filter((e) => !skip?.has(e.id)).slice(0, limit);
+
+      useEmailStore.setState({
+        mailboxes: [{ id: 'mb-1', name: 'Inbox', role: 'inbox', isShared: false } as any],
+        currentMailboxId: 'mb-1',
+        emails: [cached[0]],
+        totalEmails: 10,
+        loading: false,
+      });
+      mockQueryEmailPage.mockRejectedValue(new TypeError('Network request failed'));
+      try {
+        await useEmailStore.getState().loadMoreEmails();
+        expect(useEmailStore.getState().emails.map((e) => e.id)).toEqual(['c-3', 'c-2', 'c-1']);
+        expect(useEmailStore.getState().error).toBeNull();
+        expect(useEmailStore.getState().loading).toBe(false);
+      } finally {
+        deviceCache.accountId = null;
+        deviceCache.count = 0;
+        deviceCache.inMailbox = async () => [];
+      }
     });
 
     // B20: a row read in the Unread view stays on screen but has left the

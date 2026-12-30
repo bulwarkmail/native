@@ -78,6 +78,9 @@ import { patchDetail, peekDetail } from '../lib/email-detail-cache';
 // (#780).
 const inflightRefresh = new Map<string, Promise<void>>();
 const queuedRefresh = new Set<string>();
+// Tracks whether an `emails` array currently shown in the base folder view was
+// populated from the offline cache and whether more cached rows may remain.
+const localPages = new WeakMap<Email[], boolean>();
 
 function coalesceRefresh(key: string, run: () => Promise<void>): Promise<void> {
   const current = inflightRefresh.get(key);
@@ -1470,16 +1473,22 @@ export const useEmailStore = create<EmailState>()(
       if (cacheStore.totalCount() > 0) {
         try {
           const limit = useSettingsStore.getState().emailsPerPage;
+          const pageLimit = Math.max(limit, 50);
+          const ascending = useSettingsStore.getState().mailSortAscending;
           // Cached messages carry raw JMAP mailboxIds, so look up by the
-          // unprefixed id rather than the sidebar's shared-folder key.
-          seededEmails = await cacheStore.getEmailsInMailbox(
+          // unprefixed id rather than the sidebar's shared-folder key. Ask
+          // for one extra entry so scroll paging knows if more cached mail
+          // exists beyond the initial seed.
+          const page = await cacheStore.getEmailsInMailbox(
             rawMailboxId(state.mailboxes, mailboxId),
-            Math.max(limit, 50),
+            pageLimit + 1,
             refFor(state.mailboxes, mailboxId).accountId,
+            undefined,
+            ascending,
           );
-          // The cache returns newest-first; flip for an ascending sort.
-          if (useSettingsStore.getState().mailSortAscending) seededEmails.reverse();
+          seededEmails = page.slice(0, pageLimit);
           seededTotal = seededEmails.length;
+          if (seededEmails.length > 0) localPages.set(seededEmails, page.length > pageLimit);
         } catch (err) {
           console.warn('[email-store] cache seed failed:', err);
         }
@@ -1544,8 +1553,16 @@ export const useEmailStore = create<EmailState>()(
     // part of the server's result; counting them would skip as many messages.
     const retained = new Set(state.retainedIds);
     const position = emails.filter((e) => !retained.has(rowKeyOf(e))).length;
-    if (!currentMailboxId || loading || position >= totalEmails) return;
-    if (!jmapClientServesActiveAccount(activeAccountId)) return;
+    if (!currentMailboxId || loading) return;
+    const base = isBaseView(searchQuery, filters) && !spansAccounts(state);
+    const local = base && (
+      !useNetworkStore.getState().online
+      || !jmapClientServesActiveAccount(activeAccountId)
+      || localPages.has(emails)
+    );
+    if (local
+      ? localPages.get(emails) === false
+      : position >= totalEmails || !jmapClientServesActiveAccount(activeAccountId)) return;
 
     const mine = Symbol('load-more');
     loadMoreOwner = mine;
@@ -1568,7 +1585,63 @@ export const useEmailStore = create<EmailState>()(
       loadMoreOwner = null;
       set({ loading: false });
     };
+    const readLocal = async (fallback = false): Promise<boolean> => {
+      try {
+        const cache = useOfflineCacheStore.getState();
+        if (!cache.hydrated) await cache.hydrate();
+        if (stale() || useOfflineCacheStore.getState().activeAccountId !== activeAccountId) {
+          release();
+          return true;
+        }
+        const ref = refFor(state.mailboxes, currentMailboxId);
+        const n = useSettingsStore.getState().emailsPerPage;
+        const ascending = useSettingsStore.getState().mailSortAscending;
+        const page = await cache.getEmailsInMailbox(
+          ref.id,
+          n + 1,
+          ref.accountId,
+          new Set(emails.map((e) => e.id)),
+          ascending,
+        );
+        if (stale() || loadMoreOwner !== mine || get().emails !== emails) {
+          release();
+          return true;
+        }
+        if (fallback && page.length === 0) return false;
+        const rows = page.length ? [...emails, ...page.slice(0, n)].sort(listComparator(state)) : emails;
+        localPages.set(rows, page.length > n);
+        const total = Math.max(get().totalEmails, rows.length);
+        loadMoreOwner = null;
+        set({
+          emails: rows,
+          totalEmails: total,
+          queryState: undefined,
+          mailboxSnapshots: {
+            ...get().mailboxSnapshots,
+            [currentMailboxId]: {
+              emails: rows,
+              total,
+              queryState: undefined,
+            },
+          },
+          loading: false,
+          error: null,
+        });
+        return true;
+      } catch (cacheErr) {
+        console.warn('[email-store] local loadMore failed:', cacheErr);
+        if (fallback) return false;
+        if (stale()) { release(); return true; }
+        loadMoreOwner = null;
+        set({ loading: false, error: cacheErr instanceof Error ? cacheErr.message : 'Failed to load more' });
+        return true;
+      }
+    };
     try {
+      if (local) {
+        await readLocal();
+        return;
+      }
       const scope = queryScope(state, refFor(state.mailboxes, currentMailboxId));
       const filter = buildJmapFilter(searchQuery, filters);
       const limit = useSettingsStore.getState().emailsPerPage;
@@ -1634,6 +1707,8 @@ export const useEmailStore = create<EmailState>()(
       set(updates);
       highlightSearchHits({ searchQuery, filters }, filter, newEmails, scope.accountId);
     } catch (err) {
+      if (stale()) return release();
+      if (base && !local && isTransientNetworkError(err) && await readLocal(true)) return;
       if (stale()) return release();
       loadMoreOwner = null;
       set({ loading: false, error: err instanceof Error ? err.message : 'Failed to load more' });
@@ -3852,20 +3927,28 @@ async function refreshEmailsImpl(retryDelay = 0): Promise<void> {
       // empty. With cached emails on screen the OfflineBanner already
       // tells the user the data is stale. The cache holds the open folder's
       // mail, which a search or filter (another folder, too) doesn't list.
+      if (baseView && !viewChanged()) {
+        const current = get().emails;
+        if (!localPages.has(current)) localPages.set(current, true);
+      }
       if (existing.length === 0 && baseView) {
         try {
           const cacheStore = useOfflineCacheStore.getState();
           if (!cacheStore.hydrated) await cacheStore.hydrate();
           if (cacheStore.totalCount() > 0) {
+            const pageLimit = Math.max(limit, 50);
             const cached = await cacheStore.getEmailsInMailbox(
               ref.id,
-              Math.max(limit, 50),
+              pageLimit + 1,
               ref.accountId,
+              undefined,
+              sortAscending,
             );
-            if (sortAscending) cached.reverse();
             if (viewChanged()) return;
             if (cached.length > 0) {
-              set({ emails: cached, totalEmails: cached.length, loading: false, error: null });
+              const rows = cached.slice(0, pageLimit);
+              localPages.set(rows, cached.length > pageLimit);
+              set({ emails: rows, totalEmails: rows.length, loading: false, error: null });
               return;
             }
           }

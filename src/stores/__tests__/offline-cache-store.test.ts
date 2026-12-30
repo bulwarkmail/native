@@ -126,3 +126,47 @@ describe('index writes', () => {
     }
   });
 });
+
+describe('getEmailsInMailbox paging', () => {
+  const msg = (i: number) => ({
+    id: `m-${i}`,
+    receivedAt: `2026-06-${String(i).padStart(2, '0')}T12:00:00Z`,
+    keywords: {},
+    mailboxIds: { inbox: true },
+  } as any);
+
+  it('skips already-loaded ids and respects ascending order', async () => {
+    for (let i = 1; i <= 5; i++) {
+      await useOfflineCacheStore.getState().put(msg(i), 100);
+    }
+
+    const firstDesc = await useOfflineCacheStore.getState().getEmailsInMailbox('inbox', 2);
+    expect(firstDesc.map((e) => e.id)).toEqual(['m-5', 'm-4']);
+
+    const secondDesc = await useOfflineCacheStore.getState().getEmailsInMailbox(
+      'inbox',
+      2,
+      undefined,
+      new Set(firstDesc.map((e) => e.id)),
+    );
+    expect(secondDesc.map((e) => e.id)).toEqual(['m-3', 'm-2']);
+
+    const firstAsc = await useOfflineCacheStore.getState().getEmailsInMailbox(
+      'inbox',
+      2,
+      undefined,
+      undefined,
+      true,
+    );
+    expect(firstAsc.map((e) => e.id)).toEqual(['m-1', 'm-2']);
+
+    const secondAsc = await useOfflineCacheStore.getState().getEmailsInMailbox(
+      'inbox',
+      2,
+      undefined,
+      new Set(firstAsc.map((e) => e.id)),
+      true,
+    );
+    expect(secondAsc.map((e) => e.id)).toEqual(['m-3', 'm-4']);
+  });
+});
