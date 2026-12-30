@@ -1031,16 +1031,19 @@ async function saveRescuedDrafts(accountId: string): Promise<void> {
         if (dropsOf(accountId) !== before) throw new Error('The mail server changed');
         const outgoing = draft.encrypt ? await sealKeptDraft(accountId, draft.outgoing, draft.encrypt, draft.jmapAccountId) : draft.outgoing;
         if (!clientServes(accountId)) throw new Error('Account switched');
+        // An implicit draft owner is the login, even when From moved to a group.
+        const previousAccountId = draft.previousDraftAccountId
+          ?? (draft.previousDraftId && draft.jmapAccountId ? jmapClient.accountId : undefined);
         const saved = await saveDraftVersion(
           outgoing,
           draftsMailboxId,
           draft.previousDraftId,
           draft.jmapAccountId,
-          draft.previousDraftAccountId,
+          previousAccountId,
         );
         if (draft.encrypt && saved.previousLeft && clientServes(accountId)) {
           const { removeReadableDraft } = await import('../lib/readable-draft');
-          await removeReadableDraft(saved, draft.previousDraftId, draft.previousDraftAccountId);
+          await removeReadableDraft(saved, draft.previousDraftId, previousAccountId);
         }
         return saved;
       },

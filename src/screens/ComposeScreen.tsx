@@ -3369,7 +3369,7 @@ export default function ComposeScreen({ route, navigation }: Props) {
         sentMailboxId: sentMailbox.id,
         draftsMailboxId: sameServer() ? draftsMailbox?.id : undefined,
         draftId: draftIdRef.current ?? undefined,
-        draftAccountId: draftIdRef.current ? draftAccount() : undefined,
+        draftAccountId: draftIdRef.current ? (draftAccountRef.current ?? jmapClient.connectedAccountId ?? undefined) : undefined,
         requestDsn,
         requireTls,
         labelId: sendLabel?.id,

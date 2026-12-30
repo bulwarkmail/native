@@ -246,7 +246,7 @@ export async function runQueuedSend(send: QueuedSend, mailboxes: Mailbox[], now 
     {
       draftsMailboxId,
       draftId: p.draftId,
-      draftAccountId: p.draftId ? p.draftAccountId : undefined,
+      draftAccountId: p.draftId ? resolved.draftAccountId : undefined,
       accountId: target.accountId,
       // Only what the submitting account offers, as the composer does.
       requestDsn: !!p.requestDsn && supportsSubmissionExtension('DSN', target.accountId),

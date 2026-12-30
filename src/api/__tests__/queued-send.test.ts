@@ -23,6 +23,7 @@ vi.mock('../../lib/compose-send-account', () => ({
 }));
 
 import { jmapClient } from '../jmap-client';
+import { sendTargetFor } from '../../lib/compose-send-account';
 import { findCopiesByMessageId, runQueuedSend, takeBackQueuedSend } from '../queued-send';
 import { classifySendFailure, newQueuedSend, withoutServerIds, type QueuedSendPayload } from '../../lib/send-queue';
 import { isTransientNetworkError } from '../../lib/network-error';
@@ -59,6 +60,17 @@ describe('runQueuedSend', () => {
       PAYLOAD.outgoing, 'id-1', 'sent', undefined,
       // DSN only where the account lists it; this one lists nothing.
       expect.objectContaining({ draftsMailboxId: 'drafts', draftId: 'draft-1', requestDsn: false }),
+    );
+  });
+
+  it('removes an implicit personal draft from the personal account when sending through a group', async () => {
+    vi.mocked(sendTargetFor).mockResolvedValueOnce({
+      identityId: 'g-id', sentMailboxId: 'g-sent', draftsMailboxId: 'g-drafts', accountId: 'group',
+    });
+    await runQueuedSend(newQueuedSend('q', PAYLOAD, 0, false), []);
+    expect(sendEmail).toHaveBeenCalledWith(
+      PAYLOAD.outgoing, 'g-id', 'g-sent', undefined,
+      expect.objectContaining({ accountId: 'group', draftId: 'draft-1', draftAccountId: 'acc-1' }),
     );
   });
 
