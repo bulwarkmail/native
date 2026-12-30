@@ -40,6 +40,15 @@ describe('composer draft kept on the device', () => {
   it('drops the kept copy once the server has the draft, or the message is sent or discarded', () => {
     expect(src).toMatch(/keptOnDeviceRef\.current = false;\s+void forgetRescuedDraft\(ownerLoginRef\.current, composeIdRef\.current\);/);
     expect(src).toMatch(/if \(allowLeaveRef\.current && !closedWithKeptDraftRef\.current\) void forgetRescuedDraft\(login, id\);/);
+    // Syncs latestRef after reading live HTML from the editor so fast offline failures still rescue it.
+    expect(src).toMatch(/if \(htmlChanged\) latestRef\.current = \{ \.\.\.latestRef\.current, bodyHtml: html, currentSnapshot: snapshot \};/);
+    // Clears any typing checkpoint immediately upon queueing, sending, or discarding (not only on unmount).
+    const queueBlock = src.slice(src.indexOf('const queueForLater ='), src.indexOf('setSending(true);'));
+    expect(queueBlock).toContain('dropKeptDraft()');
+    const discardBlock = src.slice(src.indexOf('const discardAndClose ='), src.indexOf('const showCloseDialog ='));
+    expect(discardBlock).toContain('dropKeptDraft()');
+    const sentBlock = src.slice(src.indexOf('const result = await sendEmail('), src.indexOf('void pruneEmailSubmissions();'));
+    expect(sentBlock).toContain('dropKeptDraft()');
   });
 
   it('replaces no draft of a server that took the place of the one it was opened on', () => {

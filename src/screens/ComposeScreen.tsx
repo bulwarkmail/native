@@ -1956,6 +1956,18 @@ export default function ComposeScreen({ route, navigation }: Props) {
     return { ...outgoing, attachments: outgoing.attachments?.map((a) => ({ ...a, blobId: moved.get(a.blobId) ?? a.blobId })) };
   };
 
+  const dropKeptDraft = () => {
+    if (checkpointTimerRef.current) {
+      clearTimeout(checkpointTimerRef.current);
+      checkpointTimerRef.current = null;
+    }
+    if (!keptOnDeviceRef.current && !checkpointedRef.current) return;
+    checkpointedRef.current = false;
+    keptSnapshotRef.current = null;
+    keptOnDeviceRef.current = false;
+    if (ownerLoginRef.current) void forgetRescuedDraft(ownerLoginRef.current, composeIdRef.current);
+  };
+
   // Save one draft version (create, then destroy the previous one - #849).
   const saveDraftOnce = async (opts: { live: boolean }): Promise<string | null> => {
     const identity = primaryIdentity;
@@ -1963,11 +1975,15 @@ export default function ComposeScreen({ route, navigation }: Props) {
     // Another login is active: its Drafts and ids are not this draft's.
     if (loginMoved()) return draftIdRef.current;
     let html = latestRef.current.bodyHtml;
+    let htmlChanged = false;
     if (opts.live && !plainTextMode) {
       try {
         html = (await editorRef.current?.getHtml()) ?? html;
       } catch { /* the last change message is the best we have */ }
-      if (html !== latestRef.current.bodyHtml) setBodyHtml(html);
+      if (html !== latestRef.current.bodyHtml) {
+        htmlChanged = true;
+        setBodyHtml(html);
+      }
       // Reading the editor gave a switch time to land.
       if (loginMoved()) return draftIdRef.current;
     }
@@ -1975,6 +1991,7 @@ export default function ComposeScreen({ route, navigation }: Props) {
       to: finalTo, cc: finalCc, bcc: finalBcc, subject,
       body: plainTextMode ? plainBody : html, attachments, priority, tags: tagTokens, label: labelChoice,
     });
+    if (htmlChanged) latestRef.current = { ...latestRef.current, bodyHtml: html, currentSnapshot: snapshot };
     // An older request must neither drop nor overwrite more recent recovery text.
     const stillCurrent = () => snapshot === latestRef.current.currentSnapshot
       && fromKey === latestRef.current.fromKey && seal === latestSealRef.current;
@@ -2402,6 +2419,7 @@ export default function ComposeScreen({ route, navigation }: Props) {
     // The message went out while the question was open.
     if (allowLeaveRef.current) return;
     discardedRef.current = true;
+    dropKeptDraft();
     if (saveTimerRef.current) {
       clearTimeout(saveTimerRef.current);
       saveTimerRef.current = null;
@@ -3491,6 +3509,7 @@ export default function ComposeScreen({ route, navigation }: Props) {
       }
       draftIdRef.current = null;
       lastSavedRef.current = null;
+      dropKeptDraft();
       toast.info(
         t('outbox.queued_title', 'Saved to the Outbox'),
         { message: t('outbox.queued_body', 'It goes out as soon as you are back online.') },
@@ -3606,6 +3625,7 @@ export default function ComposeScreen({ route, navigation }: Props) {
       );
       draftIdRef.current = null;
       lastSavedRef.current = null;
+      dropKeptDraft();
       // Each send leaves a submission record; sweep the ones that can go
       // (throttled per account).
       void pruneEmailSubmissions();
