@@ -41,6 +41,8 @@ export interface ComposeReplyContext {
 
 /** An existing server draft being re-opened for editing. */
 export interface ComposeDraftContext {
+  /** Never autosave over a draft whose body did not load in full. */
+  incomplete?: boolean;
   id: string;
   jmapAccountId?: string;
   from?: EmailAddress[];
