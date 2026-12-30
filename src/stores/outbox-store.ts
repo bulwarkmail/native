@@ -931,7 +931,7 @@ async function flushSends(accountId: string): Promise<'done' | 'transient'> {
     updateSend(accountId, started);
     const before = dropsOf(accountId);
     try {
-      const outcome = await runQueuedSend(started, useEmailStore.getState().mailboxes);
+      const outcome = await runQueuedSend(current, useEmailStore.getState().mailboxes);
       removeSend(accountId, current.id);
       retryAttempt = 0;
       void afterQueuedSend(accountId, dropsOf(accountId) === before ? started : withoutServerIds(started), outcome);

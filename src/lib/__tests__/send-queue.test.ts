@@ -88,7 +88,7 @@ describe('verdictFromCopies', () => {
     expect(verdictFromCopies([{ id: 'd1', keywords: { $draft: true } }], 'd1')).toEqual({ kind: 'resend', staleIds: [] });
   });
 
-  it('removes copies a refused attempt left in Drafts, but never the autosaved draft', () => {
+  it('lists other drafts separately from the autosaved draft', () => {
     expect(verdictFromCopies([{ id: 'd1', keywords: { $draft: true } }, { id: 'x1', keywords: { $draft: true } }], 'd1'))
       .toEqual({ kind: 'resend', staleIds: ['x1'] });
   });

@@ -88,13 +88,6 @@ export type QueuedSendOutcome =
   /** An earlier attempt went out; nothing was sent now. */
   | { kind: 'alreadySent'; accountId?: string };
 
-/**
- * Send a queued message. The account, identity and folders are worked out
- * as the composer does (sendTargetFor, #1090). A message an earlier attempt
- * may have sent is looked up first, and is not sent again when a copy of it
- * went out; copies a refused attempt left in Drafts are removed before the
- * new attempt.
- */
 /** The account and folders a queued message goes through, as the composer works them out. */
 async function queuedSendTarget(send: QueuedSend, mailboxes: Mailbox[]) {
   const p = send.payload;
@@ -226,15 +219,11 @@ export async function runQueuedSend(send: QueuedSend, mailboxes: Mailbox[], now 
     return found;
   });
   stay();
-  const { target, accountId, sentMailboxId, draftsMailboxId } = resolved;
+  const { target, sentMailboxId, draftsMailboxId } = resolved;
 
   if (send.maybeSent && p.outgoing.messageId) {
     const verdict = await beforeSending(() => earlierAttempt(send, resolved, stay));
     if (verdict.kind === 'sent') return { kind: 'alreadySent', accountId: target.accountId };
-    if (verdict.staleIds.length > 0) {
-      stay();
-      await beforeSending(() => destroyEmails(verdict.staleIds, accountId));
-    }
   }
 
   stay();

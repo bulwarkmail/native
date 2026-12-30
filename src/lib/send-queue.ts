@@ -146,10 +146,8 @@ export type CopyVerdict =
  * message as a draft (in Drafts, or in Sent when the account has no Drafts
  * folder) and only the submission's onSuccessUpdateEmail takes `$draft` off
  * (and files it in Sent) in the same request, so a copy without `$draft`
- * went out (or is held for a scheduled time). Copies still marked `$draft` are
- * the autosaved draft (`draftId`, kept until the send succeeds) and copies
- * a refused submission left behind with its answer lost: those go before
- * the message is sent again.
+ * went out (or is held for a scheduled time). Other drafts can be edits from
+ * another device. A matching Message-ID alone never means we can delete one.
  */
 export function verdictFromCopies(copies: FoundCopy[], draftId?: string): CopyVerdict {
   const sentCopy = copies.find((c) => c.id !== draftId && !c.keywords?.$draft);

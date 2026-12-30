@@ -85,10 +85,16 @@ describe('offline send queue', () => {
     expect(useOutboxStore.getState().sends).toHaveLength(1);
 
     useNetworkStore.setState({ online: true, connected: true });
+    let persistedDuringSend: unknown;
+    runQueuedSend.mockImplementationOnce(async () => {
+      persistedDuringSend = JSON.parse((await AsyncStorage.getItem(SENDS_KEY))!);
+      return { kind: 'sent', result: { scheduled: false } };
+    });
     await useOutboxStore.getState().flush();
     expect(runQueuedSend).toHaveBeenCalledTimes(1);
-    // Marked before the request left.
-    expect(runQueuedSend.mock.calls[0][0]).toMatchObject({ status: 'sending', maybeSent: true });
+    // Persisted as in-flight before the request left, while the first attempt itself starts clean.
+    expect(persistedDuringSend).toMatchObject([{ status: 'sending', maybeSent: true }]);
+    expect(runQueuedSend.mock.calls[0][0]).toMatchObject({ status: 'queued', maybeSent: false });
     expect(useOutboxStore.getState().sends).toEqual([]);
     expect(JSON.parse((await AsyncStorage.getItem(SENDS_KEY))!)).toEqual([]);
 

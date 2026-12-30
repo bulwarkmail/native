@@ -85,14 +85,14 @@ describe('runQueuedSend', () => {
     expect(destroyEmails).toHaveBeenCalledWith(['draft-1'], 'acc-1');
   });
 
-  it('removes a copy a refused attempt left behind, then sends', async () => {
+  it('leaves another device’s newer draft with the same Message-ID intact', async () => {
     mockRequest.mockResolvedValueOnce(found([
       { id: 'draft-1', keywords: { $draft: true }, messageId: ['m1@x.de'] },
       { id: 'left-1', keywords: { $draft: true, $seen: true }, messageId: ['m1@x.de'] },
     ]));
     const outcome = await runQueuedSend(newQueuedSend('q', PAYLOAD, 0, true), []);
     expect(outcome.kind).toBe('sent');
-    expect(destroyEmails).toHaveBeenCalledWith(['left-1'], 'acc-1');
+    expect(destroyEmails).not.toHaveBeenCalled();
     expect(sendEmail).toHaveBeenCalledTimes(1);
   });
 
