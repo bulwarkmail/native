@@ -752,6 +752,99 @@ describe('email-store', () => {
       }
     });
 
+    it('keeps paging cached folder mail during bad reception after a message is marked read', async () => {
+      const allCached = Array.from({ length: 60 }, (_, idx) => {
+        const i = 60 - idx;
+        const day = String(Math.floor((i - 1) / 24) + 1).padStart(2, '0');
+        const hour = String((i - 1) % 24).padStart(2, '0');
+        return {
+          id: `c-${i}`,
+          threadId: `t-${i}`,
+          mailboxIds: { 'mb-1': true },
+          keywords: {},
+          subject: `Msg ${i}`,
+          receivedAt: `2026-06-${day}T${hour}:00:00Z`,
+          size: 100,
+          hasAttachment: false,
+        } as any;
+      });
+      deviceCache.accountId = TEST_ACCOUNT_ID;
+      deviceCache.count = allCached.length;
+      deviceCache.inMailbox = async (_mb, limit = 200, _acc, skip, ascending) => {
+        const ordered = ascending ? [...allCached].reverse() : allCached;
+        return ordered.filter((e) => !skip?.has(e.id)).slice(0, limit);
+      };
+
+      useEmailStore.setState({
+        mailboxes: [{ id: 'mb-1', name: 'Inbox', role: 'inbox', isShared: false } as any],
+        currentMailboxId: null,
+        mailboxSnapshots: {},
+        emails: [],
+        totalEmails: 0,
+        loading: false,
+      });
+      useSettingsStore.getState().updateSetting('emailsPerPage', 15);
+      mockQueryEmailPage.mockRejectedValue(new TypeError('Network request failed'));
+      try {
+        // Device still thinks it is online, but the server is unreachable.
+        await useEmailStore.getState().selectMailbox('mb-1');
+        expect(useEmailStore.getState().emails).toHaveLength(50);
+
+        // Mutating one row replaces the emails array reference.
+        useEmailStore.setState({
+          emails: useEmailStore.getState().emails.map((e, i) => (i === 0 ? { ...e, keywords: { ...e.keywords, $seen: true } } : e)),
+        });
+
+        await useEmailStore.getState().loadMoreEmails();
+        expect(useEmailStore.getState().emails).toHaveLength(60);
+      } finally {
+        useSettingsStore.getState().updateSetting('emailsPerPage', 25);
+        deviceCache.accountId = null;
+        deviceCache.count = 0;
+        deviceCache.inMailbox = async () => [];
+      }
+    });
+
+    it('resumes loading server pages once online after cached pages ran out', async () => {
+      const { useNetworkStore } = await import('../network-store');
+      const cached = [
+        { id: 'c-2', receivedAt: '2026-06-02T12:00:00Z', mailboxIds: { 'mb-1': true }, keywords: {} },
+        { id: 'c-1', receivedAt: '2026-06-01T12:00:00Z', mailboxIds: { 'mb-1': true }, keywords: {} },
+      ] as any[];
+      deviceCache.accountId = TEST_ACCOUNT_ID;
+      deviceCache.count = cached.length;
+      deviceCache.inMailbox = async (_mb, limit = 200, _acc, skip) =>
+        cached.filter((e) => !skip?.has(e.id)).slice(0, limit);
+
+      useEmailStore.setState({
+        mailboxes: [{ id: 'mb-1', name: 'Inbox', role: 'inbox', isShared: false } as any],
+        currentMailboxId: 'mb-1',
+        emails: [cached[0]],
+        totalEmails: 10,
+        loading: false,
+      });
+      useNetworkStore.setState({ online: false });
+      try {
+        // Offline: loads the rest of the cache and marks the cache exhausted.
+        await useEmailStore.getState().loadMoreEmails();
+        expect(useEmailStore.getState().emails.map((e) => e.id)).toEqual(['c-2', 'c-1']);
+
+        // Back online: scrolling should fetch page 2 from the server instead of stopping at the exhausted cache.
+        useNetworkStore.setState({ online: true });
+        mockQueryEmailPage.mockResolvedValueOnce({
+          ids: ['c-0'], total: 10, list: [{ id: 'c-0', receivedAt: '2026-05-31T12:00:00Z', mailboxIds: { 'mb-1': true }, keywords: {} }], threads: [],
+        });
+        await useEmailStore.getState().loadMoreEmails();
+        expect(mockQueryEmailPage).toHaveBeenCalledTimes(1);
+        expect(useEmailStore.getState().emails.map((e) => e.id)).toEqual(['c-2', 'c-1', 'c-0']);
+      } finally {
+        useNetworkStore.setState({ online: true });
+        deviceCache.accountId = null;
+        deviceCache.count = 0;
+        deviceCache.inMailbox = async () => [];
+      }
+    });
+
     // B20: a row read in the Unread view stays on screen but has left the
     // server's result, so it must not count towards the next page's position.
     it('pages from the server position, not counting rows kept after they stopped matching', async () => {

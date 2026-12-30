@@ -78,9 +78,11 @@ import { patchDetail, peekDetail } from '../lib/email-detail-cache';
 // (#780).
 const inflightRefresh = new Map<string, Promise<void>>();
 const queuedRefresh = new Set<string>();
-// Tracks whether an `emails` array currently shown in the base folder view was
-// populated from the offline cache and whether more cached rows may remain.
-const localPages = new WeakMap<Email[], boolean>();
+// Tracks whether a folder's base view is currently paging from the offline
+// cache and whether more cached rows may remain. Keyed by account+folder so
+// in-place row mutations (mark read, star, delete) do not lose paging state.
+const localFolderPages = new Map<string, boolean>();
+const localFolderKey = (accountId: string | null, mailboxId: string) => `${accountId ?? ''}\0${mailboxId}`;
 
 function coalesceRefresh(key: string, run: () => Promise<void>): Promise<void> {
   const current = inflightRefresh.get(key);
@@ -1488,7 +1490,9 @@ export const useEmailStore = create<EmailState>()(
           );
           seededEmails = page.slice(0, pageLimit);
           seededTotal = seededEmails.length;
-          if (seededEmails.length > 0) localPages.set(seededEmails, page.length > pageLimit);
+          if (seededEmails.length > 0) {
+            localFolderPages.set(localFolderKey(state.activeAccountId, mailboxId), page.length > pageLimit);
+          }
         } catch (err) {
           console.warn('[email-store] cache seed failed:', err);
         }
@@ -1554,14 +1558,12 @@ export const useEmailStore = create<EmailState>()(
     const retained = new Set(state.retainedIds);
     const position = emails.filter((e) => !retained.has(rowKeyOf(e))).length;
     if (!currentMailboxId || loading) return;
+    const folderKey = localFolderKey(activeAccountId, currentMailboxId);
     const base = isBaseView(searchQuery, filters) && !spansAccounts(state);
-    const local = base && (
-      !useNetworkStore.getState().online
-      || !jmapClientServesActiveAccount(activeAccountId)
-      || localPages.has(emails)
-    );
+    const offline = !useNetworkStore.getState().online || !jmapClientServesActiveAccount(activeAccountId);
+    const local = base && (offline || localFolderPages.get(folderKey) === true);
     if (local
-      ? localPages.get(emails) === false
+      ? localFolderPages.get(folderKey) === false
       : position >= totalEmails || !jmapClientServesActiveAccount(activeAccountId)) return;
 
     const mine = Symbol('load-more');
@@ -1609,7 +1611,7 @@ export const useEmailStore = create<EmailState>()(
         }
         if (fallback && page.length === 0) return false;
         const rows = page.length ? [...emails, ...page.slice(0, n)].sort(listComparator(state)) : emails;
-        localPages.set(rows, page.length > n);
+        localFolderPages.set(folderKey, page.length > n);
         const total = Math.max(get().totalEmails, rows.length);
         loadMoreOwner = null;
         set({
@@ -1695,6 +1697,7 @@ export const useEmailStore = create<EmailState>()(
         loading: false,
       };
       if (isBaseView(searchQuery, filters)) {
+        localFolderPages.delete(folderKey);
         updates.mailboxSnapshots = {
           ...get().mailboxSnapshots,
           [currentMailboxId]: {
@@ -2923,6 +2926,7 @@ export const useEmailStore = create<EmailState>()(
     clearTimeout(listRetry);
     listRetry = undefined;
     provisionRetried.clear();
+    localFolderPages.clear();
     set({
       mailboxes: [],
       mailboxState: undefined,
@@ -3811,6 +3815,7 @@ async function refreshEmailsImpl(retryDelay = 0): Promise<void> {
 
             if (viewChanged()) return;
 
+            localFolderPages.delete(localFolderKey(activeAccountId, currentMailboxId));
             set({
               emails: trimmed,
               totalEmails: nextTotal,
@@ -3888,6 +3893,7 @@ async function refreshEmailsImpl(retryDelay = 0): Promise<void> {
         loading: false,
       };
       if (baseView) {
+        localFolderPages.delete(localFolderKey(activeAccountId, currentMailboxId));
         updates.queryState = queryRes.queryState;
         // Email/get reports a state even for an empty result; should a
         // server leave it out, keep the list's previous one rather than
@@ -3929,8 +3935,8 @@ async function refreshEmailsImpl(retryDelay = 0): Promise<void> {
       // tells the user the data is stale. The cache holds the open folder's
       // mail, which a search or filter (another folder, too) doesn't list.
       if (baseView && !viewChanged()) {
-        const current = get().emails;
-        if (!localPages.has(current)) localPages.set(current, true);
+        const key = localFolderKey(activeAccountId, currentMailboxId);
+        if (!localFolderPages.has(key)) localFolderPages.set(key, true);
       }
       if (existing.length === 0 && baseView) {
         try {
@@ -3948,7 +3954,7 @@ async function refreshEmailsImpl(retryDelay = 0): Promise<void> {
             if (viewChanged()) return;
             if (cached.length > 0) {
               const rows = cached.slice(0, pageLimit);
-              localPages.set(rows, cached.length > pageLimit);
+              localFolderPages.set(localFolderKey(activeAccountId, currentMailboxId), cached.length > pageLimit);
               set({ emails: rows, totalEmails: rows.length, loading: false, error: null });
               return;
             }
