@@ -169,4 +169,36 @@ describe('getEmailsInMailbox paging', () => {
     );
     expect(secondAsc.map((e) => e.id)).toEqual(['m-3', 'm-4']);
   });
+
+  it('stops evicting across JMAP namespaces when the active login changes mid-eviction', async () => {
+    const AsyncStorage = (await import('@react-native-async-storage/async-storage')).default;
+    await useOfflineCacheStore.getState().setAccount('acct-a');
+    await useOfflineCacheStore.getState().put(msg(1), 600, undefined, 'acct-a');
+    await useOfflineCacheStore.getState().put(msg(2), 600, 'team', 'acct-a');
+
+    await useOfflineCacheStore.getState().setAccount('acct-b');
+    await useOfflineCacheStore.getState().put(msg(2), 100, 'team', 'acct-b');
+
+    await useOfflineCacheStore.getState().setAccount('acct-a');
+    const removeItem = vi.mocked(AsyncStorage.removeItem);
+    const origRemove = removeItem.getMockImplementation()!;
+    let switched = false;
+    removeItem.mockImplementation(async (key: string) => {
+      const res = await origRemove(key);
+      if (!switched && key.includes('acct-a')) {
+        switched = true;
+        await useOfflineCacheStore.getState().setAccount('acct-b');
+      }
+      return res;
+    });
+    try {
+      await useOfflineCacheStore.getState().evictToFit(100);
+    } finally {
+      removeItem.mockImplementation(origRemove);
+    }
+
+    expect(useOfflineCacheStore.getState().activeAccountId).toBe('acct-b');
+    expect(useOfflineCacheStore.getState().has('m-2', 'team')).toBe(true);
+    expect(await useOfflineCacheStore.getState().get('m-2', 'team')).not.toBeNull();
+  });
 });

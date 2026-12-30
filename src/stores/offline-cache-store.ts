@@ -420,6 +420,7 @@ export const useOfflineCacheStore = create<OfflineCacheState>((set, get) => ({
     if (!Number.isFinite(maxBytes) || maxBytes <= 0) return;
     const accountId = get().activeAccountId;
     if (!accountId) return;
+    const epoch = bucketEpoch;
     let total = get().totalSize();
     if (total <= maxBytes) return;
     // Drop the oldest mail first (by receivedAt) — that's what users expect a
@@ -441,7 +442,10 @@ export const useOfflineCacheStore = create<OfflineCacheState>((set, get) => ({
       const list = byAccount.get(r.jmapAccountId);
       if (list) list.push(r.id); else byAccount.set(r.jmapAccountId, [r.id]);
     }
-    for (const [jmapAccountId, ids] of byAccount) await get().remove(ids, jmapAccountId);
+    for (const [jmapAccountId, ids] of byAccount) {
+      if (epoch !== bucketEpoch || get().activeAccountId !== accountId) return;
+      await get().remove(ids, jmapAccountId);
+    }
   },
 
   clearAll: async () => {
