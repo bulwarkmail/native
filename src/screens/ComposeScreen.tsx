@@ -1944,7 +1944,7 @@ export default function ComposeScreen({ route, navigation }: Props) {
   // Save one draft version (create, then destroy the previous one - #849).
   const saveDraftOnce = async (opts: { live: boolean }): Promise<string | null> => {
     const identity = primaryIdentity;
-    if (!identity || !draftsMailbox || sendingRef.current) return draftIdRef.current;
+    if (discardedRef.current || !identity || !draftsMailbox || sendingRef.current) return draftIdRef.current;
     // Another login is active: its Drafts and ids are not this draft's.
     if (loginMoved()) return draftIdRef.current;
     let html = latestRef.current.bodyHtml;
@@ -2068,7 +2068,7 @@ export default function ComposeScreen({ route, navigation }: Props) {
       sealerRef.current.failed();
       // The server can't be reached or no longer takes the sign-in: keep
       // the draft on the device instead (lib/compose-rescue).
-      if (outgoing && stillCurrent() && ownerLoginRef.current && !loginMoved() && (isAuthError(err) || isTransientNetworkError(err))) {
+      if (!discardedRef.current && outgoing && stillCurrent() && ownerLoginRef.current && !loginMoved() && (isAuthError(err) || isTransientNetworkError(err))) {
         keptOnDeviceRef.current = true;
         try {
           await rescueDraft(ownerLoginRef.current, {
@@ -2110,9 +2110,10 @@ export default function ComposeScreen({ route, navigation }: Props) {
       return saveDraftOnce(opts);
     })();
     inflightSaveRef.current = promise;
-    void promise.finally(() => {
+    const finished = () => {
       if (inflightSaveRef.current === promise) inflightSaveRef.current = null;
-    });
+    };
+    void promise.then(finished, finished);
     return promise;
   };
   const saveDraftRef = React.useRef(saveDraft);
@@ -2395,18 +2396,17 @@ export default function ComposeScreen({ route, navigation }: Props) {
     // re-opened one too (webmail handleDiscardAndClose). Keeping the latest
     // autosaved version of a re-opened draft kept the very edits the user
     // discarded.
-    const autosaved = draftIdRef.current;
-    // In another login that id names another message; the draft stays.
-    if (autosaved && !loginMoved()) {
-      void (async () => {
-        try { await inflightSaveRef.current; } catch { /* ignore */ }
-        const id = draftIdRef.current ?? autosaved;
+    void (async () => {
+      try { await inflightSaveRef.current; } catch { /* the save reported it */ }
+      const id = draftIdRef.current;
+      // In another login that id names another message; the draft stays.
+      if (id && !loginMoved()) {
         assertSameServer();
         // Out of its conversation too: the reader and the list's count
         // kept the discarded draft until the conversation was read again.
         await discardDraft(id, draftAccountRef.current, draftThreadOf({ replyTo, draft }));
-      })().catch((err) => console.warn('[compose] discard failed', err));
-    }
+      }
+    })().catch((err) => console.warn('[compose] discard failed', err));
     allowLeaveRef.current = true;
     proceed();
   };
@@ -2491,7 +2491,7 @@ export default function ComposeScreen({ route, navigation }: Props) {
   // re-opened draft or a scheduled message back for editing, which the X
   // closes and keeps (webmail handleDiscardClick).
   const onDiscard = () => {
-    if (!isDirty && !needsSave && !draftIdRef.current) {
+    if (!isDirty && !needsSave && !draftIdRef.current && !inflightSaveRef.current) {
       allowLeaveRef.current = true;
       navigation.goBack();
       return;
