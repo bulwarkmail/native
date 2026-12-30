@@ -483,6 +483,59 @@ describe('pushBackgroundTask notifications', () => {
         `mail:${LOCAL.length}:${LOCAL}:jmap-primary:after`,
       ]);
     });
+
+    it('checks the changed group mailbox instead of personal mail on a state-only push', async () => {
+      const queriedAccounts: string[] = [];
+      (secureFetch as ReturnType<typeof vi.fn>).mockImplementation(async (url: string, init?: { body?: string }) => {
+        if (url.endsWith('/.well-known/jmap')) {
+          return {
+            ok: true,
+            json: async () => ({
+              apiUrl: 'https://mail.example.com/jmap/',
+              primaryAccounts: { 'urn:ietf:params:jmap:mail': 'jmap-primary' },
+              accounts: { 'jmap-primary': {}, team: {} },
+            }),
+          };
+        }
+        const calls = JSON.parse(init?.body ?? '{}').methodCalls as Array<[string, Record<string, any>, string]>;
+        const [[method, args]] = calls;
+        queriedAccounts.push(`${method}:${args.accountId}`);
+        if (method === 'Mailbox/get') {
+          return { ok: true, json: async () => ({ methodResponses: [[method, { list: [{ id: 'team-inbox', role: 'inbox' }] }, '0']] }) };
+        }
+        if (method === 'Email/query') {
+          return { ok: true, json: async () => ({ methodResponses: [[method, { ids: args.accountId === 'team' ? ['gm1'] : [] }, '0']] }) };
+        }
+        return {
+          ok: true,
+          json: async () => ({
+            methodResponses: calls.map(([name, , id]) => (name === 'Mailbox/get'
+              ? [name, { list: [{ id: 'team-inbox', role: 'inbox' }] }, id]
+              : [name, { list: [{ id: 'gm1', threadId: 't1', keywords: {}, subject: 'Team', from: [{ email: 'sender@example.org' }] }] }, id])),
+          }),
+        };
+      });
+
+      await pushBackgroundTask({
+        kind: 'jmap-state-change',
+        accountLabel: 'alice',
+        changed: JSON.stringify({
+          'jmap-primary': { ContactCard: 'c1' },
+          team: { EmailDelivery: 's1' },
+          foreign: { EmailDelivery: 's2' },
+        }),
+      });
+
+      expect(queriedAccounts).toEqual(['Mailbox/get:team', 'Email/query:team', 'Email/get:team']);
+      expect(showNotification).toHaveBeenCalledTimes(1);
+      expect(showNotification).toHaveBeenCalledWith(expect.objectContaining({
+        notificationId: `mail:${LOCAL.length}:${LOCAL}:team:gm1`,
+        emailId: 'gm1',
+        accountId: LOCAL,
+        jmapAccountId: 'team',
+        notified: { accountId: LOCAL, ids: ['team/gm1'] },
+      }));
+    });
   });
 
   it('stays quiet when the lookup worked and found nothing new', async () => {

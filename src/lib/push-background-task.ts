@@ -477,8 +477,8 @@ export function answerHasTrash(responses: Array<[string, Record<string, any>, st
 async function detachedNewestUnreadInboxIds(
   session: DetachedSession,
   limit: number,
+  accountId: string,
 ): Promise<string[]> {
-  const accountId = session.jmapAccountId;
   const mailboxResponses = await jmapPost(session, [
     ['Mailbox/get', { accountId, properties: ['id', 'role'] }, '0'],
   ]);
@@ -644,7 +644,17 @@ async function processAccountForPush(accountId: string, payload: RelayPushData, 
   const session = await openDetachedSession(accountId);
   if (!session) return;
   try {
-    if (notify) await notifiedIdsLane(accountId, () => notifyForPush(accountId, session, payload, mark));
+    if (notify) await notifiedIdsLane(accountId, async () => {
+      if (payload.emailIds.length) return notifyForPush(accountId, session, payload, mark);
+      const changes = Object.entries(payload.changed ?? {});
+      const targets = changes.length
+        ? changes.filter(([id, types]) => !carriesNoMail({ ...payload, changed: { [id]: types } })).map(([id]) => id)
+        : [payload.jmapAccountId ?? session.jmapAccountId];
+      for (const id of targets) {
+        if (id !== session.jmapAccountId && !session.accounts[id]) continue;
+        await notifyForPush(accountId, session, { ...payload, jmapAccountId: id }, mark);
+      }
+    });
   } finally {
     await extendPushSubscription(accountId, session).catch(() => undefined);
   }
@@ -671,7 +681,7 @@ async function notifyForPush(accountId: string, session: DetachedSession, payloa
   const properties = withoutContent ? CONTENT_FREE_EMAIL_PROPERTIES : EMAIL_PROPERTIES;
   let candidates: Email[];
   let hasTrash = false;
-  let emailAccountId = session.jmapAccountId;
+  const emailAccountId = payload.jmapAccountId ?? session.jmapAccountId;
 
   if (payload.emailIds.length > 0) {
     // EmailPush (or a relay that forwards ids): fetch exactly the delivered
@@ -679,17 +689,16 @@ async function notifyForPush(accountId: string, session: DetachedSession, payloa
     // to, in which case the ids live under that JMAP account.
     const fresh = payload.emailIds.filter((id) => !alreadyNotified.includes(id));
     if (fresh.length === 0) return;
-    emailAccountId = payload.jmapAccountId ?? session.jmapAccountId;
     ({ emails: candidates, hasTrash } = await detachedGetEmails(session, emailAccountId, fresh, properties));
   } else {
     // Legacy `jmap-state-change` payload without ids: look at the newest
     // unread inbox messages and notify the ones not shown before. The ring
     // of notified ids (rather than a single "last" id) is what keeps a
     // message read elsewhere from surfacing the next older one.
-    const ids = await detachedNewestUnreadInboxIds(session, LEGACY_QUERY_LIMIT);
+    const ids = await detachedNewestUnreadInboxIds(session, LEGACY_QUERY_LIMIT, emailAccountId);
     const fresh = ids.filter((id) => !alreadyNotified.includes(id));
     if (fresh.length === 0) return;
-    ({ emails: candidates, hasTrash } = await detachedGetEmails(session, session.jmapAccountId, fresh, properties));
+    ({ emails: candidates, hasTrash } = await detachedGetEmails(session, emailAccountId, fresh, properties));
   }
 
   const toNotify = selectNotifiableEmails(candidates, alreadyNotified);
