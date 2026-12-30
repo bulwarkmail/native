@@ -1,4 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import fs from 'node:fs';
+import path from 'node:path';
 
 vi.mock('../../api/jmap-client', () => ({
   jmapClient: {
@@ -185,6 +187,33 @@ describe('pushBackgroundTask notifications', () => {
     expect(showNotification).toHaveBeenCalledWith(
       expect.objectContaining({ emailId: 'm1', accountId: LOCAL, jmapAccountId: 'team' }),
     );
+  });
+
+  it('keeps matching message ids separate across accounts and group mailboxes', async () => {
+    const push = { kind: 'jmap-email-push', accountLabel: 'alice', emailIds: '["m1"]' };
+    await pushBackgroundTask({ ...push, accountId: 'jmap-primary' });
+    await pushBackgroundTask({ ...push, accountId: 'team' });
+    await pushBackgroundTask({ ...push, accountId: 'team' });
+    await pushBackgroundTask({ ...push, accountId: 'jmap-primary' });
+    expect(showNotification).toHaveBeenCalledTimes(2);
+    expect(showNotification.mock.calls[0][0]).toMatchObject({
+      notificationId: `mail:${LOCAL.length}:${LOCAL}:jmap-primary:m1`,
+      notified: { accountId: LOCAL, ids: ['m1'] },
+    });
+    expect(showNotification.mock.calls[1][0]).toMatchObject({
+      notificationId: `mail:${LOCAL.length}:${LOCAL}:team:m1`,
+      emailId: 'm1',
+      jmapAccountId: 'team',
+      notified: { accountId: LOCAL, ids: ['team/m1'] },
+    });
+    expect(JSON.parse((await AsyncStorage.getItem(`push:notifiedIds:v1:${LOCAL}`))!)).toEqual(['team/m1', 'm1']);
+
+    const kt = fs.readFileSync(
+      path.resolve(__dirname, '../../../android/app/src/main/java/com/anonymous/bulwarkmobile/BulwarkNativePushFetcher.kt'),
+      'utf8',
+    );
+    expect(kt).toContain('"mail:${localAccountId.length}:$localAccountId:$jmapAccountId:$emailId"');
+    expect(kt).toContain('notificationId = mailNotificationTag(localAccountId, jmapAccountId, email.id)');
   });
 
   it('leaves recording the notified message to the native side, which posts it once', async () => {
@@ -448,7 +477,11 @@ describe('pushBackgroundTask notifications', () => {
 
       // The first says that something came; the second names it.
       const ids = showNotification.mock.calls.map((call) => ((call as unknown[])[0] as { notificationId: string }).notificationId);
-      expect(ids).toEqual([`mail-unknown:${LOCAL}`, 'mail:before', 'mail:after']);
+      expect(ids).toEqual([
+        `mail-unknown:${LOCAL}`,
+        `mail:${LOCAL.length}:${LOCAL}:jmap-primary:before`,
+        `mail:${LOCAL.length}:${LOCAL}:jmap-primary:after`,
+      ]);
     });
   });
 

@@ -650,14 +650,24 @@ async function processAccountForPush(accountId: string, payload: RelayPushData, 
   }
 }
 
+function mailNotificationTag(accountId: string, jmapAccountId: string, emailId: string): string {
+  return `mail:${accountId.length}:${accountId}:${jmapAccountId}:${emailId}`;
+}
+
 async function notifyForPush(accountId: string, session: DetachedSession, payload: RelayPushData, mark: number): Promise<void> {
   const actionSettings = await notificationActionSettings();
   if (isNotificationQuietNow(actionSettings)) return;
-  const alreadyNotified = await readNotifiedIds(accountId);
+  const ring = await readNotifiedIds(accountId);
+  const scope = payload.jmapAccountId ?? session.jmapAccountId;
+  const prefix = scope === session.jmapAccountId ? '' : `${scope}/`;
+  const key = (id: string) => `${prefix}${id}`;
+  const alreadyNotified = prefix
+    ? ring.filter((id) => id.startsWith(prefix)).map((id) => id.slice(prefix.length))
+    : ring.filter((id) => !id.includes('/'));
   // The login's organisation wants notifications that say only that there
   // is new mail: sender, subject and preview are not even fetched.
   const withoutContent = await pushWithoutContentFor(accountId, session.accounts, session.jmapAccountId, session.username);
-  if (withoutContent) await clearShownMessageNotifications(alreadyNotified);
+  if (withoutContent) await clearShownMessageNotifications(accountId, ring);
   const properties = withoutContent ? CONTENT_FREE_EMAIL_PROPERTIES : EMAIL_PROPERTIES;
   let candidates: Email[];
   let hasTrash = false;
@@ -697,7 +707,7 @@ async function notifyForPush(accountId: string, session: DetachedSession, payloa
     // One notification per account, however many messages came: the
     // account's name and nothing about them, no actions, and a tap opens
     // the app as it is.
-    await showAccountNotification(accountId, payload, registry, mark, true, ordered.map((e) => e.id).reverse());
+    await showAccountNotification(accountId, payload, registry, mark, true, ordered.map((e) => key(e.id)).reverse());
     return;
   }
 
@@ -776,7 +786,8 @@ async function notifyForPush(accountId: string, session: DetachedSession, payloa
     const code = notificationCode(email, showVerificationCodes) ?? (showVerificationCodes ? (bodyCodes.get(email.id) ?? null) : null);
 
     await postUnlessCleared(native, accountId, mark, {
-      notificationId: `mail:${email.id}`,
+      notificationId: mailNotificationTag(accountId, emailAccountId, email.id),
+      notified: { accountId, ids: [key(email.id)] },
       title,
       body,
       preview,
@@ -896,16 +907,16 @@ async function showAccountNotification(
  * expo-notifications lists them as foreign notifications by tag and id.
  * Where it can't (no tray access in this runtime), they stay until dismissed.
  */
-async function clearShownMessageNotifications(notifiedIds: readonly string[]): Promise<void> {
-  if (notifiedIds.length === 0) return;
+async function clearShownMessageNotifications(accountId: string, notifiedIds: readonly string[]): Promise<void> {
+  const prefix = `mail:${accountId.length}:${accountId}:`;
   try {
-    const ids = new Set(notifiedIds);
+    const ids = new Set(notifiedIds.map((id) => (id.includes('/') ? id.slice(id.indexOf('/') + 1) : id)));
     const shown = await Notifications.getPresentedNotificationsAsync();
     for (const notification of shown) {
       const identifier = notification.request.identifier;
       const tag = /^expo-notifications:\/\/foreign_notifications\?(?:.*&)?tag=([^&]*)/.exec(identifier)?.[1];
       const decoded = tag ? decodeURIComponent(tag) : '';
-      if (decoded.startsWith('mail:') && ids.has(decoded.slice('mail:'.length))) {
+      if (decoded.startsWith(prefix) || (decoded.startsWith('mail:') && ids.has(decoded.slice('mail:'.length)))) {
         await Notifications.dismissNotificationAsync(identifier);
       }
     }
