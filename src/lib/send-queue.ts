@@ -139,7 +139,8 @@ export interface FoundCopy {
 
 export type CopyVerdict =
   | { kind: 'sent'; copyId: string }
-  | { kind: 'resend'; staleIds: string[] };
+  | { kind: 'check'; draftIds: string[] }
+  | { kind: 'resend' };
 
 /**
  * What the copies with the message's Message-ID say. A send creates the
@@ -147,12 +148,14 @@ export type CopyVerdict =
  * folder) and only the submission's onSuccessUpdateEmail takes `$draft` off
  * (and files it in Sent) in the same request, so a copy without `$draft`
  * went out (or is held for a scheduled time). Other drafts can be edits from
- * another device. A matching Message-ID alone never means we can delete one.
+ * another device, or an accepted send whose filing update failed. A matching
+ * Message-ID alone never means we can delete one or resend automatically.
  */
 export function verdictFromCopies(copies: FoundCopy[], draftId?: string): CopyVerdict {
   const sentCopy = copies.find((c) => c.id !== draftId && !c.keywords?.$draft);
   if (sentCopy) return { kind: 'sent', copyId: sentCopy.id };
-  return { kind: 'resend', staleIds: copies.filter((c) => c.id !== draftId).map((c) => c.id) };
+  const draftIds = copies.filter((c) => c.id !== draftId).map((c) => c.id);
+  return draftIds.length ? { kind: 'check', draftIds } : { kind: 'resend' };
 }
 
 /** Seconds to hold a scheduled send for, now; none once its time has passed. */

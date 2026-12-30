@@ -393,6 +393,19 @@ describe('offline send queue', () => {
     expect(saveDraftVersion).toHaveBeenCalledTimes(2);
   });
 
+  it('recovers an unclear take-back and warns the user to check Sent', async () => {
+    const id = useOutboxStore.getState().enqueueSend(payload('unclear'), { maybeSent: true })!;
+    takeBackQueuedSend.mockResolvedValueOnce({ kind: 'notSent', unconfirmed: true });
+    expect(await useOutboxStore.getState().cancelSend(id, { keepAsDraft: true })).toBe(true);
+    expect(saveDraftVersion).toHaveBeenCalledTimes(1);
+    expect(useOutboxStore.getState().sends).toEqual([]);
+    await flushed();
+    expect(toast.warning).toHaveBeenCalledWith(
+      'No answer from the server',
+      expect.objectContaining({ message: expect.stringContaining('Check your Sent folder') }),
+    );
+  });
+
   it('keeps a marked message in the Outbox when the lookup fails', async () => {
     const id = useOutboxStore.getState().enqueueSend(payload('unknown'), { maybeSent: true })!;
     takeBackQueuedSend.mockRejectedValueOnce(named('NetworkError', 'Network request failed'));

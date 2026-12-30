@@ -703,6 +703,7 @@ export const useOutboxStore = create<OutboxState>((set, get) => ({
       if (dropsOf(accountId) !== before) throw new Error('The mail server changed');
     };
     try {
+      let unconfirmedTakeBack = false;
       // An attempt that may have reached the server is looked for first, as
       // before a resend: a message that went out must not come back as a
       // draft. One the server still holds for later (a "send later") is
@@ -716,6 +717,7 @@ export const useOutboxStore = create<OutboxState>((set, get) => ({
         stay();
         const found = await takeBackQueuedSend(send, mailboxes);
         let released = found.kind === 'released';
+        if (found.kind === 'notSent' && found.unconfirmed) unconfirmedTakeBack = true;
         if (found.kind === 'held') {
           const [{ cancelScheduledToDrafts }, { cancelScheduledSend }, { JMAPSetError }] = await Promise.all([
             import('../lib/compose-scheduled'),
@@ -744,11 +746,15 @@ export const useOutboxStore = create<OutboxState>((set, get) => ({
           return gone();
         }
       }
-      if (!opts?.keepAsDraft) return gone();
+      if (!opts?.keepAsDraft) {
+        if (unconfirmedTakeBack) void notifyMaybeSent(send);
+        return gone();
+      }
       const draftsMailboxId = p.draftsMailboxId ?? await ownDraftsFolder();
       const { saveDraftVersion } = await import('../api/email');
       stay();
       await saveDraftVersion(p.outgoing, draftsMailboxId, p.draftId, undefined, p.draftAccountId);
+      if (unconfirmedTakeBack) void notifyMaybeSent(send);
       return gone();
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
@@ -1117,6 +1123,23 @@ async function notifyAlreadySent(send: QueuedSend): Promise<void> {
     });
   } catch (err) {
     console.warn('[outbox] could not report an already sent message', err);
+  }
+}
+
+/** Taking back a message whose earlier attempt left an unsubmitted draft: a pruned submission can't be ruled out. */
+async function notifyMaybeSent(send: QueuedSend): Promise<void> {
+  try {
+    const [{ toast }, { useLocaleStore }] = await Promise.all([import('./toast-store'), import('./locale-store')]);
+    const t = useLocaleStore.getState().t;
+    toast.warning(t('email_composer.send_timeout_title', 'No answer from the server'), {
+      message: [
+        send.payload.outgoing.subject,
+        t('email_composer.send_timeout_body', 'The message may already have gone out. Check your Sent folder before sending it again.'),
+      ].filter(Boolean).join(': '),
+      duration: 10_000,
+    });
+  } catch (err) {
+    console.warn('[outbox] could not warn about an unclear send', err);
   }
 }
 

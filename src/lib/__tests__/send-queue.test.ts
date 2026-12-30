@@ -85,16 +85,16 @@ describe('verdictFromCopies', () => {
   });
 
   it('sends again when only the autosaved draft is there', () => {
-    expect(verdictFromCopies([{ id: 'd1', keywords: { $draft: true } }], 'd1')).toEqual({ kind: 'resend', staleIds: [] });
+    expect(verdictFromCopies([{ id: 'd1', keywords: { $draft: true } }], 'd1')).toEqual({ kind: 'resend' });
   });
 
   it('lists other drafts separately from the autosaved draft', () => {
     expect(verdictFromCopies([{ id: 'd1', keywords: { $draft: true } }, { id: 'x1', keywords: { $draft: true } }], 'd1'))
-      .toEqual({ kind: 'resend', staleIds: ['x1'] });
+      .toEqual({ kind: 'check', draftIds: ['x1'] });
   });
 
   it('sends when nothing is found', () => {
-    expect(verdictFromCopies([], undefined)).toEqual({ kind: 'resend', staleIds: [] });
+    expect(verdictFromCopies([], undefined)).toEqual({ kind: 'resend' });
   });
 });
 
