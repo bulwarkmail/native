@@ -674,7 +674,8 @@
     "share_remove_confirm": "Vil du fjerne tilgangen?",
     "share_remove_for": "Fjern tilgang for {name}",
     "trash_unavailable_message": "{count, plural, one {Dette elementet} other {Disse # elementene}} kan ikke flyttes til papirkurven. Vil du slette permanent i stedet? Dette kan ikke angres.",
-    "upload": "Last opp"
+    "upload": "Last opp",
+    "saved": "Lagret {name}"
   },
   "identities": {
     "badge": {
@@ -925,6 +926,9 @@
         "per_widget_description": "Velg ulik dekkevne for de enkelte widgetene.",
         "title": "Widgeter på startskjermen",
         "transparent": "0 % (gjennomsiktig)"
+      },
+      "list_density": {
+        "regular_no_avatars": "Vanlig uten avatarer"
       }
     },
     "badges": {

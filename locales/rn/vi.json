@@ -47,7 +47,11 @@
     "form": {
       "description_placeholder": "Ghi chú, chương trình…",
       "location_placeholder": "Địa điểm hoặc địa chỉ",
-      "time": "Thời gian"
+      "time": "Thời gian",
+      "status": "Trạng thái",
+      "status_cancelled": "Đã hủy",
+      "status_confirmed": "Đã xác nhận",
+      "status_tentative": "Tạm thời"
     },
     "import": {
       "file_too_large_max": "Tệp quá lớn (tối đa {size} MB).",
@@ -86,7 +90,9 @@
       "trust_authentication_missing": "Không thể xác minh người gửi.",
       "trust_sender_mismatch": "Người gửi khác với người tổ chức sự kiện.",
       "trust_sender_mismatch_unverified": "Người gửi không khớp với người tổ chức và thư chưa được xác thực.",
-      "trust_verified": "Người gửi đã được xác minh"
+      "trust_verified": "Người gửi đã được xác minh",
+      "cancel_not_organizer": "Thông báo hủy này được gửi từ {sender}, nhưng người tổ chức sự kiện này trong lịch của bạn là {organizer}. Chỉ người tổ chức mới có thể hủy sự kiện.",
+      "cancel_unverified": "Không thể xác minh thông báo hủy này đến từ người tổ chức."
     },
     "management": {
       "clear_confirm": "Gỡ tất cả",
@@ -130,7 +136,9 @@
       "time_zone": "Múi giờ",
       "time_zone_auto": "Múi giờ của thiết bị",
       "time_zone_auto_zone": "Múi giờ của thiết bị ({zone})",
-      "time_zone_desc": "Múi giờ dùng cho sự kiện mới và để hiểu lịch. \"Thiết bị\" theo múi giờ được đặt trên thiết bị này."
+      "time_zone_desc": "Múi giờ dùng cho sự kiện mới và để hiểu lịch. \"Thiết bị\" theo múi giờ được đặt trên thiết bị này.",
+      "maps_provider": "Dịch vụ bản đồ cho địa chỉ",
+      "maps_provider_system": "Mặc định của hệ thống"
     },
     "share": {
       "add_people": "Thêm người",
@@ -283,7 +291,8 @@
       "not_found": "Không tìm thấy nhóm",
       "remove_member": "Gỡ thành viên",
       "remove_member_confirm": "Gỡ \"{name}\" khỏi nhóm này?",
-      "remove_member_failed": "Không thể gỡ thành viên"
+      "remove_member_failed": "Không thể gỡ thành viên",
+      "title": "Nhóm"
     },
     "import": {
       "change_target": "Đổi",
@@ -420,7 +429,9 @@
     "use_template": "Mẫu",
     "validation": {
       "subject_required": "Thêm tiêu đề"
-    }
+    },
+    "different_account_body": "Thư này được gửi đến {origin}. Thư trả lời sẽ được gửi từ {sender}.",
+    "different_account_title": "Trả lời từ tài khoản khác?"
   },
   "email_list": {
     "cross_account_move_offline": "Cần có kết nối để di chuyển giữa các tài khoản",
@@ -554,7 +565,12 @@
       "share": "Chia sẻ liên kết",
       "copy_text": "Sao chép văn bản"
     },
-    "print_failed": "Không thể in thư này."
+    "print_failed": "Không thể in thư này.",
+    "delete_conversation": "Xóa cuộc trò chuyện",
+    "move_conversation": "Di chuyển cuộc trò chuyện đến…",
+    "verification_code": {
+      "copy_short": "Sao chép mã"
+    }
   },
   "encryption": {
     "armored_key": "Khóa dạng văn bản (armored)",
@@ -692,7 +708,8 @@
     "upload": "Tải lên",
     "upload_failed": "{count, plural, other {Không thể tải lên # tệp}}",
     "upload_unavailable": "Bản dựng này không có trình chọn tệp. Hãy dựng lại ứng dụng để bật tính năng tải lên.",
-    "uploading_progress": "Đang tải lên {current}/{total} · {name}"
+    "uploading_progress": "Đang tải lên {current}/{total} · {name}",
+    "saved": "Đã lưu {name}"
   },
   "identities": {
     "badge": {
@@ -845,7 +862,10 @@
   "notifications": {
     "none_in_spam": "Không thay đổi: không có thư nào trong số này nằm trong Thư rác.",
     "vacation_filters_off": "Đã lưu cài đặt vắng mặt, nhưng bộ lọc của bạn đang tắt. Hãy lưu lại để bật lại bộ lọc.",
-    "view_moved": "Không thay đổi: trong lúc đó một thư mục khác đã được mở."
+    "view_moved": "Không thay đổi: trong lúc đó một thư mục khác đã được mở.",
+    "archive_own_copies": "{count, plural, other {Không lưu trữ: đây là thư bạn đã gửi, thư vẫn ở trong Đã gửi.}}",
+    "row_only_drafts": "{count, plural, other {Không thay đổi: đây là thư nháp. Mở Thư nháp để sửa.}}",
+    "spam_own_copies": "{count, plural, other {Không báo cáo là thư rác: đây là thư bạn đã gửi.}}"
   },
   "offline": {
     "banner": "Bạn đang ngoại tuyến",
@@ -924,7 +944,8 @@
     "unreachable": "Không thể kết nối tới {host}. Thư mới có thể không đến.",
     "server_error": "{host} đang gặp sự cố. Thư mới có thể không đến.",
     "rate_limited": "{host} đang giới hạn yêu cầu. Thư mới có thể đến chậm.",
-    "sign_in_failing": "Không thể gia hạn đăng nhập vào {host}. Thư mới sẽ không đến cho đến khi được gia hạn."
+    "sign_in_failing": "Không thể gia hạn đăng nhập vào {host}. Thư mới sẽ không đến cho đến khi được gia hạn.",
+    "reconnecting": "Đang kết nối lại…"
   },
   "settings": {
     "about": {
@@ -977,7 +998,8 @@
         "description_mobile": "Tắt các bảng trượt và hiệu ứng chuyển cảnh. Ứng dụng cũng làm vậy khi bạn bật giảm chuyển động trong cài đặt của thiết bị."
       },
       "text_size": {
-        "description_mobile": "Phóng to chữ trong ứng dụng dựa trên cỡ chữ của thiết bị. 100% là cỡ chữ của thiết bị."
+        "description_mobile": "Phóng to chữ trong ứng dụng dựa trên cỡ chữ của thiết bị. 100% là cỡ chữ của thiết bị.",
+        "follow_account": "Mặc định ({size})"
       },
       "toast_duration": {
         "automatic": "Tự động (lâu hơn khi dùng trình đọc màn hình)"
@@ -1028,6 +1050,12 @@
       },
       "toolbar_labels": {
         "description_mobile": "Hiển thị nhãn chữ bên cạnh các biểu tượng thanh công cụ và điều hướng."
+      },
+      "list_density": {
+        "regular_no_avatars": "Bình thường không có ảnh đại diện"
+      },
+      "widget_opacity": {
+        "default": "Mặc định"
       }
     },
     "backup": {
@@ -1235,6 +1263,17 @@
         "sync_remove_failed": "Không thể gỡ khỏi sổ địa chỉ",
         "synced_badge": "Đồng bộ qua sổ địa chỉ",
         "undo_other_account": "Người gửi này nằm trong sổ địa chỉ của một tài khoản khác. Hãy chuyển lại tài khoản đó để thêm lại."
+      },
+      "mark_read_on_reply": {
+        "description": "Thư bạn trả lời hoặc chuyển tiếp sẽ được đánh dấu đã đọc, kể cả khi thư không bao giờ được đánh dấu đã đọc lúc mở.",
+        "label": "Đánh dấu đã đọc khi tôi trả lời hoặc chuyển tiếp"
+      },
+      "request_dsn": {
+        "description": "Bật thông báo phát thư cho mọi thư bạn viết, nếu máy chủ thư của bạn hỗ trợ.",
+        "label": "Mặc định yêu cầu thông báo phát thư"
+      },
+      "message_zoom": {
+        "default": "100% (Mặc định)"
       }
     },
     "experimental": {
@@ -1247,7 +1286,8 @@
         "line_count": "{count, plural, other {# dòng}}",
         "save_warning": "Lưu sẽ ghi đè mọi quy tắc trực quan. Không thể hoàn tác thao tác này. Chạm Lưu lần nữa để xác nhận."
       },
-      "validation_header_name": "Nhập tên trường đầu thư chỉ gồm chữ A-Z, chữ số, dấu gạch nối và dấu gạch dưới, ví dụ X-Spam-Flag."
+      "validation_header_name": "Nhập tên trường đầu thư chỉ gồm chữ A-Z, chữ số, dấu gạch nối và dấu gạch dưới, ví dụ X-Spam-Flag.",
+      "server_rules": "Quy tắc máy chủ"
     },
     "folders": {
       "account": "Tài khoản",
@@ -1336,7 +1376,13 @@
         "reveal": "Hiện ra (vuốt, rồi chạm)"
       },
       "unified_cross_account": "Chế độ xem hợp nhất trên các tài khoản",
-      "unified_cross_account_description": "Gộp mọi tài khoản đã đăng nhập vào \"Tất cả hộp thư đến\". Khi tắt, chế độ xem hợp nhất chỉ gồm tài khoản đang dùng và các thư mục được chia sẻ của nó."
+      "unified_cross_account_description": "Gộp mọi tài khoản đã đăng nhập vào \"Tất cả hộp thư đến\". Khi tắt, chế độ xem hợp nhất chỉ gồm tài khoản đang dùng và các thư mục được chia sẻ của nó.",
+      "open_at_start": {
+        "label": "Mở khi khởi động"
+      },
+      "visible_tabs": {
+        "title": "Điều hướng"
+      }
     },
     "licences": {
       "app_desc": "Ứng dụng là phần mềm tự do theo {licence}. Bạn có thể sử dụng, nghiên cứu, chia sẻ và thay đổi ứng dụng.",
@@ -1370,7 +1416,11 @@
         "app_icon_badge_desc": "Hiển thị số thư chưa đọc trong hộp thư đến dưới dạng huy hiệu trên biểu tượng ứng dụng.",
         "mute_account": "Tắt tiếng tài khoản này",
         "mute_account_desc": "Không báo thư mới cho tài khoản này. Nhấn giữ một thư mục trong thanh bên để tắt hoặc bật tiếng riêng cho thư mục đó.",
-        "sound_channel_hint": "Âm thanh và rung cho thông báo thư do kênh thông báo của Android điều khiển: nhấn giữ một thông báo hoặc mở cài đặt ứng dụng của hệ thống."
+        "sound_channel_hint": "Âm thanh và rung cho thông báo thư do kênh thông báo của Android điều khiển: nhấn giữ một thông báo hoặc mở cài đặt ứng dụng của hệ thống.",
+        "do_not_disturb": "Tạm dừng thông báo",
+        "quiet_hours": "Giờ yên tĩnh",
+        "quiet_hours_end": "Kết thúc",
+        "quiet_hours_start": "Bắt đầu"
       },
       "push": {
         "accounts_desc_mobile": "Thông báo nền của từng tài khoản đã đăng nhập trên thiết bị này. Chuyển sang một tài khoản để bật hoặc tắt cho tài khoản đó.",
@@ -1569,6 +1619,14 @@
         "open_app": "Thêm vào ứng dụng xác thực",
         "password_required": "Nhập mật khẩu hiện tại của bạn.",
         "section_title": "Xác thực hai yếu tố"
+      },
+      "app_lock": {
+        "grace_label": "Khóa sau",
+        "unlock": "Mở khóa",
+        "grace_15m": "15 phút",
+        "grace_1m": "1 phút",
+        "grace_30s": "30 giây",
+        "grace_5m": "5 phút"
       }
     },
     "sidebar_apps": {
@@ -1954,5 +2012,24 @@
       "unsupported": "Không có tính năng trả lời khi vắng mặt",
       "until": "Đến {date}"
     }
+  },
+  "classification": {
+    "encryption_required": "Nhãn này yêu cầu mã hóa. Hãy bật mã hóa S/MIME hoặc OpenPGP khi soạn thư."
+  },
+  "mail_p2_folders": {
+    "empty_folder_confirm_delete": "Xóa vĩnh viễn {count, plural, other {tất cả # thư}} trong {folder}? Không thể hoàn tác.",
+    "empty_folder_confirm_trash": "Chuyển {count, plural, other {tất cả # thư}} trong {folder} vào Thùng rác?",
+    "empty_folder_delete": "Xóa vĩnh viễn",
+    "empty_folder_move": "Chuyển vào Thùng rác",
+    "empty_folder_title": "Làm trống {folder}?"
+  },
+  "remove_questions": {
+    "delete_conversation_forever_message": "{count, plural, other {Bạn sẽ không lấy lại được # thư trong đó.}}",
+    "delete_conversation_forever_title": "Xóa vĩnh viễn cuộc trò chuyện này?",
+    "delete_conversation_message": "Các thư trong đó sẽ được chuyển vào Thùng rác.",
+    "delete_conversation_title": "Xóa cuộc trò chuyện này?"
+  },
+  "account": {
+    "not_connected": "Tài khoản này chưa được kết nối"
   }
 }

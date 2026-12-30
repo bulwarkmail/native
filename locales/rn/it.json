@@ -39,7 +39,11 @@
     "form": {
       "description_placeholder": "Note, ordine del giorno…",
       "location_placeholder": "Luogo o indirizzo",
-      "time": "Orario"
+      "time": "Orario",
+      "status": "Stato",
+      "status_cancelled": "Annullato",
+      "status_confirmed": "Confermato",
+      "status_tentative": "Provvisorio"
     },
     "import": {
       "file_too_large_max": "Il file è troppo grande (max {size} MB).",
@@ -78,7 +82,9 @@
       "cancel_outdated": "Il tuo calendario contiene una versione di questo evento più recente di questo annullamento.",
       "remove_error": "Impossibile rimuovere l'evento",
       "remove_from_calendar": "Rimuovi dal calendario",
-      "removed_from_calendar": "Rimosso dal tuo calendario."
+      "removed_from_calendar": "Rimosso dal tuo calendario.",
+      "cancel_not_organizer": "Questo annullamento è stato inviato da {sender}, ma l'organizzatore di questo evento nel tuo calendario è {organizer}. Solo l'organizzatore può annullarlo.",
+      "cancel_unverified": "Non è stato possibile verificare che questo annullamento provenga dall'organizzatore."
     },
     "management": {
       "clear_confirm": "Rimuovi tutto",
@@ -124,7 +130,9 @@
       "time_zone": "Fuso orario",
       "time_zone_auto": "Fuso orario del dispositivo",
       "time_zone_auto_zone": "Fuso orario del dispositivo ({zone})",
-      "time_zone_desc": "Fuso usato per i nuovi eventi e per interpretare il calendario. \"Dispositivo\" segue quello di questo dispositivo."
+      "time_zone_desc": "Fuso usato per i nuovi eventi e per interpretare il calendario. \"Dispositivo\" segue quello di questo dispositivo.",
+      "maps_provider": "Servizio di mappe per gli indirizzi",
+      "maps_provider_system": "Predefinito di sistema"
     },
     "share": {
       "add_people": "Aggiungi persone",
@@ -281,7 +289,8 @@
       "not_found": "Gruppo non trovato",
       "remove_member": "Rimuovi membro",
       "remove_member_confirm": "Rimuovere \"{name}\" da questo gruppo?",
-      "remove_member_failed": "Impossibile rimuovere il membro"
+      "remove_member_failed": "Impossibile rimuovere il membro",
+      "title": "Gruppi"
     },
     "import": {
       "change_target": "Cambia",
@@ -451,7 +460,9 @@
     "draft_kept_title": "Salvato su questo dispositivo",
     "draft_kept_body": "Andrà nelle Bozze appena sarai di nuovo connesso e online.",
     "rescued_draft_title": "Salvato nelle Bozze",
-    "rescued_draft_body": "Prima non è stato possibile salvare un messaggio che stavi scrivendo. Ora è nelle Bozze."
+    "rescued_draft_body": "Prima non è stato possibile salvare un messaggio che stavi scrivendo. Ora è nelle Bozze.",
+    "different_account_body": "Questo messaggio è arrivato a {origin}. La risposta verrà inviata da {sender}.",
+    "different_account_title": "Rispondere da un altro account?"
   },
   "email_list": {
     "cross_account_move_offline": "Per spostare tra account serve una connessione",
@@ -593,7 +604,12 @@
       "share": "Condividi link",
       "copy_text": "Copia testo"
     },
-    "print_failed": "Impossibile stampare questo messaggio."
+    "print_failed": "Impossibile stampare questo messaggio.",
+    "delete_conversation": "Elimina conversazione",
+    "move_conversation": "Sposta conversazione in…",
+    "verification_code": {
+      "copy_short": "Copia codice"
+    }
   },
   "files": {
     "delete_cascade_hint": "Le cartelle vengono eliminate insieme a tutto il loro contenuto. L'operazione non può essere annullata.",
@@ -658,7 +674,8 @@
     "share_remove_confirm": "Rimuovere l'accesso?",
     "share_remove_for": "Rimuovi l'accesso per {name}",
     "trash_unavailable_message": "{count, plural, one {Questo elemento non può essere spostato} other {Questi # elementi non possono essere spostati}} nel cestino. Eliminare definitivamente? Non potrai annullare l'operazione.",
-    "upload": "Carica"
+    "upload": "Carica",
+    "saved": "{name} salvato"
   },
   "identities": {
     "badge": {
@@ -898,7 +915,13 @@
       "accessibility_link": {
         "description_mobile": "Dimensione del testo, movimento ridotto e i preset di accessibilità si trovano nella pagina Accessibilità."
       },
-      "description_mobile": "Personalizza l'aspetto dell'app"
+      "description_mobile": "Personalizza l'aspetto dell'app",
+      "list_density": {
+        "regular_no_avatars": "Normale senza avatar"
+      },
+      "widget_opacity": {
+        "default": "Predefinito"
+      }
     },
     "badges": {
       "experimental": "Sperimentale",
@@ -1089,6 +1112,17 @@
       },
       "recipient_mentions": {
         "description_mobile": "Digitando @ nel messaggio vengono proposti i suoi destinatari e viene inserito il nome di quello scelto."
+      },
+      "mark_read_on_reply": {
+        "description": "Un messaggio a cui rispondi o che inoltri viene segnato come letto, anche quando i messaggi non vengono mai segnati come letti all'apertura.",
+        "label": "Segna come letto quando rispondo o inoltro"
+      },
+      "request_dsn": {
+        "description": "Attiva la notifica di consegna per ogni messaggio che scrivi, se il tuo server di posta la offre.",
+        "label": "Richiedi notifiche di consegna per impostazione predefinita"
+      },
+      "message_zoom": {
+        "default": "100% (Predefinito)"
       }
     },
     "experimental": {
@@ -1103,7 +1137,8 @@
         "confirm_save": "Conferma salvataggio",
         "save_warning": "Il salvataggio sovrascriverà tutte le regole visuali. Questa azione non può essere annullata. Fai clic su Salva di nuovo per confermare."
       },
-      "validation_header_name": "Inserisci un nome di intestazione che usi solo le lettere A-Z, cifre, trattini e trattini bassi, ad esempio X-Spam-Flag."
+      "validation_header_name": "Inserisci un nome di intestazione che usi solo le lettere A-Z, cifre, trattini e trattini bassi, ad esempio X-Spam-Flag.",
+      "server_rules": "Regole del server"
     },
     "folders": {
       "account": "Account",
@@ -1192,7 +1227,13 @@
         "reveal": "Mostra (scorri, poi tocca)"
       },
       "unified_cross_account": "Viste unificate tra account",
-      "unified_cross_account_description": "Combina tutti gli account connessi in \"Posta in arrivo unificata\". Se disattivato, le viste unificate restano all'interno dell'account attivo e delle sue cartelle condivise."
+      "unified_cross_account_description": "Combina tutti gli account connessi in \"Posta in arrivo unificata\". Se disattivato, le viste unificate restano all'interno dell'account attivo e delle sue cartelle condivise.",
+      "open_at_start": {
+        "label": "Apri all'avvio"
+      },
+      "visible_tabs": {
+        "title": "Navigazione"
+      }
     },
     "message_list_order": {
       "description": "Quali messaggi vengono prima nell'elenco. All'interno di ogni gruppo vengono prima i più recenti; il pulsante nell'intestazione inverte comunque tra più vecchi e più recenti.",
@@ -1213,7 +1254,11 @@
         "app_icon_badge_desc": "Mostra il numero di non letti della Posta in arrivo come badge sull'icona dell'app.",
         "sound_channel_hint": "Il suono e la vibrazione degli avvisi di posta sono gestiti dal canale di notifica di Android: tieni premuta una notifica o apri le impostazioni dell'app nel sistema.",
         "mute_account": "Silenzia questo account",
-        "mute_account_desc": "Nessun avviso per la nuova posta in questo account. Tieni premuta una cartella nella barra laterale per silenziarla o riattivarla singolarmente."
+        "mute_account_desc": "Nessun avviso per la nuova posta in questo account. Tieni premuta una cartella nella barra laterale per silenziarla o riattivarla singolarmente.",
+        "do_not_disturb": "Sospendi le notifiche",
+        "quiet_hours": "Ore di silenzio",
+        "quiet_hours_end": "Fine",
+        "quiet_hours_start": "Inizio"
       },
       "push": {
         "confirm_disable_message_mobile": "Questo dispositivo non riceverà più gli avvisi di nuova posta per questo account.",
@@ -1406,6 +1451,14 @@
         "block_screenshots": "Blocca gli screenshot",
         "block_screenshots_description": "Impedisce screenshot e registrazioni dello schermo dell'app e ne nasconde il contenuto nella vista delle app recenti.",
         "title": "Privacy dello schermo"
+      },
+      "app_lock": {
+        "grace_label": "Blocca dopo",
+        "unlock": "Sblocca",
+        "grace_15m": "15 minuti",
+        "grace_1m": "1 minuto",
+        "grace_30s": "30 secondi",
+        "grace_5m": "5 minuti"
       }
     },
     "sidebar_apps": {
@@ -1564,7 +1617,8 @@
         "description_mobile": "Disattiva i pannelli a scorrimento e le transizioni. L'app lo fa anche quando nelle impostazioni del dispositivo è attiva la riduzione del movimento."
       },
       "text_size": {
-        "description_mobile": "Ridimensiona il testo dell'app in aggiunta alla dimensione del testo del dispositivo. 100% corrisponde alla dimensione del dispositivo."
+        "description_mobile": "Ridimensiona il testo dell'app in aggiunta alla dimensione del testo del dispositivo. 100% corrisponde alla dimensione del dispositivo.",
+        "follow_account": "Predefinito ({size})"
       },
       "toast_duration": {
         "automatic": "Automatica (più lunga con uno screen reader)"
@@ -1796,7 +1850,10 @@
   "notifications": {
     "none_in_spam": "Nessuna modifica: nessuno di questi messaggi è in Spam.",
     "vacation_filters_off": "Impostazioni di assenza salvate, ma i tuoi filtri sono disattivati. Salva di nuovo per riattivarli.",
-    "view_moved": "Nessuna modifica: nel frattempo è stata aperta un'altra cartella."
+    "view_moved": "Nessuna modifica: nel frattempo è stata aperta un'altra cartella.",
+    "archive_own_copies": "{count, plural, one {Non archiviato: questo messaggio l'hai inviato tu e resta in Inviati.} other {Non archiviati: questi messaggi li hai inviati tu e restano in Inviati.}}",
+    "row_only_drafts": "{count, plural, one {Nessuna modifica: è una bozza. Apri Bozze per modificarla.} other {Nessuna modifica: sono bozze. Apri Bozze per modificarle.}}",
+    "spam_own_copies": "{count, plural, one {Non segnalato come spam: questo messaggio l'hai inviato tu.} other {Non segnalati come spam: questi messaggi li hai inviati tu.}}"
   },
   "offlineWipe": {
     "hidden_until_sign_in": "Il server non accetta più l'accesso salvato per {account}. La sua posta resta nascosta su questo dispositivo finché non accedi di nuovo."
@@ -2026,6 +2083,26 @@
     "unreachable": "Impossibile raggiungere {host}. I nuovi messaggi potrebbero non arrivare.",
     "server_error": "{host} ha dei problemi. I nuovi messaggi potrebbero non arrivare.",
     "rate_limited": "{host} sta limitando le richieste. I nuovi messaggi potrebbero arrivare in ritardo.",
-    "sign_in_failing": "Impossibile rinnovare l'accesso a {host}. I nuovi messaggi non arriveranno finché non verrà rinnovato."
+    "sign_in_failing": "Impossibile rinnovare l'accesso a {host}. I nuovi messaggi non arriveranno finché non verrà rinnovato.",
+    "reconnecting": "Riconnessione…"
+  },
+  "classification": {
+    "encryption_required": "Questa etichetta richiede la cifratura. Attiva la cifratura S/MIME o OpenPGP durante la composizione."
+  },
+  "mail_p2_folders": {
+    "empty_folder_confirm_delete": "Eliminare per sempre {count, plural, one {il messaggio} other {tutti i # messaggi}} di {folder}? Non si può annullare.",
+    "empty_folder_confirm_trash": "Spostare {count, plural, one {il messaggio} other {tutti i # messaggi}} di {folder} nel cestino?",
+    "empty_folder_delete": "Elimina per sempre",
+    "empty_folder_move": "Sposta nel cestino",
+    "empty_folder_title": "Svuotare {folder}?"
+  },
+  "remove_questions": {
+    "delete_conversation_forever_message": "{count, plural, one {Non potrai recuperarne il messaggio.} other {Non potrai recuperarne i # messaggi.}}",
+    "delete_conversation_forever_title": "Eliminare definitivamente questa conversazione?",
+    "delete_conversation_message": "I suoi messaggi verranno spostati nel cestino.",
+    "delete_conversation_title": "Eliminare questa conversazione?"
+  },
+  "account": {
+    "not_connected": "Questo account non è connesso"
   }
 }

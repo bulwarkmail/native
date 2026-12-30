@@ -39,7 +39,11 @@
     "form": {
       "description_placeholder": "Piezīmes, darba kārtība…",
       "location_placeholder": "Vieta vai adrese",
-      "time": "Laiks"
+      "time": "Laiks",
+      "status": "Statuss",
+      "status_cancelled": "Atcelts",
+      "status_confirmed": "Apstiprināts",
+      "status_tentative": "Pagaidām"
     },
     "import": {
       "file_too_large_max": "Fails ir pārāk liels (maks. {size} MB).",
@@ -78,7 +82,9 @@
       "cancel_outdated": "Jūsu kalendārā ir jaunāka šī notikuma versija nekā šis atcelšanas paziņojums.",
       "remove_error": "Neizdevās noņemt notikumu",
       "remove_from_calendar": "Noņemt no kalendāra",
-      "removed_from_calendar": "Noņemts no jūsu kalendāra."
+      "removed_from_calendar": "Noņemts no jūsu kalendāra.",
+      "cancel_not_organizer": "Šo atcelšanu nosūtīja {sender}, bet pasākuma organizators jūsu kalendārā ir {organizer}. Atcelt to var tikai organizators.",
+      "cancel_unverified": "Neizdevās pārbaudīt, vai šī atcelšana nāk no organizatora."
     },
     "management": {
       "clear_confirm": "Noņemt visus",
@@ -124,7 +130,9 @@
       "time_zone": "Laika josla",
       "time_zone_auto": "Ierīces laika josla",
       "time_zone_auto_zone": "Ierīces laika josla ({zone})",
-      "time_zone_desc": "Josla, ko izmanto jauniem notikumiem un kalendāra attēlošanai. \"Ierīces laika josla\" seko šai ierīcei."
+      "time_zone_desc": "Josla, ko izmanto jauniem notikumiem un kalendāra attēlošanai. \"Ierīces laika josla\" seko šai ierīcei.",
+      "maps_provider": "Karšu pakalpojums adresēm",
+      "maps_provider_system": "Sistēmas noklusējums"
     },
     "share": {
       "add_people": "Pievienot personas",
@@ -281,7 +289,8 @@
       "not_found": "Grupa nav atrasta",
       "remove_member": "Noņemt dalībnieku",
       "remove_member_confirm": "Noņemt \"{name}\" no šīs grupas?",
-      "remove_member_failed": "Neizdevās noņemt dalībnieku"
+      "remove_member_failed": "Neizdevās noņemt dalībnieku",
+      "title": "Grupas"
     },
     "import": {
       "change_target": "Mainīt",
@@ -448,7 +457,9 @@
     "draft_kept_title": "Saglabāts šajā ierīcē",
     "draft_kept_body": "Tas nonāks melnrakstos, kad atkal būsiet pierakstījies un tiešsaistē.",
     "rescued_draft_title": "Saglabāts melnrakstos",
-    "rescued_draft_body": "Ziņojumu, ko rakstījāt, iepriekš neizdevās saglabāt. Tagad tas ir melnrakstos."
+    "rescued_draft_body": "Ziņojumu, ko rakstījāt, iepriekš neizdevās saglabāt. Tagad tas ir melnrakstos.",
+    "different_account_body": "Šis ziņojums tika saņemts kontā {origin}. Atbilde tiks nosūtīta no {sender}.",
+    "different_account_title": "Atbildēt no cita konta?"
   },
   "email_list": {
     "cross_account_move_offline": "Pārvietošanai starp kontiem nepieciešams savienojums",
@@ -590,7 +601,12 @@
       "share": "Kopīgot saiti",
       "copy_text": "Kopēt tekstu"
     },
-    "print_failed": "Šo ziņojumu neizdevās izdrukāt."
+    "print_failed": "Šo ziņojumu neizdevās izdrukāt.",
+    "delete_conversation": "Dzēst saraksti",
+    "move_conversation": "Pārvietot saraksti uz…",
+    "verification_code": {
+      "copy_short": "Kopēt kodu"
+    }
   },
   "files": {
     "delete_cascade_hint": "Mapes tiek dzēstas kopā ar visu to saturu. To nevar atsaukt.",
@@ -655,7 +671,8 @@
     "share_remove_confirm": "Noņemt piekļuvi?",
     "share_remove_for": "Noņemt piekļuvi: {name}",
     "trash_unavailable_message": "{count, plural, =1 {Šo vienumu} zero {Šos # vienumus} one {Šo # vienumu} other {Šos # vienumus}} nevar pārvietot uz atkritni. Vai tā vietā dzēst neatgriezeniski? To nevar atsaukt.",
-    "upload": "Augšupielādēt"
+    "upload": "Augšupielādēt",
+    "saved": "Saglabāts: {name}"
   },
   "identities": {
     "badge": {
@@ -895,7 +912,13 @@
       "accessibility_link": {
         "description_mobile": "Teksta lielums, samazināta kustība un pieejamības sagataves ir lapā Pieejamība."
       },
-      "description_mobile": "Pielāgojiet lietotnes izskatu"
+      "description_mobile": "Pielāgojiet lietotnes izskatu",
+      "list_density": {
+        "regular_no_avatars": "Parasts bez avatāriem"
+      },
+      "widget_opacity": {
+        "default": "Noklusējuma"
+      }
     },
     "badges": {
       "experimental": "Eksperimentāls",
@@ -1086,6 +1109,17 @@
       },
       "recipient_mentions": {
         "description_mobile": "Rakstot @ vēstulē, tiek piedāvāti tās saņēmēji un ievietots izvēlētā saņēmēja vārds."
+      },
+      "mark_read_on_reply": {
+        "description": "Ziņojums, uz kuru atbildat vai kuru pārsūtāt, tiek atzīmēts kā izlasīts arī tad, ja ziņojumi atverot nekad netiek atzīmēti kā izlasīti.",
+        "label": "Atzīmēt kā izlasītu, kad atbildu vai pārsūtu"
+      },
+      "request_dsn": {
+        "description": "Ieslēdz piegādes paziņojumu katrai jūsu rakstītajai vēstulei, ja jūsu pasta serveris to piedāvā.",
+        "label": "Pēc noklusējuma pieprasīt piegādes paziņojumus"
+      },
+      "message_zoom": {
+        "default": "100 % (Noklusējuma)"
       }
     },
     "experimental": {
@@ -1100,7 +1134,8 @@
         "confirm_save": "Apstiprināt saglabāšanu",
         "save_warning": "Saglabāšana pārrakstīs vizuālos noteikumus. To nevar atcelt. Nospiediet \"Saglabāt\" vēlreiz."
       },
-      "validation_header_name": "Ievadiet galvenes nosaukumu, kurā ir tikai burti A–Z, cipari, defises un pasvītras, piemēram, X-Spam-Flag."
+      "validation_header_name": "Ievadiet galvenes nosaukumu, kurā ir tikai burti A–Z, cipari, defises un pasvītras, piemēram, X-Spam-Flag.",
+      "server_rules": "Servera noteikumi"
     },
     "folders": {
       "account": "Konts",
@@ -1189,7 +1224,13 @@
         "reveal": "Atklāt (vilkt, tad pieskarties)"
       },
       "unified_cross_account": "Apvienotie skati visiem kontiem",
-      "unified_cross_account_description": "Apvienot visus pierakstītos kontus sadaļā \"Apvienotā iesūtne\". Ja izslēgts, apvienotie skati aptver tikai aktīvo kontu un tā kopīgotās mapes."
+      "unified_cross_account_description": "Apvienot visus pierakstītos kontus sadaļā \"Apvienotā iesūtne\". Ja izslēgts, apvienotie skati aptver tikai aktīvo kontu un tā kopīgotās mapes.",
+      "open_at_start": {
+        "label": "Atvērt palaišanas laikā"
+      },
+      "visible_tabs": {
+        "title": "Navigācija"
+      }
     },
     "message_list_order": {
       "description": "Kuras vēstules sarakstā ir pirmās. Katras grupas ietvaros pirmās ir jaunākās; virsraksta slēdzis joprojām maina secību vecākās/jaunākās.",
@@ -1210,7 +1251,11 @@
         "app_icon_badge_desc": "Rādīt iesūtnes nelasīto vēstuļu skaitu kā emblēmu uz lietotnes ikonas.",
         "sound_channel_hint": "Pasta paziņojumu skaņu un vibrāciju nosaka Android paziņojumu kanāls: turiet nospiestu paziņojumu vai atveriet sistēmas lietotnes iestatījumus.",
         "mute_account": "Izslēgt šī konta paziņojumus",
-        "mute_account_desc": "Nav brīdinājumu par jaunu pastu šajā kontā. Lai atsevišķi izslēgtu vai ieslēgtu kādas mapes paziņojumus, turiet to nospiestu sānu joslā."
+        "mute_account_desc": "Nav brīdinājumu par jaunu pastu šajā kontā. Lai atsevišķi izslēgtu vai ieslēgtu kādas mapes paziņojumus, turiet to nospiestu sānu joslā.",
+        "do_not_disturb": "Apturēt paziņojumus",
+        "quiet_hours": "Klusuma stundas",
+        "quiet_hours_end": "Beigas",
+        "quiet_hours_start": "Sākums"
       },
       "push": {
         "confirm_disable_message_mobile": "Šī ierīce vairs nesaņems paziņojumus par jaunu pastu šim kontam.",
@@ -1403,6 +1448,14 @@
         "block_screenshots": "Bloķēt ekrānuzņēmumus",
         "block_screenshots_description": "Neļauj veidot lietotnes ekrānuzņēmumus un ekrāna ierakstus un paslēpj tās saturu neseno lietotņu skatā.",
         "title": "Ekrāna privātums"
+      },
+      "app_lock": {
+        "grace_label": "Bloķēt pēc",
+        "unlock": "Atbloķēt",
+        "grace_15m": "15 minūtes",
+        "grace_1m": "1 minūte",
+        "grace_30s": "30 sekundes",
+        "grace_5m": "5 minūtes"
       }
     },
     "sidebar_apps": {
@@ -1561,7 +1614,8 @@
         "description_mobile": "Izslēdz slīdošos paneļus un pārejas. Lietotne to dara arī tad, ja ierīces iestatījumos ir ieslēgta samazināta kustība."
       },
       "text_size": {
-        "description_mobile": "Mērogo lietotnes tekstu papildus ierīces teksta lielumam. 100% ir ierīces teksta lielums."
+        "description_mobile": "Mērogo lietotnes tekstu papildus ierīces teksta lielumam. 100% ir ierīces teksta lielums.",
+        "follow_account": "Noklusējuma ({size})"
       },
       "toast_duration": {
         "automatic": "Automātiski (ilgāk ar ekrāna lasītāju)"
@@ -1793,7 +1847,10 @@
   "notifications": {
     "none_in_spam": "Nav mainīts: neviens no šiem ziņojumiem nav mapē Mēstules.",
     "vacation_filters_off": "Prombūtnes iestatījumi saglabāti, taču jūsu filtri ir izslēgti. Saglabājiet vēlreiz, lai tos atkal ieslēgtu.",
-    "view_moved": "Nav mainīts: pa to laiku tika atvērta cita mape."
+    "view_moved": "Nav mainīts: pa to laiku tika atvērta cita mape.",
+    "archive_own_copies": "{count, plural, zero {Nav arhivēts: šīs vēstules sūtījāt jūs, tās paliek Nosūtītajās.} =1 {Nav arhivēts: šo vēstuli sūtījāt jūs, tā paliek Nosūtītajās.} other {Nav arhivēts: šīs vēstules sūtījāt jūs, tās paliek Nosūtītajās.}}",
+    "row_only_drafts": "{count, plural, zero {Nav mainīts: tie ir melnraksti. Atveriet Melnrakstus, lai tos mainītu.} =1 {Nav mainīts: tas ir melnraksts. Atveriet Melnrakstus, lai to mainītu.} other {Nav mainīts: tie ir melnraksti. Atveriet Melnrakstus, lai tos mainītu.}}",
+    "spam_own_copies": "{count, plural, zero {Nav ziņots kā par surogātpastu: šīs vēstules sūtījāt jūs.} =1 {Nav ziņots kā par surogātpastu: šo vēstuli sūtījāt jūs.} other {Nav ziņots kā par surogātpastu: šīs vēstules sūtījāt jūs.}}"
   },
   "offlineWipe": {
     "hidden_until_sign_in": "Serveris vairs nepieņem saglabāto pierakstīšanos kontam {account}. Tā pasts šajā ierīcē paliek paslēpts, līdz pierakstīsieties vēlreiz."
@@ -2023,6 +2080,26 @@
     "unreachable": "Nevar sasniegt {host}. Jaunie e-pasti var nepienākt.",
     "server_error": "{host} ir problēmas. Jaunie e-pasti var nepienākt.",
     "rate_limited": "{host} ierobežo pieprasījumus. Jaunie e-pasti var kavēties.",
-    "sign_in_failing": "Pierakstīšanos {host} nevar atjaunot. Jaunie e-pasti nepienāks, kamēr tā netiks atjaunota."
+    "sign_in_failing": "Pierakstīšanos {host} nevar atjaunot. Jaunie e-pasti nepienāks, kamēr tā netiks atjaunota.",
+    "reconnecting": "Atjauno savienojumu…"
+  },
+  "classification": {
+    "encryption_required": "Šai etiķetei nepieciešama šifrēšana. Rakstot vēstuli, ieslēdziet S/MIME vai OpenPGP šifrēšanu."
+  },
+  "mail_p2_folders": {
+    "empty_folder_confirm_delete": "Neatgriezeniski dzēst {count, plural, =1 {vēstuli} zero {visas # vēstules} one {visas # vēstuli} other {visas # vēstules}} mapē {folder}? To nevar atsaukt.",
+    "empty_folder_confirm_trash": "Pārvietot {count, plural, =1 {vēstuli} zero {visas # vēstules} one {visas # vēstuli} other {visas # vēstules}} no mapes {folder} uz miskasti?",
+    "empty_folder_delete": "Dzēst neatgriezeniski",
+    "empty_folder_move": "Pārvietot uz miskasti",
+    "empty_folder_title": "Iztukšot mapi {folder}?"
+  },
+  "remove_questions": {
+    "delete_conversation_forever_message": "{count, plural, zero {Tās # vēstules vairs nevarēs atgūt.} one {Tās # vēstuli vairs nevarēs atgūt.} other {Tās # vēstules vairs nevarēs atgūt.}}",
+    "delete_conversation_forever_title": "Neatgriezeniski dzēst šo saraksti?",
+    "delete_conversation_message": "Tās vēstules tiks pārvietotas uz atkritni.",
+    "delete_conversation_title": "Dzēst šo saraksti?"
+  },
+  "account": {
+    "not_connected": "Šis konts nav savienots"
   }
 }

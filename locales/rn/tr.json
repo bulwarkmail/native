@@ -39,7 +39,11 @@
     "form": {
       "description_placeholder": "Notlar, gündem…",
       "location_placeholder": "Yer veya adres",
-      "time": "Saat"
+      "time": "Saat",
+      "status": "Durum",
+      "status_cancelled": "İptal edildi",
+      "status_confirmed": "Onaylandı",
+      "status_tentative": "Geçici"
     },
     "import": {
       "file_too_large_max": "Bu dosya çok büyük (en fazla {size} MB).",
@@ -78,7 +82,9 @@
       "cancel_outdated": "Takviminizde bu etkinliğin bu iptalden daha yeni bir sürümü var.",
       "remove_error": "Etkinlik kaldırılamadı",
       "remove_from_calendar": "Takvimden kaldır",
-      "removed_from_calendar": "Takviminizden kaldırıldı."
+      "removed_from_calendar": "Takviminizden kaldırıldı.",
+      "cancel_not_organizer": "Bu iptal {sender} tarafından gönderildi; ancak takviminizdeki bu etkinliğin organizatörü {organizer}. Etkinliği yalnızca organizatör iptal edebilir.",
+      "cancel_unverified": "Bu iptalin organizatörden geldiği doğrulanamadı."
     },
     "management": {
       "clear_confirm": "Tümünü kaldır",
@@ -124,7 +130,9 @@
       "time_zone": "Saat dilimi",
       "time_zone_auto": "Cihaz saat dilimi",
       "time_zone_auto_zone": "Cihaz saat dilimi ({zone})",
-      "time_zone_desc": "Yeni etkinlikler ve takvimin yorumlanması için kullanılan saat dilimi. \"Cihaz saat dilimi\" bu cihazı izler."
+      "time_zone_desc": "Yeni etkinlikler ve takvimin yorumlanması için kullanılan saat dilimi. \"Cihaz saat dilimi\" bu cihazı izler.",
+      "maps_provider": "Adresler için harita hizmeti",
+      "maps_provider_system": "Sistem varsayılanı"
     },
     "share": {
       "add_people": "Kişi ekle",
@@ -281,7 +289,8 @@
       "not_found": "Grup bulunamadı",
       "remove_member": "Üyeyi kaldır",
       "remove_member_confirm": "\"{name}\" bu gruptan kaldırılsın mı?",
-      "remove_member_failed": "Üye kaldırılamadı"
+      "remove_member_failed": "Üye kaldırılamadı",
+      "title": "Gruplar"
     },
     "import": {
       "change_target": "Değiştir",
@@ -450,7 +459,9 @@
     "draft_kept_title": "Bu cihaza kaydedildi",
     "draft_kept_body": "Yeniden oturum açıp çevrimiçi olduğunuzda Taslaklar'a gider.",
     "rescued_draft_title": "Taslaklar'a kaydedildi",
-    "rescued_draft_body": "Yazdığınız bir ileti daha önce kaydedilemedi. Artık Taslaklar'da."
+    "rescued_draft_body": "Yazdığınız bir ileti daha önce kaydedilemedi. Artık Taslaklar'da.",
+    "different_account_body": "Bu ileti {origin} hesabına geldi. Yanıt {sender} hesabından gönderilecek.",
+    "different_account_title": "Başka bir hesaptan yanıtlansın mı?"
   },
   "email_list": {
     "cross_account_move_offline": "Hesaplar arasında taşımak için bağlantı gerekiyor",
@@ -592,7 +603,12 @@
       "share": "Bağlantıyı paylaş",
       "copy_text": "Metni kopyala"
     },
-    "print_failed": "Bu ileti yazdırılamadı."
+    "print_failed": "Bu ileti yazdırılamadı.",
+    "delete_conversation": "Sohbeti sil",
+    "move_conversation": "Sohbeti şuraya taşı…",
+    "verification_code": {
+      "copy_short": "Kodu kopyala"
+    }
   },
   "files": {
     "delete_cascade_hint": "Klasörler, içindeki her şeyle birlikte silinir. Bu işlem geri alınamaz.",
@@ -657,7 +673,8 @@
     "share_remove_confirm": "Erişim kaldırılsın mı?",
     "share_remove_for": "{name} için erişimi kaldır",
     "trash_unavailable_message": "{count, plural, one {Bu öğe} other {Bu # öğe}} çöp kutusuna taşınamıyor. Bunun yerine kalıcı olarak silinsin mi? Bu işlem geri alınamaz.",
-    "upload": "Yükle"
+    "upload": "Yükle",
+    "saved": "{name} kaydedildi"
   },
   "identities": {
     "badge": {
@@ -897,7 +914,13 @@
       "accessibility_link": {
         "description_mobile": "Metin boyutu, hareketi azaltma ve erişilebilirlik hazır ayarları Erişilebilirlik sayfasındadır."
       },
-      "description_mobile": "Uygulamanın görünümünü özelleştirin"
+      "description_mobile": "Uygulamanın görünümünü özelleştirin",
+      "list_density": {
+        "regular_no_avatars": "Normal, avatarsız"
+      },
+      "widget_opacity": {
+        "default": "Varsayılan"
+      }
     },
     "badges": {
       "experimental": "Deneysel",
@@ -1088,6 +1111,17 @@
       },
       "recipient_mentions": {
         "description_mobile": "İletide @ yazdığınızda alıcıları önerilir ve seçilen kişinin adı eklenir."
+      },
+      "mark_read_on_reply": {
+        "description": "Yanıtladığınız veya ilettiğiniz bir ileti, iletiler açıldığında hiç okundu olarak işaretlenmese bile okundu olarak işaretlenir.",
+        "label": "Yanıtladığımda veya ilettiğimde okundu olarak işaretle"
+      },
+      "request_dsn": {
+        "description": "Posta sunucunuz destekliyorsa yazdığınız her iletide teslim bildirimini açar.",
+        "label": "Varsayılan olarak teslim bildirimi iste"
+      },
+      "message_zoom": {
+        "default": "%100 (Varsayılan)"
       }
     },
     "experimental": {
@@ -1102,7 +1136,8 @@
         "confirm_save": "Kaydetmeyi Onayla",
         "save_warning": "Kaydetme işlemi tüm görsel kuralların üzerine yazacak. Bu geri alınamaz. Onaylamak için Kaydet'e tekrar tıklayın."
       },
-      "validation_header_name": "Yalnızca A-Z harfleri, rakamlar, kısa çizgiler ve alt çizgiler içeren bir başlık adı girin; örneğin X-Spam-Flag."
+      "validation_header_name": "Yalnızca A-Z harfleri, rakamlar, kısa çizgiler ve alt çizgiler içeren bir başlık adı girin; örneğin X-Spam-Flag.",
+      "server_rules": "Sunucu kuralları"
     },
     "folders": {
       "account": "Hesap",
@@ -1191,7 +1226,13 @@
         "reveal": "Göster (kaydır, sonra dokun)"
       },
       "unified_cross_account": "Hesaplar arası birleşik görünümler",
-      "unified_cross_account_description": "Oturum açılmış tüm hesapları \"Birleşik Gelen Kutusu\" içinde birleştir. Kapalıyken birleşik görünümler etkin hesap ve onun paylaşılan klasörleriyle sınırlı kalır."
+      "unified_cross_account_description": "Oturum açılmış tüm hesapları \"Birleşik Gelen Kutusu\" içinde birleştir. Kapalıyken birleşik görünümler etkin hesap ve onun paylaşılan klasörleriyle sınırlı kalır.",
+      "open_at_start": {
+        "label": "Başlangıçta aç"
+      },
+      "visible_tabs": {
+        "title": "Gezinme"
+      }
     },
     "message_list_order": {
       "description": "Listede hangi iletilerin önce geleceği. Her grup içinde en yeni önce gelir; başlıktaki geçiş düğmesi eskiden yeniye/yeniden eskiye sırayı yine de çevirir.",
@@ -1212,7 +1253,11 @@
         "app_icon_badge_desc": "Gelen Kutusu'ndaki okunmamış ileti sayısını uygulama simgesinde rozet olarak göster.",
         "sound_channel_hint": "Posta uyarılarının sesi ve titreşimi Android bildirim kanalından yönetilir: bir bildirime uzun basın veya sistemin uygulama ayarlarını açın.",
         "mute_account": "Bu hesabı sessize al",
-        "mute_account_desc": "Bu hesaptaki yeni postalar için uyarı gelmez. Bir klasörü tek başına sessize almak veya sesini açmak için kenar çubuğunda klasöre uzun basın."
+        "mute_account_desc": "Bu hesaptaki yeni postalar için uyarı gelmez. Bir klasörü tek başına sessize almak veya sesini açmak için kenar çubuğunda klasöre uzun basın.",
+        "do_not_disturb": "Bildirimleri duraklat",
+        "quiet_hours": "Sessiz saatler",
+        "quiet_hours_end": "Bitiş",
+        "quiet_hours_start": "Başlangıç"
       },
       "push": {
         "confirm_disable_message_mobile": "Bu cihaz, bu hesap için yeni posta uyarılarını almayı bırakacak.",
@@ -1405,6 +1450,14 @@
         "block_screenshots": "Ekran görüntülerini engelle",
         "block_screenshots_description": "Uygulamanın ekran görüntülerini ve ekran kayıtlarını engeller, son uygulamalar görünümünde içeriğini gizler.",
         "title": "Ekran gizliliği"
+      },
+      "app_lock": {
+        "grace_label": "Şu süre sonra kilitle",
+        "unlock": "Kilidi aç",
+        "grace_15m": "15 dakika",
+        "grace_1m": "1 dakika",
+        "grace_30s": "30 saniye",
+        "grace_5m": "5 dakika"
       }
     },
     "sidebar_apps": {
@@ -1563,7 +1616,8 @@
         "description_mobile": "Kayan panelleri ve geçişleri kapatır. Cihazınızın ayarlarında hareketi azaltma açıksa uygulama bunu kendiliğinden yapar."
       },
       "text_size": {
-        "description_mobile": "Uygulamanın metnini cihazınızın metin boyutunun üzerine ölçekler. %100, cihazınızın boyutudur."
+        "description_mobile": "Uygulamanın metnini cihazınızın metin boyutunun üzerine ölçekler. %100, cihazınızın boyutudur.",
+        "follow_account": "Varsayılan ({size})"
       },
       "toast_duration": {
         "automatic": "Otomatik (ekran okuyucuyla daha uzun)"
@@ -1795,7 +1849,10 @@
   "notifications": {
     "none_in_spam": "Değiştirilmedi: Bu iletilerin hiçbiri Spam klasöründe değil.",
     "vacation_filters_off": "Ofis dışında ayarları kaydedildi, ancak filtreleriniz kapalı. Yeniden açmak için tekrar kaydedin.",
-    "view_moved": "Değiştirilmedi: Bu arada başka bir klasör açıldı."
+    "view_moved": "Değiştirilmedi: Bu arada başka bir klasör açıldı.",
+    "archive_own_copies": "{count, plural, other {Arşivlenmedi: bu iletileri siz gönderdiniz, Gönderilenler'de kalıyorlar.}}",
+    "row_only_drafts": "{count, plural, other {Değiştirilmedi: bunlar taslak. Değiştirmek için Taslaklar'ı açın.}}",
+    "spam_own_copies": "{count, plural, other {İstenmeyen olarak bildirilmedi: bu iletileri siz gönderdiniz.}}"
   },
   "offlineWipe": {
     "hidden_until_sign_in": "Sunucu, {account} için kaydedilmiş girişi artık kabul etmiyor. Tekrar giriş yapana kadar bu hesabın postaları bu cihazda gizli kalır."
@@ -2025,6 +2082,26 @@
     "unreachable": "{host} sunucusuna ulaşılamıyor. Yeni postalar gelmeyebilir.",
     "server_error": "{host} sunucusunda sorun var. Yeni postalar gelmeyebilir.",
     "rate_limited": "{host} istekleri sınırlıyor. Yeni postalar gecikebilir.",
-    "sign_in_failing": "{host} oturumu yenilenemiyor. Yenilenene kadar yeni posta gelmeyecek."
+    "sign_in_failing": "{host} oturumu yenilenemiyor. Yenilenene kadar yeni posta gelmeyecek.",
+    "reconnecting": "Yeniden bağlanılıyor…"
+  },
+  "classification": {
+    "encryption_required": "Bu etiket şifreleme gerektirir. İleti yazarken S/MIME veya OpenPGP şifrelemesini etkinleştirin."
+  },
+  "mail_p2_folders": {
+    "empty_folder_confirm_delete": "{folder} klasöründeki {count, plural, one {ileti} other {# iletinin tümü}} kalıcı olarak silinsin mi? Bu geri alınamaz.",
+    "empty_folder_confirm_trash": "{folder} klasöründeki {count, plural, one {ileti} other {# iletinin tümü}} Çöp Kutusuna taşınsın mı?",
+    "empty_folder_delete": "Kalıcı olarak sil",
+    "empty_folder_move": "Çöp Kutusuna taşı",
+    "empty_folder_title": "{folder} boşaltılsın mı?"
+  },
+  "remove_questions": {
+    "delete_conversation_forever_message": "{count, plural, other {# iletisini geri alamazsınız.}}",
+    "delete_conversation_forever_title": "Bu sohbet kalıcı olarak silinsin mi?",
+    "delete_conversation_message": "İletileri çöp kutusuna taşınır.",
+    "delete_conversation_title": "Bu sohbet silinsin mi?"
+  },
+  "account": {
+    "not_connected": "Bu hesap bağlı değil"
   }
 }

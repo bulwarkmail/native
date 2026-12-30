@@ -39,7 +39,11 @@
     "form": {
       "description_placeholder": "Notatki, agenda…",
       "location_placeholder": "Miejsce lub adres",
-      "time": "Godzina"
+      "time": "Godzina",
+      "status": "Status",
+      "status_cancelled": "Odwołane",
+      "status_confirmed": "Potwierdzone",
+      "status_tentative": "Wstępnie"
     },
     "import": {
       "file_too_large_max": "Ten plik jest za duży (maks. {size} MB).",
@@ -78,7 +82,9 @@
       "cancel_outdated": "Twój kalendarz zawiera nowszą wersję tego wydarzenia niż to odwołanie.",
       "remove_error": "Nie udało się usunąć wydarzenia",
       "remove_from_calendar": "Usuń z kalendarza",
-      "removed_from_calendar": "Usunięto z Twojego kalendarza."
+      "removed_from_calendar": "Usunięto z Twojego kalendarza.",
+      "cancel_not_organizer": "To odwołanie zostało wysłane z {sender}, ale organizatorem tego wydarzenia w Twoim kalendarzu jest {organizer}. Tylko organizator może je odwołać.",
+      "cancel_unverified": "Nie udało się potwierdzić, że to odwołanie pochodzi od organizatora."
     },
     "management": {
       "clear_confirm": "Usuń wszystkie",
@@ -124,7 +130,9 @@
       "time_zone": "Strefa czasowa",
       "time_zone_auto": "Strefa czasowa urządzenia",
       "time_zone_auto_zone": "Strefa czasowa urządzenia ({zone})",
-      "time_zone_desc": "Strefa używana dla nowych wydarzeń i do odczytu kalendarza. „Strefa czasowa urządzenia” podąża za tym urządzeniem."
+      "time_zone_desc": "Strefa używana dla nowych wydarzeń i do odczytu kalendarza. „Strefa czasowa urządzenia” podąża za tym urządzeniem.",
+      "maps_provider": "Usługa map dla adresów",
+      "maps_provider_system": "Domyślny systemu"
     },
     "share": {
       "add_people": "Dodaj osoby",
@@ -281,7 +289,8 @@
       "not_found": "Nie znaleziono grupy",
       "remove_member": "Usuń członka",
       "remove_member_confirm": "Usunąć „{name}” z tej grupy?",
-      "remove_member_failed": "Nie udało się usunąć członka"
+      "remove_member_failed": "Nie udało się usunąć członka",
+      "title": "Grupy"
     },
     "import": {
       "change_target": "Zmień",
@@ -449,7 +458,9 @@
     "draft_kept_title": "Zapisano na tym urządzeniu",
     "draft_kept_body": "Trafi do Wersji roboczych, gdy znów się zalogujesz i będziesz online.",
     "rescued_draft_title": "Zapisano w Wersjach roboczych",
-    "rescued_draft_body": "Wiadomości, którą pisałeś, nie udało się wcześniej zapisać. Jest teraz w Wersjach roboczych."
+    "rescued_draft_body": "Wiadomości, którą pisałeś, nie udało się wcześniej zapisać. Jest teraz w Wersjach roboczych.",
+    "different_account_body": "Ta wiadomość przyszła na konto {origin}. Odpowiedź zostanie wysłana z konta {sender}.",
+    "different_account_title": "Odpowiedzieć z innego konta?"
   },
   "email_list": {
     "cross_account_move_offline": "Przenoszenie między kontami wymaga połączenia",
@@ -591,7 +602,12 @@
       "share": "Udostępnij link",
       "copy_text": "Kopiuj tekst"
     },
-    "print_failed": "Nie udało się wydrukować tej wiadomości."
+    "print_failed": "Nie udało się wydrukować tej wiadomości.",
+    "delete_conversation": "Usuń rozmowę",
+    "move_conversation": "Przenieś rozmowę do…",
+    "verification_code": {
+      "copy_short": "Kopiuj kod"
+    }
   },
   "files": {
     "delete_cascade_hint": "Foldery są usuwane wraz z całą zawartością. Tej operacji nie można cofnąć.",
@@ -656,7 +672,8 @@
     "share_remove_confirm": "Usunąć dostęp?",
     "share_remove_for": "Usuń dostęp dla {name}",
     "trash_unavailable_message": "{count, plural, one {Tego elementu} few {Tych # elementów} many {Tych # elementów} other {Tych # elementu}} nie można przenieść do kosza. Usunąć trwale? Tej operacji nie można cofnąć.",
-    "upload": "Prześlij"
+    "upload": "Prześlij",
+    "saved": "Zapisano: {name}"
   },
   "identities": {
     "badge": {
@@ -896,7 +913,13 @@
       "accessibility_link": {
         "description_mobile": "Rozmiar tekstu, ograniczony ruch i gotowe zestawy dostępności znajdziesz na stronie Dostępność."
       },
-      "description_mobile": "Dostosuj wygląd aplikacji"
+      "description_mobile": "Dostosuj wygląd aplikacji",
+      "list_density": {
+        "regular_no_avatars": "Zwykły bez awatarów"
+      },
+      "widget_opacity": {
+        "default": "Domyślny"
+      }
     },
     "badges": {
       "experimental": "Eksperymentalne",
@@ -1087,6 +1110,17 @@
       },
       "recipient_mentions": {
         "description_mobile": "Po wpisaniu @ w wiadomości podpowiadani są jej odbiorcy, a po wyborze wstawiane jest imię wybranej osoby."
+      },
+      "mark_read_on_reply": {
+        "description": "Wiadomość, na którą odpowiadasz lub którą przekazujesz, zostaje oznaczona jako przeczytana, także gdy wiadomości nigdy nie są oznaczane jako przeczytane po otwarciu.",
+        "label": "Oznacz jako przeczytane, gdy odpowiadam lub przekazuję"
+      },
+      "request_dsn": {
+        "description": "Włącza powiadomienie o doręczeniu dla każdej pisanej wiadomości, jeśli Twój serwer poczty to obsługuje.",
+        "label": "Domyślnie żądaj powiadomień o doręczeniu"
+      },
+      "message_zoom": {
+        "default": "100% (Domyślny)"
       }
     },
     "experimental": {
@@ -1101,7 +1135,8 @@
         "confirm_save": "Potwierdź zapis",
         "save_warning": "Zapisanie nadpisze wszystkie reguły wizualne. Nie można tego cofnąć. Kliknij Zapisz ponownie, aby potwierdzić."
       },
-      "validation_header_name": "Wpisz nazwę nagłówka, która zawiera tylko litery A–Z, cyfry, łączniki i podkreślenia, na przykład X-Spam-Flag."
+      "validation_header_name": "Wpisz nazwę nagłówka, która zawiera tylko litery A–Z, cyfry, łączniki i podkreślenia, na przykład X-Spam-Flag.",
+      "server_rules": "Reguły serwera"
     },
     "folders": {
       "account": "Konto",
@@ -1190,7 +1225,13 @@
         "reveal": "Odsłanianie (przesuń, potem stuknij)"
       },
       "unified_cross_account": "Wspólne widoki dla wszystkich kont",
-      "unified_cross_account_description": "Łącz wszystkie zalogowane konta w „Wspólne odebrane”. Po wyłączeniu wspólne widoki obejmują tylko aktywne konto i jego udostępnione foldery."
+      "unified_cross_account_description": "Łącz wszystkie zalogowane konta w „Wspólne odebrane”. Po wyłączeniu wspólne widoki obejmują tylko aktywne konto i jego udostępnione foldery.",
+      "open_at_start": {
+        "label": "Otwieraj przy uruchomieniu"
+      },
+      "visible_tabs": {
+        "title": "Nawigacja"
+      }
     },
     "message_list_order": {
       "description": "Które wiadomości pojawiają się na liście najpierw. W obrębie każdej grupy najnowsze są na początku; przełącznik w nagłówku nadal odwraca kolejność najstarsze/najnowsze.",
@@ -1211,7 +1252,11 @@
         "app_icon_badge_desc": "Pokazuj liczbę nieprzeczytanych w Odebranych jako plakietkę na ikonie aplikacji.",
         "sound_channel_hint": "Dźwięk i wibracje powiadomień o poczcie ustawia się w kanale powiadomień Androida: przytrzymaj powiadomienie lub otwórz systemowe ustawienia aplikacji.",
         "mute_account": "Wycisz to konto",
-        "mute_account_desc": "Brak powiadomień o nowej poczcie na tym koncie. Przytrzymaj folder na pasku bocznym, aby osobno go wyciszyć lub ponownie włączyć."
+        "mute_account_desc": "Brak powiadomień o nowej poczcie na tym koncie. Przytrzymaj folder na pasku bocznym, aby osobno go wyciszyć lub ponownie włączyć.",
+        "do_not_disturb": "Wstrzymaj powiadomienia",
+        "quiet_hours": "Godziny ciszy",
+        "quiet_hours_end": "Koniec",
+        "quiet_hours_start": "Początek"
       },
       "push": {
         "confirm_disable_message_mobile": "To urządzenie przestanie otrzymywać powiadomienia o nowej poczcie dla tego konta.",
@@ -1404,6 +1449,14 @@
         "block_screenshots": "Blokuj zrzuty ekranu",
         "block_screenshots_description": "Blokuje zrzuty i nagrania ekranu aplikacji oraz ukrywa jej zawartość w widoku ostatnich aplikacji.",
         "title": "Prywatność ekranu"
+      },
+      "app_lock": {
+        "grace_label": "Blokuj po",
+        "unlock": "Odblokuj",
+        "grace_15m": "15 minut",
+        "grace_1m": "1 minuta",
+        "grace_30s": "30 sekund",
+        "grace_5m": "5 minut"
       }
     },
     "sidebar_apps": {
@@ -1562,7 +1615,8 @@
         "description_mobile": "Wyłącza wysuwane panele i przejścia. Aplikacja robi to też, gdy w ustawieniach urządzenia włączone jest ograniczenie ruchu."
       },
       "text_size": {
-        "description_mobile": "Skaluje tekst aplikacji względem rozmiaru tekstu w urządzeniu. 100% to rozmiar ustawiony w urządzeniu."
+        "description_mobile": "Skaluje tekst aplikacji względem rozmiaru tekstu w urządzeniu. 100% to rozmiar ustawiony w urządzeniu.",
+        "follow_account": "Domyślny ({size})"
       },
       "toast_duration": {
         "automatic": "Automatycznie (dłużej z czytnikiem ekranu)"
@@ -1794,7 +1848,10 @@
   "notifications": {
     "none_in_spam": "Nie zmieniono: żadna z tych wiadomości nie znajduje się w folderze Spam.",
     "vacation_filters_off": "Ustawienia nieobecności zapisane, ale Twoje filtry są wyłączone. Zapisz ponownie, aby je włączyć.",
-    "view_moved": "Nie zmieniono: w międzyczasie otwarto inny folder."
+    "view_moved": "Nie zmieniono: w międzyczasie otwarto inny folder.",
+    "archive_own_copies": "{count, plural, one {Nie zarchiwizowano: to Ty wysłałeś tę wiadomość, zostaje w Wysłanych.} few {Nie zarchiwizowano: to Ty wysłałeś te wiadomości, zostają w Wysłanych.} many {Nie zarchiwizowano: to Ty wysłałeś te wiadomości, zostają w Wysłanych.} other {Nie zarchiwizowano: to Ty wysłałeś te wiadomości, zostają w Wysłanych.}}",
+    "row_only_drafts": "{count, plural, one {Bez zmian: to wersja robocza. Otwórz Wersje robocze, aby ją zmienić.} few {Bez zmian: to wersje robocze. Otwórz Wersje robocze, aby je zmienić.} many {Bez zmian: to wersje robocze. Otwórz Wersje robocze, aby je zmienić.} other {Bez zmian: to wersje robocze. Otwórz Wersje robocze, aby je zmienić.}}",
+    "spam_own_copies": "{count, plural, one {Nie zgłoszono jako spam: to Ty wysłałeś tę wiadomość.} few {Nie zgłoszono jako spam: to Ty wysłałeś te wiadomości.} many {Nie zgłoszono jako spam: to Ty wysłałeś te wiadomości.} other {Nie zgłoszono jako spam: to Ty wysłałeś te wiadomości.}}"
   },
   "offlineWipe": {
     "hidden_until_sign_in": "Serwer nie akceptuje już zapisanego logowania dla {account}. Poczta tego konta pozostaje ukryta na tym urządzeniu, dopóki nie zalogujesz się ponownie."
@@ -2024,6 +2081,26 @@
     "unreachable": "Nie można połączyć się z {host}. Nowe wiadomości mogą nie docierać.",
     "server_error": "{host} ma problemy. Nowe wiadomości mogą nie docierać.",
     "rate_limited": "{host} ogranicza liczbę żądań. Nowe wiadomości mogą przychodzić z opóźnieniem.",
-    "sign_in_failing": "Nie można odnowić logowania do {host}. Nowe wiadomości nie będą docierać, dopóki się to nie uda."
+    "sign_in_failing": "Nie można odnowić logowania do {host}. Nowe wiadomości nie będą docierać, dopóki się to nie uda.",
+    "reconnecting": "Ponowne łączenie…"
+  },
+  "classification": {
+    "encryption_required": "Ta etykieta wymaga szyfrowania. Włącz szyfrowanie S/MIME lub OpenPGP w edytorze wiadomości."
+  },
+  "mail_p2_folders": {
+    "empty_folder_confirm_delete": "Trwale usunąć {count, plural, one {wiadomość} few {wszystkie # wiadomości} many {wszystkie # wiadomości} other {wszystkie # wiadomości}} z folderu {folder}? Nie można tego cofnąć.",
+    "empty_folder_confirm_trash": "Przenieść {count, plural, one {wiadomość} few {wszystkie # wiadomości} many {wszystkie # wiadomości} other {wszystkie # wiadomości}} z folderu {folder} do kosza?",
+    "empty_folder_delete": "Usuń trwale",
+    "empty_folder_move": "Przenieś do kosza",
+    "empty_folder_title": "Opróżnić folder {folder}?"
+  },
+  "remove_questions": {
+    "delete_conversation_forever_message": "{count, plural, one {Nie da się odzyskać jej wiadomości.} few {Nie da się odzyskać jej # wiadomości.} many {Nie da się odzyskać jej # wiadomości.} other {Nie da się odzyskać jej # wiadomości.}}",
+    "delete_conversation_forever_title": "Usunąć tę rozmowę na zawsze?",
+    "delete_conversation_message": "Jej wiadomości zostaną przeniesione do kosza.",
+    "delete_conversation_title": "Usunąć tę rozmowę?"
+  },
+  "account": {
+    "not_connected": "To konto nie jest połączone"
   }
 }

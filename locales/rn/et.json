@@ -39,7 +39,11 @@
     "form": {
       "description_placeholder": "Märkmed, päevakord…",
       "location_placeholder": "Koht või aadress",
-      "time": "Aeg"
+      "time": "Aeg",
+      "status": "Olek",
+      "status_cancelled": "Tühistatud",
+      "status_confirmed": "Kinnitatud",
+      "status_tentative": "Esialgne"
     },
     "import": {
       "file_too_large_max": "See fail on liiga suur (kuni {size} MB).",
@@ -78,7 +82,9 @@
       "trust_authentication_missing": "Saatjat ei õnnestunud kinnitada.",
       "trust_sender_mismatch": "Saatja erineb sündmuse korraldajast.",
       "trust_sender_mismatch_unverified": "Saatja ei ühti korraldajaga ja kiri pole autenditud.",
-      "trust_verified": "Saatja kinnitatud"
+      "trust_verified": "Saatja kinnitatud",
+      "cancel_not_organizer": "See tühistamine saadeti aadressilt {sender}, kuid sinu kalendris oleva sündmuse korraldaja on {organizer}. Ainult korraldaja saab selle tühistada.",
+      "cancel_unverified": "Ei õnnestunud kinnitada, et see tühistamine tuleb korraldajalt."
     },
     "management": {
       "clear_confirm": "Eemalda kõik",
@@ -122,7 +128,9 @@
       "time_zone": "Ajavöönd",
       "time_zone_auto": "Seadme ajavöönd",
       "time_zone_auto_zone": "Seadme ajavöönd ({zone})",
-      "time_zone_desc": "Ajavöönd, mida kasutatakse uute sündmuste jaoks ja kalendri tõlgendamisel. „Seadme ajavöönd“ järgib seda seadet."
+      "time_zone_desc": "Ajavöönd, mida kasutatakse uute sündmuste jaoks ja kalendri tõlgendamisel. „Seadme ajavöönd“ järgib seda seadet.",
+      "maps_provider": "Kaarditeenus aadresside jaoks",
+      "maps_provider_system": "Süsteemi vaikimisi"
     },
     "share": {
       "add_people": "Lisa inimesi",
@@ -257,7 +265,8 @@
       "not_found": "Gruppi ei leitud",
       "remove_member": "Eemalda liige",
       "remove_member_confirm": "Kas eemaldada \"{name}\" sellest grupist?",
-      "remove_member_failed": "Liikme eemaldamine ebaõnnestus"
+      "remove_member_failed": "Liikme eemaldamine ebaõnnestus",
+      "title": "Grupid"
     },
     "import": {
       "change_target": "Muuda",
@@ -366,7 +375,12 @@
       "share": "Jaga linki",
       "copy_text": "Kopeeri tekst"
     },
-    "print_failed": "Seda kirja ei õnnestunud printida."
+    "print_failed": "Seda kirja ei õnnestunud printida.",
+    "delete_conversation": "Kustuta vestlus",
+    "move_conversation": "Teisalda vestlus…",
+    "verification_code": {
+      "copy_short": "Kopeeri kood"
+    }
   },
   "files": {
     "batch_delete_confirm_message": "Kas oled kindel, et soovid kustutada {count, plural, one {# üksuse} other {# üksust}}? Seda ei saa tagasi võtta.",
@@ -421,7 +435,8 @@
     "trash_unavailable_message": "{count, plural, one {Seda üksust} other {Neid # üksust}} ei saa prügikasti liigutada. Kas kustutada jäädavalt? Seda ei saa tagasi võtta.",
     "upload": "Laadi üles",
     "upload_unavailable": "Failivalijat pole selles versioonis. Üleslaadimise lubamiseks ehita rakendus uuesti.",
-    "uploading_progress": "Üleslaadimine {current}/{total} · {name}"
+    "uploading_progress": "Üleslaadimine {current}/{total} · {name}",
+    "saved": "Salvestatud: {name}"
   },
   "settings": {
     "composer": {
@@ -492,6 +507,17 @@
         "sync_remove_failed": "Aadressiraamatust eemaldamine ebaõnnestus",
         "synced_badge": "Sünkroonitud aadressiraamatu kaudu",
         "undo_other_account": "See saatja oli teise konto aadressiraamatus. Uuesti lisamiseks lülitu tagasi sellele kontole."
+      },
+      "mark_read_on_reply": {
+        "description": "Kiri, millele vastad või mille edastad, märgitakse loetuks ka siis, kui kirju avamisel kunagi loetuks ei märgita.",
+        "label": "Märgi loetuks, kui vastan või edastan"
+      },
+      "request_dsn": {
+        "description": "Lülitab kohaletoimetamise teate sisse iga kirja jaoks, mille kirjutad, kui su meiliserver seda pakub.",
+        "label": "Küsi vaikimisi kohaletoimetamise teadet"
+      },
+      "message_zoom": {
+        "default": "100 % (Vaikimisi)"
       }
     },
     "filters": {
@@ -501,7 +527,8 @@
         "save_warning": "Salvestamine kirjutab kõik visuaalsed reeglid üle. Seda ei saa tagasi võtta. Kinnitamiseks klõpsa uuesti nuppu Salvesta.",
         "line_count": "{count, plural, one {# rida} other {# rida}}"
       },
-      "validation_header_name": "Sisesta päise nimi, milles on ainult tähed A-Z, numbrid, sidekriipsud ja allkriipsud, näiteks X-Spam-Flag."
+      "validation_header_name": "Sisesta päise nimi, milles on ainult tähed A-Z, numbrid, sidekriipsud ja allkriipsud, näiteks X-Spam-Flag.",
+      "server_rules": "Serveri reeglid"
     },
     "identities": {
       "title": "Saatja identiteedid",
@@ -539,7 +566,11 @@
         "app_icon_badge_desc": "Näita saabunud kirjade lugemata arvu märgisena rakenduse ikoonil.",
         "mute_account": "Vaigista see konto",
         "mute_account_desc": "Selle konto uute kirjade kohta teavitusi ei tule. Üksiku kausta vaigistamiseks või vaigistuse lõpetamiseks vajuta külgribal kaustale pikalt.",
-        "sound_channel_hint": "Kirjateavituste heli ja vibreerimist juhib Androidi teavituskanal: vajuta teavitusele pikalt või ava süsteemi rakenduseseaded."
+        "sound_channel_hint": "Kirjateavituste heli ja vibreerimist juhib Androidi teavituskanal: vajuta teavitusele pikalt või ava süsteemi rakenduseseaded.",
+        "do_not_disturb": "Peata teavitused",
+        "quiet_hours": "Vaikne aeg",
+        "quiet_hours_end": "Lõpp",
+        "quiet_hours_start": "Algus"
       },
       "push": {
         "accounts_desc_mobile": "Iga sisselogitud konto taustateavitused selles seadmes. Lülitu kontole, et need selle jaoks sisse või välja lülitada.",
@@ -677,7 +708,8 @@
         "description_mobile": "Lülitab välja libisevad paneelid ja üleminekud. Rakendus teeb seda ka siis, kui seadme seadetes on vähendatud liikumine sisse lülitatud."
       },
       "text_size": {
-        "description_mobile": "Skaleerib rakenduse teksti lisaks seadme teksti suurusele. 100% on seadme enda suurus."
+        "description_mobile": "Skaleerib rakenduse teksti lisaks seadme teksti suurusele. 100% on seadme enda suurus.",
+        "follow_account": "Vaikimisi ({size})"
       },
       "toast_duration": {
         "automatic": "Automaatne (ekraanilugejaga pikem)"
@@ -728,6 +760,12 @@
       },
       "toolbar_labels": {
         "description_mobile": "Kuva tekstisildid tööriistariba ja navigeerimise ikoonide kõrval."
+      },
+      "list_density": {
+        "regular_no_avatars": "Tavaline ilma avatarideta"
+      },
+      "widget_opacity": {
+        "default": "Vaikimisi"
       }
     },
     "backup": {
@@ -934,7 +972,13 @@
         "reveal": "Paljastav (pühi, siis puuduta)"
       },
       "unified_cross_account": "Ühised vaated üle kontode",
-      "unified_cross_account_description": "Koonda kõik sisselogitud kontod vaatesse „Kõik saabunud“. Väljalülitatuna jäävad ühised vaated aktiivse konto ja selle jagatud kaustade piiresse."
+      "unified_cross_account_description": "Koonda kõik sisselogitud kontod vaatesse „Kõik saabunud“. Väljalülitatuna jäävad ühised vaated aktiivse konto ja selle jagatud kaustade piiresse.",
+      "open_at_start": {
+        "label": "Ava käivitamisel"
+      },
+      "visible_tabs": {
+        "title": "Navigeerimine"
+      }
     },
     "licences": {
       "app_desc": "Rakendus on vaba tarkvara litsentsi {licence} alusel. Võid seda kasutada, uurida, jagada ja muuta.",
@@ -1103,6 +1147,14 @@
         "open_app": "Lisa autentimisrakendusse",
         "password_required": "Sisesta oma praegune parool.",
         "section_title": "Kaheastmeline autentimine"
+      },
+      "app_lock": {
+        "grace_label": "Lukusta pärast",
+        "unlock": "Ava",
+        "grace_15m": "15 minutit",
+        "grace_1m": "1 minut",
+        "grace_30s": "30 sekundit",
+        "grace_5m": "5 minutit"
       }
     },
     "sidebar_apps": {
@@ -1329,7 +1381,9 @@
     "draft_kept_title": "Salvestatud selles seadmes",
     "draft_kept_body": "See läheb mustanditesse, kui oled jälle sisse logitud ja võrgus.",
     "rescued_draft_title": "Salvestatud mustanditesse",
-    "rescued_draft_body": "Kirjutatud sõnumit ei õnnestunud varem salvestada. See on nüüd mustandites."
+    "rescued_draft_body": "Kirjutatud sõnumit ei õnnestunud varem salvestada. See on nüüd mustandites.",
+    "different_account_body": "See kiri saabus kontole {origin}. Vastus saadetakse kontolt {sender}.",
+    "different_account_title": "Vastata teiselt kontolt?"
   },
   "email_list": {
     "cross_account_move_offline": "Kontode vahel teisaldamiseks on vaja ühendust",
@@ -1609,7 +1663,10 @@
   "notifications": {
     "none_in_spam": "Muutmata: ükski neist kirjadest ei ole kaustas Rämpspost.",
     "vacation_filters_off": "Puhkusevastaja seaded salvestati, kuid sinu filtrid on välja lülitatud. Nende uuesti sisselülitamiseks salvesta veel kord.",
-    "view_moved": "Muutmata: vahepeal avati teine kaust."
+    "view_moved": "Muutmata: vahepeal avati teine kaust.",
+    "archive_own_copies": "{count, plural, one {Ei arhiveeritud: selle sõnumi saatsid sina, see jääb Saadetud kausta.} other {Ei arhiveeritud: need sõnumid saatsid sina, need jäävad Saadetud kausta.}}",
+    "row_only_drafts": "{count, plural, one {Ei muudetud: see on mustand. Ava selle muutmiseks Mustandid.} other {Ei muudetud: need on mustandid. Ava nende muutmiseks Mustandid.}}",
+    "spam_own_copies": "{count, plural, one {Rämpspostiks ei märgitud: selle sõnumi saatsid sina.} other {Rämpspostiks ei märgitud: need sõnumid saatsid sina.}}"
   },
   "offline": {
     "banner": "Võrguühendus puudub",
@@ -1943,6 +2000,26 @@
     "unreachable": "{host} pole kättesaadav. Uued kirjad ei pruugi kohale jõuda.",
     "server_error": "Serveril {host} on probleeme. Uued kirjad ei pruugi kohale jõuda.",
     "rate_limited": "{host} piirab päringuid. Uued kirjad võivad hilineda.",
-    "sign_in_failing": "Sisselogimist serverisse {host} ei saa uuendada. Uued kirjad ei jõua kohale enne, kui see õnnestub."
+    "sign_in_failing": "Sisselogimist serverisse {host} ei saa uuendada. Uued kirjad ei jõua kohale enne, kui see õnnestub.",
+    "reconnecting": "Ühenduse taastamine…"
+  },
+  "classification": {
+    "encryption_required": "See silt nõuab krüptimist. Lülita kirja koostamisel sisse S/MIME või OpenPGP."
+  },
+  "mail_p2_folders": {
+    "empty_folder_confirm_delete": "Kas kustutada kaustast {folder} {count, plural, one {kiri} other {kõik # kirja}} jäädavalt? Seda ei saa tagasi võtta.",
+    "empty_folder_confirm_trash": "Kas teisaldada kaustast {folder} {count, plural, one {kiri} other {kõik # kirja}} prügikasti?",
+    "empty_folder_delete": "Kustuta jäädavalt",
+    "empty_folder_move": "Teisalda prügikasti",
+    "empty_folder_title": "Kas tühjendada {folder}?"
+  },
+  "remove_questions": {
+    "delete_conversation_forever_message": "{count, plural, one {Selle sõnumit ei saa tagasi.} other {Selle # sõnumit ei saa tagasi.}}",
+    "delete_conversation_forever_title": "Kas kustutada see vestlus jäädavalt?",
+    "delete_conversation_message": "Selle sõnumid viiakse prügikasti.",
+    "delete_conversation_title": "Kas kustutada see vestlus?"
+  },
+  "account": {
+    "not_connected": "See konto pole ühendatud"
   }
 }

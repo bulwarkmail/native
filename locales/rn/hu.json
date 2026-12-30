@@ -39,7 +39,11 @@
     "form": {
       "description_placeholder": "Jegyzetek, napirend…",
       "location_placeholder": "Hely vagy cím",
-      "time": "Idő"
+      "time": "Idő",
+      "status": "Állapot",
+      "status_cancelled": "Lemondva",
+      "status_confirmed": "Megerősítve",
+      "status_tentative": "Előzetes"
     },
     "import": {
       "file_too_large_max": "A fájl túl nagy (max. {size} MB).",
@@ -78,7 +82,9 @@
       "cancel_outdated": "A naptáradban ennek az eseménynek újabb verziója van, mint ez a lemondás.",
       "remove_error": "Nem sikerült eltávolítani az eseményt",
       "remove_from_calendar": "Eltávolítás a naptárból",
-      "removed_from_calendar": "Eltávolítva a naptáradból."
+      "removed_from_calendar": "Eltávolítva a naptáradból.",
+      "cancel_not_organizer": "Ezt a lemondást {sender} küldte, de a naptáradban lévő esemény szervezője {organizer}. Csak a szervező mondhatja le.",
+      "cancel_unverified": "Nem sikerült ellenőrizni, hogy ez a lemondás a szervezőtől származik."
     },
     "management": {
       "clear_confirm": "Összes eltávolítása",
@@ -124,7 +130,9 @@
       "time_zone": "Időzóna",
       "time_zone_auto": "Eszköz időzónája",
       "time_zone_auto_zone": "Eszköz időzónája ({zone})",
-      "time_zone_desc": "Az új eseményekhez és a naptár megjelenítéséhez használt zóna. Az „Eszköz időzónája” ezt az eszközt követi."
+      "time_zone_desc": "Az új eseményekhez és a naptár megjelenítéséhez használt zóna. Az „Eszköz időzónája” ezt az eszközt követi.",
+      "maps_provider": "Térképszolgáltatás a címekhez",
+      "maps_provider_system": "Rendszer alapértelmezése"
     },
     "share": {
       "add_people": "Személyek hozzáadása",
@@ -281,7 +289,8 @@
       "not_found": "A csoport nem található",
       "remove_member": "Tag eltávolítása",
       "remove_member_confirm": "Eltávolítod a csoportból: „{name}”?",
-      "remove_member_failed": "Nem sikerült eltávolítani a tagot"
+      "remove_member_failed": "Nem sikerült eltávolítani a tagot",
+      "title": "Csoportok"
     },
     "import": {
       "change_target": "Módosítás",
@@ -445,7 +454,9 @@
     "draft_kept_title": "Mentve ezen az eszközön",
     "draft_kept_body": "A Piszkozatok közé kerül, amint újra bejelentkezik és online lesz.",
     "rescued_draft_title": "Mentve a Piszkozatok közé",
-    "rescued_draft_body": "Egy üzenetet, amelyet írt, korábban nem sikerült menteni. Most a Piszkozatok között van."
+    "rescued_draft_body": "Egy üzenetet, amelyet írt, korábban nem sikerült menteni. Most a Piszkozatok között van.",
+    "different_account_body": "Ez az üzenet ebbe a fiókba érkezett: {origin}. A válasz ebből a fiókból megy el: {sender}.",
+    "different_account_title": "Válasz egy másik fiókból?"
   },
   "email_list": {
     "cross_account_move_offline": "A fiókok közötti áthelyezéshez kapcsolat szükséges",
@@ -587,7 +598,12 @@
       "share": "Hivatkozás megosztása",
       "copy_text": "Szöveg másolása"
     },
-    "print_failed": "Az üzenetet nem sikerült kinyomtatni."
+    "print_failed": "Az üzenetet nem sikerült kinyomtatni.",
+    "delete_conversation": "Beszélgetés törlése",
+    "move_conversation": "Beszélgetés áthelyezése ide…",
+    "verification_code": {
+      "copy_short": "Kód másolása"
+    }
   },
   "files": {
     "delete_cascade_hint": "A mappák a teljes tartalmukkal együtt törlődnek. Ez nem vonható vissza.",
@@ -652,7 +668,8 @@
     "share_remove_confirm": "Eltávolítod a hozzáférést?",
     "share_remove_for": "Hozzáférés eltávolítása: {name}",
     "trash_unavailable_message": "{count, plural, one {Ez az elem} other {Ez a # elem}} nem helyezhető a kukába. Inkább véglegesen törlöd? Ez nem vonható vissza.",
-    "upload": "Feltöltés"
+    "upload": "Feltöltés",
+    "saved": "Mentve: {name}"
   },
   "identities": {
     "badge": {
@@ -892,7 +909,13 @@
       "accessibility_link": {
         "description_mobile": "A szövegméret, a csökkentett mozgás és az előbeállítások a Kisegítő lehetőségek oldalon találhatók."
       },
-      "description_mobile": "Az alkalmazás megjelenésének testreszabása"
+      "description_mobile": "Az alkalmazás megjelenésének testreszabása",
+      "list_density": {
+        "regular_no_avatars": "Normál, avatarok nélkül"
+      },
+      "widget_opacity": {
+        "default": "Alapértelmezett"
+      }
     },
     "badges": {
       "experimental": "Kísérleti",
@@ -1083,6 +1106,17 @@
       },
       "recipient_mentions": {
         "description_mobile": "Ha @-ot írsz az üzenetbe, felajánlja a címzetteket, és beszúrja a kiválasztott címzett keresztnevét."
+      },
+      "mark_read_on_reply": {
+        "description": "A megválaszolt vagy továbbított üzenet olvasottként lesz megjelölve akkor is, ha az üzenetek megnyitáskor soha nem lesznek olvasottak.",
+        "label": "Olvasottnak jelölés válaszkor vagy továbbításkor"
+      },
+      "request_dsn": {
+        "description": "Bekapcsolja a kézbesítési értesítést minden megírt üzenetnél, ha a levelezőszervered támogatja.",
+        "label": "Kézbesítési értesítés kérése alapértelmezés szerint"
+      },
+      "message_zoom": {
+        "default": "100% (Alapértelmezett)"
       }
     },
     "experimental": {
@@ -1097,7 +1131,8 @@
         "confirm_save": "Mentés megerősítése",
         "save_warning": "A mentés felülír minden vizuális szabályt. Ez nem vonható vissza. Kattints újra a Mentés gombra a megerősítéshez."
       },
-      "validation_header_name": "Adj meg egy fejlécnevet, amely csak az A–Z betűket, számjegyeket, kötőjeleket és aláhúzásjeleket tartalmazza, például X-Spam-Flag."
+      "validation_header_name": "Adj meg egy fejlécnevet, amely csak az A–Z betűket, számjegyeket, kötőjeleket és aláhúzásjeleket tartalmazza, például X-Spam-Flag.",
+      "server_rules": "Szerver szabályai"
     },
     "folders": {
       "account": "Fiók",
@@ -1186,7 +1221,13 @@
         "reveal": "Felfedés (húzás, majd koppintás)"
       },
       "unified_cross_account": "Egységes nézetek az összes fiókra",
-      "unified_cross_account_description": "Az összes bejelentkezett fiók egyesítése az „Egységes beérkező” nézetben. Kikapcsolva az egységes nézetek az aktív fiókon és annak megosztott mappáin belül maradnak."
+      "unified_cross_account_description": "Az összes bejelentkezett fiók egyesítése az „Egységes beérkező” nézetben. Kikapcsolva az egységes nézetek az aktív fiókon és annak megosztott mappáin belül maradnak.",
+      "open_at_start": {
+        "label": "Megnyitás indításkor"
+      },
+      "visible_tabs": {
+        "title": "Navigáció"
+      }
     },
     "message_list_order": {
       "description": "Mely üzenetek kerüljenek előre a listában. Az egyes csoportokon belül a legújabb kerül előre; a fejléc kapcsolója továbbra is megfordítja a legrégebbi/legújabb sorrendet.",
@@ -1207,7 +1248,11 @@
         "app_icon_badge_desc": "A Beérkező levelek olvasatlan üzeneteinek száma jelvényként az alkalmazásikonon.",
         "sound_channel_hint": "A levélértesítések hangját és rezgését az Android értesítési csatornája szabályozza: nyomj hosszan egy értesítést, vagy nyisd meg a rendszer alkalmazásbeállításait.",
         "mute_account": "Fiók némítása",
-        "mute_account_desc": "Nincs értesítés a fiók új leveleiről. Egy mappát külön is némíthatsz vagy visszakapcsolhatsz, ha hosszan nyomod az oldalsávon."
+        "mute_account_desc": "Nincs értesítés a fiók új leveleiről. Egy mappát külön is némíthatsz vagy visszakapcsolhatsz, ha hosszan nyomod az oldalsávon.",
+        "do_not_disturb": "Értesítések szüneteltetése",
+        "quiet_hours": "Csendes órák",
+        "quiet_hours_end": "Befejezés",
+        "quiet_hours_start": "Kezdés"
       },
       "push": {
         "confirm_disable_message_mobile": "Ez az eszköz nem kap több értesítést az új levelekről ennél a fióknál.",
@@ -1400,6 +1445,14 @@
         "block_screenshots": "Képernyőképek tiltása",
         "block_screenshots_description": "Megakadályozza a képernyőképeket és képernyőfelvételeket az alkalmazásról, és elrejti a tartalmát a legutóbbi alkalmazások nézetben.",
         "title": "Képernyővédelem"
+      },
+      "app_lock": {
+        "grace_label": "Zárolás ennyi után",
+        "unlock": "Feloldás",
+        "grace_15m": "15 perc",
+        "grace_1m": "1 perc",
+        "grace_30s": "30 másodperc",
+        "grace_5m": "5 perc"
       }
     },
     "sidebar_apps": {
@@ -1558,7 +1611,8 @@
         "description_mobile": "Kikapcsolja a csúszó paneleket és az átmeneteket. Az alkalmazás akkor is ezt teszi, ha az eszköz beállításaiban be van kapcsolva a csökkentett mozgás."
       },
       "text_size": {
-        "description_mobile": "Az eszköz szövegméretén felül méretezi az alkalmazás szövegét. A 100% az eszköz szövegmérete."
+        "description_mobile": "Az eszköz szövegméretén felül méretezi az alkalmazás szövegét. A 100% az eszköz szövegmérete.",
+        "follow_account": "Alapértelmezett ({size})"
       },
       "toast_duration": {
         "automatic": "Automatikus (képernyőolvasóval hosszabb)"
@@ -1790,7 +1844,10 @@
   "notifications": {
     "none_in_spam": "Nincs változás: ezek közül egyik üzenet sincs a Spam mappában.",
     "vacation_filters_off": "Távolléti beállítások elmentve, de a szűrőid ki vannak kapcsolva. Mentsd újra, hogy visszakapcsold őket.",
-    "view_moved": "Nincs változás: időközben egy másik mappa nyílt meg."
+    "view_moved": "Nincs változás: időközben egy másik mappa nyílt meg.",
+    "archive_own_copies": "{count, plural, one {Nem archiváltad: ezt te küldted, ezért az Elküldöttekben marad.} other {Nem archiváltad: ezeket te küldted, ezért az Elküldöttekben maradnak.}}",
+    "row_only_drafts": "{count, plural, one {Nem változott: ez egy piszkozat. A módosításhoz nyisd meg a Piszkozatokat.} other {Nem változott: ezek piszkozatok. A módosításhoz nyisd meg a Piszkozatokat.}}",
+    "spam_own_copies": "{count, plural, one {Nem jelentetted levélszemétként: ezt te küldted.} other {Nem jelentetted levélszemétként: ezeket te küldted.}}"
   },
   "offlineWipe": {
     "hidden_until_sign_in": "A szerver már nem fogadja el a mentett bejelentkezést ehhez a fiókhoz: {account}. A fiók levelei rejtve maradnak ezen az eszközön, amíg újra be nem jelentkezel."
@@ -2020,6 +2077,26 @@
     "unreachable": "A(z) {host} nem érhető el. Előfordulhat, hogy az új levelek nem érkeznek meg.",
     "server_error": "A(z) {host} hibásan működik. Előfordulhat, hogy az új levelek nem érkeznek meg.",
     "rate_limited": "A(z) {host} korlátozza a kéréseket. Az új levelek késhetnek.",
-    "sign_in_failing": "A(z) {host} bejelentkezése nem újítható meg. Új levelek addig nem érkeznek, amíg ez nem sikerül."
+    "sign_in_failing": "A(z) {host} bejelentkezése nem újítható meg. Új levelek addig nem érkeznek, amíg ez nem sikerül.",
+    "reconnecting": "Újracsatlakozás…"
+  },
+  "classification": {
+    "encryption_required": "Ez a címke titkosítást igényel. Kapcsold be az S/MIME vagy az OpenPGP titkosítást a levélszerkesztőben."
+  },
+  "mail_p2_folders": {
+    "empty_folder_confirm_delete": "Véglegesen törlöd {count, plural, one {az üzenetet} other {mind a # üzenetet}} a(z) {folder} mappából? Ez nem vonható vissza.",
+    "empty_folder_confirm_trash": "Áthelyezed {count, plural, one {az üzenetet} other {mind a # üzenetet}} a(z) {folder} mappából a kukába?",
+    "empty_folder_delete": "Végleges törlés",
+    "empty_folder_move": "Áthelyezés a kukába",
+    "empty_folder_title": "Kiüríted a(z) {folder} mappát?"
+  },
+  "remove_questions": {
+    "delete_conversation_forever_message": "{count, plural, other {A # üzenetét nem tudod visszahozni.}}",
+    "delete_conversation_forever_title": "Véglegesen törlöd ezt a beszélgetést?",
+    "delete_conversation_message": "Az üzenetei a kukába kerülnek.",
+    "delete_conversation_title": "Törlöd ezt a beszélgetést?"
+  },
+  "account": {
+    "not_connected": "Ez a fiók nincs csatlakoztatva"
   }
 }

@@ -713,7 +713,8 @@
     "upload": "Last opp",
     "upload_failed": "{count, plural, one {# fil kunne ikkje lastast opp} other {# filer kunne ikkje lastast opp}}",
     "upload_unavailable": "Filveljaren er ikkje installert i denne versjonen. Bygg appen på nytt for å kunne laste opp.",
-    "uploading_progress": "Lastar opp {current}/{total} · {name}"
+    "uploading_progress": "Lastar opp {current}/{total} · {name}",
+    "saved": "Lagra {name}"
   },
   "identities": {
     "badge": {
@@ -1066,6 +1067,9 @@
         "per_widget_description": "Vel ulik dekkevne for dei einskilde widgetane.",
         "title": "Widgetar på heimeskjermen",
         "transparent": "0 % (gjennomsiktig)"
+      },
+      "list_density": {
+        "regular_no_avatars": "Vanleg utan avatarar"
       }
     },
     "backup": {

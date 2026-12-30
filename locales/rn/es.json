@@ -39,7 +39,11 @@
     "form": {
       "description_placeholder": "Notas, orden del día…",
       "location_placeholder": "Lugar o dirección",
-      "time": "Hora"
+      "time": "Hora",
+      "status": "Estado",
+      "status_cancelled": "Cancelado",
+      "status_confirmed": "Confirmado",
+      "status_tentative": "Provisional"
     },
     "import": {
       "file_too_large_max": "Ese archivo es demasiado grande (máx. {size} MB).",
@@ -78,7 +82,9 @@
       "cancel_outdated": "Tu calendario tiene una versión de este evento más reciente que esta cancelación.",
       "remove_error": "No se pudo quitar el evento",
       "remove_from_calendar": "Quitar del calendario",
-      "removed_from_calendar": "Quitado de tu calendario."
+      "removed_from_calendar": "Quitado de tu calendario.",
+      "cancel_not_organizer": "Esta cancelación se envió desde {sender}, pero el organizador del evento de tu calendario es {organizer}. Solo el organizador puede cancelarlo.",
+      "cancel_unverified": "No se pudo verificar que esta cancelación venga del organizador."
     },
     "management": {
       "clear_confirm": "Eliminar todo",
@@ -124,7 +130,9 @@
       "time_zone": "Zona horaria",
       "time_zone_auto": "Zona horaria del dispositivo",
       "time_zone_auto_zone": "Zona horaria del dispositivo ({zone})",
-      "time_zone_desc": "Zona usada para los eventos nuevos y para interpretar el calendario. \"Dispositivo\" sigue la zona de este dispositivo."
+      "time_zone_desc": "Zona usada para los eventos nuevos y para interpretar el calendario. \"Dispositivo\" sigue la zona de este dispositivo.",
+      "maps_provider": "Servicio de mapas para direcciones",
+      "maps_provider_system": "Predeterminado del sistema"
     },
     "share": {
       "add_people": "Añadir personas",
@@ -281,7 +289,8 @@
       "not_found": "Grupo no encontrado",
       "remove_member": "Quitar miembro",
       "remove_member_confirm": "¿Quitar a \"{name}\" de este grupo?",
-      "remove_member_failed": "No se pudo quitar el miembro"
+      "remove_member_failed": "No se pudo quitar el miembro",
+      "title": "Grupos"
     },
     "import": {
       "change_target": "Cambiar",
@@ -455,7 +464,9 @@
     "draft_kept_title": "Guardado en este dispositivo",
     "draft_kept_body": "Pasará a Borradores cuando vuelvas a tener la sesión iniciada y conexión.",
     "rescued_draft_title": "Guardado en Borradores",
-    "rescued_draft_body": "Antes no se pudo guardar un mensaje que escribías. Ahora está en Borradores."
+    "rescued_draft_body": "Antes no se pudo guardar un mensaje que escribías. Ahora está en Borradores.",
+    "different_account_body": "Este mensaje llegó a {origin}. La respuesta se enviará desde {sender}.",
+    "different_account_title": "¿Responder desde otra cuenta?"
   },
   "email_list": {
     "cross_account_move_offline": "Mover entre cuentas requiere conexión",
@@ -597,7 +608,12 @@
       "share": "Compartir enlace",
       "copy_text": "Copiar texto"
     },
-    "print_failed": "No se pudo imprimir este mensaje."
+    "print_failed": "No se pudo imprimir este mensaje.",
+    "delete_conversation": "Eliminar conversación",
+    "move_conversation": "Mover conversación a…",
+    "verification_code": {
+      "copy_short": "Copiar código"
+    }
   },
   "files": {
     "delete_cascade_hint": "Las carpetas se eliminan junto con todo su contenido. Esta acción no se puede deshacer.",
@@ -662,7 +678,8 @@
     "share_remove_confirm": "¿Quitar el acceso?",
     "share_remove_for": "Quitar el acceso a {name}",
     "trash_unavailable_message": "{count, plural, one {Este elemento no se puede mover a la papelera. ¿Eliminarlo definitivamente?} other {Estos # elementos no se pueden mover a la papelera. ¿Eliminarlos definitivamente?}} No se puede deshacer.",
-    "upload": "Subir"
+    "upload": "Subir",
+    "saved": "Se guardó {name}"
   },
   "identities": {
     "badge": {
@@ -902,7 +919,13 @@
       "accessibility_link": {
         "description_mobile": "El tamaño del texto, la reducción de movimiento y los ajustes predefinidos de accesibilidad están en la página Accesibilidad."
       },
-      "description_mobile": "Personaliza el aspecto de la app"
+      "description_mobile": "Personaliza el aspecto de la app",
+      "list_density": {
+        "regular_no_avatars": "Normal sin avatares"
+      },
+      "widget_opacity": {
+        "default": "Predeterminado"
+      }
     },
     "badges": {
       "experimental": "Experimental",
@@ -1093,6 +1116,17 @@
       },
       "recipient_mentions": {
         "description_mobile": "Al escribir @ en el mensaje se ofrecen sus destinatarios y se inserta el nombre de pila del elegido."
+      },
+      "mark_read_on_reply": {
+        "description": "Un mensaje que respondes o reenvías se marca como leído, también cuando los mensajes nunca se marcan como leídos al abrirlos.",
+        "label": "Marcar como leído al responder o reenviar"
+      },
+      "request_dsn": {
+        "description": "Activa la notificación de entrega en cada mensaje que escribas, si tu servidor de correo la ofrece.",
+        "label": "Solicitar notificaciones de entrega de forma predeterminada"
+      },
+      "message_zoom": {
+        "default": "100 % (Predeterminado)"
       }
     },
     "experimental": {
@@ -1107,7 +1141,8 @@
         "confirm_save": "Confirmar guardado",
         "save_warning": "Guardar sobrescribirá todas las reglas visuales. Esta acción no se puede deshacer. Haga clic en Guardar de nuevo para confirmar."
       },
-      "validation_header_name": "Escribe un nombre de encabezado que solo use las letras A-Z, números, guiones y guiones bajos, por ejemplo X-Spam-Flag."
+      "validation_header_name": "Escribe un nombre de encabezado que solo use las letras A-Z, números, guiones y guiones bajos, por ejemplo X-Spam-Flag.",
+      "server_rules": "Reglas del servidor"
     },
     "folders": {
       "account": "Cuenta",
@@ -1196,7 +1231,13 @@
         "reveal": "Mostrar (deslizar y luego tocar)"
       },
       "unified_cross_account": "Vistas unificadas entre cuentas",
-      "unified_cross_account_description": "Combina todas las cuentas con sesión iniciada en \"Bandeja unificada\". Desactivado, las vistas unificadas se limitan a la cuenta activa y sus carpetas compartidas."
+      "unified_cross_account_description": "Combina todas las cuentas con sesión iniciada en \"Bandeja unificada\". Desactivado, las vistas unificadas se limitan a la cuenta activa y sus carpetas compartidas.",
+      "open_at_start": {
+        "label": "Abrir al iniciar"
+      },
+      "visible_tabs": {
+        "title": "Navegación"
+      }
     },
     "message_list_order": {
       "description": "Qué mensajes aparecen primero en la lista. Dentro de cada grupo van primero los más recientes; el botón del encabezado sigue alternando entre más antiguos y más recientes.",
@@ -1217,7 +1258,11 @@
         "app_icon_badge_desc": "Muestra el número de no leídos de la bandeja de entrada como insignia en el icono de la app.",
         "sound_channel_hint": "El sonido y la vibración de los avisos de correo se controlan con el canal de notificaciones de Android: mantén pulsada una notificación o abre los ajustes de la app en el sistema.",
         "mute_account": "Silenciar esta cuenta",
-        "mute_account_desc": "Sin avisos de correo nuevo en esta cuenta. Mantén pulsada una carpeta en la barra lateral para silenciarla o reactivarla por separado."
+        "mute_account_desc": "Sin avisos de correo nuevo en esta cuenta. Mantén pulsada una carpeta en la barra lateral para silenciarla o reactivarla por separado.",
+        "do_not_disturb": "Pausar notificaciones",
+        "quiet_hours": "Horas de silencio",
+        "quiet_hours_end": "Fin",
+        "quiet_hours_start": "Inicio"
       },
       "push": {
         "confirm_disable_message_mobile": "Este dispositivo dejará de recibir avisos de correo nuevo para esta cuenta.",
@@ -1410,6 +1455,14 @@
         "block_screenshots": "Bloquear capturas de pantalla",
         "block_screenshots_description": "Impide las capturas y grabaciones de pantalla de la app y oculta su contenido en la vista de apps recientes.",
         "title": "Privacidad de pantalla"
+      },
+      "app_lock": {
+        "grace_label": "Bloquear tras",
+        "unlock": "Desbloquear",
+        "grace_15m": "15 minutos",
+        "grace_1m": "1 minuto",
+        "grace_30s": "30 segundos",
+        "grace_5m": "5 minutos"
       }
     },
     "sidebar_apps": {
@@ -1568,7 +1621,8 @@
         "description_mobile": "Desactiva los paneles deslizantes y las transiciones. La app también lo hace cuando la reducción de movimiento está activada en los ajustes del dispositivo."
       },
       "text_size": {
-        "description_mobile": "Escala el texto de la app sobre el tamaño de texto del dispositivo. 100 % es el tamaño del dispositivo."
+        "description_mobile": "Escala el texto de la app sobre el tamaño de texto del dispositivo. 100 % es el tamaño del dispositivo.",
+        "follow_account": "Predeterminado ({size})"
       },
       "toast_duration": {
         "automatic": "Automática (más larga con un lector de pantalla)"
@@ -1800,7 +1854,10 @@
   "notifications": {
     "none_in_spam": "Sin cambios: ninguno de estos mensajes está en Spam.",
     "vacation_filters_off": "Configuración de ausencia guardada, pero tus filtros están desactivados. Vuelve a guardar para activarlos de nuevo.",
-    "view_moved": "Sin cambios: mientras tanto se abrió otra carpeta."
+    "view_moved": "Sin cambios: mientras tanto se abrió otra carpeta.",
+    "archive_own_copies": "{count, plural, one {No se archivó: este mensaje lo enviaste tú y se queda en Enviados.} other {No se archivaron: estos mensajes los enviaste tú y se quedan en Enviados.}}",
+    "row_only_drafts": "{count, plural, one {Sin cambios: es un borrador. Abre Borradores para cambiarlo.} other {Sin cambios: son borradores. Abre Borradores para cambiarlos.}}",
+    "spam_own_copies": "{count, plural, one {No se marcó como spam: este mensaje lo enviaste tú.} other {No se marcaron como spam: estos mensajes los enviaste tú.}}"
   },
   "offlineWipe": {
     "hidden_until_sign_in": "El servidor ya no acepta el inicio de sesión guardado de {account}. Su correo sigue oculto en este dispositivo hasta que vuelvas a iniciar sesión."
@@ -2030,6 +2087,26 @@
     "unreachable": "No se puede conectar con {host}. Es posible que no llegue el correo nuevo.",
     "server_error": "{host} tiene problemas. Es posible que no llegue el correo nuevo.",
     "rate_limited": "{host} está limitando las solicitudes. El correo nuevo puede llegar con retraso.",
-    "sign_in_failing": "No se puede renovar el inicio de sesión en {host}. El correo nuevo no llegará hasta que se renueve."
+    "sign_in_failing": "No se puede renovar el inicio de sesión en {host}. El correo nuevo no llegará hasta que se renueve.",
+    "reconnecting": "Reconectando…"
+  },
+  "classification": {
+    "encryption_required": "Esta etiqueta requiere cifrado. Activa el cifrado S/MIME u OpenPGP al redactar el mensaje."
+  },
+  "mail_p2_folders": {
+    "empty_folder_confirm_delete": "¿Eliminar para siempre {count, plural, one {el mensaje} other {los # mensajes}} de {folder}? No se puede deshacer.",
+    "empty_folder_confirm_trash": "¿Mover {count, plural, one {el mensaje} other {los # mensajes}} de {folder} a la papelera?",
+    "empty_folder_delete": "Eliminar para siempre",
+    "empty_folder_move": "Mover a la papelera",
+    "empty_folder_title": "¿Vaciar {folder}?"
+  },
+  "remove_questions": {
+    "delete_conversation_forever_message": "{count, plural, one {No podrás recuperar su mensaje.} other {No podrás recuperar sus # mensajes.}}",
+    "delete_conversation_forever_title": "¿Eliminar esta conversación para siempre?",
+    "delete_conversation_message": "Sus mensajes se moverán a la papelera.",
+    "delete_conversation_title": "¿Eliminar esta conversación?"
+  },
+  "account": {
+    "not_connected": "Esta cuenta no está conectada"
   }
 }

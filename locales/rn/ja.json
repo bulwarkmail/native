@@ -39,7 +39,11 @@
     "form": {
       "description_placeholder": "メモ、議題…",
       "location_placeholder": "場所または住所",
-      "time": "時刻"
+      "time": "時刻",
+      "status": "ステータス",
+      "status_cancelled": "キャンセル済み",
+      "status_confirmed": "確定",
+      "status_tentative": "仮"
     },
     "import": {
       "file_too_large_max": "ファイルが大きすぎます（最大 {size} MB）。",
@@ -78,7 +82,9 @@
       "cancel_outdated": "カレンダーにはこのキャンセルより新しいバージョンの予定があります。",
       "remove_error": "予定を削除できませんでした",
       "remove_from_calendar": "カレンダーから削除",
-      "removed_from_calendar": "カレンダーから削除しました。"
+      "removed_from_calendar": "カレンダーから削除しました。",
+      "cancel_not_organizer": "このキャンセルは {sender} から送信されましたが、カレンダー上のこのイベントの主催者は {organizer} です。キャンセルできるのは主催者だけです。",
+      "cancel_unverified": "このキャンセルが主催者から送信されたことを確認できませんでした。"
     },
     "management": {
       "clear_confirm": "すべて削除",
@@ -124,7 +130,9 @@
       "time_zone": "タイムゾーン",
       "time_zone_auto": "デバイスのタイムゾーン",
       "time_zone_auto_zone": "デバイスのタイムゾーン（{zone}）",
-      "time_zone_desc": "新しい予定の作成とカレンダーの表示に使うタイムゾーンです。「デバイス」を選ぶとこのデバイスの設定に従います。"
+      "time_zone_desc": "新しい予定の作成とカレンダーの表示に使うタイムゾーンです。「デバイス」を選ぶとこのデバイスの設定に従います。",
+      "maps_provider": "住所を開く地図サービス",
+      "maps_provider_system": "システムの既定"
     },
     "share": {
       "add_people": "ユーザーを追加",
@@ -281,7 +289,8 @@
       "not_found": "グループが見つかりません",
       "remove_member": "メンバーを削除",
       "remove_member_confirm": "「{name}」をこのグループから削除しますか？",
-      "remove_member_failed": "メンバーの削除に失敗しました"
+      "remove_member_failed": "メンバーの削除に失敗しました",
+      "title": "グループ"
     },
     "import": {
       "change_target": "変更",
@@ -449,7 +458,9 @@
     "draft_kept_title": "このデバイスに保存しました",
     "draft_kept_body": "再びサインインしてオンラインになると、下書きに保存されます。",
     "rescued_draft_title": "下書きに保存しました",
-    "rescued_draft_body": "書いていたメッセージを先ほど保存できませんでした。今は下書きにあります。"
+    "rescued_draft_body": "書いていたメッセージを先ほど保存できませんでした。今は下書きにあります。",
+    "different_account_body": "このメッセージは {origin} に届きました。返信は {sender} から送信されます。",
+    "different_account_title": "別のアカウントから返信しますか？"
   },
   "email_list": {
     "cross_account_move_offline": "アカウント間の移動には接続が必要です",
@@ -591,7 +602,12 @@
       "share": "リンクを共有",
       "copy_text": "テキストをコピー"
     },
-    "print_failed": "このメッセージを印刷できませんでした。"
+    "print_failed": "このメッセージを印刷できませんでした。",
+    "delete_conversation": "会話を削除",
+    "move_conversation": "会話を移動…",
+    "verification_code": {
+      "copy_short": "コードをコピー"
+    }
   },
   "files": {
     "delete_cascade_hint": "フォルダーは中身ごと削除されます。この操作は元に戻せません。",
@@ -656,7 +672,8 @@
     "share_remove_confirm": "アクセス権を削除しますか？",
     "share_remove_for": "{name} のアクセス権を削除",
     "trash_unavailable_message": "{count, plural, other {#個の項目}}はゴミ箱に移動できません。代わりに完全に削除しますか？この操作は元に戻せません。",
-    "upload": "アップロード"
+    "upload": "アップロード",
+    "saved": "{name} を保存しました"
   },
   "identities": {
     "badge": {
@@ -896,7 +913,13 @@
       "accessibility_link": {
         "description_mobile": "文字サイズ、動きを減らす設定、アクセシビリティのプリセットは「アクセシビリティ」ページにあります。"
       },
-      "description_mobile": "アプリの外観をカスタマイズします"
+      "description_mobile": "アプリの外観をカスタマイズします",
+      "list_density": {
+        "regular_no_avatars": "標準（アバターなし）"
+      },
+      "widget_opacity": {
+        "default": "デフォルト"
+      }
     },
     "badges": {
       "experimental": "試験運用",
@@ -1087,6 +1110,17 @@
       },
       "recipient_mentions": {
         "description_mobile": "メッセージ内で @ を入力すると宛先が候補に表示され、選んだ人の名前（ファーストネーム）が挿入されます。"
+      },
+      "mark_read_on_reply": {
+        "description": "返信または転送したメッセージは、開いても既読にしない設定のときでも既読になります。",
+        "label": "返信または転送したら既読にする"
+      },
+      "request_dsn": {
+        "description": "作成するすべてのメッセージで配信通知をオンにします（メールサーバーが対応している場合）。",
+        "label": "既定で配信通知を要求する"
+      },
+      "message_zoom": {
+        "default": "100%（デフォルト）"
       }
     },
     "experimental": {
@@ -1101,7 +1135,8 @@
         "confirm_save": "保存を確認",
         "save_warning": "保存するとすべてのビジュアルルールが上書きされます。この操作は元に戻せません。もう一度「保存」をクリックして確認してください。"
       },
-      "validation_header_name": "ヘッダー名には英字（A～Z）、数字、ハイフン、アンダースコアのみを使用してください（例: X-Spam-Flag）。"
+      "validation_header_name": "ヘッダー名には英字（A～Z）、数字、ハイフン、アンダースコアのみを使用してください（例: X-Spam-Flag）。",
+      "server_rules": "サーバーのルール"
     },
     "folders": {
       "account": "アカウント",
@@ -1190,7 +1225,13 @@
         "reveal": "表示（スワイプしてからタップ）"
       },
       "unified_cross_account": "アカウントをまたいだ統合ビュー",
-      "unified_cross_account_description": "サインイン中のすべてのアカウントを「すべての受信トレイ」にまとめます。オフにすると、統合ビューはアクティブなアカウントとその共有フォルダー内に限定されます。"
+      "unified_cross_account_description": "サインイン中のすべてのアカウントを「すべての受信トレイ」にまとめます。オフにすると、統合ビューはアクティブなアカウントとその共有フォルダー内に限定されます。",
+      "open_at_start": {
+        "label": "起動時に開く"
+      },
+      "visible_tabs": {
+        "title": "ナビゲーション"
+      }
     },
     "message_list_order": {
       "description": "一覧でどのメッセージを先に表示するかを設定します。各グループ内では新しい順に並び、ヘッダーの切り替えで古い順／新しい順を反転できます。",
@@ -1211,7 +1252,11 @@
         "app_icon_badge_desc": "受信トレイの未読数をアプリアイコンにバッジとして表示します。",
         "sound_channel_hint": "メール通知の音とバイブレーションは Android の通知チャンネルで設定します。通知を長押しするか、システムのアプリ設定を開いてください。",
         "mute_account": "このアカウントをミュート",
-        "mute_account_desc": "このアカウントの新着メールを通知しません。フォルダーごとにミュートまたはミュート解除するには、サイドバーでフォルダーを長押しします。"
+        "mute_account_desc": "このアカウントの新着メールを通知しません。フォルダーごとにミュートまたはミュート解除するには、サイドバーでフォルダーを長押しします。",
+        "do_not_disturb": "通知を一時停止",
+        "quiet_hours": "おやすみ時間",
+        "quiet_hours_end": "終了",
+        "quiet_hours_start": "開始"
       },
       "push": {
         "confirm_disable_message_mobile": "このデバイスはこのアカウントの新着メール通知を受信しなくなります。",
@@ -1404,6 +1449,14 @@
         "block_screenshots": "スクリーンショットをブロック",
         "block_screenshots_description": "アプリのスクリーンショットと画面録画を防ぎ、最近使ったアプリの一覧で内容を隠します。",
         "title": "画面のプライバシー"
+      },
+      "app_lock": {
+        "grace_label": "ロックまでの時間",
+        "unlock": "ロック解除",
+        "grace_15m": "15分",
+        "grace_1m": "1分",
+        "grace_30s": "30秒",
+        "grace_5m": "5分"
       }
     },
     "sidebar_apps": {
@@ -1562,7 +1615,8 @@
         "description_mobile": "スライドするパネルや切り替え効果をオフにします。デバイスの設定で動きを減らす機能がオンの場合も、アプリは自動的にオフにします。"
       },
       "text_size": {
-        "description_mobile": "デバイスの文字サイズを基準に、アプリの文字を拡大・縮小します。100% はデバイスと同じサイズです。"
+        "description_mobile": "デバイスの文字サイズを基準に、アプリの文字を拡大・縮小します。100% はデバイスと同じサイズです。",
+        "follow_account": "デフォルト（{size}）"
       },
       "toast_duration": {
         "automatic": "自動（スクリーンリーダー使用時は長め）"
@@ -1794,7 +1848,10 @@
   "notifications": {
     "none_in_spam": "変更されませんでした: 迷惑メールに入っているメッセージはありません。",
     "vacation_filters_off": "不在の設定を保存しましたが、フィルターがオフになっています。オンに戻すには、もう一度保存してください。",
-    "view_moved": "変更されませんでした: その間に別のフォルダーが開かれました。"
+    "view_moved": "変更されませんでした: その間に別のフォルダーが開かれました。",
+    "archive_own_copies": "{count, plural, other {アーカイブしていません: あなたが送信したメッセージなので、送信済みに残ります。}}",
+    "row_only_drafts": "{count, plural, other {変更していません: 下書きです。変更するには下書きフォルダーを開いてください。}}",
+    "spam_own_copies": "{count, plural, other {迷惑メールとして報告しませんでした: あなたが送信したメッセージです。}}"
   },
   "offlineWipe": {
     "hidden_until_sign_in": "サーバーは {account} の保存されたサインイン情報を受け付けなくなりました。もう一度サインインするまで、このアカウントのメールはこのデバイスで非表示になります。"
@@ -2024,6 +2081,26 @@
     "unreachable": "{host} に接続できません。新着メールが届かない可能性があります。",
     "server_error": "{host} で問題が発生しています。新着メールが届かない可能性があります。",
     "rate_limited": "{host} がリクエストを制限しています。新着メールが遅れる可能性があります。",
-    "sign_in_failing": "{host} へのサインインを更新できません。更新されるまで新着メールは届きません。"
+    "sign_in_failing": "{host} へのサインインを更新できません。更新されるまで新着メールは届きません。",
+    "reconnecting": "再接続中…"
+  },
+  "classification": {
+    "encryption_required": "このラベルには暗号化が必要です。作成画面で S/MIME または OpenPGP による暗号化を有効にしてください。"
+  },
+  "mail_p2_folders": {
+    "empty_folder_confirm_delete": "{folder} の{count, plural, other {# 件のメッセージ}}をすべて完全に削除しますか？元に戻せません。",
+    "empty_folder_confirm_trash": "{folder} の{count, plural, other {# 件のメッセージ}}をすべてゴミ箱に移動しますか？",
+    "empty_folder_delete": "完全に削除",
+    "empty_folder_move": "ゴミ箱に移動",
+    "empty_folder_title": "{folder} を空にしますか？"
+  },
+  "remove_questions": {
+    "delete_conversation_forever_message": "{count, plural, other {会話内の # 件のメッセージは元に戻すことはできません。}}",
+    "delete_conversation_forever_title": "この会話を完全に削除しますか？",
+    "delete_conversation_message": "会話内のメッセージはゴミ箱に移動します。",
+    "delete_conversation_title": "この会話を削除しますか？"
+  },
+  "account": {
+    "not_connected": "このアカウントは接続されていません"
   }
 }
