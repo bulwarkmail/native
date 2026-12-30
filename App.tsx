@@ -1167,6 +1167,7 @@ export default function App() {
             <Stack.Screen name="ContactDetail" component={ContactDetailScreen} />
             <Stack.Screen
               name="ContactForm"
+              getId={({ params }) => params?.contactId ? `edit:${params.contactId}` : 'new'}
               getComponent={() => require('./src/screens/ContactFormScreen').default}
               options={{
                 presentation: 'modal',
