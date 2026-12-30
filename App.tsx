@@ -4,7 +4,7 @@ import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider, initialWindowMetrics, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useColorScheme } from 'react-native';
 import {
-  DarkTheme, DefaultTheme, NavigationContainer, createNavigationContainerRef, useIsFocused,
+  DarkTheme, DefaultTheme, NavigationContainer, StackActions, createNavigationContainerRef, useIsFocused,
 } from '@react-navigation/native';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { createNativeStackNavigator, type NativeStackScreenProps } from '@react-navigation/native-stack';
@@ -168,6 +168,11 @@ async function openCalendarReminder(target: CalendarReminderTarget): Promise<voi
   }
 }
 
+// External shares seed their own editor, even when another draft is open.
+function openCompose(params: NonNullable<RootStackParamList['Compose']>) {
+  navigationRef.dispatch(StackActions.push('Compose', params));
+}
+
 // Deep links (bulwarkmobile://, webmail https permalinks, mailto:) and
 // Android share-sheet payloads all end up here once the navigator is ready.
 async function openDeepLink(link: DeepLink): Promise<void> {
@@ -175,6 +180,7 @@ async function openDeepLink(link: DeepLink): Promise<void> {
   if (!ready) return;
   const opened = await handleDeepLink(link, {
     navigation: navigationRef,
+    openCompose,
     resolveThreadId: async (emailId, jmapAccountId) => {
       try {
         const [email] = await getEmails([emailId], jmapAccountId);
@@ -188,7 +194,7 @@ async function openDeepLink(link: DeepLink): Promise<void> {
         // Cache first, so a draft read before still opens offline.
         const draft = draftContextFromEmail(await loadDetail(emailId, jmapAccountId), jmapAccountId);
         if (!navigationRef.isReady()) return false;
-        navigationRef.navigate('Compose', { draft });
+        openCompose({ draft });
         return true;
       } catch {
         return false;
@@ -772,7 +778,7 @@ export default function App() {
       if (link.kind === 'compose' && share.uris?.length) {
         void waitForNavigationReady(navigationRef).then((ready) => {
           if (!ready || cancelled) return;
-          navigationRef.navigate('Compose', {
+          openCompose({
             prefillTo: link.to,
             prefillSubject: link.subject,
             prefillBody: link.body,
