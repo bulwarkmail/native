@@ -11,6 +11,15 @@ describe('the editor of a repeating event opens again with the edits', () => {
     expect(src).toMatch(/event=\{modalEvent\}\s+edits=\{modalEdits\}/);
   });
 
+  it('requires an explicit series scope for calendar moves and repeat changes', () => {
+    const dialog = fs.readFileSync(path.resolve(__dirname, '../../components/calendar/RecurrenceScopeDialog.tsx'), 'utf8');
+    expect(src).toMatch(/seriesOnly=\{pendingAction\?\.kind === 'edit' &&\s*\(!!pendingAction\.updates\.calendarIds \|\| !!pendingAction\.edit\?\.ruleChanged\)/);
+    expect(dialog).toContain("!(seriesOnly && opt.value === 'this')");
+    expect(dialog).toContain("if (visible) setSelected('this')");
+    expect(dialog).toContain('disabled={!valid}');
+    expect(dialog).toContain('valid && onSelect(selected)');
+  });
+
   it('comes back when the question is cancelled and when saving failed', () => {
     const cancel = src.slice(src.indexOf('const cancelScope = '), src.indexOf('const handleDeleteFromModal = '));
     expect(cancel).toMatch(/reopenEditor\(pending\);/);

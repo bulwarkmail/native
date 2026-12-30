@@ -11,6 +11,7 @@ export type RecurrenceEditScope = 'this' | 'this_and_future' | 'all';
 
 interface RecurrenceScopeDialogProps {
   visible: boolean;
+  seriesOnly?: boolean;
   actionType: 'edit' | 'delete' | 'rsvp';
   onSelect: (scope: RecurrenceEditScope) => void;
   onClose: () => void;
@@ -24,6 +25,7 @@ const OPTIONS: { value: RecurrenceEditScope; key: string; fallback: string }[] =
 
 export function RecurrenceScopeDialog({
   visible,
+  seriesOnly = false,
   actionType,
   onSelect,
   onClose,
@@ -36,7 +38,11 @@ export function RecurrenceScopeDialog({
   const isRsvp = actionType === 'rsvp';
   // An attendee cannot split the organizer's series, so an answer covers
   // one occurrence or all of them (webmail #1086).
-  const options = isRsvp ? OPTIONS.filter((opt) => opt.value !== 'this_and_future') : OPTIONS;
+  // A move or a changed rule cannot be saved on one date. Leave the
+  // default invalid until the user explicitly chooses a wider scope.
+  const options = OPTIONS.filter((opt) => !(isRsvp && opt.value === 'this_and_future')
+    && !(seriesOnly && opt.value === 'this'));
+  const valid = options.some((opt) => opt.value === selected);
 
   React.useEffect(() => {
     if (visible) setSelected('this');
@@ -101,7 +107,8 @@ export function RecurrenceScopeDialog({
             <Button
               variant={isDelete ? 'destructive' : 'default'}
               size="sm"
-              onPress={() => onSelect(selected)}
+              disabled={!valid}
+              onPress={() => valid && onSelect(selected)}
             >
               {isDelete
                 ? t('calendar.recurrence_scope.delete', 'Delete')
