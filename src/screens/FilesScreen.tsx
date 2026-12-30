@@ -76,7 +76,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { formatListDate } from '../lib/date-format';
 import { useLayout, useSheetInsets } from '../lib/use-layout';
 import { useSheetBottomInset } from '../lib/sheet-bottom-inset';
-import { filesListWidth, filesTitleOnOwnRow } from '../lib/files-split';
+import { canDockFilePreview, filesListWidth, filesTitleOnOwnRow } from '../lib/files-split';
 import { radioOptionA11y } from '../components/radio-a11y';
 import { useBackWhileFocused } from '../lib/use-back-while-focused';
 import { filesBackStep } from '../lib/files-back';
@@ -1063,10 +1063,14 @@ export default function FilesScreen() {
     setSelection(allVisibleSelected ? new Set() : new Set(selectable.map((r) => r.id)));
   };
 
+  // On a wide window an open file shows beside the list instead of covering it,
+  // as long as the list and preview header both fit.
+  const previewDocked = isSplit && previewTarget != null && canDockFilePreview(contentWidth, insets.right);
+
   const renderHeader = () => {
     const canBack = path.length > 0 || inTrash;
     const headerButtons = 2;
-    const titleOwnRow = isSplit && previewTarget != null && filesTitleOnOwnRow(headerWidth, headerButtons, canBack);
+    const titleOwnRow = previewDocked && filesTitleOnOwnRow(headerWidth, headerButtons, canBack);
     return (
       <View style={besideControls([styles.header, headerInsets])} onLayout={(e) => setHeaderWidth(e.nativeEvent.layout.width)}>
         <View style={styles.headerRow}>
@@ -1617,8 +1621,6 @@ export default function FilesScreen() {
   const showPrevious = previousFile ? () => openPreview(previousFile) : undefined;
   const showNext = nextFile ? () => openPreview(nextFile) : undefined;
 
-  // On a wide window an open file shows beside the list instead of covering it.
-  const previewDocked = isSplit && previewTarget != null;
   return (
     <View
       style={[styles.container, previewDocked && styles.splitRow, { paddingLeft: insets.left, paddingRight: insets.right }]}
@@ -1859,7 +1861,7 @@ export default function FilesScreen() {
         onChangeDir={(d) => setSetting('filesDefaultSortDir', d)}
       />
 
-      {!isSplit && (
+      {!previewDocked && (
         <FilePreviewModal
           file={previewTarget}
           onClose={() => setPreviewTarget(null)}
