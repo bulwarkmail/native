@@ -106,6 +106,10 @@ function promptDismissedKey(accountId: string): string {
   return PROMPT_DISMISSED_PREFIX + accountId;
 }
 
+function pushMailAccountsKey(accountId: string): string {
+  return 'push:mailAccounts:v1:' + accountId;
+}
+
 function emailPushRefusedKey(accountId: string): string {
   return EMAIL_PUSH_REFUSED_PREFIX + accountId;
 }
@@ -257,13 +261,19 @@ export async function knownPushJmapAccountId(accountId: string): Promise<string 
   return (await readPushJmapAccountIds())[accountId] ?? formerPushJmapAccountIds.get(accountId);
 }
 
-async function writePushJmapAccountId(accountId: string, jmapAccountId: string | null): Promise<void> {
+async function writePushJmapAccountId(
+  accountId: string,
+  jmapAccountId: string | null,
+  mailAccounts?: Record<string, EmailPushConfig> | null,
+): Promise<void> {
   const map = await readPushJmapAccountIds();
   if (jmapAccountId) {
     map[accountId] = jmapAccountId;
+    await AsyncStorage.setItem(pushMailAccountsKey(accountId), JSON.stringify(Object.keys(mailAccounts ?? {})));
   } else {
     if (map[accountId]) formerPushJmapAccountIds.set(accountId, map[accountId]);
     delete map[accountId];
+    await AsyncStorage.removeItem(pushMailAccountsKey(accountId));
   }
   if (Object.keys(map).length === 0) {
     await AsyncStorage.removeItem(PUSH_JMAP_ACCOUNT_IDS_KEY);
@@ -1748,7 +1758,7 @@ async function setupPushNotificationsInner(
           if (refreshed.updated) await recordServerExpiry(accountId, match.id, deviceClientId);
           await rememberRefusedEmailPushAccounts(accountId, refusedBefore, emailPush, refreshed.emailPush);
           await addPushAccountId(accountId);
-          await writePushJmapAccountId(accountId, jmapAccountId);
+          await writePushJmapAccountId(accountId, jmapAccountId, refreshed.emailPush ?? match.emailPush);
           if (servedAccountId() === accountId) await shareAccountWithExtension(accountId, jmapAccountId);
           await AsyncStorage.removeItem(optedOutKey(accountId));
           logPhase('done', 'reused existing subscription');
@@ -1800,6 +1810,7 @@ async function setupPushNotificationsInner(
   let serverAssignedId: string;
   let serverExpires: string | null;
   let createdWithEmptyTypes = false;
+  let accepted: Record<string, EmailPushConfig> | null;
   // Empty only when the filter covers every account the subscription fans out
   // to: one left out of the map gets its mail as an EmailDelivery state change.
   const coversEveryAccount = (filter: Record<string, EmailPushConfig> | null) =>
@@ -1840,7 +1851,8 @@ async function setupPushNotificationsInner(
     }
     serverAssignedId = created.result.id;
     serverExpires = created.result.expires;
-    createdWithEmptyTypes = coversEveryAccount(created.emailPush);
+    accepted = created.emailPush;
+    createdWithEmptyTypes = coversEveryAccount(accepted);
     await rememberRefusedEmailPushAccounts(accountId, refusedBefore, emailPush, created.emailPush);
   } catch (err) {
     throw subscriptionError(err, relayBaseUrl);
@@ -1875,7 +1887,7 @@ async function setupPushNotificationsInner(
     await accountClient().then((client) => destroyPushSubscription(replaced, client)).catch(() => undefined);
   }
   await addPushAccountId(accountId);
-  await writePushJmapAccountId(accountId, jmapAccountId);
+  await writePushJmapAccountId(accountId, jmapAccountId, accepted);
   const sharer = await accountClient().catch(() => null);
   if (sharer) {
     await shareAccountWithExtension(accountId, jmapAccountId, sharer.currentSession?.apiUrl, sharer.username, sharer.currentSession);
@@ -2018,6 +2030,7 @@ async function clearAccountPushKeys(accountId: string): Promise<void> {
   await AsyncStorage.multiRemove([
     subscriptionIdKey(accountId),
     deviceClientIdKey(accountId),
+    pushMailAccountsKey(accountId),
     emailPushRefusedKey(accountId),
     subscriptionExpiresKey(accountId),
     emptyTypesTriedKey(accountId),
@@ -2054,6 +2067,7 @@ export async function forgetNotifiedIds(accountId: string): Promise<void> {
  */
 export async function forgetPushServerState(accountId: string): Promise<void> {
   await AsyncStorage.multiRemove([
+    pushMailAccountsKey(accountId),
     emailPushRefusedKey(accountId),
     subscriptionExpiresKey(accountId),
     emptyTypesTriedKey(accountId),
@@ -2748,12 +2762,21 @@ export async function iosTapPayload(data: unknown): Promise<NotificationTapPaylo
   // may be for another login's group account, whose id comes from the same
   // short pool.
   const byLocal = await readPushJmapAccountIds();
-  let candidates = Object.keys(byLocal).filter((local) => byLocal[local] === jmapAccountId);
   const label = typeof d.accountLabel === 'string' ? d.accountLabel : '';
-  if (candidates.length > 1 || (label && candidates.length === 1)) {
-    candidates = label ? candidates.filter((local) => accountMatchesPushLabel(local, label)) : [];
-    if (candidates.length !== 1) return null;
+  const candidates: string[] = [];
+  for (const [local, primary] of Object.entries(byLocal)) {
+    if (label && !accountMatchesPushLabel(local, label)) continue;
+    if (primary !== jmapAccountId) {
+      try {
+        const ids: unknown = JSON.parse((await AsyncStorage.getItem(pushMailAccountsKey(local))) ?? '[]');
+        if (!Array.isArray(ids) || !ids.includes(jmapAccountId)) continue;
+      } catch {
+        return null;
+      }
+    }
+    candidates.push(local);
   }
+  if (candidates.length !== 1) return null;
   const accountId = candidates[0];
   return {
     emailId,

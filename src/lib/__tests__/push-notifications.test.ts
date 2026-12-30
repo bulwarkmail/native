@@ -143,6 +143,7 @@ import {
   setupPushNotifications,
   deviceClientIdKey,
   getStoredPushTransport,
+  iosTapPayload,
   setStoredPushTransport,
   disablePushForAccount,
   enablePushFromSettings,
@@ -1302,6 +1303,11 @@ describe('setupPushNotifications with ACL-shared accounts on Stalwart 1.0', () =
     expect(createMock).toHaveBeenCalledTimes(1);
     expect(mapKeys(createMock.mock.calls[0][0].emailPush)).toEqual(['jmap-primary', 'team']);
     expect(await AsyncStorage.getItem(REFUSED_KEY)).toBeNull();
+    const data = { kind: 'jmap-email-push', accountId: 'team', emailIds: ['e1'] };
+    expect((await iosTapPayload(data))?.accountId).toBe(ACCOUNT_ID);
+    expect(await iosTapPayload({ ...data, accountId: 'acl-b' })).toBeNull();
+    await disablePushForAccount(ACCOUNT_ID);
+    expect(await iosTapPayload(data)).toBeNull();
   });
 
   it('ignores accounts remembered as refused while the server was on 0.16', async () => {
