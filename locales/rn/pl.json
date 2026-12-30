@@ -132,7 +132,7 @@
       "time_zone_auto_zone": "Strefa czasowa urządzenia ({zone})",
       "time_zone_desc": "Strefa używana dla nowych wydarzeń i do odczytu kalendarza. „Strefa czasowa urządzenia” podąża za tym urządzeniem.",
       "maps_provider": "Usługa map dla adresów",
-      "maps_provider_system": "Domyślny systemu"
+      "maps_provider_system": "Domyślna systemu"
     },
     "share": {
       "add_people": "Dodaj osoby",

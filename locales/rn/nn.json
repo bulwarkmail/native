@@ -137,7 +137,7 @@
       "time_zone_auto": "Tidssona til eininga",
       "time_zone_auto_zone": "Tidssona til eininga ({zone})",
       "time_zone_desc": "Sona som blir brukt for nye hendingar og for å tolke kalenderen. «Eining» følgjer tidssona som er sett på denne eininga.",
-      "maps_provider": "Karttenest for adresser",
+      "maps_provider": "Karttenesta for adresser",
       "maps_provider_system": "Systemstandard"
     },
     "share": {

@@ -1870,7 +1870,7 @@
     "status_failed_reason": "Nincs elküldve: {reason}",
     "status_offline": "Kapcsolatra vár",
     "status_retrying": "Küldésre vár",
-    "storage_failed": "A Postázandó üzenetek mappa nem érhető el. Ellenőrizze a szabad helyet, és próbálja újra.",
+    "storage_failed": "A Postázandó mappa nem érhető el. Ellenőrizd a szabad helyet, és próbáld újra.",
     "status_sending": "Küldés…",
     "title": "Postázandó",
     "waiting": "{count, plural, one {# üzenet} other {# üzenet}} a Postázandó mappában",

@@ -2089,7 +2089,7 @@
     "encryption_required": "Dit label vereist versleuteling. Schakel S/MIME of OpenPGP in bij het opstellen van het bericht."
   },
   "mail_p2_folders": {
-    "empty_folder_confirm_delete": "{count, plural, one {Het bericht} other {Alle # berichten}} in {folder} definitief verwijderen? Dit kan niet ongedaan worden.",
+    "empty_folder_confirm_delete": "{count, plural, one {Het bericht} other {Alle # berichten}} in {folder} definitief verwijderen? Dit kan niet ongedaan worden gemaakt.",
     "empty_folder_confirm_trash": "{count, plural, one {Het bericht} other {Alle # berichten}} in {folder} naar de prullenbak verplaatsen?",
     "empty_folder_delete": "Definitief verwijderen",
     "empty_folder_move": "Naar prullenbak",

@@ -1850,7 +1850,7 @@
     "vacation_filters_off": "Setările de absență au fost salvate, dar filtrele dvs. sunt dezactivate. Salvați din nou pentru a le reactiva.",
     "view_moved": "Nicio modificare: între timp a fost deschis alt dosar.",
     "archive_own_copies": "{count, plural, one {Nu a fost arhivat: ați trimis acest mesaj, rămâne în Trimise.} few {Nu au fost arhivate: ați trimis aceste mesaje, rămân în Trimise.} other {Nu au fost arhivate: ați trimis aceste mesaje, rămân în Trimise.}}",
-    "row_only_drafts": "{count, plural, one {Nemodificat: este o ciornă. Deschide Ciorne ca s-o modificați.} few {Nemodificate: sunt ciorne. Deschide Ciorne ca să le modificați.} other {Nemodificate: sunt ciorne. Deschide Ciorne ca să le modificați.}}",
+    "row_only_drafts": "{count, plural, one {Nemodificat: este o ciornă. Deschideți Ciorne ca s-o modificați.} few {Nemodificate: sunt ciorne. Deschideți Ciorne ca să le modificați.} other {Nemodificate: sunt ciorne. Deschideți Ciorne ca să le modificați.}}",
     "spam_own_copies": "{count, plural, one {Nu a fost raportat ca spam: ați trimis acest mesaj.} few {Nu au fost raportate ca spam: ați trimis aceste mesaje.} other {Nu au fost raportate ca spam: ați trimis aceste mesaje.}}"
   },
   "offlineWipe": {
@@ -1874,7 +1874,7 @@
     "status_failed_reason": "Netrimis: {reason}",
     "status_offline": "Se așteaptă conexiunea",
     "status_retrying": "Așteaptă trimiterea",
-    "storage_failed": "Nu s-a putut accesa Căsuța de ieșire. Verifică spațiul liber și încearcă din nou.",
+    "storage_failed": "Nu s-a putut accesa Căsuța de ieșire. Verificați spațiul liber și încercați din nou.",
     "status_sending": "Se trimite…",
     "title": "Căsuța de ieșire",
     "waiting": "{count, plural, one {# mesaj} few {# mesaje} other {# de mesaje}} în Căsuța de ieșire",

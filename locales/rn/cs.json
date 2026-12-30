@@ -132,7 +132,7 @@
       "time_zone_auto_zone": "Časové pásmo zařízení ({zone})",
       "time_zone_desc": "Pásmo pro nové události a pro zobrazení kalendáře. „Časové pásmo zařízení“ se řídí tímto zařízením.",
       "maps_provider": "Mapová služba pro adresy",
-      "maps_provider_system": "Výchozí systémový"
+      "maps_provider_system": "Výchozí systémová"
     },
     "share": {
       "add_people": "Přidat osoby",
