@@ -80,6 +80,7 @@ import { filesListWidth, filesTitleOnOwnRow } from '../lib/files-split';
 import { radioOptionA11y } from '../components/radio-a11y';
 import { useBackWhileFocused } from '../lib/use-back-while-focused';
 import { filesBackStep } from '../lib/files-back';
+import { pruneFileSelection } from '../lib/files-selection';
 import { driveChange, type DriveScope } from '../lib/files-drive';
 import { fileNodeAccess, mayCreateIn, type FileNodeAccess } from '../lib/files-access';
 import type { FileNode } from '../api/types';
@@ -533,6 +534,13 @@ export default function FilesScreen() {
       }
     });
   }, [inTrash, trashItems, folderNodes, searchQuery, showHiddenFiles, sortKey, sortDir]);
+
+  React.useLayoutEffect(() => {
+    if (!selection.size) return;
+    const kept = pruneFileSelection(selection, visibleFiles);
+    if (kept.size !== selection.size) setSelection(kept);
+    if (!kept.size) setSelectionMenuOpen(false);
+  }, [visibleFiles, selection]);
 
   const clearSelection = useCallback(() => setSelection(new Set()), []);
 
