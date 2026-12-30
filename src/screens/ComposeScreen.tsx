@@ -569,7 +569,9 @@ export default function ComposeScreen({ route, navigation }: Props) {
   const seedHtml = React.useMemo(() => {
     const raw = draft ? draft.htmlBody : replyTo?.htmlBody;
     if (!raw) return { html: undefined as string | undefined, cids: [] as string[] };
-    const { html, cids } = rewriteCidImagesForEditor(stripDangerousTags(raw));
+    const ids = new Set((draft ? draft.attachments : replyTo?.attachments)
+      ?.flatMap((a) => (a.cid ? [stripMessageIdBrackets(a.cid)] : [])) ?? []);
+    const { html, cids } = rewriteCidImagesForEditor(stripDangerousTags(raw), ids);
     return { html, cids };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);

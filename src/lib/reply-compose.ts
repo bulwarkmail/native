@@ -2,7 +2,7 @@ import type { Attachment, Email } from '../api/types';
 import type { RootStackParamList } from '../navigation/types';
 import { isReportPart } from './attachment-display';
 import { pickEmailBody, plainTextBody } from './email-body';
-import { extractCidRefs } from './email-html';
+import { cidForms, extractCidRefs } from './email-html';
 import { stripMessageIdBrackets } from './email-threading';
 import { deliveryAddresses } from './reply-identity';
 import { labelSourceHeaders } from './classification-labels';
@@ -32,7 +32,8 @@ function isReport(type?: string | null): boolean {
  * only an image left out of the quote stays behind.
  */
 function carriedParts(mode: 'reply' | 'replyAll' | 'forward', source: Email, quoteHtml?: string): Attachment[] | undefined {
-  const quoted = new Set(quoteHtml ? extractCidRefs(quoteHtml) : []);
+  const ids = new Set((source.attachments ?? []).flatMap((a) => (a.cid ? [stripMessageIdBrackets(a.cid)] : [])));
+  const quoted = new Set(extractCidRefs(quoteHtml ?? '').map((ref) => cidForms(ref).find((id) => ids.has(id))));
   const isQuoted = (a: Attachment) => !!a.cid && quoted.has(stripMessageIdBrackets(a.cid));
   const isUnusedPicture = (a: Attachment) => a.disposition === 'inline' && !!a.cid && /^image\//i.test(a.type ?? '');
   const parts = (source.attachments ?? []).filter((a) =>
