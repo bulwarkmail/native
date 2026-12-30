@@ -2682,14 +2682,14 @@ export function notificationTapJmapAccountId(payload: NotificationTapPayload): s
 export async function getInitialNotificationTap(): Promise<NotificationTapPayload | null> {
   if (Platform.OS === 'ios') {
     const response = await Notifications.getLastNotificationResponseAsync().catch(() => null);
-    if (!response || response.actionIdentifier !== Notifications.DEFAULT_ACTION_IDENTIFIER) return null;
+    if (!response || (response.actionIdentifier !== Notifications.DEFAULT_ACTION_IDENTIFIER && response.actionIdentifier !== 'REPLY')) return null;
     const handledKey = 'push:lastHandledResponse:v1';
     const id = response.notification.request.identifier;
     // The last response survives app restarts; open it once.
     if ((await AsyncStorage.getItem(handledKey)) === id) return null;
     const payload = await iosTapPayload(response.notification.request.content.data);
     if (payload) await AsyncStorage.setItem(handledKey, id);
-    return payload;
+    return payload && response.actionIdentifier === 'REPLY' ? { ...payload, action: 'reply' } : payload;
   }
   if (Platform.OS !== 'android') return null;
   const native = (NativeModules as Record<string, unknown>).BulwarkFcm as
@@ -2723,12 +2723,12 @@ export function addNotificationTapListener(
         }
         return;
       }
-      if (response.actionIdentifier !== Notifications.DEFAULT_ACTION_IDENTIFIER) return;
+      if (response.actionIdentifier !== Notifications.DEFAULT_ACTION_IDENTIFIER && response.actionIdentifier !== 'REPLY') return;
       const id = response.notification.request.identifier;
       void iosTapPayload(response.notification.request.content.data).then((payload) => {
         if (!payload) return;
         void AsyncStorage.setItem('push:lastHandledResponse:v1', id);
-        listener(payload);
+        listener(response.actionIdentifier === 'REPLY' ? { ...payload, action: 'reply' } : payload);
       });
     });
     return () => sub.remove();
