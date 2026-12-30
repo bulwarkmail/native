@@ -19,7 +19,7 @@ import { buildReplyRecipients } from '../../lib/reply-recipients';
 import { composerSendFailureMessage, mayHaveGoneOut, partlyRefusedWarning } from '../../lib/send-failure-message';
 import { buildReplySubject } from '../../lib/subject-prefix';
 import { computeReplyThreadingHeaders } from '../../lib/email-threading';
-import { deliveryAddresses, resolveReplyIdentity } from '../../lib/reply-identity';
+import { deliveryAddresses, identityAddresses, resolveReplyIdentity } from '../../lib/reply-identity';
 import { defaultSenderIdentity } from '../../lib/identity-order';
 import { signatureIdentityFor, signPlainTextReply } from '../../lib/signature-utils';
 import { effectiveSignatureIdentity, finalizeOrgOutgoing, orgSignatureSetup } from '../../lib/org-signature';
@@ -196,12 +196,14 @@ export function QuickReplyBox({
     // The composer's placeholder warning, attachment reminder and "Confirm
     // before sending" (webmail 534049952): a quick reply is no way around them.
     const settings = useSettingsStore.getState();
+    const { bcc, replyTo } = identityAddresses(identity);
+    const addresses = [...recipients.to, ...recipients.cc, ...bcc].map((r) => r.email ?? '').filter(Boolean);
     const passed = await passesQuickReplyChecks({
       body,
       placeholderWords: settings.placeholderWarningEnabled ? placeholderWordsFor(locale) : null,
       attachmentKeywords: settings.attachmentReminderEnabled ? settings.attachmentReminderKeywords : null,
       confirmSend: settings.sendConfirmation,
-      recipientCount: [...recipients.to, ...recipients.cc].filter((r) => !!r.email).length,
+      recipientCount: addresses.length,
       ask: askBeforeSend,
     });
     if (!passed) return;
@@ -210,7 +212,7 @@ export function QuickReplyBox({
     const external = await recipientsToConfirm({
       to: recipients.to.map((r) => r.email ?? ''),
       cc: recipients.cc.map((r) => r.email ?? ''),
-      bcc: [],
+      bcc: bcc.map((r) => r.email),
       identityEmail: identity.email,
     }).catch(() => []);
     if (!(await confirmExternalRecipientsAlert(external, t))) return;
@@ -220,7 +222,7 @@ export function QuickReplyBox({
     const protectionOk = await checkProtection({
       senderEmail: identity.email,
       label: quickLabel.label?.id,
-      recipients: [...recipients.to, ...recipients.cc].map((r) => r.email ?? '').filter(Boolean),
+      recipients: addresses,
       subject: replySubject,
       text: body,
       files: [],
@@ -290,6 +292,8 @@ export function QuickReplyBox({
           from: [{ name: identity.name, email: identity.email }],
           to: recipients.to.filter((r) => !!r.email).map((r) => ({ email: r.email!, name: r.name })),
           cc: recipients.cc.filter((r) => !!r.email).map((r) => ({ email: r.email!, name: r.name })),
+          bcc: bcc.length ? bcc : undefined,
+          replyTo,
           subject: labelled.subject,
           // Signed as the composer signs a plain-text reply; an alias without a
           // signature of its own carries the primary identity's.

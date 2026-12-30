@@ -85,7 +85,7 @@ import {
 import { toUnicodeEmail } from '../lib/idn';
 import { mergeRecipientSuggestions } from '../lib/recipient-suggestions';
 import {
-  findComposeIdentityId, resolveComposeAccountEmail, resolveReplyIdentity,
+  findComposeIdentityId, identityAddresses, resolveComposeAccountEmail, resolveReplyIdentity,
 } from '../lib/reply-identity';
 import { shouldBlockEditorRemoteImages } from '../lib/editor-html';
 import { placeholderWordsFor, unfilledPlaceholdersInMessage } from '../lib/placeholder-check';
@@ -1782,8 +1782,8 @@ export default function ComposeScreen({ route, navigation }: Props) {
       textBody = finished.text;
     }
 
-    const identityBcc = opts.forDraft ? [] : (identity.bcc ?? []).filter((r) => !!r.email);
-    const bccAll = [...expandRecipients(finalBcc).map(toAddress), ...identityBcc];
+    const defaults = identityAddresses(identity, opts.forDraft);
+    const bccAll = [...expandRecipients(finalBcc).map(toAddress), ...defaults.bcc];
 
     // The classification label (webmail classifyOutgoing): on a send the
     // subject's prefix and the label's headers (throws while a required
@@ -1799,7 +1799,7 @@ export default function ComposeScreen({ route, navigation }: Props) {
       cc: finalCc.length ? expandRecipients(finalCc).map(toAddress) : undefined,
       bcc: bccAll.length ? bccAll : undefined,
       // The identity's Reply-To rides along on every message sent with it.
-      replyTo: identity.replyTo?.length ? identity.replyTo : undefined,
+      replyTo: defaults.replyTo,
       subject: labelled.subject,
       htmlBody,
       textBody,
