@@ -1,3 +1,4 @@
+import { AppState } from 'react-native';
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import { createPersistStorage, memoizeSlice } from './persist-storage';
@@ -1319,6 +1320,8 @@ export const useEmailStore = create<EmailState>()(
     void useOutboxStore.getState().setAccount(accountId);
 
     if (state.activeAccountId === accountId) return;
+    clearTimeout(listRetry);
+    listRetry = undefined;
 
     const nextSnapshots = { ...state.accountSnapshots };
     if (state.activeAccountId) {
@@ -2841,24 +2844,28 @@ export const useEmailStore = create<EmailState>()(
     return fetchEmails(ids, owner);
   },
 
-  reset: () => set({
-    mailboxes: [],
-    mailboxState: undefined,
-    emailStates: {},
-    currentMailboxId: null,
-    mailboxSnapshots: {},
-    emails: [],
-    totalEmails: 0,
-    queryState: undefined,
-    loading: false,
-    error: null,
-    searchQuery: '',
-    filters: {},
-    retainedIds: [],
-    threadCounts: {},
-    accountErrors: {},
-    lastRestored: null,
-  }),
+  reset: () => {
+    clearTimeout(listRetry);
+    listRetry = undefined;
+    set({
+      mailboxes: [],
+      mailboxState: undefined,
+      emailStates: {},
+      currentMailboxId: null,
+      mailboxSnapshots: {},
+      emails: [],
+      totalEmails: 0,
+      queryState: undefined,
+      loading: false,
+      error: null,
+      searchQuery: '',
+      filters: {},
+      retainedIds: [],
+      threadCounts: {},
+      accountErrors: {},
+      lastRestored: null,
+    });
+  },
     }),
     {
       // Persist the per-account caches and the active view so the UI can
@@ -3562,13 +3569,23 @@ export function importKeywords(role: string | null | undefined): Record<string, 
 // dropped clears the flag only while no list load has taken it over since.
 let loadMoreOwner: symbol | null = null;
 
-async function refreshEmailsImpl(): Promise<void> {
+let listRetry: ReturnType<typeof setTimeout> | undefined;
+
+function retryableListError(err: unknown): boolean {
+  return isTransientNetworkError(err)
+    || (err instanceof JMAPMethodError && ['serverFail', 'serverUnavailable'].includes(err.type))
+    || (err instanceof Error && /^JMAP request failed: 5\d\d\b/.test(err.message));
+}
+
+async function refreshEmailsImpl(retryDelay = 0): Promise<void> {
   const get = useEmailStore.getState;
   const set = useEmailStore.setState;
     const state = get();
     const { currentMailboxId, searchQuery, filters, emails: existing, activeAccountId } = state;
     if (!currentMailboxId) return;
     if (!jmapClientServesActiveAccount(activeAccountId)) return;
+    clearTimeout(listRetry);
+    listRetry = undefined;
     loadMoreOwner = null;
     set({ loading: true, error: null });
 
@@ -3816,6 +3833,21 @@ async function refreshEmailsImpl(): Promise<void> {
     } catch (err) {
       console.warn('[email-store] refreshEmails failed:', err);
       if (get().activeAccountId !== activeAccountId || get().currentMailboxId !== currentMailboxId) return;
+      // A stream can repeat the same state after reconnecting, without
+      // emitting another change. Keep trying while this folder stays open.
+      if (baseView && !viewChanged() && retryableListError(err)) {
+        const delay = Math.min(60_000, retryDelay ? retryDelay * 2 : 5_000);
+        const retry = () => {
+          listRetry = undefined;
+          if (viewChanged() || AppState.currentState !== 'active') return;
+          if (!useNetworkStore.getState().online || jmapClient.isRateLimited?.()) {
+            listRetry = setTimeout(retry, 60_000);
+            return;
+          }
+          void coalesceRefresh(`${activeAccountId}:emails`, () => refreshEmailsImpl(delay));
+        };
+        listRetry = setTimeout(retry, delay);
+      }
       // Keep whatever's visible; only surface the error when the list is
       // empty. With cached emails on screen the OfflineBanner already
       // tells the user the data is stale. The cache holds the open folder's

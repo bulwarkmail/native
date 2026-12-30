@@ -1130,6 +1130,44 @@ describe('email-store', () => {
       expect(useEmailStore.getState().retainedIds).toEqual([]);
     });
 
+    it('retries a failed live Inbox refresh without another push and stops once it succeeds', async () => {
+      vi.useFakeTimers();
+      try {
+        useEmailStore.setState({ currentMailboxId: 'mb-1', emails: [{ id: 'old' } as any] });
+        mockQueryEmailPage.mockRejectedValueOnce(new Error('JMAP request failed: 503'))
+          .mockResolvedValueOnce({ list: [{ id: 'new' }], ids: ['new'], total: 1, threads: [] });
+        await useEmailStore.getState().handleStateChange({ '@type': 'StateChange', changed: { 'acc-1': { Email: 's1' } } });
+        expect(useEmailStore.getState().emails[0].id).toBe('old');
+        await vi.advanceTimersByTimeAsync(5000);
+        expect(useEmailStore.getState().emails[0].id).toBe('new');
+        await vi.advanceTimersByTimeAsync(60000);
+        expect(mockQueryEmailPage).toHaveBeenCalledTimes(2);
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it('drops a failed list retry when another folder opens or the store resets', async () => {
+      vi.useFakeTimers();
+      try {
+        useEmailStore.setState({ currentMailboxId: 'mb-1', emails: [{ id: 'old' } as any] });
+        mockQueryEmailPage.mockRejectedValueOnce(new Error('Network request failed'));
+        await useEmailStore.getState().refreshEmails();
+        useEmailStore.setState({ currentMailboxId: 'mb-2' });
+        await vi.advanceTimersByTimeAsync(60000);
+        expect(mockQueryEmailPage).toHaveBeenCalledTimes(1);
+
+        useEmailStore.setState({ currentMailboxId: 'mb-1', emails: [{ id: 'old' } as any] });
+        mockQueryEmailPage.mockRejectedValueOnce(new Error('Network request failed'));
+        await useEmailStore.getState().refreshEmails();
+        useEmailStore.getState().reset();
+        await vi.advanceTimersByTimeAsync(60000);
+        expect(mockQueryEmailPage).toHaveBeenCalledTimes(2);
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
     it('coalesces overlapping refreshes into one run plus one re-run', async () => {
       useEmailStore.setState({ currentMailboxId: 'mb-1' });
       mockGetEmailQueryChanges.mockResolvedValue(null);
