@@ -332,6 +332,8 @@ export function EventModal({
   // Reset the form when the editor opens or switches to another event only.
   // `calendars` and `currentUserEmails` get new identities when a calendar
   // push or the alias lookup lands, which used to wipe what the user typed.
+  const originalGuests = React.useMemo(() => seedAttendees(event, currentUserEmails), [event, currentUserEmails]);
+  const hadGuests = originalGuests.length > 0;
   const formKey = visible ? event?.id ?? 'new' : null;
   React.useEffect(() => {
     if (!visible) return;
@@ -355,7 +357,7 @@ export function EventModal({
       setReminders(editableReminders(shown.alerts));
       setUseDefaults(false);
       setPreserved(preservedAlerts(shown.alerts));
-      setSendInvitations(!edits || edits.sendScheduling !== false || !edits.edit?.attendees.length);
+      setSendInvitations(!edits || edits.sendScheduling !== false || (!hadGuests && !edits.edit?.attendees.length));
       setCustomReminderOpen(false);
       setLocation(detectLocation(shown));
       setVideoUrl(detectVideoUrl(shown));
@@ -532,12 +534,12 @@ export function EventModal({
       }
       // Only the organizer sends: on an invitation someone else sent, a
       // save would reach the organizer as a reply.
-      const send = organizes && invitees.length > 0 && sendInvitations;
+      const send = organizes && (hadGuests || invitees.length > 0) && sendInvitations;
       // Invitations are mail too: newly invited people outside the
       // organisation get the same confirm as a message (webmail
       // confirmInvitationRecipients). Back keeps the editor open, nothing saved.
       if (send) {
-        const known = new Set((event ? seedAttendees(event, currentUserEmails) : []).map((a) => a.email.trim().toLowerCase()));
+        const known = new Set(originalGuests.map((a) => a.email.trim().toLowerCase()));
         const invited = invitees.map((a) => a.email).filter((email) => email && !known.has(email.trim().toLowerCase()));
         const external = invited.length > 0
           ? await recipientsToConfirm({ to: invited, cc: [], bcc: [], identityEmail: currentUserEmails[0] }).catch(() => [])
@@ -1019,7 +1021,7 @@ export function EventModal({
               </View>
             )}
             <ParticipantAvailability attendees={attendees} window={availabilityWindow} />
-            {organizes && attendees.length > 0 && (
+            {organizes && (hadGuests || attendees.length > 0) && (
               <View style={styles.allDayRow}>
                 <Text style={[styles.fieldText, { flex: 1 }]}>
                   {t('calendar.participants.send_invitations', 'Send invitations to participants')}
