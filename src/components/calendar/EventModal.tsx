@@ -156,7 +156,7 @@ function nextHalfHour(d: Date): Date {
 function detectRecurrence(event: CalendarEvent | null | undefined): RecurrenceOption {
   const rule = event?.recurrenceRules?.[0];
   if (!rule) return 'none';
-  if (isSimpleRecurrenceRule(rule)) {
+  if (event?.recurrenceRules?.length === 1 && isSimpleRecurrenceRule(rule)) {
     const f = rule.frequency.toLowerCase();
     if (f === 'daily' || f === 'weekly' || f === 'monthly' || f === 'yearly') {
       return f as RecurrenceOption;
@@ -472,10 +472,14 @@ export function EventModal({
       const clearedOr = <T,>(value: T | undefined, key: keyof CalendarEvent): T | null | undefined =>
         value !== undefined ? value : isEdit && had(key) ? null : undefined;
 
+      // A custom editor left untouched returns the same rule object.
+      // Keep any additional rules too, also after cancelling the scope choice.
+      const shownRules = edits?.updates.recurrenceRules === undefined
+        ? event?.recurrenceRules : edits.updates.recurrenceRules;
       const recurrenceRules =
         chosenRecurrence === 'custom'
           ? chosenRule
-            ? [chosenRule]
+            ? chosenRule === shownRules?.[0] ? shownRules : [chosenRule]
             : undefined
           : recurrenceFromOption(chosenRecurrence);
       // The calendars' default alerts: a change of the reminders turns them
