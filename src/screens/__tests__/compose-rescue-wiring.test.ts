@@ -10,6 +10,19 @@ import path from 'node:path';
 const src = fs.readFileSync(path.resolve(__dirname, '..', 'ComposeScreen.tsx'), 'utf8');
 
 describe('composer draft kept on the device', () => {
+  it('keeps edits between saves, including pending editor input on backgrounding', () => {
+    const recovery = src.slice(src.indexOf('const checkpoint ='), src.indexOf('// Debounced autosave'));
+    expect(recovery).toContain('rescueDraft(owner,');
+    expect(recovery).not.toContain('previousDraftId');
+    expect(recovery).toContain('sendingRef.current');
+    expect(recovery).toContain('copyingDraftParts');
+    expect(recovery).toContain('setTimeout(');
+    expect(recovery).toContain("AppState.addEventListener('change'");
+    expect(recovery).toMatch(/getHtml\(\)[\s\S]*checkpointRef\.current\(html\)/);
+    expect(src).toContain("draftStatus === 'saved' && !needsSave");
+    expect(src).toContain('snapshot === latestRef.current.currentSnapshot');
+  });
+
   it('keeps a draft the server could not take because of the session or the connection', () => {
     expect(src).toMatch(/\(isAuthError\(err\) \|\| isTransientNetworkError\(err\)\)\) \{\s+keptOnDeviceRef\.current = true;\s+try \{\s+await rescueDraft\(ownerLoginRef\.current, \{/);
     expect(src).toMatch(/throw new DraftKeptOnDeviceError\(err\);/);

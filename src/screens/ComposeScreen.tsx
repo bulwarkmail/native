@@ -1,7 +1,7 @@
 import React from 'react';
 import {
   View, Text, StyleSheet, TextInput, Pressable, ScrollView,
-  Keyboard, Platform, ActivityIndicator, Alert, Modal, useWindowDimensions, Image,
+  AppState, Keyboard, Platform, ActivityIndicator, Alert, Modal, useWindowDimensions, Image,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { SafeAreaView } from '../lib/window-controls';
@@ -1498,6 +1498,10 @@ export default function ComposeScreen({ route, navigation }: Props) {
   const composeIdRef = React.useRef(composeId);
   /** The last save didn't reach the server: it is on the device, or nowhere when that failed too. */
   const keptOnDeviceRef = React.useRef(false);
+  const keptSnapshotRef = React.useRef<string | null>(null);
+  const checkpointedRef = React.useRef(false);
+  const checkpointTimerRef = React.useRef<ReturnType<typeof setTimeout> | null>(null);
+  const lastCheckpointAtRef = React.useRef(0);
   /** Closed with the draft kept on the device: it stays for the Outbox flush. */
   const closedWithKeptDraftRef = React.useRef(false);
   React.useEffect(() => {
@@ -1506,11 +1510,15 @@ export default function ComposeScreen({ route, navigation }: Props) {
     composerOpened(id);
     return () => {
       composerClosed(id);
+      if (checkpointTimerRef.current) {
+        clearTimeout(checkpointTimerRef.current);
+        checkpointTimerRef.current = null;
+      }
       if (!login) return;
       // Sent, queued, discarded or saved: nothing left to keep. Torn down
       // without leaving (the app's stack was reset): the kept draft stays.
       if (allowLeaveRef.current && !closedWithKeptDraftRef.current) void forgetRescuedDraft(login, id);
-      else if (keptOnDeviceRef.current) void useOutboxStore.getState().flush();
+      else if (keptOnDeviceRef.current || checkpointedRef.current) void useOutboxStore.getState().flush();
     };
   }, []);
   const [draftStatus, setDraftStatus] = React.useState<'idle' | 'saving' | 'saved' | 'failed'>('idle');
@@ -1543,8 +1551,8 @@ export default function ComposeScreen({ route, navigation }: Props) {
 
   // Latest state for callbacks that outlive a render (autosave timer,
   // beforeRemove listener, hydration).
-  const latestRef = React.useRef({ bodyHtml, plainBody, isDirty, needsSave, currentSnapshot, attachments });
-  latestRef.current = { bodyHtml, plainBody, isDirty, needsSave, currentSnapshot, attachments };
+  const latestRef = React.useRef({ bodyHtml, plainBody, isDirty, needsSave, currentSnapshot, attachments, fromKey, plainTextMode });
+  latestRef.current = { bodyHtml, plainBody, isDirty, needsSave, currentSnapshot, attachments, fromKey, plainTextMode };
 
   // ── Signature ────────────────────────────────────────────────────────
 
@@ -1952,6 +1960,9 @@ export default function ComposeScreen({ route, navigation }: Props) {
       to: finalTo, cc: finalCc, bcc: finalBcc, subject,
       body: plainTextMode ? plainBody : html, attachments, priority, tags: tagTokens, label: labelChoice,
     });
+    // An older request must neither drop nor overwrite more recent recovery text.
+    const stillCurrent = () => snapshot === latestRef.current.currentSnapshot
+      && fromKey === latestRef.current.fromKey && seal === latestSealRef.current;
     if (snapshot === lastSavedRef.current && !fromUnsaved() && !sealUnsaved()) return draftIdRef.current;
     if (snapshot === baselineRef.current && !draftIdRef.current) return null;
     // A part of the opened draft that couldn't be copied exists nowhere else:
@@ -2045,7 +2056,9 @@ export default function ComposeScreen({ route, navigation }: Props) {
       // after the next pull-to-refresh.
       const thread = draftThreadOf({ replyTo, draft });
       if (thread) void refreshDraftThread(thread);
-      if (keptOnDeviceRef.current && ownerLoginRef.current) {
+      if ((keptOnDeviceRef.current || checkpointedRef.current) && ownerLoginRef.current && stillCurrent() && !lacksPicture) {
+        checkpointedRef.current = false;
+        keptSnapshotRef.current = null;
         keptOnDeviceRef.current = false;
         void forgetRescuedDraft(ownerLoginRef.current, composeIdRef.current);
       }
@@ -2055,7 +2068,7 @@ export default function ComposeScreen({ route, navigation }: Props) {
       sealerRef.current.failed();
       // The server can't be reached or no longer takes the sign-in: keep
       // the draft on the device instead (lib/compose-rescue).
-      if (outgoing && ownerLoginRef.current && !loginMoved() && (isAuthError(err) || isTransientNetworkError(err))) {
+      if (outgoing && stillCurrent() && ownerLoginRef.current && !loginMoved() && (isAuthError(err) || isTransientNetworkError(err))) {
         keptOnDeviceRef.current = true;
         try {
           await rescueDraft(ownerLoginRef.current, {
@@ -2070,6 +2083,7 @@ export default function ComposeScreen({ route, navigation }: Props) {
             // Undefined is the login's own account (the getter throws without a session).
             previousDraftAccountId: draftIdRef.current ? draftAccountRef.current : undefined,
           });
+          keptSnapshotRef.current = snapshot;
         } catch (keepErr) {
           // Kept nowhere: a save that failed, so the text stays on screen.
           // The ref stays set: the save runs again once the session is back.
@@ -2107,6 +2121,80 @@ export default function ComposeScreen({ route, navigation }: Props) {
   React.useEffect(() => registerComposerFlush(composeIdRef.current, () => (
     latestRef.current.needsSave && !sendingRef.current ? saveDraftRef.current({ live: true }) : undefined
   )), []);
+
+  // Recovery is independent of the server timer. After a restart save a new
+  // draft: another device may have edited the original in the meantime.
+  const checkpoint = (html: string) => {
+    const owner = ownerLoginRef.current;
+    if (!owner || !primaryIdentity || discardedRef.current || allowLeaveRef.current || sendingRef.current || copyingDraftParts || loginMoved()) {
+      return;
+    }
+    if (!needsSave && html === bodyHtml) {
+      if (checkpointedRef.current) {
+        checkpointedRef.current = false;
+        if (!keptOnDeviceRef.current) void forgetRescuedDraft(owner, composeId);
+      }
+      return;
+    }
+    if (keptOnDeviceRef.current && keptSnapshotRef.current === currentSnapshot && html === bodyHtml) return;
+    checkpointedRef.current = true;
+    lastCheckpointAtRef.current = Date.now();
+    void rescueDraft(owner, {
+      id: composeId, savedAt: Date.now(),
+      outgoing: buildOutgoing(primaryIdentity, html, { forDraft: true }),
+      ...(seal ? { encrypt: seal } : {}),
+    }).catch((err) => console.warn('[compose] checkpoint failed', err));
+  };
+  const checkpointRef = React.useRef(checkpoint);
+  checkpointRef.current = checkpoint;
+
+  React.useEffect(() => {
+    if (checkpointTimerRef.current) {
+      clearTimeout(checkpointTimerRef.current);
+      checkpointTimerRef.current = null;
+    }
+    if (!needsSave) {
+      checkpointRef.current(bodyHtml);
+      return;
+    }
+    if (Date.now() - lastCheckpointAtRef.current >= 2000) {
+      checkpointRef.current(bodyHtml);
+      return;
+    }
+    checkpointTimerRef.current = setTimeout(() => {
+      checkpointTimerRef.current = null;
+      checkpointRef.current(latestRef.current.bodyHtml);
+    }, 500);
+    return () => {
+      if (checkpointTimerRef.current) {
+        clearTimeout(checkpointTimerRef.current);
+        checkpointTimerRef.current = null;
+      }
+    };
+    // Only edits, uploaded parts and a change to the saved state need a write.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [needsSave, currentSnapshot, fromKey, primaryIdentity, seal, plainTextMode, hasUploadInFlight, unsentRuns, copyingDraftParts]);
+
+  React.useEffect(() => {
+    let mounted = true;
+    const sub = AppState.addEventListener('change', (state) => {
+      if (state === 'active') return;
+      if (checkpointTimerRef.current) {
+        clearTimeout(checkpointTimerRef.current);
+        checkpointTimerRef.current = null;
+      }
+      checkpointRef.current(latestRef.current.bodyHtml);
+      if (latestRef.current.plainTextMode) return;
+      // The WebView posts changes throttled. Keep its last keystrokes too.
+      void editorRef.current?.getHtml().then((html) => {
+        if (mounted && html !== latestRef.current.bodyHtml) {
+          checkpointRef.current(html);
+          setBodyHtml(html);
+        }
+      }).catch(() => { /* the last posted change is already kept */ });
+    });
+    return () => { mounted = false; sub.remove(); };
+  }, []);
 
   // Debounced autosave: two seconds after the last change, rate-limited to
   // one save per `autoSaveDraftInterval`.
@@ -3660,7 +3748,7 @@ export default function ComposeScreen({ route, navigation }: Props) {
 
   const draftStatusText =
     savingDraft || draftStatus === 'saving' ? t('email_composer.saving', 'Saving...')
-    : draftStatus === 'saved' ? t('email_composer.draft_saved', 'Draft saved')
+    : draftStatus === 'saved' && !needsSave ? t('email_composer.draft_saved', 'Draft saved')
     : draftStatus === 'failed' ? t('email_composer.save_failed', 'Failed to save')
     : '';
 
