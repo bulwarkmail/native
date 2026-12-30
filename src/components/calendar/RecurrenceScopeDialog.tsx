@@ -1,5 +1,5 @@
 import React from 'react';
-import { Modal, View, Text, Pressable, StyleSheet } from 'react-native';
+import { Modal, View, ScrollView, Text, Pressable, StyleSheet } from 'react-native';
 import { Repeat, Trash2 } from '../icons';
 import { radius, spacing, typography, type ThemePalette } from '../../theme/tokens';
 import { useColors } from '../../theme/colors';
@@ -51,7 +51,7 @@ export function RecurrenceScopeDialog({
   return (
     <Modal supportedOrientations={MODAL_ORIENTATIONS} visible={visible} transparent animationType="fade" onRequestClose={onClose}>
       <View style={styles.backdrop}>
-        <View style={styles.dialog}>
+        <ScrollView style={styles.dialog} contentContainerStyle={styles.content} bounces={false} keyboardShouldPersistTaps="handled">
           <View style={styles.header}>
             <View style={[styles.iconBadge, isDelete ? styles.iconBadgeDanger : styles.iconBadgePrimary]}>
               {isDelete ? (
@@ -117,7 +117,7 @@ export function RecurrenceScopeDialog({
                   : t('calendar.recurrence_scope.save', 'Save')}
             </Button>
           </View>
-        </View>
+        </ScrollView>
       </View>
     </Modal>
   );
@@ -135,10 +135,14 @@ function makeStyles(c: ThemePalette) {
   dialog: {
     width: '100%',
     maxWidth: 400,
+    maxHeight: '100%',
+    flexGrow: 0,
     backgroundColor: c.background,
     borderWidth: 1,
     borderColor: c.border,
     borderRadius: radius.lg,
+  },
+  content: {
     padding: spacing.xxl,
     gap: spacing.lg,
   },
@@ -186,6 +190,7 @@ function makeStyles(c: ThemePalette) {
   optionLabel: { ...typography.body, color: c.text, flex: 1 },
   footer: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     justifyContent: 'flex-end',
     gap: spacing.md,
   },
