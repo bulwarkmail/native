@@ -1154,7 +1154,7 @@ export default function ComposeScreen({ route, navigation }: Props) {
     if (replyTo) {
       // The catch-all From rewrite is opt-in and never used on a forward.
       const resolved = resolveReplyIdentity(identities, replyTo, {
-        ownEmails,
+        ownEmails: selfSentEmails,
         catchAll: autoSelectReplyIdentity && mode !== 'forward',
         // Without the organisation's custom From, only an exact identity (webmail email-composer.tsx).
         matchMode: customFromEnabled ? replyIdentityMatch : 'exact',

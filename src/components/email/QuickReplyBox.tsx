@@ -153,13 +153,17 @@ export function QuickReplyBox({
     if (!body) return;
     if (refuseAfterSwitch()) return;
     const ownEmails = identities.map((i) => i.email).filter(Boolean);
+    const sharedName = jmapAccountId && jmapAccountId !== jmapClient.accountId
+      ? jmapClient.currentSession?.accounts?.[jmapAccountId]?.name?.trim()
+      : undefined;
+    const selfSentEmails = sharedName && sharedName.includes('@') ? [sharedName] : ownEmails;
     // The own identity the message was delivered to (or, for our own message,
     // the one that sent it). Never the catch-all From rewrite: this box has no
     // From row to show or correct it.
     const resolved = resolveReplyIdentity(identities, {
       from, to: email.to ?? undefined, cc: email.cc ?? undefined, bcc: email.bcc ?? undefined,
       deliveredTo: deliveryAddresses(email.headers),
-    }, { ownEmails, catchAll: false });
+    }, { ownEmails: selfSentEmails, catchAll: false });
     const activeEmail = useAccountStore.getState().getActiveAccount()?.email || jmapClient.username;
     const connectedAccountId = jmapClient.connectedAccountId;
     const preferredId = connectedAccountId ? preferredIdentityIds[connectedAccountId] : undefined;
@@ -169,10 +173,6 @@ export function QuickReplyBox({
       Alert.alert(t('common.error', 'Error'), t('email_viewer.unsubscribe_banner.no_identity', 'No sending identity available'));
       return;
     }
-    const sharedName = jmapAccountId && jmapAccountId !== jmapClient.accountId
-      ? jmapClient.currentSession?.accounts?.[jmapAccountId]?.name?.trim()
-      : undefined;
-    const selfSentEmails = sharedName && sharedName.includes('@') ? [sharedName] : ownEmails;
     const recipients = buildReplyRecipients(
       { from: email.from, replyToAddresses: email.replyTo, to: email.to, cc: email.cc },
       'reply',
