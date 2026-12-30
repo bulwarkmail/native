@@ -650,10 +650,16 @@ async function processAccountForPush(accountId: string, payload: RelayPushData, 
       const targets = changes.length
         ? changes.filter(([id, types]) => !carriesNoMail({ ...payload, changed: { [id]: types } })).map(([id]) => id)
         : [payload.jmapAccountId ?? session.jmapAccountId];
+      let firstError: unknown;
       for (const id of targets) {
         if (id !== session.jmapAccountId && !session.accounts[id]) continue;
-        await notifyForPush(accountId, session, { ...payload, jmapAccountId: id }, mark);
+        try {
+          await notifyForPush(accountId, session, { ...payload, jmapAccountId: id }, mark);
+        } catch (err) {
+          if (firstError === undefined) firstError = err;
+        }
       }
+      if (firstError !== undefined) throw firstError;
     });
   } finally {
     await extendPushSubscription(accountId, session).catch(() => undefined);
