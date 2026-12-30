@@ -251,6 +251,59 @@ describe('email-store', () => {
       expect(useEmailStore.getState().error).toBe('Network error');
     });
 
+    it('retries personal folder provisioning and forces a full read even when a shared inbox arrived first', async () => {
+      vi.useFakeTimers();
+      const mockGetMailboxChanges = emailApi.getMailboxChanges as ReturnType<typeof vi.fn>;
+      try {
+        const sharedInbox = { id: 'grp-1:mb-in', originalId: 'mb-in', accountId: 'grp-1', name: 'Inbox', role: 'inbox', isShared: true } as any;
+        const ownInbox = { id: 'mb-1', name: 'Inbox', role: 'inbox', isShared: false } as any;
+
+        mockGetSharedMailboxes
+          .mockResolvedValueOnce([sharedInbox])
+          .mockResolvedValueOnce([sharedInbox]);
+        mockGetMailboxesWithState
+          .mockResolvedValueOnce({ list: [], state: 'mb-empty-0' })
+          .mockResolvedValueOnce({ list: [ownInbox], state: 'mb-ready-1' });
+        mockGetMailboxChanges.mockResolvedValueOnce({
+          oldState: 'mb-empty-0', newState: 'mb-empty-0', hasMoreChanges: false,
+          created: [], updated: [], destroyed: [],
+        });
+
+        await useEmailStore.getState().fetchMailboxes();
+        expect(useEmailStore.getState().mailboxes).toEqual([sharedInbox]);
+        expect(useEmailStore.getState().mailboxState).toBe('mb-empty-0');
+
+        mockGetMailboxesWithState.mockClear();
+        await vi.advanceTimersByTimeAsync(2000);
+
+        expect(mockGetMailboxChanges).not.toHaveBeenCalled();
+        expect(mockGetMailboxesWithState).toHaveBeenCalledTimes(1);
+        expect(useEmailStore.getState().mailboxes.map((m) => m.id)).toEqual(['mb-1', 'grp-1:mb-in']);
+      } finally {
+        mockGetMailboxChanges.mockReset().mockResolvedValue(null);
+        mockGetSharedMailboxes.mockReset().mockResolvedValue([]);
+        mockGetMailboxesWithState.mockReset().mockResolvedValue({ list: [], state: 'mb-state-0' });
+        vi.useRealTimers();
+      }
+    });
+
+    it('surfaces personal folder fetch failure and lets ensureMailboxes retry when only shared folders exist', async () => {
+      try {
+        const sharedInbox = { id: 'grp-1:mb-in', originalId: 'mb-in', accountId: 'grp-1', name: 'Inbox', role: 'inbox', isShared: true } as any;
+        useEmailStore.setState({ mailboxes: [sharedInbox], currentMailboxId: null });
+        mockGetSharedMailboxes.mockResolvedValueOnce([sharedInbox]);
+        mockGetMailboxesWithState.mockRejectedValueOnce(new Error('Provisioning failed'));
+
+        await useEmailStore.getState().ensureMailboxes();
+
+        expect(mockGetMailboxesWithState).toHaveBeenCalledTimes(1);
+        expect(useEmailStore.getState().error).toBe('Provisioning failed');
+      } finally {
+        mockGetSharedMailboxes.mockReset().mockResolvedValue([]);
+        mockGetMailboxesWithState.mockReset().mockResolvedValue({ list: [], state: 'mb-state-0' });
+      }
+    });
+
     // Stalwart answers at most 5000 changes per Mailbox/changes, with
     // hasMoreChanges and an intermediate newState ("r…") to continue from.
     describe('Mailbox/changes paged with hasMoreChanges', () => {

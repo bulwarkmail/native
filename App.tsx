@@ -292,7 +292,7 @@ function MainTabsNavigator({ navigation }: NativeStackScreenProps<RootStackParam
   // Select the count, not the list: every mailbox fetch sets a new array, and
   // re-rendering here re-renders the mail list with it.
   const inboxUnreadCount = useEmailStore(
-    (state) => state.mailboxes.find((mailbox) => mailbox.role === 'inbox')?.unreadEmails ?? 0,
+    (state) => state.mailboxes.find((mailbox) => !mailbox.isShared && mailbox.role === 'inbox')?.unreadEmails ?? 0,
   );
   const logout = useAuthStore((state) => state.logout);
   const hasCalendar = useHasCalendar();

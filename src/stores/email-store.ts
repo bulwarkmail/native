@@ -1439,7 +1439,7 @@ export const useEmailStore = create<EmailState>()(
 
   ensureMailboxes: () => {
     const { mailboxes, activeAccountId } = get();
-    if (mailboxes.length > 0 || !activeAccountId) return Promise.resolve();
+    if (ownMailboxes(mailboxes).length > 0 || !activeAccountId) return Promise.resolve();
     const running = mailboxSyncsRunning(activeAccountId);
     return running ?? get().fetchMailboxes();
   },
@@ -2922,6 +2922,7 @@ export const useEmailStore = create<EmailState>()(
   reset: () => {
     clearTimeout(listRetry);
     listRetry = undefined;
+    provisionRetried.clear();
     set({
       mailboxes: [],
       mailboxState: undefined,
@@ -3375,7 +3376,7 @@ const MAX_MAILBOX_CHANGE_ROUNDS = 5;
 async function fetchMailboxesImpl(activeAccountId: string): Promise<void> {
   const get = useEmailStore.getState;
   const set = useEmailStore.setState;
-    const prevState = get().mailboxState;
+    const prevState = ownMailboxes(get().mailboxes).length > 0 ? get().mailboxState : undefined;
     // Swap in a freshly-synced set of own folders while leaving the shared
     // (group account) ones alone, and vice versa — the two are fetched by
     // separate calls and must not clobber each other.
@@ -3443,18 +3444,18 @@ async function fetchMailboxesImpl(activeAccountId: string): Promise<void> {
       if (get().activeAccountId !== activeAccountId) return;
       // Don't overwrite the cached list on a transient failure — the user
       // can still navigate folders. Only surface the error when we have no
-      // mailboxes at all to show.
-      if (get().mailboxes.length === 0) {
+      // personal mailboxes at all to show.
+      if (ownMailboxes(get().mailboxes).length === 0) {
         set({ error: err instanceof Error ? err.message : 'Failed to load mailboxes' });
       }
     }
 
   // Stalwart provisions the system folders lazily on first login (#217): an
   // empty or failed first Mailbox/get gets one automatic retry after ~2 s.
-  if (get().mailboxes.length === 0 && !provisionRetried.has(activeAccountId)) {
+  if (ownMailboxes(get().mailboxes).length === 0 && !provisionRetried.has(activeAccountId)) {
     provisionRetried.add(activeAccountId);
     setTimeout(() => {
-      if (get().activeAccountId === activeAccountId && get().mailboxes.length === 0) {
+      if (get().activeAccountId === activeAccountId && ownMailboxes(get().mailboxes).length === 0) {
         void get().fetchMailboxes();
       }
     }, 2000);
