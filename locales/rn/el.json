@@ -885,6 +885,7 @@
     "status_failed_reason": "Δεν στάλθηκε: {reason}",
     "status_offline": "Αναμονή για σύνδεση",
     "status_retrying": "Αναμονή για αποστολή",
+    "storage_failed": "Δεν ήταν δυνατή η πρόσβαση στα Εξερχόμενα. Ελέγξτε τον ελεύθερο χώρο και δοκιμάστε ξανά.",
     "status_sending": "Αποστολή…",
     "title": "Εξερχόμενα",
     "waiting": "{count, plural, one {# μήνυμα} other {# μηνύματα}} στα Εξερχόμενα"

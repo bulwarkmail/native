@@ -1818,6 +1818,7 @@
     "status_failed_reason": "Gönderilmedi: {reason}",
     "status_offline": "Bağlantı bekleniyor",
     "status_retrying": "Gönderim bekleniyor",
+    "storage_failed": "Giden kutusuna erişilemedi. Boş alanı kontrol edip tekrar deneyin.",
     "status_sending": "Gönderiliyor…",
     "title": "Giden Kutusu",
     "waiting": "Giden Kutusu'nda {count, plural, one {# ileti} other {# ileti}}",

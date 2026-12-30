@@ -1820,6 +1820,7 @@
     "status_failed_reason": "Não enviada: {reason}",
     "status_offline": "Aguardando conexão",
     "status_retrying": "Aguardando envio",
+    "storage_failed": "Não foi possível acessar a Caixa de saída. Verifique o espaço livre e tente novamente.",
     "status_sending": "Enviando…",
     "title": "Caixa de saída",
     "waiting": "{count, plural, one {# mensagem} other {# mensagens}} na Caixa de saída",

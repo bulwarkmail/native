@@ -1816,6 +1816,7 @@
     "status_failed_reason": "未寄出：{reason}",
     "status_offline": "正在等待連線",
     "status_retrying": "等待寄出",
+    "storage_failed": "無法存取寄件匣。請檢查可用空間後再試一次。",
     "status_sending": "正在寄出…",
     "title": "寄件匣",
     "waiting": "寄件匣中有 {count, plural, other {# 封郵件}}",

@@ -1648,6 +1648,7 @@
     "status_failed_reason": "Saatmata: {reason}",
     "status_offline": "Ühenduse ootamine",
     "status_retrying": "Saatmise ootamine",
+    "storage_failed": "Kaustale Väljundkaust ei pääse ligi. Kontrolli vaba ruumi ja proovi uuesti.",
     "status_sending": "Saatmine…",
     "title": "Väljuvad",
     "waiting": "{count, plural, one {# kiri} other {# kirja}} kaustas Väljuvad",

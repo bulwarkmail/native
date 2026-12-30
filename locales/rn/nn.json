@@ -910,6 +910,7 @@
     "status_failed_reason": "Ikkje send: {reason}",
     "status_offline": "Ventar på tilkopling",
     "status_retrying": "Ventar på å sende",
+    "storage_failed": "Fekk ikkje tilgang til utboksen. Sjekk ledig plass og prøv igjen.",
     "status_sending": "Sender …",
     "title": "Utboks",
     "waiting": "{count, plural, one {# melding} other {# meldingar}} i utboksen"

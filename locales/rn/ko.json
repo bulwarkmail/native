@@ -1815,6 +1815,7 @@
     "status_failed_reason": "보내지 못함: {reason}",
     "status_offline": "연결 대기 중",
     "status_retrying": "전송 대기 중",
+    "storage_failed": "보낼 편지함에 접근할 수 없습니다. 여유 공간을 확인한 후 다시 시도하세요.",
     "status_sending": "보내는 중…",
     "title": "보낼편지함",
     "waiting": "보낼편지함에 {count, plural, other {메시지 #개}}",

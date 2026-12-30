@@ -1815,6 +1815,7 @@
     "status_failed_reason": "לא נשלחה: {reason}",
     "status_offline": "ממתין לחיבור",
     "status_retrying": "ממתין לשליחה",
+    "storage_failed": "לא ניתן לגשת לתיבת הדואר היוצא. בדקו את נפח האחסון הפנוי ונסו שוב.",
     "status_sending": "שולח…",
     "title": "דואר יוצא",
     "waiting": "{count, plural, one {הודעה אחת בדואר היוצא} two {שתי הודעות בדואר היוצא} other {# הודעות בדואר היוצא}}",

@@ -1820,6 +1820,7 @@
     "status_failed_reason": "Не отправлено: {reason}",
     "status_offline": "Ожидание подключения",
     "status_retrying": "Ожидает отправки",
+    "storage_failed": "Нет доступа к папке «Исходящие». Проверьте свободное место и повторите попытку.",
     "status_sending": "Отправка…",
     "title": "Исходящие",
     "waiting": "{count, plural, one {# письмо} few {# письма} many {# писем} other {# письма}} в папке «Исходящие»",

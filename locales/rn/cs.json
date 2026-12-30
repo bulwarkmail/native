@@ -1817,6 +1817,7 @@
     "status_failed_reason": "Neodesláno: {reason}",
     "status_offline": "Čeká na připojení",
     "status_retrying": "Čeká na odeslání",
+    "storage_failed": "Ke složce Pošta k odeslání se nelze dostat. Zkontrolujte volné místo a zkuste to znovu.",
     "status_sending": "Odesílání…",
     "title": "K odeslání",
     "waiting": "{count, plural, one {# zpráva} few {# zprávy} many {# zprávy} other {# zpráv}} ve složce K odeslání",

@@ -1817,6 +1817,7 @@
     "status_failed_reason": "Nie wysłano: {reason}",
     "status_offline": "Oczekiwanie na połączenie",
     "status_retrying": "Oczekuje na wysłanie",
+    "storage_failed": "Nie można uzyskać dostępu do skrzynki nadawczej. Sprawdź wolne miejsce i spróbuj ponownie.",
     "status_sending": "Wysyłanie…",
     "title": "Skrzynka nadawcza",
     "waiting": "{count, plural, one {# wiadomość} few {# wiadomości} many {# wiadomości} other {# wiadomości}} w Skrzynce nadawczej",

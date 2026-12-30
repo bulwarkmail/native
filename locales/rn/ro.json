@@ -1817,6 +1817,7 @@
     "status_failed_reason": "Netrimis: {reason}",
     "status_offline": "Se așteaptă conexiunea",
     "status_retrying": "Așteaptă trimiterea",
+    "storage_failed": "Nu s-a putut accesa Căsuța de ieșire. Verifică spațiul liber și încearcă din nou.",
     "status_sending": "Se trimite…",
     "title": "Căsuța de ieșire",
     "waiting": "{count, plural, one {# mesaj} few {# mesaje} other {# de mesaje}} în Căsuța de ieșire",

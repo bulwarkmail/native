@@ -1811,6 +1811,7 @@
     "status_failed_reason": "ارسال نشد: {reason}",
     "status_offline": "در انتظار اتصال",
     "status_retrying": "در انتظار ارسال",
+    "storage_failed": "دسترسی به صندوق خروجی ممکن نیست. فضای خالی را بررسی کنید و دوباره تلاش کنید.",
     "status_sending": "در حال ارسال…",
     "title": "صندوق خروجی",
     "waiting": "{count, plural, one {# پیام} other {# پیام}} در صندوق خروجی",

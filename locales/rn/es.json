@@ -1823,6 +1823,7 @@
     "status_failed_reason": "No enviado: {reason}",
     "status_offline": "Esperando conexión",
     "status_retrying": "Esperando para enviar",
+    "storage_failed": "No se pudo acceder a la Bandeja de salida. Comprueba el espacio libre e inténtalo de nuevo.",
     "status_sending": "Enviando…",
     "title": "Bandeja de salida",
     "waiting": "{count, plural, one {# mensaje} other {# mensajes}} en la Bandeja de salida",

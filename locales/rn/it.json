@@ -1819,6 +1819,7 @@
     "status_failed_reason": "Non inviato: {reason}",
     "status_offline": "In attesa di connessione",
     "status_retrying": "In attesa di invio",
+    "storage_failed": "Impossibile accedere alla posta in uscita. Controlla lo spazio libero e riprova.",
     "status_sending": "Invio…",
     "title": "Posta in uscita",
     "waiting": "{count, plural, one {# messaggio} other {# messaggi}} in Posta in uscita",

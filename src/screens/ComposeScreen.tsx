@@ -3357,12 +3357,12 @@ export default function ComposeScreen({ route, navigation }: Props) {
     // "offline send"). The Outbox takes over the autosaved draft, which it
     // removes once the message is sent.
     let queuedOutgoing: OutgoingEmail | null = null;
-    const queueForLater = (outgoing: OutgoingEmail, maybeSent: boolean): boolean => {
+    const queueForLater = async (outgoing: OutgoingEmail, maybeSent: boolean): Promise<boolean> => {
       if (!primaryIdentity || !sentMailbox || loginMoved()) return false;
       const outbox = useOutboxStore.getState();
       // Only into the queue of the login the message was written in.
       if (outbox.activeAccountId !== ownerLoginRef.current) return false;
-      const queuedId = outbox.enqueueSend({
+      const queuedId = await outbox.enqueueSend({
         outgoing,
         identity: primaryIdentity,
         fromEmail: outgoing.from[0]?.email ?? primaryIdentity.email,
@@ -3378,8 +3378,14 @@ export default function ComposeScreen({ route, navigation }: Props) {
         original: replyTo?.originalEmailId && openedOnThisServer()
           ? { emailId: replyTo.originalEmailId, accountId: replyTo.jmapAccountId, keyword: mode === 'forward' ? '$forwarded' : '$answered' }
           : undefined,
-      }, { maybeSent });
-      if (!queuedId) return false;
+      }, { maybeSent }).catch(() => null);
+      if (!queuedId) {
+        if (loginMoved()) return false;
+        const reason = t('outbox.storage_failed', 'Could not access the Outbox. Check free space and try again.');
+        const warning = maybeSent ? t('email_composer.send_timeout_body', 'The message may already have gone out. Check your Sent folder before sending it again.') : '';
+        Alert.alert(t('email_composer.save_failed', 'Failed to save'), [reason, warning].filter(Boolean).join('\n\n'));
+        return true;
+      }
       draftIdRef.current = null;
       lastSavedRef.current = null;
       toast.info(
@@ -3413,7 +3419,7 @@ export default function ComposeScreen({ route, navigation }: Props) {
         }
       } else {
         queuedOutgoing = outgoing;
-        if (!useNetworkStore.getState().online && queueForLater(outgoing, false)) return;
+        if (!useNetworkStore.getState().online && await queueForLater(outgoing, false)) return;
       }
       // The account the submission is held in, for Undo (read before the
       // request: a switch may land while it is out).
@@ -3581,7 +3587,7 @@ export default function ComposeScreen({ route, navigation }: Props) {
       // The connection failed: the request may have got through, so the
       // Outbox looks for the message before it sends it again.
       if (queuedOutgoing && shouldQueueFailedSend(classifySendFailure(e, isTransientNetworkError))
-        && queueForLater(queuedOutgoing, true)) {
+        && await queueForLater(queuedOutgoing, true)) {
         return;
       }
       // The Bcc recipients' own messages wait for the server's answer, so

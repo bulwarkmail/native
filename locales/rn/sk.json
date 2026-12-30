@@ -1816,6 +1816,7 @@
     "status_failed_reason": "Neodoslané: {reason}",
     "status_offline": "Čaká sa na pripojenie",
     "status_retrying": "Čaká na odoslanie",
+    "storage_failed": "Priečinok Pošta na odoslanie nie je dostupný. Skontrolujte voľné miesto a skúste to znova.",
     "status_sending": "Odosiela sa…",
     "title": "Pošta na odoslanie",
     "waiting": "{count, plural, one {# správa} few {# správy} many {# správy} other {# správ}} v priečinku Pošta na odoslanie",

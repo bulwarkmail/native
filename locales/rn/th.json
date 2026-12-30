@@ -876,6 +876,7 @@
     "status_failed_reason": "ส่งไม่สำเร็จ: {reason}",
     "status_offline": "กำลังรอการเชื่อมต่อ",
     "status_retrying": "กำลังรอส่ง",
+    "storage_failed": "เข้าถึงกล่องจดหมายออกไม่ได้ ตรวจสอบพื้นที่ว่างแล้วลองอีกครั้ง",
     "status_sending": "กำลังส่ง…",
     "title": "กล่องจดหมายออก",
     "waiting": "มี {count, plural, other {# ข้อความ}} ในกล่องจดหมายออก",

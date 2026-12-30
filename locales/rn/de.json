@@ -966,6 +966,7 @@
     "status_failed_reason": "Nicht gesendet: {reason}",
     "status_offline": "Wartet auf eine Verbindung",
     "status_retrying": "Wartet auf das Senden",
+    "storage_failed": "Kein Zugriff auf den Postausgang. Prüfen Sie den freien Speicherplatz und versuchen Sie es erneut.",
     "status_sending": "Wird gesendet…",
     "title": "Postausgang",
     "waiting": "{count, plural, one {# Nachricht} other {# Nachrichten}} im Postausgang"

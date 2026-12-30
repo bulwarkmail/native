@@ -1817,6 +1817,7 @@
     "status_failed_reason": "No enviat: {reason}",
     "status_offline": "Esperant connexió",
     "status_retrying": "Pendent d'enviar",
+    "storage_failed": "No s'ha pogut accedir a la safata de sortida. Comprova l'espai lliure i torna-ho a provar.",
     "status_sending": "S'està enviant…",
     "title": "Safata de sortida",
     "waiting": "{count, plural, one {# missatge} other {# missatges}} a la Safata de sortida",

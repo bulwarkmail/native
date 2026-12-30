@@ -885,6 +885,7 @@
     "status_failed_reason": "Chưa gửi: {reason}",
     "status_offline": "Đang chờ kết nối",
     "status_retrying": "Đang chờ gửi",
+    "storage_failed": "Không thể truy cập Hộp thư đi. Hãy kiểm tra dung lượng trống và thử lại.",
     "status_sending": "Đang gửi…",
     "title": "Hộp thư đi",
     "waiting": "{count, plural, other {# thư}} trong Hộp thư đi"

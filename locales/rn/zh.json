@@ -1816,6 +1816,7 @@
     "status_failed_reason": "未发送：{reason}",
     "status_offline": "正在等待连接",
     "status_retrying": "等待发送",
+    "storage_failed": "无法访问发件箱。请检查可用空间后重试。",
     "status_sending": "正在发送…",
     "title": "发件箱",
     "waiting": "发件箱中有 {count, plural, other {# 封邮件}}",

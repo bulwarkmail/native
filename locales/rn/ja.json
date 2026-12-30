@@ -1817,6 +1817,7 @@
     "status_failed_reason": "未送信：{reason}",
     "status_offline": "接続を待っています",
     "status_retrying": "送信待ち",
+    "storage_failed": "送信トレイにアクセスできません。空き容量を確認して、もう一度お試しください。",
     "status_sending": "送信中…",
     "title": "送信トレイ",
     "waiting": "送信トレイに{count, plural, other {#件のメッセージ}}",

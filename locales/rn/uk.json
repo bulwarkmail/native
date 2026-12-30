@@ -1819,6 +1819,7 @@
     "status_failed_reason": "Не надіслано: {reason}",
     "status_offline": "Очікування з'єднання",
     "status_retrying": "Очікує надсилання",
+    "storage_failed": "Не вдалося отримати доступ до папки «Вихідні». Перевірте вільне місце й повторіть спробу.",
     "status_sending": "Надсилання…",
     "title": "Вихідні",
     "waiting": "{count, plural, one {# лист} few {# листи} many {# листів} other {# листа}} у папці «Вихідні»",

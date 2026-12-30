@@ -1821,6 +1821,7 @@
     "status_failed_reason": "Non envoyé : {reason}",
     "status_offline": "En attente de connexion",
     "status_retrying": "En attente d'envoi",
+    "storage_failed": "Impossible d'accéder à la boîte d'envoi. Vérifiez l'espace disponible et réessayez.",
     "status_sending": "Envoi…",
     "title": "Boîte d'envoi",
     "waiting": "{count, plural, one {# message} other {# messages}} dans la Boîte d'envoi",

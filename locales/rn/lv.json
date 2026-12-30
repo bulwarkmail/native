@@ -1816,6 +1816,7 @@
     "status_failed_reason": "Nav nosūtīts: {reason}",
     "status_offline": "Gaida savienojumu",
     "status_retrying": "Gaida nosūtīšanu",
+    "storage_failed": "Nevar piekļūt izsūtnei. Pārbaudiet brīvo vietu un mēģiniet vēlreiz.",
     "status_sending": "Sūta…",
     "title": "Izsūtne",
     "waiting": "{count, plural, zero {# vēstules} one {# vēstule} other {# vēstules}} mapē Izsūtne",

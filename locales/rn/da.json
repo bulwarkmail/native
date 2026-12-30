@@ -1814,6 +1814,7 @@
     "status_failed_reason": "Ikke sendt: {reason}",
     "status_offline": "Venter på forbindelse",
     "status_retrying": "Venter på at blive sendt",
+    "storage_failed": "Kunne ikke åbne udbakken. Tjek den ledige plads, og prøv igen.",
     "status_sending": "Sender…",
     "title": "Udbakke",
     "waiting": "{count, plural, one {# besked} other {# beskeder}} i Udbakke",
