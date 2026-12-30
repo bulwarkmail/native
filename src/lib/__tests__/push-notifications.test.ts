@@ -77,7 +77,18 @@ const { DETACHED, SYNC_SESSION } = vi.hoisted(() => {
   };
 });
 
+vi.mock('expo-notifications', () => ({
+  getPermissionsAsync: async () => ({ granted: true }),
+  getDevicePushTokenAsync: async () => ({ data: 'apns-token' }),
+}));
+vi.mock('../ios-push-shared', () => ({
+  apnsEnvironment: () => 'production',
+  writeIosPushAccount: vi.fn(async () => undefined),
+  removeIosPushAccount: vi.fn(async () => undefined),
+}));
+
 vi.mock('../../api/jmap-client', () => ({
+  storedCredentialsKey: async (id: string) => 'credentials-' + id,
   jmapClient: {
     username: 'user@example.com',
     serverUrl: 'https://mail.example.com',
@@ -174,7 +185,8 @@ import { getSharedMailboxes } from '../../api/email';
 import { JMAPMethodError, JMAPSetError } from '../../api/jmap-result';
 import type { EmailPushConfig, JMAPSession } from '../../api/types';
 import { jmapClient } from '../../api/jmap-client';
-import { NativeModules } from 'react-native';
+import { NativeModules, Platform } from 'react-native';
+import { writeIosPushAccount } from '../ios-push-shared';
 import { generateAccountId } from '../account-utils';
 import { reconcileServerFingerprint } from '../server-change';
 
@@ -2044,6 +2056,27 @@ describe('resyncPushNotifications', () => {
 
     expect(await AsyncStorage.getItem(SUB_KEY)).toBe('existing');
     expect(await AsyncStorage.getItem(OPTED_OUT_KEY)).toBeNull();
+  });
+
+  it.each([false, true])('shares the renewable subscription immediately after re-enabling iOS push (reuse %s)', async (reuse) => {
+    const session = jmapClient.currentSession!;
+    const previous = session.apiUrl;
+    (Platform as { OS: string }).OS = 'ios';
+    session.apiUrl = 'https://mail.example.org/jmap';
+    try {
+      await AsyncStorage.setItem(OPTED_OUT_KEY, '1');
+      if (reuse) {
+        await AsyncStorage.setItem(SUB_KEY, 'existing');
+        listMock.mockResolvedValue([{ id: 'existing', deviceClientId: OUR_DCID, expires: inDays(7), types: ['EmailDelivery', 'Email'] }]);
+      }
+      await setupPushNotifications({ relayBaseUrl: RELAY });
+      expect(writeIosPushAccount).toHaveBeenCalledWith('jmap-primary', expect.objectContaining({
+        subscriptionId: reuse ? 'existing' : 'new-server-id', deviceClientId: OUR_DCID,
+      }));
+    } finally {
+      session.apiUrl = previous;
+      (Platform as { OS: string }).OS = 'android';
+    }
   });
 
   it('turns push back on when the user enables it again', async () => {

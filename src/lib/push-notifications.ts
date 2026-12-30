@@ -1759,8 +1759,8 @@ async function setupPushNotificationsInner(
           await rememberRefusedEmailPushAccounts(accountId, refusedBefore, emailPush, refreshed.emailPush);
           await addPushAccountId(accountId);
           await writePushJmapAccountId(accountId, jmapAccountId, refreshed.emailPush ?? match.emailPush);
-          if (servedAccountId() === accountId) await shareAccountWithExtension(accountId, jmapAccountId);
           await AsyncStorage.removeItem(optedOutKey(accountId));
+          if (servedAccountId() === accountId) await shareAccountWithExtension(accountId, jmapAccountId);
           logPhase('done', 'reused existing subscription');
           return { subscriptionId: storedServerId, verified: true };
         }
@@ -1888,11 +1888,11 @@ async function setupPushNotificationsInner(
   }
   await addPushAccountId(accountId);
   await writePushJmapAccountId(accountId, jmapAccountId, accepted);
+  await AsyncStorage.removeItem(optedOutKey(accountId));
   const sharer = await accountClient().catch(() => null);
   if (sharer) {
     await shareAccountWithExtension(accountId, jmapAccountId, sharer.currentSession?.apiUrl, sharer.username, sharer.currentSession);
   }
-  await AsyncStorage.removeItem(optedOutKey(accountId));
   logPhase('done', 'subscription verified');
 
   return { subscriptionId: serverAssignedId, verified: true };
