@@ -146,7 +146,7 @@ import {
 import {
   signatureIdentityFor, buildEmbeddedSignatureHtml, containsEmbeddedSignature, spliceSignature,
   insertBeforePlainTextSignature, insertSignatureAboveQuote, getPlainTextSignature,
-  plainTextBodyHasSignature, SIGNATURE_RANGE_MARKER, swapPlainTextSignature,
+  plainTextBodyHasSignature, SIGNATURE_RANGE_MARKER, signatureQuoteLine, swapPlainTextSignature,
 } from '../lib/signature-utils';
 import {
   embedTemplateImages, getAutoFilledPlaceholders, getPlaceholdersFromTemplate, placeholderPromptValues, substitutePlaceholders, templateBodyToHtml,
@@ -1566,12 +1566,18 @@ export default function ComposeScreen({ route, navigation }: Props) {
     return `${html}${sigHtml}`;
   }, [isReplyLike, signaturePosition]);
 
+  const restoredQuote = typeof draft?.signatureAtEnd === 'number'
+    ? draft.textBody?.split(/\r?\n/)[draft.signatureAtEnd]
+    : undefined;
+  const quoteLine = restoredQuote || (isReplyLike && signaturePosition === 'above_quote'
+    ? plainQuoteHeader.split('\n')[0]
+    : undefined);
   const placeSignaturePlain = React.useCallback((body: string, previous: Identity | null, next: Identity | null): string => (
     swapPlainTextSignature(body, previous, next, {
       separator: signatureSeparatorEnabled,
-      aboveQuote: isReplyLike && signaturePosition === 'above_quote' ? plainQuoteHeader.split('\n')[0] : null,
+      aboveQuote: quoteLine,
     })
-  ), [isReplyLike, signaturePosition, signatureSeparatorEnabled, plainQuoteHeader]);
+  ), [signatureSeparatorEnabled, quoteLine]);
 
   // A reply opens with the caret in the body, where the user's text goes
   // (webmail email-composer.tsx handleEditorReady): in front of the
@@ -1602,10 +1608,14 @@ export default function ComposeScreen({ route, navigation }: Props) {
     ? `${signatureIdentity.id}\0${signatureIdentity.htmlSignature ?? ''}\0${signatureIdentity.textSignature ?? ''}`
     : '';
   const prevSignatureKeyRef = React.useRef('');
-  const plainSignatureAtEndRef = React.useRef<boolean | undefined>(draft?.signatureAtEnd);
+  const plainSignatureAtEndRef = React.useRef<boolean | undefined>(
+    typeof draft?.signatureAtEnd === 'number' ? false : draft?.signatureAtEnd,
+  );
   // A draft saved with `X-Bulwark-Signature: none` ends with text that is no
   // signature, also when it reads like one; until one is put in here.
-  const draftUnsignedRef = React.useRef(draft?.signatureAtEnd === false);
+  const draftUnsignedRef = React.useRef(
+    draft?.signatureAtEnd === false || (typeof draft?.signatureAtEnd === 'number' && !restoredQuote),
+  );
   const signatureEmbeddedRef = React.useRef(false);
   const prevSignatureIdentityRef = React.useRef<Identity | null>(null);
   React.useEffect(() => {
@@ -1677,8 +1687,9 @@ export default function ComposeScreen({ route, navigation }: Props) {
     if (plainTextMode) {
       const replaced = draftUnsignedRef.current ? null : prev;
       if (signatureIdentity) draftUnsignedRef.current = false;
+      const aboveQuoteNow = !!quoteLine && latestRef.current.plainBody.split(/\r?\n/).includes(quoteLine);
       plainSignatureAtEndRef.current = signatureIdentity
-        ? (!isReplyLike || signaturePosition !== 'above_quote')
+        ? !aboveQuoteNow
         : false;
       setPlainBody((body) => placeSignaturePlain(body, replaced, signatureIdentity));
       return;
@@ -1795,6 +1806,10 @@ export default function ComposeScreen({ route, navigation }: Props) {
       : classifyOutgoing(labelsPolicy, sendLabel, subject);
     const labelHeaders = labelled.headers && Object.keys(labelled.headers).length > 0 ? labelled.headers : undefined;
 
+    const above = opts.forDraft && plainTextMode && !draftUnsignedRef.current
+      ? signatureQuoteLine(plainBody, quoteLine, signatureIdentity)
+      : undefined;
+
     return {
       from: [from],
       to: expandRecipients(finalTo).map(toAddress),
@@ -1817,14 +1832,12 @@ export default function ComposeScreen({ route, navigation }: Props) {
       labelHeaderLines: labelled.headerLines,
       ...(opts.forDraft && plainTextMode
         ? {
-            signatureAtEnd:
-              plainSignatureAtEndRef.current !== undefined
-                ? plainSignatureAtEndRef.current
-                : (signatureIdentity ? plainTextBodyHasSignature(plainBody, signatureIdentity) : false),
+            signatureAtEnd: above ?? plainSignatureAtEndRef.current
+              ?? (signatureIdentity ? plainTextBodyHasSignature(plainBody, signatureIdentity) : false),
           }
         : {}),
     };
-  }, [senderAddress, plainTextMode, plainBody, attachments, replyTo, draft, mode, finalTo, finalCc, finalBcc, subject, requestReadReceipt, priority, tagTokens, signatureSeparatorEnabled, t, labelsPolicy, sendLabel, draftLabelChoice, signatureIdentity]);
+  }, [senderAddress, plainTextMode, plainBody, attachments, replyTo, draft, mode, finalTo, finalCc, finalBcc, subject, requestReadReceipt, priority, tagTokens, signatureSeparatorEnabled, t, labelsPolicy, sendLabel, draftLabelChoice, signatureIdentity, quoteLine]);
 
   // Which of OpenPGP / S/MIME the From address has a key for, and who of the
   // recipients has none (read while the options sheet is open).

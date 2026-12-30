@@ -62,8 +62,8 @@ export interface ComposeDraftContext {
   keywords?: Record<string, boolean>;
   /** The draft's classification label headers (X-Bulwark-Label, SIO-Label). */
   labelHeaders?: Array<{ name: string; value: string }>;
-  /** Whether a plain-text draft ends with the composer's own signature (`X-Bulwark-Signature`). */
-  signatureAtEnd?: boolean;
+  /** Plain draft signature. A number means above that zero-based quote line. */
+  signatureAtEnd?: boolean | number;
   /**
    * An encrypted draft (lib/crypto/sealed-draft), or an encrypted message
    * whose send was undone or cancelled: decrypted before the composer opens

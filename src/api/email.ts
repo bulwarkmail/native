@@ -1890,8 +1890,8 @@ export interface OutgoingEmail {
    * the visible From keeps the alias (webmail #246).
    */
   envelopeMailFrom?: string;
-  /** Plain-text draft marker (`X-Bulwark-Signature`: `end` or `none`). Written on drafts only. */
-  signatureAtEnd?: boolean;
+  /** Plain draft signature. A number means above that zero-based quote line. */
+  signatureAtEnd?: boolean | number;
 }
 
 export interface SendEmailResult {
