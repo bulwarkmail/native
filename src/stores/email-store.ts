@@ -437,6 +437,7 @@ export interface UndoEntry {
     email: Email;
     originalMailboxIds: Record<string, boolean>;
     originalKeywords?: Record<string, boolean>;
+    markedRead?: boolean;
     /**
      * The item's own JMAP account when one action covered several accounts
      * (a list that spans accounts); `accountId` above applies otherwise.
@@ -2152,6 +2153,7 @@ export const useEmailStore = create<EmailState>()(
       ? plan.forever.length > 0
       : currentMailboxId === trashMailboxId || settings.deleteAction === 'permanent';
     const leaveMailboxId = plan?.leave[0]?.leaveMailboxId ?? null;
+    let markedRead = false;
 
     if (destroy) {
       // Use the trash mailbox as the "current" so apiDeleteEmail takes the
@@ -2189,7 +2191,7 @@ export const useEmailStore = create<EmailState>()(
         const patch = { $seen: true };
         // The message is in Trash already: a refused read flag leaves it
         // unread there, it doesn't make the delete fail.
-        let markedRead = true;
+        markedRead = true;
         try {
           await applyOrQueue({
             kind: 'keywords',
@@ -2221,7 +2223,7 @@ export const useEmailStore = create<EmailState>()(
             : t('email_list.moved_to_trash', 'Email moved to Trash'),
           createdAt: Date.now(),
           accountId: source.accountId,
-          items: [{ email, originalMailboxIds: original }],
+          items: [{ email, originalMailboxIds: original, markedRead }],
         },
       });
     }
@@ -2535,7 +2537,10 @@ export const useEmailStore = create<EmailState>()(
               : t('email_list.moved_to_trash_count', `${recoverable.length} emails moved to Trash`, { count: recoverable.length })),
           createdAt: Date.now(),
           accountId: source.accountId,
-          items: recoverable.map((e) => ({ email: e, originalMailboxIds: { ...e.mailboxIds } })),
+          items: recoverable.map((e) => ({
+            email: e, originalMailboxIds: { ...e.mailboxIds },
+            markedRead: markReadIds.has(e.id) && !leftUnread.has(e.id),
+          })),
         },
       });
     }
@@ -2765,8 +2770,7 @@ export const useEmailStore = create<EmailState>()(
           }
         },
       );
-      // Spam / not-spam also flipped `$junk`/`$notjunk` (and maybe `$seen`):
-      // put those keywords back as they were, leaving the rest alone.
+      // Restore the spam flags or just the read flag set on the way to Trash.
       const keywordPatch = entry.keywordPatch;
       const backAgain = entry.items.filter((it) => !moves.has(accountOf(it), it.email.id));
       const keywordUndo = keywordPatch
@@ -2775,7 +2779,9 @@ export const useEmailStore = create<EmailState>()(
           accountId: accountOf(it),
           patch: revertKeywordPatch(keywordPatch, it.originalKeywords),
         }))
-        : [];
+        : backAgain.filter((it) => it.markedRead).map((it) => ({
+          id: it.email.id, accountId: accountOf(it), patch: { $seen: null } as KeywordPatch,
+        }));
       if (keywordUndo.length > 0) {
         await applyOrQueueBatch(
           keywordUndo.map((u): OutboxOp => ({
@@ -3037,6 +3043,7 @@ async function fileAcrossAccounts(
         email: e,
         originalMailboxIds: { ...e.mailboxIds },
         ...(keywordPatch ? { originalKeywords: { ...e.keywords } } : {}),
+        markedRead: action === 'delete' && !!patch?.$seen,
         accountId,
       });
       cacheUpdates.push({
@@ -3205,6 +3212,7 @@ async function fileAcrossAccounts(
     return;
   }
   for (const { key, apply } of cacheUpdates) if (!refused.has(key)) apply(!unpatched.has(key));
+  for (const it of items) if (unpatched.has(keyOf(it.accountId, it.email.id))) it.markedRead = false;
   if (refused.size > 0) {
     const filed = items.filter((it) => !refused.has(keyOf(it.accountId, it.email.id)));
     items.length = 0;

@@ -1222,6 +1222,8 @@ describe('email-store', () => {
       expect(mockPatchKeywords).toHaveBeenCalledTimes(1);
       expect(mockPatchKeywords).toHaveBeenCalledWith(['e1'], { $seen: true }, undefined);
       useSettingsStore.getState().updateSetting('deleteAction', 'trash');
+      await useEmailStore.getState().undoLast();
+      expect(emailApi.patchKeywordsPerEmail).toHaveBeenCalledWith([{ id: 'e1', patch: { $seen: null } }], undefined);
     });
 
     // The messages are in Trash: a refused read flag must not report the
@@ -1251,6 +1253,27 @@ describe('email-store', () => {
       }
       expect(useEmailStore.getState().emails).toEqual([]);
       expect(useEmailStore.getState().pendingUndo?.items).toHaveLength(2);
+      await useEmailStore.getState().undoLast();
+      expect(emailApi.patchKeywordsPerEmail).toHaveBeenCalledWith([{ id: 'e2', patch: { $seen: null } }], undefined);
+    });
+
+    it('undoes the read flag set by a single delete', async () => {
+      useSettingsStore.getState().updateSetting('deleteAction', 'trash-and-read');
+      useEmailStore.setState({
+        mailboxes: [
+          { id: 'mb-1', role: 'inbox', isShared: false } as any,
+          { id: 'mb-trash', role: 'trash', isShared: false } as any,
+        ],
+        currentMailboxId: 'mb-1',
+        emails: [{ id: 'e1', keywords: {}, mailboxIds: { 'mb-1': true } } as any],
+      });
+      try {
+        await useEmailStore.getState().deleteEmail('e1', 'mb-trash', 'mb-1');
+        await useEmailStore.getState().undoLast();
+        expect(emailApi.patchKeywordsPerEmail).toHaveBeenCalledWith([{ id: 'e1', patch: { $seen: null } }], undefined);
+      } finally {
+        useSettingsStore.getState().updateSetting('deleteAction', 'trash');
+      }
     });
 
     it('single delete with trash-and-read reports no failure when the read flag is refused', async () => {
