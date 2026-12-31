@@ -325,8 +325,6 @@ const loginGen = new Map<string, number>();
 let hydratePromise: Promise<void> | null = null;
 let storeEpoch = 0;
 const preHydrationLogins = new Set<string>();
-let preHydrationDeviceList = false;
-let preHydrationDeviceReset = false;
 
 const refusedListeners = new Set<(loginId: string) => void>();
 
@@ -589,9 +587,25 @@ function joinRecordWithMemory(
 ): OwnTagsRecord {
   const owner = ownerFor(loginId, mem);
   if (disk && disk.stored) {
-    const memPending = mem.unsaved && mem.stored
-      ? rebaseChanges(mem.pending, mem.stored, applySharedTagChanges(disk.stored, disk.pending))
+    const diskCurrent = applySharedTagChanges(disk.stored, disk.pending);
+    let memPending = mem.unsaved && mem.stored
+      ? rebaseChanges(mem.pending, mem.stored, diskCurrent)
       : mem.pending;
+    if (mem.unsaved && mem.stored) {
+      // Positions in `memPending` were computed against a pre-hydration fallback list,
+      // not `disk`'s real positions; place newly made tags behind `disk`'s last tag.
+      let maxPos = 0;
+      for (const entry of Object.values(diskCurrent.entries)) {
+        if (typeof entry.position === 'number' && Number.isFinite(entry.position) && entry.position > maxPos) {
+          maxPos = entry.position;
+        }
+      }
+      memPending = memPending.map((change) => {
+        if (!makesTag(change) || !change.value) return change;
+        maxPos += 1000;
+        return { ...change, value: { ...change.value, position: maxPos } };
+      });
+    }
     const doneSet = new Set([...disk.done, ...memDone]);
     const seen = new Set<string>();
     const combined: SharedTagChange[] = [];
@@ -767,8 +781,11 @@ function takeOwnRead(loginId: string, found: StoredSharedTags | null): Promise<v
   return finish(loginId, gone, { ...answer, stored: found, unsaved: false, pending: left });
 }
 
-async function readOwn(loginId: string, client: OwnTagsClient, accountId: string, gen: number): Promise<boolean> {
-  if (!useNetworkStore.getState().online) return false;
+const isAlive = (loginId: string, gen: number, epoch: number) =>
+  epoch === storeEpoch && (loginGen.get(loginId) ?? 0) === gen;
+
+async function readOwn(loginId: string, client: OwnTagsClient, accountId: string, gen: number, epoch: number): Promise<boolean> {
+  if (!isAlive(loginId, gen, epoch) || !useNetworkStore.getState().online || !isSessionConfirmed(loginId)) return false;
   let metadata: Record<string, unknown> | null = null;
   try {
     metadata = client.supportsMetadata(accountId) ? await client.getMetadata(accountId) : null;
@@ -776,7 +793,7 @@ async function readOwn(loginId: string, client: OwnTagsClient, accountId: string
     if (err instanceof ClientMovedError) return false;
     metadata = null;
   }
-  if ((loginGen.get(loginId) ?? 0) !== gen) return false;
+  if (!isAlive(loginId, gen, epoch)) return false;
   if (!metadata) {
     lastRead.delete(loginId);
     await setOwnEntry(loginId, {
@@ -808,17 +825,19 @@ function scheduleUnsentRetry(loginId: string): void {
   retryTimers.set(loginId, timer);
 }
 
-async function sendOwn(loginId: string, client: OwnTagsClient, accountId: string, gen: number): Promise<void> {
-  for (let conflicts = 0; (loginGen.get(loginId) ?? 0) === gen;) {
+async function sendOwn(loginId: string, client: OwnTagsClient, accountId: string, gen: number, epoch: number): Promise<void> {
+  for (let conflicts = 0; isAlive(loginId, gen, epoch);) {
     const entry = entryOf(loginId);
     const policy = tagPolicy(loginId);
     if (!entry || !isUnsent(entry) || entry.status === 'unsupported' || !policy.allowed || !policy.settled) return;
-    // Without a connection nothing goes out, so nothing counts as tried.
-    if (!useNetworkStore.getState().online) return;
+    // Without a connection or a confirmed session nothing goes out, so nothing counts as tried.
+    if (!useNetworkStore.getState().online || !isSessionConfirmed(loginId)) return;
     if (!lastRead.has(loginId)) {
-      const ok = await readOwn(loginId, client, accountId, gen);
+      const ok = await readOwn(loginId, client, accountId, gen, epoch);
       if (ok) continue;
-      if ((loginGen.get(loginId) ?? 0) === gen && useNetworkStore.getState().online) scheduleUnsentRetry(loginId);
+      if (isAlive(loginId, gen, epoch) && useNetworkStore.getState().online && isSessionConfirmed(loginId)) {
+        scheduleUnsentRetry(loginId);
+      }
       return;
     }
     if (!entry.stored) return;
@@ -833,19 +852,25 @@ async function sendOwn(loginId: string, client: OwnTagsClient, accountId: string
         const since = lastRead.get(loginId);
         // Persist `tried` BEFORE the request goes out so a kill mid-request preserves it.
         request = await noteTried(loginId, offer);
-        if ((loginGen.get(loginId) ?? 0) !== gen) return;
-        if (entryOf(loginId)?.stored !== entry.stored || lastRead.get(loginId) !== since) {
+        if (!isAlive(loginId, gen, epoch)) return;
+        if (
+          !useNetworkStore.getState().online
+          || !isSessionConfirmed(loginId)
+          || entryOf(loginId)?.stored !== entry.stored
+          || lastRead.get(loginId) !== since
+        ) {
           await noteRefused(loginId, request);
+          if (!useNetworkStore.getState().online || !isSessionConfirmed(loginId)) return;
           continue;
         }
         const { newState } = await client.patchMetadata(accountId, SHARED_TAGS_KEY, plan.patches, isWhole ? { since } : undefined);
-        if ((loginGen.get(loginId) ?? 0) !== gen) return;
+        if (!isAlive(loginId, gen, epoch)) return;
         noteOwnState(loginId, newState);
       }
       retryDelays.delete(loginId);
       await finish(loginId, offer, { stored: plan.result, unsaved: false, knownAt: timeAfter(loginId), held: undefined });
     } catch (error) {
-      if ((loginGen.get(loginId) ?? 0) !== gen) return;
+      if (!isAlive(loginId, gen, epoch)) return;
       const isTooLarge = error instanceof MetadataTooLargeError;
       const conflict = error instanceof MetadataPatchError || error instanceof MetadataChangedError;
       const isRefused = isTooLarge
@@ -877,17 +902,18 @@ export function loadOwnTags(
   const running = inflightOwn.get(loginId);
   if (running && !options.force) return running;
   const gen = loginGen.get(loginId) ?? 0;
+  const epoch = storeEpoch;
 
   const run = (async () => {
     await useKeywordsStore.getState().hydrate();
-    if ((loginGen.get(loginId) ?? 0) !== gen) return;
+    if (!isAlive(loginId, gen, epoch)) return;
     if (!useNetworkStore.getState().online || !isSessionConfirmed(loginId)) return;
     let policy = tagPolicy(loginId);
     if (!policy.allowed && policy.settled) return;
     if (!policy.settled && !(options.openSide && policy.needsSession)) return;
 
     const { client, retryable } = await resolveClient(loginId, { openSide: options.openSide });
-    if ((loginGen.get(loginId) ?? 0) !== gen) return;
+    if (!isAlive(loginId, gen, epoch)) return;
     if (!client || !client.accountId) {
       if (retryable && isUnsent(entryOf(loginId)) && useNetworkStore.getState().online && isSessionConfirmed(loginId)) {
         scheduleUnsentRetry(loginId);
@@ -924,6 +950,7 @@ export function loadOwnTags(
     } else if (existing.server !== server || existing.accountId !== accountId) {
       await setOwnEntry(loginId, { server, accountId });
     }
+    if (!isAlive(loginId, gen, epoch)) return;
 
     if (!client.advertisesMetadata(accountId)) {
       await setOwnEntry(loginId, { status: 'unsupported', loadedAt: Date.now(), server, accountId }, { persist: false });
@@ -931,10 +958,10 @@ export function loadOwnTags(
     }
 
     await inTurn(loginId, async () => {
-      if ((loginGen.get(loginId) ?? 0) !== gen) return;
-      if (await readOwn(loginId, client, accountId, gen)) {
-        await sendOwn(loginId, client, accountId, gen);
-      } else if ((loginGen.get(loginId) ?? 0) === gen && isUnsent(entryOf(loginId)) && useNetworkStore.getState().online) {
+      if (!isAlive(loginId, gen, epoch)) return;
+      if (await readOwn(loginId, client, accountId, gen, epoch)) {
+        await sendOwn(loginId, client, accountId, gen, epoch);
+      } else if (isAlive(loginId, gen, epoch) && isUnsent(entryOf(loginId)) && useNetworkStore.getState().online && isSessionConfirmed(loginId)) {
         scheduleUnsentRetry(loginId);
       }
     });
@@ -948,15 +975,16 @@ export function loadOwnTags(
 /** Sends any unsent own-tag changes for `loginId` and waits for the attempt. */
 export async function flushOwnTags(loginId: string, options?: { openSide?: boolean }): Promise<void> {
   const gen = loginGen.get(loginId) ?? 0;
+  const epoch = storeEpoch;
   await useKeywordsStore.getState().hydrate();
-  if ((loginGen.get(loginId) ?? 0) !== gen) return;
+  if (!isAlive(loginId, gen, epoch)) return;
   if (!isUnsent(entryOf(loginId))) return;
   let policy = tagPolicy(loginId);
   if (!policy.allowed && policy.settled) return;
   if (!policy.settled && !(options?.openSide && policy.needsSession)) return;
   if (!useNetworkStore.getState().online || !isSessionConfirmed(loginId)) return;
   const { client, retryable } = await resolveClient(loginId, { openSide: options?.openSide });
-  if ((loginGen.get(loginId) ?? 0) !== gen) return;
+  if (!isAlive(loginId, gen, epoch)) return;
   if (!client || !client.accountId) {
     if (retryable && isUnsent(entryOf(loginId)) && useNetworkStore.getState().online && isSessionConfirmed(loginId)) {
       scheduleUnsentRetry(loginId);
@@ -975,7 +1003,7 @@ export async function flushOwnTags(loginId: string, options?: { openSide?: boole
     await setOwnEntry(loginId, { status: 'unsupported', loadedAt: Date.now() }, { persist: false });
     return;
   }
-  await inTurn(loginId, () => sendOwn(loginId, client, client.accountId, gen));
+  await inTurn(loginId, () => sendOwn(loginId, client, client.accountId, gen, epoch));
 }
 
 /** Logins that currently have unsent own-tag changes in memory. */
@@ -1096,7 +1124,7 @@ export function changeOwnEntry(
 
 /** Changes this device's list, marking any newly added tag with `login` so it won't leak into another account. */
 function changeDeviceList(tags: KeywordDef[], login: string | null): void {
-  const { deviceKeywords, moved, hydrated } = useKeywordsStore.getState();
+  const { deviceKeywords, moved } = useKeywordsStore.getState();
   let nextMoved = moved;
   const had = new Set(deviceKeywords.map((tag) => tag.id.toLowerCase()));
   for (const tag of tags) {
@@ -1117,13 +1145,7 @@ function changeDeviceList(tags: KeywordDef[], login: string | null): void {
       keywords: sameTags(keywords, state.keywords) ? state.keywords : keywords,
     };
   });
-  if (!hydrated) {
-    preHydrationDeviceList = true;
-    preHydrationDeviceReset = false;
-    void useKeywordsStore.getState().hydrate();
-  } else {
-    persistDeviceList(tags, nextMoved === moved ? undefined : nextMoved);
-  }
+  persistDeviceList(tags, nextMoved === moved ? undefined : nextMoved);
 }
 
 /** The tags of the device list that may go into `login`'s account: not ones created for another non-metadata login. */
@@ -1499,28 +1521,15 @@ export const useKeywordsStore = create<KeywordsState>((set, get) => ({
             }
           } catch { /* ignore */ }
         }
-        let deviceKeywords = startingTags();
-        let chosen = false;
-        let moved = diskMoved;
-        if (raw) {
+        let deviceKeywords = get().chosen ? get().deviceKeywords : startingTags();
+        let chosen = get().chosen;
+        const moved = { ...diskMoved, ...get().moved };
+        if (raw && !chosen) {
           const parsed = JSON.parse(raw) as KeywordDef[];
           if (Array.isArray(parsed)) {
             deviceKeywords = parsed;
             chosen = true;
           }
-        }
-        const hadPreDeviceReset = preHydrationDeviceReset;
-        const hadPreDeviceEdit = preHydrationDeviceList;
-        preHydrationDeviceReset = false;
-        preHydrationDeviceList = false;
-        if (hadPreDeviceReset) {
-          deviceKeywords = get().deviceKeywords;
-          chosen = false;
-          moved = {};
-        } else if (hadPreDeviceEdit) {
-          deviceKeywords = get().deviceKeywords;
-          chosen = true;
-          moved = { ...diskMoved, ...get().moved };
         }
 
         // Join pre-hydration in-memory changes with what was on disk, and load
@@ -1564,11 +1573,6 @@ export const useKeywordsStore = create<KeywordsState>((set, get) => ({
         const keywords = resolveOwnTagsFrom(active, tagPolicy(active), activeEntry, deviceKeywords, chosen);
         set({ deviceKeywords, keywords, nested, moved, chosen, hydrated: true });
 
-        if (hadPreDeviceReset) {
-          await AsyncStorage.multiRemove([STORAGE_KEY, MOVED_STORAGE_KEY]).catch(() => undefined);
-        } else if (hadPreDeviceEdit) {
-          persistDeviceList(deviceKeywords, moved);
-        }
         for (const [login, rec] of toPersist) {
           void writeOwnTags(login, rec);
         }
@@ -1664,17 +1668,10 @@ export const useKeywordsStore = create<KeywordsState>((set, get) => ({
     if (login && copyOf(entryOf(login))) {
       return changeOwnTags(() => defaults, login);
     }
-    const isHydrated = get().hydrated;
     set({ keywords: defaults, deviceKeywords: defaults, chosen: false, moved: {} });
-    if (!isHydrated) {
-      preHydrationDeviceReset = true;
-      preHydrationDeviceList = false;
-      void get().hydrate();
-    } else {
-      void AsyncStorage.multiRemove([STORAGE_KEY, MOVED_STORAGE_KEY]).catch((err) => {
-        console.warn('[keywords-store] reset failed', err);
-      });
-    }
+    void AsyncStorage.multiRemove([STORAGE_KEY, MOVED_STORAGE_KEY]).catch((err) => {
+      console.warn('[keywords-store] reset failed', err);
+    });
     return true;
   },
 }));
@@ -1722,8 +1719,6 @@ export function resetKeywordsStoreForTests(): void {
   storeEpoch++;
   hydratePromise = null;
   preHydrationLogins.clear();
-  preHydrationDeviceList = false;
-  preHydrationDeviceReset = false;
   for (const timer of retryTimers.values()) clearTimeout(timer);
   for (const timer of pushTimers.values()) clearTimeout(timer);
   for (const map of [

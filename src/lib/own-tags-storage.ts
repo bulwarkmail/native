@@ -96,6 +96,7 @@ let cache: Record<string, OwnTagsRecord[]> = {};
 let loadPromise: Promise<Record<string, OwnTagsRecord[]>> | null = null;
 let hydrated = false;
 let pendingPreHydrationOps = 0;
+let storageEpoch = 0;
 let writeQueue: Promise<void> = Promise.resolve();
 
 /** Whether a kept record goes into the one of `owner`: its own, and what was made before the account was known. */
@@ -127,7 +128,9 @@ export async function readOwnTagsFromDisk(): Promise<Record<string, OwnTagsRecor
 export function hydrateOwnTagsStorage(): Promise<Record<string, OwnTagsRecord[]>> {
   if (hydrated) return Promise.resolve(cache);
   if (!loadPromise) {
+    const epoch = storageEpoch;
     loadPromise = readOwnTagsFromDisk().then((fromDisk) => {
+      if (epoch !== storageEpoch) return cache;
       cache = fromDisk;
       hydrated = true;
       return cache;
@@ -147,8 +150,10 @@ export function readOwnTags(): Record<string, OwnTagsRecord[]> {
 }
 
 function persistSnapshot(serialized: string | null): Promise<void> {
+  const epoch = storageEpoch;
   writeQueue = writeQueue
     .then(async () => {
+      if (epoch !== storageEpoch) return;
       if (serialized === null) await AsyncStorage.removeItem(OWN_TAGS_KEY);
       else await AsyncStorage.setItem(OWN_TAGS_KEY, serialized);
     })
@@ -186,17 +191,19 @@ function queueMutation(mutate: () => boolean): Promise<void> {
     if (!mutate()) return writeQueue;
     return persistSnapshot(serializeCache());
   }
+  const epoch = storageEpoch;
   pendingPreHydrationOps++;
   writeQueue = writeQueue
     .then(() => hydrateOwnTagsStorage())
     .then(async () => {
+      if (epoch !== storageEpoch) return;
       let changed = false;
       try {
         changed = mutate();
       } finally {
         pendingPreHydrationOps--;
       }
-      if (!changed) return;
+      if (!changed || epoch !== storageEpoch) return;
       const serialized = serializeCache();
       if (serialized === null) await AsyncStorage.removeItem(OWN_TAGS_KEY);
       else await AsyncStorage.setItem(OWN_TAGS_KEY, serialized);
@@ -258,6 +265,7 @@ export async function flushOwnTagsStorage(): Promise<void> {
 
 /** Test hook: clear in-memory mirror and reset hydration state. */
 export function resetOwnTagsStorageForTests(): void {
+  storageEpoch++;
   cache = {};
   loadPromise = null;
   hydrated = false;
