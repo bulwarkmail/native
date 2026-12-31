@@ -9,6 +9,7 @@
 
 import { fetchWithoutForeignRedirect, getClientCert, secureFetch } from './client-cert';
 import { signalWithTimeout } from './sign-in-abort';
+import { dnsHost, orderSrv, queryMx, querySrv } from './dns-records';
 import { toAsciiDomain } from './idn';
 
 export const DISCOVERY_TIMEOUT_MS = 2500;
@@ -259,7 +260,7 @@ export interface DiscoveryOptions {
 export async function discoverServerForEmail(
   email: string,
   options: DiscoveryOptions = {},
-): Promise<string | null> {
+): Promise<DiscoveryResult | null> {
   const domain = emailDomain(email);
   if (!domain || options.signal?.aborted) return null;
 
@@ -272,16 +273,85 @@ export async function discoverServerForEmail(
     const host = hostOf(url);
     return host === domain || host.endsWith(`.${domain}`);
   });
-  if (alreadyKnown) return alreadyKnown;
+  if (alreadyKnown) return report({ url: alreadyKnown, source: 'known', needsConfirmation: false });
 
-  const timeoutMs = options.timeoutMs ?? DISCOVERY_TIMEOUT_MS;
+  const deadline = Date.now() + (options.timeoutMs ?? DISCOVERY_TIMEOUT_MS);
+  const left = () => Math.max(0, deadline - Date.now());
+  const controller = new AbortController();
+  const cancel = () => controller.abort();
+  const { signal } = controller;
+  options.signal?.addEventListener('abort', cancel, { once: true });
   const candidates = serverCandidates(domain);
-  const results = await Promise.all(
-    candidates.map((candidate) => resolveJmapServer(candidate, timeoutMs, options.signal)),
-  );
-  if (options.signal?.aborted) return null;
+  const zone = dnsHost(domain);
+  const lookup = zone && !/\.(local|localhost)$/.test(zone) ? zone : null;
+  const inside = (host: string) => host === zone || host.endsWith(`.${zone}`);
 
-  // `find` keeps candidate order, so a bare domain wins over `mail.` even when
-  // both answer.
-  return results.find((url): url is string => url !== null) ?? null;
+  async function probe(host: string, source: 'srv' | 'mx', port = 443): Promise<DiscoveryResult | null> {
+    if (!left() || signal.aborted) return null;
+    const base = `https://${host}${port === 443 ? '' : ':' + port}`;
+    const url = await resolveJmapServer(base, left(), signal);
+    if (!url || !url.startsWith('https://')) return null;
+    const finalHost = dnsHost(hostOf(url));
+    if (!finalHost) return null;
+    return { url, source, needsConfirmation: !inside(host) || !inside(finalHost) };
+  }
+
+  async function search(): Promise<DiscoveryResult | null> {
+    if (!left()) return null;
+    const srv = lookup ? querySrv(`_jmap._tcp.${lookup}`, left(), signal) : Promise.resolve([]);
+    const names = Promise.all(candidates.map(url => resolveJmapServer(url, left(), signal)))
+      .then((urls): DiscoveryResult | null => {
+        const url = urls.find(Boolean);
+        return url ? { url, source: 'name', needsConfirmation: false } : null;
+      });
+
+    // An unanswered DNS lookup must never hold up a successful conventional search.
+    const first = await Promise.race([srv, names]);
+    if (first && !Array.isArray(first)) return first;
+    const records = first ?? await srv;
+    const unavailable = records.length === 1 && records[0].target === '.';
+    const probes = orderSrv(records, Math.random, 4).map(({ target, port }) => ({
+      local: inside(target), result: probe(target, 'srv', port),
+    }));
+    // All probes are running. Await only those that can still change the winner.
+    for (const { local, result } of probes) {
+      if (!local) continue;
+      const hit = await result;
+      if (hit && !hit.needsConfirmation) return hit;
+    }
+    const name = await names;
+    if (name) return name;
+    for (const { result } of probes) {
+      const hit = await result;
+      if (hit) return hit;
+    }
+    if (!lookup || unavailable || !left() || signal.aborted) return null;
+    const mx = await queryMx(lookup, left(), signal);
+    const hosts = mx.sort((a, b) => a.preference - b.preference).slice(0, 2);
+    const results = hosts.map(({ exchange }) => probe(exchange, 'mx'));
+    for (const result of results) {
+      const hit = await result;
+      if (hit) return hit;
+    }
+    return null;
+  }
+
+  try {
+    const result = await search();
+    return signal.aborted || !result ? null : report(result);
+  } finally {
+    options.signal?.removeEventListener('abort', cancel);
+    cancel();
+  }
+}
+
+export interface DiscoveryResult {
+  url: string;
+  source: 'known' | 'srv' | 'name' | 'mx';
+  needsConfirmation: boolean;
+}
+
+function report(result: DiscoveryResult): DiscoveryResult {
+  if (__DEV__) console.log('[DEBUG:auth] discovery', result.source);
+  return result;
 }

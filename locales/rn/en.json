@@ -933,6 +933,8 @@
       "connecting_detail": "Setting up your mailbox…",
       "continue": "Continue",
       "different_server": "Use a different server",
+      "dns_warning_detail": "Finding {host} involved a server outside {domain}. Continue only if you recognise {host}, for example from your mail provider.",
+      "dns_warning_title": "Do you know this server?",
       "elsewhere_title": "An account somewhere else",
       "email_desc": "We'll find your mail server",
       "email_step_hint": "Works with Stalwart and any other JMAP mail server.",

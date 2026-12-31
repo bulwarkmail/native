@@ -5,6 +5,7 @@ import { useAccountStore } from '../stores/account-store';
 import { useLocaleStore, type TranslateFn } from '../stores/locale-store';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { QrScanModal } from '../components/QrScanModal';
+import { toUnicodeDomain } from '../lib/idn';
 import { PasteSignInLinkModal } from '../components/PasteSignInLinkModal';
 import {
   insecurePairingLinkError,
@@ -121,9 +122,13 @@ export default function LoginScreen({ onLogin, isAddMode = false, onCancel }: Lo
   const [clientId, setClientId] = React.useState('');
   const [serverInput, setServerInput] = React.useState(start.serverUrl);
   const [serverUrl, setServerUrl] = React.useState(start.serverUrl);
+  const [warning, setWarning] = React.useState<{ email: string; url: string } | null>(null);
+  const warningDomain = warning?.url === serverUrl && warning.email === email.trim()
+    ? emailDomain(warning.email) : null;
+
   // The browser sign-in opens at the webmail an OAuth account signed in
   // through, not at its JMAP host, until another server is picked.
-  const handoffUrl = start.webmailUrl && serverUrl === start.serverUrl ? start.webmailUrl : serverUrl;
+  const handoffUrl = !warningDomain && start.webmailUrl && serverUrl === start.serverUrl ? start.webmailUrl : serverUrl;
   // Drives the confirm step's heading: we only claim to have "found" a server
   // when discovery actually found one.
   const [serverDiscovered, setServerDiscovered] = React.useState(false);
@@ -418,14 +423,16 @@ export default function LoginScreen({ onLogin, isAddMode = false, onCancel }: Lo
     setNotice(null);
     const attempt = beginAttempt();
     setSearching(true);
+    setWarning(null);
     rememberEmail(value);
     try {
       const found = await discoverServerForEmail(value, { knownServerUrls, signal: attempt.signal });
       if (!isLive(attempt)) return;
       if (found) {
-        setServerUrl(found);
-        setServerInput(found);
-        setServerDiscovered(true);
+        setServerUrl(found.url);
+        setServerInput(found.url);
+        setServerDiscovered(!found.needsConfirmation);
+        if (found.needsConfirmation) setWarning({ email: value, url: found.url });
         goTo('confirm');
       } else {
         setFailedDomain(emailDomain(value));
@@ -446,10 +453,11 @@ export default function LoginScreen({ onLogin, isAddMode = false, onCancel }: Lo
       });
       return;
     }
+    if (normalized !== warning?.url) setWarning(null);
     setServerUrl(normalized);
     setServerDiscovered(false);
     goTo('confirm');
-  }, [goTo, serverInput, t]);
+  }, [goTo, serverInput, t, warning]);
 
   const handlePasswordSubmit = React.useCallback(async () => {
     const target = serverUrl || normalizeServerUrl(serverInput);
@@ -525,6 +533,8 @@ export default function LoginScreen({ onLogin, isAddMode = false, onCancel }: Lo
       if (payload.kind === 'connect') {
         // Server-bootstrap code: it carries the address, the user still
         // authenticates in the webmail.
+        setWarning(null);
+        setServerDiscovered(false);
         setServerUrl(payload.webmailUrl);
         setServerInput(payload.webmailUrl);
         await runHandoff(payload.webmailUrl);
@@ -715,6 +725,7 @@ export default function LoginScreen({ onLogin, isAddMode = false, onCancel }: Lo
             onPaste={() => setPasteVisible(true)}
             onUseEmail={() => goTo('email')}
             onUseKnownServer={(url) => {
+              setWarning(null);
               setServerUrl(url);
               setServerInput(url);
               setServerDiscovered(false);
@@ -778,6 +789,7 @@ export default function LoginScreen({ onLogin, isAddMode = false, onCancel }: Lo
           <ConfirmStep
             serverUrl={handoffUrl}
             discovered={serverDiscovered}
+            warningDomain={warningDomain ? toUnicodeDomain(warningDomain) : undefined}
             onContinue={() => void runHandoff(handoffUrl)}
             onChangeServer={() => {
               setFailedDomain(null);

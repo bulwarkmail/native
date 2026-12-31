@@ -264,20 +264,22 @@ describe('discoverServerForEmail', () => {
     const found = await discoverServerForEmail('ada@example.com', {
       knownServerUrls: ['https://mail.example.com'],
     });
-    expect(found).toBe('https://mail.example.com');
+    expect(found).toEqual({ url: 'https://mail.example.com', source: 'known', needsConfirmation: false });
     expect(mockSecureFetch).not.toHaveBeenCalled();
   });
 
   it('prefers the bare domain when several hosts answer', async () => {
     respondFor({ 'https://example.com': 401, 'https://mail.example.com': 200 });
-    await expect(discoverServerForEmail('ada@example.com')).resolves.toBe('https://example.com');
+    await expect(discoverServerForEmail('ada@example.com')).resolves.toEqual({
+      url: 'https://example.com', source: 'name', needsConfirmation: false,
+    });
   });
 
   it('falls back to mail.<domain> when the bare domain is not a JMAP server', async () => {
     respondFor({ 'https://example.com': 404, 'https://mail.example.com': 401 });
-    await expect(discoverServerForEmail('ada@example.com')).resolves.toBe(
-      'https://mail.example.com',
-    );
+    await expect(discoverServerForEmail('ada@example.com')).resolves.toEqual({
+      url: 'https://mail.example.com', source: 'name', needsConfirmation: false,
+    });
   });
 
   it('skips a bare domain that only serves a marketing site', async () => {
@@ -285,9 +287,9 @@ describe('discoverServerForEmail', () => {
       'https://example.com': { status: 200, body: '<!doctype html>' },
       'https://mail.example.com': 200,
     });
-    await expect(discoverServerForEmail('ada@example.com')).resolves.toBe(
-      'https://mail.example.com',
-    );
+    await expect(discoverServerForEmail('ada@example.com')).resolves.toEqual({
+      url: 'https://mail.example.com', source: 'name', needsConfirmation: false,
+    });
   });
 
   it('returns null when nothing answers, so the caller can ask', async () => {
@@ -302,8 +304,10 @@ describe('discoverServerForEmail', () => {
   });
 
   it('probes an internationalized domain in its ASCII form (#1100)', async () => {
-    respondFor({ 'https://xn--bcher-kva.de': 401 });
-    await expect(discoverServerForEmail('jörg@Bücher.de')).resolves.toBe('https://xn--bcher-kva.de');
+    respondFor({ 'https://xn--bcher-kva.example.com': 401 });
+    await expect(discoverServerForEmail('a@Bücher.example.com')).resolves.toEqual({
+      url: 'https://xn--bcher-kva.example.com', source: 'name', needsConfirmation: false,
+    });
     expect(emailDomain('jörg@bücher.de')).toBe('xn--bcher-kva.de');
     expect(normalizeServerUrl('mail.bücher.de/jmap/session')).toBe('https://mail.xn--bcher-kva.de');
     expect(normalizeServerUrl('https://Mail.Bücher.de:8443')).toBe('https://mail.xn--bcher-kva.de:8443');
@@ -314,7 +318,9 @@ describe('discoverServerForEmail', () => {
       if (!url.startsWith('https://mail.example.org/')) throw new TypeError('Network request failed');
       return { status: 200, url: 'https://mail.example.com/jmap/session', json: async () => SESSION_DOC } as Response;
     });
-    await expect(discoverServerForEmail('ada@example.org')).resolves.toBe('https://mail.example.com');
+    await expect(discoverServerForEmail('ada@example.org')).resolves.toEqual({
+      url: 'https://mail.example.com', source: 'name', needsConfirmation: false,
+    });
   });
 
   it('stops searching as soon as the sign-in is cancelled (U-133)', async () => {

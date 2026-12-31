@@ -12,6 +12,7 @@ interface ConfirmStepProps {
   serverUrl: string;
   /** False when the user supplied the address — we didn't find anything. */
   discovered: boolean;
+  warningDomain?: string;
   onContinue: () => void;
   onChangeServer: () => void;
   onUsePassword: () => void;
@@ -36,6 +37,7 @@ function hostOf(url: string): string {
 export default function ConfirmStep({
   serverUrl,
   discovered,
+  warningDomain,
   onContinue,
   onChangeServer,
   onUsePassword,
@@ -75,11 +77,18 @@ export default function ConfirmStep({
         </View>
       </View>
 
-      <LoginNotice
-        tone="info"
-        title={t('login.mobile.provider_title', 'Your password stays with your provider')}
-        detail={t('login.mobile.provider_detail', "You'll type it on their page. Bulwark only stores a sign-in token, which you can revoke at any time.")}
-      />
+      {warningDomain ? (
+        <LoginNotice
+          title={t('login.mobile.dns_warning_title', 'Do you know this server?')}
+          detail={t('login.mobile.dns_warning_detail', 'Finding {host} involved a server outside {domain}. Continue only if you recognise {host}, for example from your mail provider.', { domain: warningDomain, host: hostOf(serverUrl) })}
+        />
+      ) : (
+        <LoginNotice
+          tone="info"
+          title={t('login.mobile.provider_title', 'Your password stays with your provider')}
+          detail={t('login.mobile.provider_detail', "You'll type it on their page. Bulwark only stores a sign-in token, which you can revoke at any time.")}
+        />
+      )}
 
       {notice ? <LoginNotice title={notice.title} detail={notice.detail} /> : null}
 
