@@ -6,7 +6,7 @@
 import { toast } from '../stores/toast-store';
 import { useAccountStore } from '../stores/account-store';
 import { useFilterStore } from '../stores/filter-store';
-import { useKeywordsStore } from '../stores/keywords-store';
+import { restoreRawOwnTag, snapshotRawOwnTag, useKeywordsStore } from '../stores/keywords-store';
 
 type Translate = (key: string, fallback?: string, params?: Record<string, string | number>) => string;
 
@@ -50,6 +50,7 @@ export function deleteKeywordWithUndo(id: string, t: Translate): void {
   const index = before.findIndex((k) => k.id === id);
   if (index < 0) return;
   const removed = before[index];
+  const rawSnapshot = login ? snapshotRawOwnTag(id, login) : null;
   if (!useKeywordsStore.getState().remove(id, login)) return;
   toast.success(t('settings.keywords.deleted', 'Tag deleted'), {
     action: {
@@ -57,7 +58,8 @@ export function deleteKeywordWithUndo(id: string, t: Translate): void {
       onPress: () => {
         // Added again meanwhile (same id): nothing to put back.
         const current = login ? useKeywordsStore.getState().ownTagsFor(login) : useKeywordsStore.getState().keywords;
-        if (current.some((k) => k.id === id)) return;
+        if (current.some((k) => k.id.toLowerCase() === id.toLowerCase())) return;
+        if (rawSnapshot && restoreRawOwnTag(rawSnapshot, index, login)) return;
         useKeywordsStore.getState().insert(removed, index, login);
       },
     },

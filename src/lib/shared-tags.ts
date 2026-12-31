@@ -471,9 +471,16 @@ export function positionsFor(order: string[], positions: Record<string, number |
 /**
  * What takes a login's own tags from `stored` to the list `after`. `now` in
  * seconds; null when nobody does this now and the tags come from a list. New
- * ids that no message can carry are left out.
+ * ids that no message can carry are left out. When `pickedColors` names an
+ * edited tag id, its `color` is always written even when it matches the mapped
+ * display colour of a shade (`blue-dark`) or hex colour (`#a1b2c3`).
  */
-export function ownTagChanges(stored: StoredSharedTags, after: KeywordDef[], now: number | null): SharedTagChange[] {
+export function ownTagChanges(
+  stored: StoredSharedTags,
+  after: KeywordDef[],
+  now: number | null,
+  options?: { pickedColors?: ReadonlySet<string> },
+): SharedTagChange[] {
   // Above the last number of this id, whatever the clocks say: whoever saw that one can tell the two apart.
   const numberAfter = (last: unknown) => (now === null ? {} : { at: Math.max(now, secondsIn(last) + 1) });
   const before = ownDefinitions(stored);
@@ -497,9 +504,68 @@ export function ownTagChanges(stored: StoredSharedTags, after: KeywordDef[], now
     const value: Record<string, unknown> = { ...(hasOwn(positions, id) ? { position: positions[id] } : {}) };
     const was = old.get(id) as Record<string, unknown> | undefined;
     if (!was && !isKeywordSafe(id)) continue;
-    for (const [field, wanted] of Object.entries(fields)) if (wanted !== undefined && was?.[field] !== wanted) value[field] = wanted;
+    for (const [field, wanted] of Object.entries(fields)) {
+      if (wanted === undefined) continue;
+      const pickedColor = field === 'color' && !!options?.pickedColors?.has(id);
+      if (pickedColor || was?.[field] !== wanted) value[field] = wanted;
+    }
     if (!was) changes.push({ id, value, ...numberAfter(notes[id.toLowerCase()]) });
     else if (Object.keys(value).length > 0) changes.push({ id, value, edit: true, ...numberAfter(0) });
+  }
+  return changes;
+}
+
+/**
+ * Changes that put a deleted raw tag entry back at `index` as a tag made again
+ * over any deletion note, keeping every field it had (exact colour, `addedBy`,
+ * visibility, unknown fields) intact. Returns `[]` if a tag with the same id
+ * already exists again.
+ */
+export function restoreTagChanges(
+  stored: StoredSharedTags,
+  id: string,
+  rawEntry: RawSharedTag,
+  index: number,
+  now: number | null,
+): SharedTagChange[] {
+  if (!isKeywordSafe(id)) return [];
+  if (hasOwn(stored.entries, storedId(stored.entries, id))) return [];
+  const lastDeleted = deletedMap(stored)[id.toLowerCase()];
+  const at = now === null ? undefined : Math.max(now, secondsIn(lastDeleted) + 1);
+  const current = ownDefinitions(stored);
+  const targetIndex = Math.min(Math.max(index, 0), current.length);
+  const prevPos = targetIndex > 0 ? positionOf(stored.entries[current[targetIndex - 1].id]) : undefined;
+  const nextPos = targetIndex < current.length ? positionOf(stored.entries[current[targetIndex].id]) : undefined;
+  const origPos = positionOf(rawEntry);
+  const { made: _made, ...rest } = rawEntry;
+  void _made;
+
+  if (
+    origPos !== undefined
+    && (prevPos === undefined || prevPos < origPos)
+    && (nextPos === undefined || origPos < nextPos)
+  ) {
+    return [{ id, value: { ...rest, position: origPos }, ...(at === undefined ? {} : { at }) }];
+  }
+
+  const order = [
+    ...current.slice(0, targetIndex).map((tag) => tag.id),
+    id,
+    ...current.slice(targetIndex).map((tag) => tag.id),
+  ];
+  const positions = positionsFor(
+    order,
+    Object.fromEntries(current.map((tag) => [tag.id, positionOf(stored.entries[tag.id])])),
+  );
+  const changes: SharedTagChange[] = [];
+  const value: Record<string, unknown> = {
+    ...rest,
+    ...(hasOwn(positions, id) ? { position: positions[id] } : {}),
+  };
+  changes.push({ id, value, ...(at === undefined ? {} : { at }) });
+  for (const [otherId, pos] of Object.entries(positions)) {
+    if (otherId === id) continue;
+    changes.push({ id: otherId, value: { position: pos }, edit: true, ...(now === null ? {} : { at: Math.max(now, 1) }) });
   }
   return changes;
 }

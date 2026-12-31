@@ -58,7 +58,7 @@ export function KeywordSettings() {
       const patch: Partial<Omit<KeywordDef, 'id'>> = colorPicked
         ? { label: kw.label, color: kw.color }
         : { label: kw.label };
-      if (updateKeyword(editingId, patch)) setEditingId(null);
+      if (updateKeyword(editingId, patch, undefined, { colorPicked })) setEditingId(null);
     } else if (addKeyword(kw)) {
       setIsAdding(false);
     }

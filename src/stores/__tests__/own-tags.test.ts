@@ -32,9 +32,11 @@ import {
 } from '../../api/bulwark-metadata';
 import { OWN_TAGS_KEY, flushOwnTagsStorage, readOwnTagsFromDisk } from '../../lib/own-tags-storage';
 import { sanitizePolicy } from '../../lib/org-policy';
+import { deleteKeywordWithUndo } from '../../lib/settings-undo';
 import { dispatchStateChange } from '../../lib/state-change-bus';
 import { useAccountStore, type AccountEntry } from '../account-store';
 import { useAuthStore } from '../auth-store';
+import { useToastStore } from '../toast-store';
 import {
   DEFAULT_KEYWORDS,
   changeOwnTags,
@@ -1063,5 +1065,75 @@ describe('hydration barrier and cached-session gate', () => {
     await settled();
     expect(anna.reads).toBeGreaterThan(readsBefore);
     expect(serverNames(anna)).toEqual(['A', 'Clients', 'Invoices']);
+  });
+});
+
+describe('delete Undo and explicit colour pick', () => {
+  it('Undo of a deleted tag restores its raw entry (exact colour, addedBy, unknown fields, place) over the deletion note', async () => {
+    anna.namespace = {
+      tags: {
+        a: { label: 'A', color: 'red', position: 1000, made: 10 },
+        vip: {
+          label: 'VIP',
+          color: '#a1b2c3',
+          visibility: 'unread',
+          addedBy: 'crm',
+          extraFlag: 'keep',
+          position: 2000,
+          made: 20,
+        },
+        c: { label: 'C', color: 'blue-dark', position: 3000, made: 30 },
+      },
+      deleted: {},
+    };
+    useToastStore.getState().clearToasts();
+    await start(ANNA);
+
+    deleteKeywordWithUndo('vip', (_k, fb) => fb ?? '');
+    await settled();
+    expect(anna.namespace!.tags.vip).toBeUndefined();
+    const deletedAt = anna.namespace!.deleted!.vip;
+    expect(deletedAt).toBeGreaterThan(20);
+
+    const toasts = useToastStore.getState().toasts;
+    toasts[toasts.length - 1].action!.onPress();
+    await settled();
+
+    expect(anna.namespace!.tags.vip).toEqual({
+      label: 'VIP',
+      color: '#a1b2c3',
+      visibility: 'unread',
+      addedBy: 'crm',
+      extraFlag: 'keep',
+      position: 2000,
+      made: deletedAt + 1,
+    });
+    expect(anna.namespace!.deleted?.vip).toBeUndefined();
+    expect(names(ANNA)).toEqual(['A', 'VIP', 'C']);
+  });
+
+  it('writes an explicitly picked base colour over a webmail shade or hex colour, but leaves untouched colours alone', async () => {
+    anna.namespace = {
+      tags: {
+        shade: { label: 'Shade', color: 'blue-dark', position: 1000 },
+        hex: { label: 'Hex', color: '#a1b2c3', addedBy: 'crm', position: 2000 },
+      },
+      deleted: {},
+    };
+    await start(ANNA);
+
+    // Rename without picking a colour leaves both shades and hex colours untouched.
+    useKeywordsStore.getState().update('shade', { label: 'Shade 2' }, ANNA, { colorPicked: false });
+    useKeywordsStore.getState().update('hex', { label: 'Hex 2' }, ANNA, { colorPicked: false });
+    await settled();
+    expect(anna.namespace!.tags.shade).toMatchObject({ label: 'Shade 2', color: 'blue-dark' });
+    expect(anna.namespace!.tags.hex).toMatchObject({ label: 'Hex 2', color: '#a1b2c3', addedBy: 'crm' });
+
+    // Explicitly picking the base colour `blue` or `gray` writes it on purpose.
+    useKeywordsStore.getState().update('shade', { label: 'Shade 2', color: 'blue' }, ANNA, { colorPicked: true });
+    useKeywordsStore.getState().update('hex', { label: 'Hex 2', color: 'gray' }, ANNA, { colorPicked: true });
+    await settled();
+    expect(anna.namespace!.tags.shade).toMatchObject({ label: 'Shade 2', color: 'blue' });
+    expect(anna.namespace!.tags.hex).toMatchObject({ label: 'Hex 2', color: 'gray', addedBy: 'crm' });
   });
 });

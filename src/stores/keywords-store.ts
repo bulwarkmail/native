@@ -39,10 +39,12 @@ import {
   planSharedTagsSave,
   readSharedTags,
   rebaseChanges,
+  restoreTagChanges,
   settleChanges,
   storedFromList,
   unmarkTried,
   wasTagDeleted,
+  type RawSharedTag,
   type SharedTagChange,
   type StoredSharedTags,
 } from '../lib/shared-tags';
@@ -1090,10 +1092,12 @@ function keepsTagsInAccount(login: string): boolean {
 }
 
 type TagsChange = (tags: KeywordDef[]) => KeywordDef[];
+type TagsChangeOptions = { pickedColors?: ReadonlySet<string> };
 
 function planOwnChange(
   change: TagsChange,
   login: string | null,
+  options?: TagsChangeOptions,
 ): { changes: SharedTagChange[]; first?: { stored: StoredSharedTags } } | null {
   if (!login) return null;
   if (!keepsTagsInAccount(login)) return null;
@@ -1104,13 +1108,13 @@ function planOwnChange(
   const after = change(before);
   if (after === before) return { changes: [] };
   if (copy) {
-    const changes = ownTagChanges(applySharedTagChanges(copy, pending), after, nowInSeconds());
+    const changes = ownTagChanges(applySharedTagChanges(copy, pending), after, nowInSeconds(), options);
     planSharedTagsSave(copy, [...pending, ...changes]);
     return { changes };
   }
   const seen = storedFromList(before);
   const stored = storedFromList(listForAccount(login, before));
-  const changes = rebaseChanges(ownTagChanges(seen, after, nowInSeconds()), seen, stored);
+  const changes = rebaseChanges(ownTagChanges(seen, after, nowInSeconds(), options), seen, stored);
   if (changes.length === 0) return { changes };
   try {
     planSharedTagsSave(stored, [...pending, ...changes]);
@@ -1123,10 +1127,10 @@ function planOwnChange(
 }
 
 /** Whether the account has room for `change`; notifies listeners once if not. */
-export function hasRoomForTags(change: TagsChange, loginId?: string | null): boolean {
+export function hasRoomForTags(change: TagsChange, loginId?: string | null, options?: TagsChangeOptions): boolean {
   const login = loginId === undefined ? activeTagsLogin() : loginId;
   try {
-    planOwnChange(change, login);
+    planOwnChange(change, login, options);
     return true;
   } catch (error) {
     if (!(error instanceof MetadataTooLargeError)) throw error;
@@ -1140,10 +1144,10 @@ export function hasRoomForTags(change: TagsChange, loginId?: string | null): boo
  * and sends to the account as soon as it can. Returns false when refused by
  * policy or when the account has no room.
  */
-export function changeOwnTags(change: TagsChange, loginId?: string | null): boolean {
+export function changeOwnTags(change: TagsChange, loginId?: string | null, options?: TagsChangeOptions): boolean {
   const login = loginId === undefined ? activeTagsLogin() : loginId;
-  if (!tagPolicy(login).allowed || !hasRoomForTags(change, login)) return false;
-  const plan = planOwnChange(change, login);
+  if (!tagPolicy(login).allowed || !hasRoomForTags(change, login, options)) return false;
+  const plan = planOwnChange(change, login, options);
   if (plan) {
     if (plan.changes.length > 0) changeOwnEntry(login!, plan.changes, plan.first);
     return true;
@@ -1152,6 +1156,54 @@ export function changeOwnTags(change: TagsChange, loginId?: string | null): bool
   const before = login ? state.ownTagsFor(login) : state.keywords;
   const after = change(before);
   if (after !== before) changeDeviceList(after, login);
+  return true;
+}
+
+export interface RawOwnTagSnapshot {
+  id: string;
+  raw: RawSharedTag;
+}
+
+/** Captures the raw stored entry of a tag before deletion so Undo restores all fields verbatim. */
+export function snapshotRawOwnTag(id: string, loginId?: string | null): RawOwnTagSnapshot | null {
+  const login = loginId === undefined ? activeTagsLogin() : loginId;
+  if (!login) return null;
+  const entry = entryOf(login);
+  const copy = copyOf(entry);
+  if (!copy || !entry) return null;
+  const shown = applySharedTagChanges(copy, entry.pending);
+  const folded = id.toLowerCase();
+  const key = Object.prototype.hasOwnProperty.call(shown.entries, id)
+    ? id
+    : Object.keys(shown.entries).find((k) => k.toLowerCase() === folded);
+  if (!key) return null;
+  return { id: key, raw: structuredClone(shown.entries[key]) };
+}
+
+/** Restores a deleted raw tag entry as a tag made again over any deletion note. */
+export function restoreRawOwnTag(
+  snapshot: RawOwnTagSnapshot,
+  index: number,
+  loginId?: string | null,
+): boolean {
+  const login = loginId === undefined ? activeTagsLogin() : loginId;
+  if (!login || !tagPolicy(login).allowed) return false;
+  const entry = entryOf(login);
+  const copy = copyOf(entry);
+  if (!copy || !entry) return false;
+  const shown = applySharedTagChanges(copy, entry.pending);
+  const changes = restoreTagChanges(shown, snapshot.id, snapshot.raw, index, nowInSeconds());
+  if (changes.length === 0) return true;
+  try {
+    planSharedTagsSave(copy, [...entry.pending, ...changes]);
+  } catch (error) {
+    if (error instanceof MetadataTooLargeError) {
+      noteOwnTagsRefused(login);
+      return false;
+    }
+    throw error;
+  }
+  changeOwnEntry(login, changes);
   return true;
 }
 
@@ -1296,7 +1348,7 @@ interface KeywordsState {
   /** Read a specific login's own tags (defaults to active login). Read-only, safe in widgets. */
   ownTagsFor: (loginId?: string | null, serverUrl?: string | null) => KeywordDef[];
   add: (kw: KeywordDef, loginId?: string | null) => boolean;
-  update: (id: string, patch: Partial<Omit<KeywordDef, 'id'>>, loginId?: string | null) => boolean;
+  update: (id: string, patch: Partial<Omit<KeywordDef, 'id'>>, loginId?: string | null, options?: { colorPicked?: boolean }) => boolean;
   remove: (id: string, loginId?: string | null) => boolean;
   /** Puts a tag back at `index` (the Undo after deleting it). */
   insert: (kw: KeywordDef, index: number, loginId?: string | null) => boolean;
@@ -1515,10 +1567,14 @@ export const useKeywordsStore = create<KeywordsState>((set, get) => ({
 
   add: (kw, loginId) => changeOwnTags((tags) => (tags.some((known) => known.id === kw.id) ? tags : [...tags, kw]), loginId),
 
-  update: (id, patch, loginId) => changeOwnTags(
-    (tags) => (tags.some((k) => k.id === id) ? tags.map((k) => (k.id === id ? { ...k, ...patch } : k)) : tags),
-    loginId,
-  ),
+  update: (id, patch, loginId, options) => {
+    const picked = options?.colorPicked ?? (patch.color !== undefined);
+    return changeOwnTags(
+      (tags) => (tags.some((k) => k.id === id) ? tags.map((k) => (k.id === id ? { ...k, ...patch } : k)) : tags),
+      loginId,
+      picked ? { pickedColors: new Set([id]) } : undefined,
+    );
+  },
 
   remove: (id, loginId) => changeOwnTags(
     (tags) => (tags.some((k) => k.id === id) ? tags.filter((k) => k.id !== id) : tags),

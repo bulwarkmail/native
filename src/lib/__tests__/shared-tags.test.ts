@@ -13,6 +13,7 @@ import {
   positionsFor,
   readSharedTags,
   rebaseChanges,
+  restoreTagChanges,
   settleChanges,
   sharedDefinitions,
   storedFromList,
@@ -379,5 +380,58 @@ describe('a tag deleted and made again in another spelling', () => {
     const { patches, result } = planSharedTagsSave(stored, [{ id: 'Work', value: null }, { id: 'work', value: { label: 'Work', color: 'red' } }]);
     expect(patches).toEqual([{ path: ['tags', 'Work'], value: null }, { path: ['tags', 'work'], value: { label: 'Work', color: 'red' } }]);
     expect(Object.keys(result.entries)).toEqual(['work']);
+  });
+});
+
+describe('picked colour overrides and raw restore', () => {
+  it('writes an explicitly picked base colour over a webmail shade or custom hex colour', () => {
+    const stored = readSharedTags({
+      tags: {
+        shade: { label: 'Shade', color: 'blue-dark', position: 1000 },
+        hex: { label: 'Hex', color: '#a1b2c3', addedBy: 'crm', position: 2000 },
+      },
+    });
+    const list = ownDefinitions(stored);
+    // Without pickedColors, display-equivalent colours produce no changes.
+    expect(ownTagChanges(stored, list, 100)).toEqual([]);
+
+    // Explicitly picking `blue` on `blue-dark` and `gray` on `#a1b2c3` writes both colours.
+    const changes = ownTagChanges(stored, list, 100, { pickedColors: new Set(['shade', 'hex']) });
+    expect(changes).toEqual([
+      { id: 'shade', value: { color: 'blue' }, edit: true, at: 100 },
+      { id: 'hex', value: { color: 'gray' }, edit: true, at: 100 },
+    ]);
+    const { result } = planSharedTagsSave(stored, changes);
+    expect(result.entries.shade).toMatchObject({ label: 'Shade', color: 'blue', position: 1000 });
+    expect(result.entries.hex).toMatchObject({ label: 'Hex', color: 'gray', addedBy: 'crm', position: 2000 });
+  });
+
+  it('restores a deleted raw tag entry over its deletion note with all fields and position intact', () => {
+    const raw = { label: 'VIP', color: '#a1b2c3', visibility: 'unread', addedBy: 'crm', customField: 42, position: 2000, made: 50 };
+    const stored = readSharedTags({
+      tags: {
+        a: { label: 'A', color: 'red', position: 1000 },
+        c: { label: 'C', color: 'green', position: 3000 },
+      },
+      deleted: { vip: 120 },
+    });
+    const changes = restoreTagChanges(stored, 'vip', raw, 1, 100);
+    expect(changes).toHaveLength(1);
+    expect(changes[0]).toMatchObject({
+      id: 'vip',
+      at: 121,
+      value: { label: 'VIP', color: '#a1b2c3', visibility: 'unread', addedBy: 'crm', customField: 42, position: 2000 },
+    });
+    const { result } = planSharedTagsSave(stored, changes);
+    expect(result.entries.vip).toEqual({
+      label: 'VIP',
+      color: '#a1b2c3',
+      visibility: 'unread',
+      addedBy: 'crm',
+      customField: 42,
+      position: 2000,
+      made: 121,
+    });
+    expect(ownDefinitions(result).map((t) => t.id)).toEqual(['a', 'vip', 'c']);
   });
 });
