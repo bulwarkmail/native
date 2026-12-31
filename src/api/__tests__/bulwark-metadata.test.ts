@@ -24,9 +24,11 @@ vi.mock('../jmap-client', () => ({
 }));
 
 import {
-  getBulwarkMetadata, MetadataRefusedError, MetadataTooLargeError, MetadataUnsupportedError, patchBulwarkMetadata,
-  resetBulwarkMetadata, resumeBulwarkMetadata, setBulwarkMetadata, supportsBulwarkMetadata, type MetadataClient,
+  getBulwarkMetadata, MetadataChangedError, MetadataPatchError, MetadataRefusedError, MetadataTooLargeError,
+  MetadataUnsupportedError, patchBulwarkMetadata, patchBulwarkMetadataEntry, resetBulwarkMetadata,
+  resumeBulwarkMetadata, setBulwarkMetadata, supportsBulwarkMetadata, type MetadataClient,
 } from '../bulwark-metadata';
+import { useNetworkStore } from '../../stores/network-store';
 
 const VENDOR = { supportsVendorNamespaces: true, supportsPrivate: true, namespaces: [], maxDepth: 8 };
 
@@ -55,6 +57,7 @@ function inboxWith(metadata: unknown) {
 beforeEach(() => {
   state.requests = [];
   state.answer = null;
+  useNetworkStore.setState({ online: true, connected: true });
   resetBulwarkMetadata();
 });
 
@@ -253,5 +256,66 @@ describe('the pause after a failed read', () => {
   it('keeps an account without metadata from being asked, whatever the value', async () => {
     state.session = session('0.16');
     await expect(setBulwarkMetadata('own', 'x', { body: 'x'.repeat(9000) })).rejects.toBeInstanceOf(MetadataUnsupportedError);
+  });
+
+  it('does not pause an account when a read fails while offline', async () => {
+    state.session = session('1.0');
+    useNetworkStore.setState({ online: false, connected: false });
+    state.answer = () => { throw new Error('offline'); };
+    expect(await getBulwarkMetadata('own')).toBeNull();
+    expect(supportsBulwarkMetadata('own')).toBe(true);
+  });
+});
+
+describe('patchBulwarkMetadataEntry', () => {
+  beforeEach(() => {
+    state.session = session('1.0');
+  });
+
+  it('escapes nested path segments, passes ifInState from since, and returns newState', async () => {
+    state.answer = (calls) => (calls[0][0] === 'Mailbox/set'
+      ? { methodResponses: [['Mailbox/set', { accountId: 'own', newState: 's2', updated: { a: null } }, '0']] }
+      : {
+        methodResponses: [
+          ['Mailbox/query', { accountId: 'own', ids: ['a'] }, 'q'],
+          ['Mailbox/get', { accountId: 'own', state: 's1', list: [{ id: 'a', metadata: {} }] }, 'g'],
+        ],
+      });
+    const read = await getBulwarkMetadata('own');
+    const res = await patchBulwarkMetadataEntry('own', 'tags', [
+      { path: ['tags', 'work/clients~1', 'label'], value: 'Clients' },
+      { path: ['deleted', 'old'], value: 123 },
+    ], { since: read! });
+    expect(res).toEqual({ newState: 's2' });
+    expect(state.requests.at(-1)!.calls[0][1]).toEqual({
+      accountId: 'own',
+      ifInState: 's1',
+      update: {
+        a: {
+          'metadata/org.bulwarkmail.tags/tags/work~1clients~01/label': 'Clients',
+          'metadata/org.bulwarkmail.tags/deleted/old': 123,
+        },
+      },
+    });
+  });
+
+  it('throws MetadataChangedError on stateMismatch and MetadataPatchError on invalidPatch', async () => {
+    state.answer = (calls) => (calls[0][0] === 'Mailbox/set'
+      ? { methodResponses: [['error', { type: 'stateMismatch' }, '0']] }
+      : {
+        methodResponses: [
+          ['Mailbox/query', { accountId: 'own', ids: ['a'] }, 'q'],
+          ['Mailbox/get', { accountId: 'own', state: 's1', list: [{ id: 'a', metadata: {} }] }, 'g'],
+        ],
+      });
+    const read = await getBulwarkMetadata('own');
+    await expect(patchBulwarkMetadataEntry('own', 'tags', [{ path: [], value: { tags: {} } }], { since: read! }))
+      .rejects.toBeInstanceOf(MetadataChangedError);
+
+    state.answer = () => ({
+      methodResponses: [['Mailbox/set', { notUpdated: { a: { type: 'invalidPatch', description: 'missing parent' } } }, '0']],
+    });
+    await expect(patchBulwarkMetadataEntry('own', 'tags', [{ path: ['tags', 'x', 'label'], value: 'X' }]))
+      .rejects.toBeInstanceOf(MetadataPatchError);
   });
 });

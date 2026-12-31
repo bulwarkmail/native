@@ -25,6 +25,7 @@
 
 import { jmapClient, type JMAPClient } from './jmap-client';
 import { CAPABILITIES, type JMAPMethodCall } from './types';
+import { useNetworkStore } from '../stores/network-store';
 
 const METADATA_CAPABILITY = 'urn:ietf:params:jmap:metadata';
 export const BULWARK_NAMESPACE = 'org.bulwarkmail';
@@ -63,6 +64,22 @@ export class MetadataUnsupportedError extends Error {
   constructor(message = 'This server keeps no metadata for Bulwark') {
     super(message);
     this.name = 'MetadataUnsupportedError';
+  }
+}
+
+/** A patch inside an entry whose parent value does not exist (yet, or any more). */
+export class MetadataPatchError extends MetadataRefusedError {
+  constructor(message = 'A parent of the patched value does not exist') {
+    super('invalidPatch', message);
+    this.name = 'MetadataPatchError';
+  }
+}
+
+/** The mailbox changed since the read a whole-entry write was tied to. */
+export class MetadataChangedError extends Error {
+  constructor(message = 'The mailbox changed since it was read') {
+    super(message);
+    this.name = 'MetadataChangedError';
   }
 }
 
@@ -113,11 +130,14 @@ const pauseKey = (accountId: string, client: MetadataClient, scope: MetadataScop
   `${keyOf(accountId, client)}\u0000${scope}`;
 const failedAt = new Map<string, number>();
 const inboxIds = new Map<string, string>();
+/** The Mailbox state each answer of getBulwarkMetadata was read at. */
+let metadataStates = new WeakMap<object, string>();
 
 /** Forget paused accounts and Inbox ids (tests). */
 export function resetBulwarkMetadata(): void {
   failedAt.clear();
   inboxIds.clear();
+  metadataStates = new WeakMap<object, string>();
 }
 
 /** Whether the account advertises vendor metadata on mailboxes, whatever its last request did. */
@@ -179,10 +199,14 @@ export async function getBulwarkMetadata(
     if (!inbox || !(property in inbox)) throw new MetadataUnsupportedError('No Inbox metadata in the answer');
     inboxIds.set(keyOf(accountId, client), inbox.id as string);
     failedAt.delete(pauseKey(accountId, client, scope));
-    return bulwarkEntries(inbox[property]);
+    const entries = bulwarkEntries(inbox[property]);
+    const state = (get?.[1] as { state?: unknown } | undefined)?.state;
+    if (typeof state === 'string') metadataStates.set(entries, state);
+    return entries;
   } catch (err) {
     console.warn(`[metadata] unavailable for account ${accountId}:`, err);
-    failedAt.set(pauseKey(accountId, client, scope), Date.now());
+    // Without a connection the failure says nothing about the server.
+    if (useNetworkStore.getState().online) failedAt.set(pauseKey(accountId, client, scope), Date.now());
     return null;
   }
 }
@@ -254,8 +278,60 @@ export async function patchBulwarkMetadata(
   const refused = (body as { notUpdated?: Record<string, { type?: string; description?: string }> }).notUpdated?.[inboxId];
   if (refused) {
     if (/exceeds the maximum/i.test(refused.description ?? '')) throw new MetadataTooLargeError(refused.description!);
+    if (refused.type === 'invalidPatch') throw new MetadataPatchError(refused.description || 'A parent of the patched value does not exist');
     throw new MetadataRefusedError(refused.type ?? 'unknown', refused.description || `Failed to save metadata (${refused.type ?? 'unknown'})`);
   }
+}
+
+/**
+ * Changes values inside one Bulwark metadata entry of the account's Inbox
+ * and nothing else: each patch path (segments, escaped here) is set, null
+ * removes it, an empty path is the whole entry. Returns the Mailbox state
+ * after the change so a caller can recognise the push of its own write.
+ * With `since` (an answer of getBulwarkMetadata), sends `ifInState` so the
+ * server refuses the write with MetadataChangedError if the mailbox moved.
+ */
+export async function patchBulwarkMetadataEntry(
+  accountId: string,
+  key: string,
+  patches: Array<{ path: string[]; value: unknown }>,
+  options: { client?: MetadataClient; since?: Record<string, unknown>; scope?: MetadataScope } = {},
+): Promise<{ newState?: string }> {
+  const client = options.client ?? jmapClient;
+  const scope = options.scope ?? 'shared';
+  if (!supportsBulwarkMetadata(accountId, client, scope)) throw new MetadataUnsupportedError();
+  if (patches.length === 0) return {};
+  let inboxId = inboxIds.get(keyOf(accountId, client));
+  if (!inboxId) {
+    await getBulwarkMetadata(accountId, client, scope);
+    inboxId = inboxIds.get(keyOf(accountId, client));
+    if (!inboxId) throw new MetadataUnsupportedError();
+  }
+  const base = `${propertyOf(scope)}/${namespaceFor(key)}`;
+  const patch: Record<string, unknown> = {};
+  for (const { path, value } of patches) {
+    patch[[base, ...path.map(pointerToken)].join('/')] = value;
+  }
+  const ifInState = options.since ? metadataStates.get(options.since) : undefined;
+  const res = await client.request(
+    [['Mailbox/set', { accountId, ...(ifInState ? { ifInState } : {}), update: { [inboxId]: patch } }, '0']],
+    USING,
+  );
+  const [name, body] = res.methodResponses[0] ?? [];
+  if (name === 'error' && (body as { type?: string } | undefined)?.type === 'stateMismatch') {
+    throw new MetadataChangedError();
+  }
+  if (name !== 'Mailbox/set') {
+    throw new Error((body as { description?: string } | undefined)?.description || 'Failed to save metadata');
+  }
+  const refused = (body as { notUpdated?: Record<string, { type?: string; description?: string }> }).notUpdated?.[inboxId];
+  if (refused) {
+    if (/exceeds the maximum/i.test(refused.description ?? '')) throw new MetadataTooLargeError(refused.description!);
+    if (refused.type === 'invalidPatch') throw new MetadataPatchError(refused.description || 'A parent of the patched value does not exist');
+    throw new MetadataRefusedError(refused.type ?? 'unknown', refused.description || `Failed to save metadata (${refused.type ?? 'unknown'})`);
+  }
+  const newState = (body as { newState?: unknown }).newState;
+  return { newState: typeof newState === 'string' ? newState : undefined };
 }
 
 /**
