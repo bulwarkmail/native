@@ -25,6 +25,8 @@ it('owns the callback context through the deadline and closes on the callback qu
   expect(swift).toContain('kDNSServiceFlagsMoreComing');
   expect(swift).toContain('kDNSServiceFlagsReturnIntermediates');
   expect(swift).toContain('kDNSServiceFlagsTimeout');
+  // A CNAME on the way to the record doesn't end the query.
+  expect(swift).toContain('guard kind == query.type else { return }');
   expect(swift).toContain('name + "."');
   expect(swift.match(/DNSServiceRefDeallocate\(/g)).toHaveLength(1);
   expect(swift).toContain('guard size <= 63, offset + size <= bytes.count');

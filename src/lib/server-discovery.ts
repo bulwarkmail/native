@@ -210,6 +210,8 @@ export async function resolveJmapServer(
     const probe = (await getClientCert()) ? fetchWithoutForeignRedirect : secureFetch;
     const response = await probe(`${base}/.well-known/jmap`, {
       headers: { Accept: 'application/json' },
+      // Neither the names nor the DNS answers are trusted yet.
+      credentials: 'omit',
       signal: deadline.signal,
     });
     // The request didn't follow a redirect to another host, so the probe takes

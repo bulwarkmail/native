@@ -45,7 +45,9 @@ private final class RecordQuery {
           guard let context = context else { return }
           let query = Unmanaged<RecordQuery>.fromOpaque(context).takeUnretainedValue()
           guard error == kDNSServiceErr_NoError else { query.finish([]); return }
-          if kind == query.type, cls == UInt16(kDNSServiceClass_IN),
+          // An intermediate CNAME: the record itself is still to come.
+          guard kind == query.type else { return }
+          if cls == UInt16(kDNSServiceClass_IN),
              flags & DNSServiceFlags(kDNSServiceFlagsAdd) != 0, let data = data,
              let record = query.decode(UnsafeRawBufferPointer(start: data, count: Int(length))) {
             query.records.append(record)

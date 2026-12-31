@@ -122,9 +122,10 @@ export default function LoginScreen({ onLogin, isAddMode = false, onCancel }: Lo
   const [clientId, setClientId] = React.useState('');
   const [serverInput, setServerInput] = React.useState(start.serverUrl);
   const [serverUrl, setServerUrl] = React.useState(start.serverUrl);
+  // A server that DNS named outside the email domain. The warning belongs to
+  // the server: editing the address afterwards must not hide it.
   const [warning, setWarning] = React.useState<{ email: string; url: string } | null>(null);
-  const warningDomain = warning?.url === serverUrl && warning.email === email.trim()
-    ? emailDomain(warning.email) : null;
+  const warningDomain = warning?.url === serverUrl ? emailDomain(warning.email) : null;
 
   // The browser sign-in opens at the webmail an OAuth account signed in
   // through, not at its JMAP host, until another server is picked.

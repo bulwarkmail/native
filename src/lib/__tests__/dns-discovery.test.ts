@@ -32,6 +32,15 @@ describe('DNS discovery', () => {
     expect(await discover()).toEqual({ url: 'https://mx.example.com', source: 'srv', needsConfirmation: false });
   });
 
+  it('sends no cookies or sign-in with any probe', async () => {
+    await discover();
+    expect(fetch).toHaveBeenCalledTimes(4);
+    for (const [, init] of fetch.mock.calls) {
+      expect(init).toMatchObject({ credentials: 'omit', headers: { Accept: 'application/json' } });
+      expect(init.headers).not.toHaveProperty('Authorization');
+    }
+  });
+
   it('normalizes a custom port and prefers in-domain SRV over names', async () => {
     dns.querySrv.mockResolvedValue([srv('MX.Example.COM.', 8443)]);
     answers('mx.example.com:8443', 'example.com');
@@ -184,7 +193,8 @@ it('keeps a DNS warning separate from transient notices before either sign-in ac
   expect(found).toContain('setServerDiscovered(!found.needsConfirmation)');
   expect(found).toContain("goTo('confirm')");
   expect(found).not.toContain('runHandoff(');
-  expect(screen).toContain('warning?.url === serverUrl && warning.email === email.trim()');
+  // Editing the address must not drop the warning about the server.
+  expect(screen).toContain('const warningDomain = warning?.url === serverUrl ? emailDomain(warning.email) : null;');
   expect(screen).toContain('toUnicodeDomain(warningDomain)');
   expect(confirm).toMatch(/warningDomain \? \([\s\S]*dns_warning_detail[\s\S]*hostOf\(serverUrl\)[\s\S]*\) : \([\s\S]*provider_title/);
   expect(confirm.indexOf('dns_warning_detail')).toBeLessThan(confirm.indexOf('onPress={onUsePassword}'));
