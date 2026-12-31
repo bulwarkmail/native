@@ -680,6 +680,8 @@
       "connecting_detail": "Posta kutunuz ayarlanıyor…",
       "continue": "Devam",
       "different_server": "Farklı bir sunucu kullan",
+      "dns_warning_detail": "{host} bulunurken {domain} dışında bir sunucu kullanıldı. Yalnızca {host} sunucusunu tanıyorsanız, örneğin e-posta sağlayıcınızdan biliyorsanız devam edin.",
+      "dns_warning_title": "Bu sunucuyu tanıyor musunuz?",
       "elsewhere_title": "Başka bir yerdeki hesap",
       "email_desc": "Posta sunucunuzu bulacağız",
       "email_step_hint": "Stalwart ve diğer tüm JMAP posta sunucularıyla çalışır.",
