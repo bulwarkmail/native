@@ -632,6 +632,28 @@ describe('a full account (rule 11)', () => {
     expect(anna.namespace!.tags).toMatchObject({ a: { label: 'A' }, b: { color: 'green' } });
     expect(told).toHaveBeenCalledTimes(1);
   });
+
+  it('retries a held tag without restarting once Inbox metadata shrinks', async () => {
+    let sibling: { pad: string } | null = { pad: 'x'.repeat(1000) };
+    anna.getMetadata.mockImplementation(async () => ({
+      ...(anna.namespace ? { tags: structuredClone(anna.namespace) } : {}),
+      ...(sibling ? { pad: sibling } : {}),
+    }));
+    await loadOwnTags(ANNA, { force: true });
+    await settled();
+    anna.limit = metadataValueBytes(anna.namespace);
+    useKeywordsStore.getState().add(CLIENTS);
+    await settled();
+    expect(told).toHaveBeenCalledTimes(1);
+    expect(anna.namespace!.tags.clients).toBeUndefined();
+
+    // Another entry is removed on the server so Inbox metadata shrinks (no restart).
+    sibling = null;
+    anna.limit = MAX_METADATA_ENTRY_BYTES;
+    await loadOwnTags(ANNA, { force: true });
+    await settled();
+    expect(serverNames(anna)).toEqual(['A', 'B', 'Clients']);
+  });
 });
 
 describe('admin policy per login (rule 9)', () => {
