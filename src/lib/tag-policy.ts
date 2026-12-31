@@ -2,12 +2,13 @@
 // own webmail, domain and groups, not necessarily the active login's.
 
 import { jmapClient } from '../api/jmap-client';
+import type { JMAPSession } from '../api/types';
 import { isFeatureEnabled, resolvePolicy, type OrgPolicy } from './org-policy';
 import { policyKeywordList } from './policy-keywords';
 import { useAccountStore, type AccountEntry } from '../stores/account-store';
 import { policySubjectFor, usePolicyStore } from '../stores/policy-store';
 import type { KeywordDef } from '../stores/keywords-store';
-import { setTagPolicyProvider, type TagPolicy } from './tag-policy-provider';
+import { getLoginSession, setTagPolicyProvider, type TagPolicy } from './tag-policy-provider';
 
 export type { TagPolicy };
 
@@ -31,10 +32,15 @@ function hasGroupScopes(policy: OrgPolicy): boolean {
   return policy.scopes.some((scope) => (scope.match.groups ?? []).length > 0);
 }
 
-function hasSessionFor(account: AccountEntry): boolean {
-  return jmapClient.serverUrl === account.serverUrl
+function sessionFor(account: AccountEntry): JMAPSession | null {
+  if (
+    jmapClient.serverUrl === account.serverUrl
     && jmapClient.username === account.username
-    && jmapClient.currentSession !== null;
+    && jmapClient.currentSession !== null
+  ) {
+    return jmapClient.currentSession;
+  }
+  return getLoginSession(account.id);
 }
 
 function allowedIn(policy: OrgPolicy | null | undefined): boolean {
@@ -83,14 +89,16 @@ export function tagPolicy(
     const missing = policyState.missingByAccount[loginId] === account.webmailUrl;
     return { allowed: true, settled: missing, adminTags: null };
   }
+  const session = sessionFor(account);
   const effective = loginId === policyState.accountId && policyState.effective
     ? policyState.effective
-    : resolvePolicy(usable.policy, policySubjectFor(account));
-  const waitingForGroups = hasGroupScopes(usable.policy) && !hasSessionFor(account);
+    : resolvePolicy(usable.policy, policySubjectFor(account, session));
+  const waitingForGroups = hasGroupScopes(usable.policy) && !session;
   return {
     allowed: allowedIn(effective),
     settled: !waitingForGroups,
     adminTags: adminTagsOf(effective),
+    ...(waitingForGroups ? { needsSession: true } : {}),
   };
 }
 

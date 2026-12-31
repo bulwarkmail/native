@@ -2,6 +2,7 @@
 // that import keywords-store don't drag in auth-store's jmapClient listeners.
 // lib/tag-policy.ts registers the real resolver on import.
 
+import type { JMAPSession } from '../api/types';
 import type { KeywordDef } from '../stores/keywords-store';
 
 export interface TagPolicy {
@@ -11,11 +12,15 @@ export interface TagPolicy {
   settled: boolean;
   /** The admin's own list, also what people start with; null for none. */
   adminTags: KeywordDef[] | null;
+  /** Policy has group scopes and is waiting for this login's JMAP session. */
+  needsSession?: boolean;
 }
 
 type Provider = (loginId?: string | null) => TagPolicy;
+type SessionProvider = (loginId: string) => JMAPSession | null;
 
 let provider: Provider | null = null;
+let sessionProvider: SessionProvider | null = null;
 
 export function setTagPolicyProvider(fn: Provider | null): void {
   provider = fn;
@@ -23,4 +28,12 @@ export function setTagPolicyProvider(fn: Provider | null): void {
 
 export function getTagPolicy(loginId?: string | null): TagPolicy | null {
   return provider ? provider(loginId) : null;
+}
+
+export function setLoginSessionProvider(fn: SessionProvider | null): void {
+  sessionProvider = fn;
+}
+
+export function getLoginSession(loginId: string): JMAPSession | null {
+  return sessionProvider ? sessionProvider(loginId) : null;
 }

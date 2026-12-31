@@ -14,7 +14,7 @@ import { useNetworkStore } from './network-store';
 import { useToastStore } from './toast-store';
 import { useLocaleStore } from './locale-store';
 import { jmapClient } from '../api/jmap-client';
-import { CAPABILITIES } from '../api/types';
+import { CAPABILITIES, type JMAPSession } from '../api/types';
 import { fetchWithoutForeignRedirect } from '../lib/client-cert';
 import { isLoopbackHttp } from '../lib/oauth';
 import {
@@ -155,8 +155,8 @@ function sessionGroups(session: ReturnType<typeof sessionOf>): string[] {
  * and its group accounts. The feature gates, locked settings and the other
  * rules are resolved for it.
  */
-export function policySubjectFor(account: AccountEntry): PolicySubject {
-  const session = sessionOf(account);
+export function policySubjectFor(account: AccountEntry, explicitSession?: JMAPSession | null): PolicySubject {
+  const session = explicitSession ?? sessionOf(account);
   const email = (account.username || ownAccountName(session) || '').trim().toLowerCase();
   return { email, groups: sessionGroups(session) };
 }

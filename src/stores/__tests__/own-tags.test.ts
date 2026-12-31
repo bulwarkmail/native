@@ -72,6 +72,7 @@ class FakeAccount {
   limit = MAX_METADATA_ENTRY_BYTES;
   writes: Array<Array<{ path: string[]; value: unknown }>> = [];
   reads = 0;
+  session: { username: string; accounts: Record<string, { name: string; isPersonal: boolean }> } | null = null;
   private readStates = new WeakMap<object, number>();
 
   constructor(readonly id: string, public serverUrl = 'https://mail.example.org') {}
@@ -123,6 +124,7 @@ class FakeAccount {
       accountId: this.id,
       serverUrl: this.serverUrl,
       isConnected: true,
+      session: this.session as never,
       advertisesMetadata: () => this.advertised,
       supportsMetadata: () => this.advertised,
       getMetadata: this.getMetadata,
@@ -1135,5 +1137,86 @@ describe('delete Undo and explicit colour pick', () => {
     await settled();
     expect(anna.namespace!.tags.shade).toMatchObject({ label: 'Shade 2', color: 'blue' });
     expect(anna.namespace!.tags.hex).toMatchObject({ label: 'Hex 2', color: 'gray', addedBy: 'crm' });
+  });
+});
+
+describe('secondary login policy and side-client retries', () => {
+  it('settles a secondary login group-scoped org policy via its side client session while another login is active', async () => {
+    const groupPolicy = sanitizePolicy({
+      scopes: [
+        {
+          id: 'locked-team',
+          match: { groups: ['locked-team@example.org'] },
+          policy: {
+            features: { customKeywordsEnabled: false },
+            defaults: { emailKeywords: [INVOICES] },
+          },
+        },
+      ],
+    })!;
+    useAccountStore.setState((s) => ({
+      accounts: s.accounts.map((a) => (a.id === BEN ? { ...a, webmailUrl: 'https://web.example.org' } : a)),
+    }));
+    usePolicyStore.setState({
+      byAccount: { [BEN]: { policy: groupPolicy, partial: false, fetchedAt: 1, webmailUrl: 'https://web.example.org' } },
+    });
+
+    // ANNA is active (singleton serves ANNA). BEN has an unsent tag and is NOT in locked-team.
+    await start(ANNA);
+    ben.namespace = { tags: { x: { label: 'X', color: 'red', position: 1000 } }, deleted: {} };
+    ben.session = {
+      username: 'ben@example.org',
+      accounts: {
+        b: { name: 'ben@example.org', isPersonal: true },
+        g1: { name: 'other-team@example.org', isPersonal: false },
+      },
+    };
+    useKeywordsStore.getState().add(CLIENTS, BEN);
+    await flushOwnTags(BEN, { openSide: true });
+    await settled();
+    expect(serverNames(ben)).toEqual(['X', 'Clients']);
+
+    // Now if BEN IS in locked-team, a pending change on BEN is dropped instead of written.
+    await forgetOwnTagsForLogin(BEN, { keepUnsent: false });
+    ben.session = {
+      username: 'ben@example.org',
+      accounts: {
+        b: { name: 'ben@example.org', isPersonal: true },
+        g1: { name: 'locked-team@example.org', isPersonal: false },
+      },
+    };
+    const writesBefore = ben.writes.length;
+    useKeywordsStore.getState().add(INVOICES, BEN);
+    await loadOwnTags(BEN, { force: true, openSide: true });
+    await settled();
+    expect(ben.writes.length).toBe(writesBefore);
+    expect(useKeywordsStore.getState().ownEntries[BEN]?.pending ?? []).toHaveLength(0);
+  });
+
+  it('handles transient side-client errors without unhandled rejection and schedules a retry', async () => {
+    await start(ANNA);
+    ben.namespace = { tags: { x: { label: 'X', color: 'red', position: 1000 } }, deleted: {} };
+    let failSide = true;
+    setOwnTagsClientProvider(async (id, opts) => {
+      if (id === ANNA) return anna.client;
+      if (id === BEN) {
+        if (!opts?.openSide) return null;
+        if (failSide) throw new Error('503 Service Unavailable');
+        return ben.client;
+      }
+      return null;
+    });
+
+    vi.useFakeTimers();
+    useKeywordsStore.getState().add(CLIENTS, BEN);
+    // Must not reject on transient 5xx from side client.
+    await expect(loadOwnTags(BEN, { force: true, openSide: true })).resolves.toBeUndefined();
+    expect(serverNames(ben)).toEqual(['X']);
+
+    // Once side client recovers, the scheduled retry uploads BEN's tag automatically.
+    failSide = false;
+    await vi.advanceTimersByTimeAsync(60_000);
+    await settled();
+    expect(serverNames(ben)).toEqual(['X', 'Clients']);
   });
 });

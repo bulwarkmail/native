@@ -709,7 +709,7 @@ export default function EmailListScreen({
   const loadSharedTags = useKeywordsStore((s) => s.loadSharedTags);
   React.useEffect(() => {
     for (const accountId of spannedAccounts(mailboxes)) if (accountId) void loadSharedTags(accountId);
-  }, [mailboxes, loadSharedTags]);
+  }, [mailboxes, loadSharedTags, activeAccountId]);
   const keywordDefsByAccount = React.useMemo(() => {
     const login = currentTagsLogin();
     const prefix = login ? `${login}|` : '';
@@ -721,7 +721,7 @@ export default function EmailListScreen({
       }
     }
     return out;
-  }, [sharedTags, keywordDefs]);
+  }, [sharedTags, keywordDefs, activeAccountId]);
   const folderKeywordDefs = (currentOwnerAccountId && keywordDefsByAccount.get(currentOwnerAccountId)) || keywordDefs;
   const inJunk = currentRole === 'junk' || currentRole === 'spam';
   // A search started in Sent runs over every folder: each row names its

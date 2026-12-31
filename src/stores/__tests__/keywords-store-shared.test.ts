@@ -1,3 +1,5 @@
+import fs from 'node:fs';
+import path from 'node:path';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 const { client, metadata } = vi.hoisted(() => ({
@@ -112,5 +114,13 @@ describe('loadSharedTags', () => {
     resolve(TEAM_TAGS);
     await loading;
     expect(sharedTagsForAccount(useKeywordsStore.getState().sharedTags, login, 'team')).toBeUndefined();
+  });
+
+  it('recomputes group shared tags on login switch in EmailListScreen and useAccountKeywordDefs', () => {
+    const emailListSrc = fs.readFileSync(path.resolve(__dirname, '../../screens/EmailListScreen.tsx'), 'utf8');
+    expect(emailListSrc).toMatch(/\[sharedTags,\s*keywordDefs,\s*activeAccountId\]/);
+    expect(emailListSrc).toMatch(/\[mailboxes,\s*loadSharedTags,\s*activeAccountId\]/);
+    const storeSrc = fs.readFileSync(path.resolve(__dirname, '../keywords-store.ts'), 'utf8');
+    expect(storeSrc).toMatch(/\[accountId,\s*login,\s*activeAccountId,\s*loadSharedTags\]/);
   });
 });

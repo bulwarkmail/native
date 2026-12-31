@@ -12,7 +12,8 @@ import React from 'react';
 import { create } from 'zustand';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import type { TagColorName } from '../theme/data-palettes';
-import { jmapClient, JMAPClient, AuthenticationError, NetworkError } from '../api/jmap-client';
+import { jmapClient, JMAPClient, AuthenticationError } from '../api/jmap-client';
+import type { JMAPSession } from '../api/types';
 import {
   advertisesBulwarkMetadata,
   getBulwarkMetadata,
@@ -65,7 +66,7 @@ import {
   type OwnTagsRecord,
 } from '../lib/own-tags-storage';
 import { servedLoginOf } from '../lib/draft-login';
-import { getTagPolicy, type TagPolicy } from '../lib/tag-policy-provider';
+import { getTagPolicy, setLoginSessionProvider, type TagPolicy } from '../lib/tag-policy-provider';
 import { useAccountStore } from './account-store';
 import { useNetworkStore } from './network-store';
 
@@ -170,6 +171,7 @@ export interface OwnTagsClient {
   readonly accountId: string;
   readonly serverUrl: string;
   readonly isConnected: boolean;
+  readonly session?: JMAPSession | null;
   advertisesMetadata: (accountId: string) => boolean;
   supportsMetadata: (accountId: string) => boolean;
   getMetadata: (accountId: string) => Promise<Record<string, unknown> | null>;
@@ -198,6 +200,7 @@ export function wrapJmapClientForOwnTags(client: JMAPClient, expectedLogin?: str
     get accountId() { return client.connectedAccountId ?? ''; },
     get serverUrl() { return client.serverUrl ?? ''; },
     get isConnected() { return client.isConnected && (!expectedLogin || servedLoginOf(client) === expectedLogin); },
+    get session() { return client.currentSession; },
     advertisesMetadata: (accountId) => advertisesBulwarkMetadata(accountId, meta, 'shared'),
     supportsMetadata: (accountId) => supportsBulwarkMetadata(accountId, meta, 'shared'),
     getMetadata: async (accountId) => {
@@ -215,13 +218,17 @@ type ClientProvider = (loginId: string, options?: { openSide?: boolean }) => Pro
 type SessionConfirmedProvider = (loginId: string) => boolean;
 
 const sideClients = new Map<string, JMAPClient>();
+const sideSessions = new Map<string, JMAPSession>();
 let customClientProvider: ClientProvider | null = null;
 let sessionConfirmedProvider: SessionConfirmedProvider | null = null;
+
+setLoginSessionProvider((loginId) => sideSessions.get(loginId) ?? sideClients.get(loginId)?.currentSession ?? null);
 
 /** Test / live-rig hook: provide OwnTagsClient instances per login without touching the singleton. */
 export function setOwnTagsClientProvider(provider: ClientProvider | null): void {
   customClientProvider = provider;
   sideClients.clear();
+  sideSessions.clear();
 }
 
 /** Wired by own-tags-sync so a cached session waits for server confirmation before syncing or moving. */
@@ -233,28 +240,42 @@ function isSessionConfirmed(loginId: string): boolean {
   return sessionConfirmedProvider ? sessionConfirmedProvider(loginId) : true;
 }
 
-async function resolveClient(loginId: string, options?: { openSide?: boolean }): Promise<OwnTagsClient | null> {
-  if (!isSessionConfirmed(loginId)) return null;
-  if (customClientProvider) return customClientProvider(loginId, options);
-  if (servedLoginOf(jmapClient) === loginId && jmapClient.isConnected && jmapClient.connectedAccountId) {
-    return wrapJmapClientForOwnTags(jmapClient, loginId);
+async function resolveClient(
+  loginId: string,
+  options?: { openSide?: boolean },
+): Promise<{ client: OwnTagsClient | null; retryable: boolean }> {
+  if (!isSessionConfirmed(loginId)) return { client: null, retryable: false };
+  if (customClientProvider) {
+    try {
+      const client = await customClientProvider(loginId, options);
+      if (client?.session) sideSessions.set(loginId, client.session);
+      return { client, retryable: !client && !!options?.openSide };
+    } catch (err) {
+      return { client: null, retryable: !(err instanceof AuthenticationError) };
+    }
   }
-  if (!options?.openSide) return null;
+  if (servedLoginOf(jmapClient) === loginId && jmapClient.isConnected && jmapClient.connectedAccountId) {
+    return { client: wrapJmapClientForOwnTags(jmapClient, loginId), retryable: false };
+  }
+  if (!options?.openSide) return { client: null, retryable: false };
   const account = useAccountStore.getState().getAccountById(loginId);
-  if (!account || account.needsSignIn) return null;
+  if (!account || account.needsSignIn) return { client: null, retryable: false };
   const existing = sideClients.get(loginId);
-  if (existing?.isConnected && existing.connectedAccountId) return wrapJmapClientForOwnTags(existing);
+  if (existing?.isConnected && existing.connectedAccountId) {
+    if (existing.currentSession) sideSessions.set(loginId, existing.currentSession);
+    return { client: wrapJmapClientForOwnTags(existing), retryable: false };
+  }
   sideClients.delete(loginId);
   const client = new JMAPClient();
   try {
-    if (!(await client.loadAccount(loginId))) return null;
+    if (!(await client.loadAccount(loginId))) return { client: null, retryable: false };
   } catch (err) {
-    if (err instanceof AuthenticationError || err instanceof NetworkError) return null;
-    throw err;
+    return { client: null, retryable: !(err instanceof AuthenticationError) };
   }
-  if (!client.connectedAccountId) return null;
+  if (!client.connectedAccountId) return { client: null, retryable: true };
   sideClients.set(loginId, client);
-  return wrapJmapClientForOwnTags(client);
+  if (client.currentSession) sideSessions.set(loginId, client.currentSession);
+  return { client: wrapJmapClientForOwnTags(client), retryable: false };
 }
 
 /** Whether `loginId` has a connected client right now (synchronously), and if so whether it advertises metadata. */
@@ -861,11 +882,26 @@ export function loadOwnTags(
     await useKeywordsStore.getState().hydrate();
     if ((loginGen.get(loginId) ?? 0) !== gen) return;
     if (!useNetworkStore.getState().online || !isSessionConfirmed(loginId)) return;
-    const policy = tagPolicy(loginId);
-    if (!policy.allowed || !policy.settled) return;
+    let policy = tagPolicy(loginId);
+    if (!policy.allowed && policy.settled) return;
+    if (!policy.settled && !(options.openSide && policy.needsSession)) return;
 
-    const client = await resolveClient(loginId, { openSide: options.openSide });
-    if ((loginGen.get(loginId) ?? 0) !== gen || !client || !client.accountId) return;
+    const { client, retryable } = await resolveClient(loginId, { openSide: options.openSide });
+    if ((loginGen.get(loginId) ?? 0) !== gen) return;
+    if (!client || !client.accountId) {
+      if (retryable && isUnsent(entryOf(loginId)) && useNetworkStore.getState().online && isSessionConfirmed(loginId)) {
+        scheduleUnsentRetry(loginId);
+      }
+      return;
+    }
+    if (!policy.settled) {
+      policy = tagPolicy(loginId);
+      if (policy.settled && !policy.allowed) {
+        dropUnsentOwnTags(loginId);
+        return;
+      }
+      if (!policy.settled || !policy.allowed) return;
+    }
     const accountId = client.accountId;
     const server = normalizeServerUrl(client.serverUrl || useAccountStore.getState().getAccountById(loginId)?.serverUrl);
     const current = entryOf(loginId);
@@ -915,11 +951,26 @@ export async function flushOwnTags(loginId: string, options?: { openSide?: boole
   await useKeywordsStore.getState().hydrate();
   if ((loginGen.get(loginId) ?? 0) !== gen) return;
   if (!isUnsent(entryOf(loginId))) return;
-  const policy = tagPolicy(loginId);
-  if (!policy.allowed || !policy.settled) return;
+  let policy = tagPolicy(loginId);
+  if (!policy.allowed && policy.settled) return;
+  if (!policy.settled && !(options?.openSide && policy.needsSession)) return;
   if (!useNetworkStore.getState().online || !isSessionConfirmed(loginId)) return;
-  const client = await resolveClient(loginId, { openSide: options?.openSide });
-  if ((loginGen.get(loginId) ?? 0) !== gen || !client || !client.accountId) return;
+  const { client, retryable } = await resolveClient(loginId, { openSide: options?.openSide });
+  if ((loginGen.get(loginId) ?? 0) !== gen) return;
+  if (!client || !client.accountId) {
+    if (retryable && isUnsent(entryOf(loginId)) && useNetworkStore.getState().online && isSessionConfirmed(loginId)) {
+      scheduleUnsentRetry(loginId);
+    }
+    return;
+  }
+  if (!policy.settled) {
+    policy = tagPolicy(loginId);
+    if (policy.settled && !policy.allowed) {
+      dropUnsentOwnTags(loginId);
+      return;
+    }
+    if (!policy.settled || !policy.allowed) return;
+  }
   if (!client.advertisesMetadata(client.accountId)) {
     await setOwnEntry(loginId, { status: 'unsupported', loadedAt: Date.now() }, { persist: false });
     return;
@@ -967,7 +1018,7 @@ function clearMemoryForLogin(loginId: string, { bumpGen = true } = {}): void {
   if (retry) clearTimeout(retry);
   const push = pushTimers.get(loginId);
   if (push) clearTimeout(push);
-  for (const map of [inflightOwn, turns, ownStates, lastRead, doneKeys, toldKeys, offers, retryTimers, retryDelays, pushTimers, lastPushRead, sideClients]) {
+  for (const map of [inflightOwn, turns, ownStates, lastRead, doneKeys, toldKeys, offers, retryTimers, retryDelays, pushTimers, lastPushRead, sideClients, sideSessions]) {
     map.delete(loginId);
   }
   useKeywordsStore.setState((state) => {
@@ -1652,13 +1703,14 @@ export function useOwnTags(loginId?: string | null): KeywordDef[] {
  */
 export function useAccountKeywordDefs(accountId: string | undefined, loginId?: string | null): KeywordDef[] {
   const personal = useOwnTags(loginId);
+  const activeAccountId = useAccountStore((s) => s.activeAccountId);
   const login = currentTagsLogin();
   const key = accountId && login ? sharedTagsKey(login, accountId) : '';
   const entry = useKeywordsStore((s) => (key ? s.sharedTags[key] : undefined));
   const loadSharedTags = useKeywordsStore((s) => s.loadSharedTags);
   React.useEffect(() => {
-    if (accountId) void loadSharedTags(accountId);
-  }, [accountId, loadSharedTags]);
+    if (accountId && login) void loadSharedTags(accountId);
+  }, [accountId, login, activeAccountId, loadSharedTags]);
   return React.useMemo(
     () => (entry && entry.login === login ? mergeSharedTags(entry.tags, personal) : personal),
     [entry, login, personal],
@@ -1676,7 +1728,7 @@ export function resetKeywordsStoreForTests(): void {
   for (const timer of pushTimers.values()) clearTimeout(timer);
   for (const map of [
     sharedInflight, sharedReadAt, inflightOwn, turns, ownStates, lastRead,
-    doneKeys, toldKeys, offers, retryTimers, retryDelays, pushTimers, lastPushRead, loginGen, sideClients,
+    doneKeys, toldKeys, offers, retryTimers, retryDelays, pushTimers, lastPushRead, loginGen, sideClients, sideSessions,
   ]) {
     map.clear();
   }

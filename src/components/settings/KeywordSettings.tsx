@@ -10,6 +10,7 @@ import {
 } from '../../stores/keywords-store';
 import { MAX_KEYWORD_LABEL_LENGTH } from '../../lib/shared-tags';
 import { toast } from '../../stores/toast-store';
+import { useAccountStore } from '../../stores/account-store';
 import { useEmailStore } from '../../stores/email-store';
 import { supportsBulwarkMetadata } from '../../api/bulwark-metadata';
 import { TAG_COLOR_NAMES, type TagColorName } from '../../theme/data-palettes';
@@ -309,6 +310,7 @@ function SharedTagsSection() {
   const styles = React.useMemo(() => makeStyles(c), [c]);
   const t = useLocaleStore((s) => s.t);
   const mailboxes = useEmailStore((s) => s.mailboxes);
+  const activeAccountId = useAccountStore((s) => s.activeAccountId);
   const sharedTags = useKeywordsStore((s) => s.sharedTags);
   const loadSharedTags = useKeywordsStore((s) => s.loadSharedTags);
   const accounts = React.useMemo(() => {
@@ -320,7 +322,7 @@ function SharedTagsSection() {
   }, [mailboxes]);
   useEffect(() => {
     for (const account of accounts) void loadSharedTags(account.id);
-  }, [accounts, loadSharedTags]);
+  }, [accounts, loadSharedTags, activeAccountId]);
 
   if (accounts.length === 0) return null;
   const login = currentTagsLogin();
