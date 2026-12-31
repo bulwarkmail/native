@@ -45,18 +45,20 @@ export async function deleteFilterRuleWithUndo(ruleId: string, t: Translate): Pr
 
 /** Deletes a tag at once; the toast's Undo puts it back where it was. */
 export function deleteKeywordWithUndo(id: string, t: Translate): void {
-  const before = useKeywordsStore.getState().keywords;
+  const login = useAccountStore.getState().activeAccountId;
+  const before = login ? useKeywordsStore.getState().ownTagsFor(login) : useKeywordsStore.getState().keywords;
   const index = before.findIndex((k) => k.id === id);
   if (index < 0) return;
   const removed = before[index];
-  useKeywordsStore.getState().remove(id);
+  if (!useKeywordsStore.getState().remove(id, login)) return;
   toast.success(t('settings.keywords.deleted', 'Tag deleted'), {
     action: {
       label: t('notifications.rule_undo', 'Undo'),
       onPress: () => {
         // Added again meanwhile (same id): nothing to put back.
-        if (useKeywordsStore.getState().keywords.some((k) => k.id === id)) return;
-        useKeywordsStore.getState().insert(removed, index);
+        const current = login ? useKeywordsStore.getState().ownTagsFor(login) : useKeywordsStore.getState().keywords;
+        if (current.some((k) => k.id === id)) return;
+        useKeywordsStore.getState().insert(removed, index, login);
       },
     },
   });

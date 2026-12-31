@@ -36,6 +36,8 @@ describe('policyHiddenPages', () => {
     expect(policyHiddenPages(policy).sort()).toEqual(['recovery', 'sharing']);
     const locked = sanitizePolicy({ restrictions: { delegation: { locked: true } } });
     expect(policyHiddenPages(locked)).toEqual([]);
+    const lockedKeywords = sanitizePolicy({ restrictions: { emailKeywords: { locked: true } } });
+    expect(policyHiddenPages(lockedKeywords)).toEqual(['keywords']);
   });
 
   it('names pages the Settings list has', () => {

@@ -38,5 +38,8 @@ export function policyHiddenPages(policy: OrgPolicy | null | undefined): string[
   for (const [key, page] of HIDDEN_PAGES) {
     if (policy.restrictions[key]?.hidden === true) out.push(page);
   }
+  if (policy.restrictions.emailKeywords?.locked === true && !out.includes('keywords')) {
+    out.push('keywords');
+  }
   return out;
 }

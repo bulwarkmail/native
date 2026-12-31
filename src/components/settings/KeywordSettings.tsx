@@ -1,11 +1,15 @@
 import React, { useEffect, useState } from 'react';
 import { View, Text, StyleSheet, Pressable, TextInput, Alert, ActivityIndicator } from 'react-native';
-import { Plus, Pencil, Trash2, Check, X, RotateCcw, Search } from '../icons';
+import { Plus, Pencil, Trash2, Check, X, RotateCcw, Search, ArrowUp, ArrowDown, ArrowUpDown } from '../icons';
 import { SettingsSection, SettingItem, Select, ToggleSwitch } from './settings-section';
 import { SettingsKeyboardContext } from './keyboard-reveal';
 import { spacing, radius, typography, type ThemePalette } from '../../theme/tokens';
 import { useColors } from '../../theme/colors';
-import { useKeywordsStore, currentTagsLogin, type KeywordDef, type KeywordVisibility } from '../../stores/keywords-store';
+import {
+  useKeywordsStore, currentTagsLogin, sharedTagsForAccount, type KeywordDef, type KeywordVisibility,
+} from '../../stores/keywords-store';
+import { MAX_KEYWORD_LABEL_LENGTH } from '../../lib/shared-tags';
+import { toast } from '../../stores/toast-store';
 import { useEmailStore } from '../../stores/email-store';
 import { supportsBulwarkMetadata } from '../../api/bulwark-metadata';
 import { TAG_COLOR_NAMES, type TagColorName } from '../../theme/data-palettes';
@@ -32,6 +36,8 @@ export function KeywordSettings() {
   const t = useLocaleStore((s) => s.t);
   const addKeyword = useKeywordsStore((s) => s.add);
   const updateKeyword = useKeywordsStore((s) => s.update);
+  const moveKeyword = useKeywordsStore((s) => s.move);
+  const sortAlphabetically = useKeywordsStore((s) => s.sortAlphabetically);
   const resetDefaults = useKeywordsStore((s) => s.resetDefaults);
   const hydrated = useKeywordsStore((s) => s.hydrated);
   const hydrate = useKeywordsStore((s) => s.hydrate);
@@ -43,16 +49,23 @@ export function KeywordSettings() {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [isAdding, setIsAdding] = useState(false);
 
-  const saveKeyword = (kw: Keyword, editing: boolean) => {
+  const saveKeyword = (kw: Keyword, editing: boolean, colorPicked: boolean) => {
     if (editing && editingId) {
       // The id stays: it is on the messages, and this app does not move
-      // them to a new keyword (webmail migrateKeyword).
-      updateKeyword(editingId, { label: kw.label, color: kw.color });
-      setEditingId(null);
-    } else {
-      addKeyword(kw);
+      // them to a new keyword (webmail migrateKeyword). Only send `color`
+      // when the user actually picked one, so webmail shades and custom hex
+      // colours stay untouched.
+      const patch: Partial<Omit<KeywordDef, 'id'>> = colorPicked
+        ? { label: kw.label, color: kw.color }
+        : { label: kw.label };
+      if (updateKeyword(editingId, patch)) setEditingId(null);
+    } else if (addKeyword(kw)) {
       setIsAdding(false);
     }
+  };
+
+  const sortTagsAZ = () => {
+    if (sortAlphabetically()) toast.success(t('settings.keywords.sorted', 'Tags sorted A–Z'));
   };
 
   // A tag can be put back as it was, so it goes at once with an Undo
@@ -102,7 +115,7 @@ export function KeywordSettings() {
   };
   useEffect(() => () => { scanAbort.current.aborted = true; }, []);
   const adoptFound = (kw: UnrecognizedKeyword) => {
-    addKeyword({ id: kw.id, label: kw.label, color: kw.color });
+    if (!addKeyword({ id: kw.id, label: kw.label, color: kw.color })) return;
     setScan((s) => ({ ...s, found: s.found.filter((f) => f.id !== kw.id) }));
   };
 
@@ -126,7 +139,7 @@ export function KeywordSettings() {
         />
       </SettingItem>
       <View style={{ gap: spacing.sm }}>
-        {keywords.map((kw) => {
+        {keywords.map((kw, index) => {
           if (editingId === kw.id) {
             return (
               <KeywordForm
@@ -135,7 +148,7 @@ export function KeywordSettings() {
                 existingIds={keywords.filter((k) => k.id !== kw.id).map((k) => k.id)}
                 keywords={keywords}
                 nested={nested}
-                onSave={(k) => saveKeyword(k, true)}
+                onSave={(k, colorPicked) => saveKeyword(k, true, colorPicked)}
                 onCancel={() => setEditingId(null)}
               />
             );
@@ -144,12 +157,38 @@ export function KeywordSettings() {
           // A tag with tags nested under it can't go first (webmail
           // has_children_delete): its children would lose their parent.
           const hasChildren = hasChildKeywords(kw.id, keywords);
+          const isFirst = index === 0;
+          const isLast = index === keywords.length - 1;
           return (
             <View key={kw.id} style={styles.kwCard}>
               <View style={styles.kwCardTop}>
                 <View style={[styles.kwDot, { backgroundColor: palette.dot }]} />
                 <Text style={styles.kwLabel}>{formatKeyword(kw.id, keywords, nested)}</Text>
                 <View style={{ flexDirection: 'row', gap: 2 }}>
+                  {keywords.length > 1 && (
+                    <>
+                      <Pressable
+                        style={[styles.iconBtn, isFirst && { opacity: 0.35 }]}
+                        onPress={() => moveKeyword(kw.id, -1)}
+                        disabled={isFirst}
+                        accessibilityRole="button"
+                        accessibilityState={{ disabled: isFirst }}
+                        accessibilityLabel={t('mailbox_context_menu.move_shared_account_up', 'Move up')}
+                      >
+                        <ArrowUp size={14} color={c.mutedForeground} />
+                      </Pressable>
+                      <Pressable
+                        style={[styles.iconBtn, isLast && { opacity: 0.35 }]}
+                        onPress={() => moveKeyword(kw.id, 1)}
+                        disabled={isLast}
+                        accessibilityRole="button"
+                        accessibilityState={{ disabled: isLast }}
+                        accessibilityLabel={t('mailbox_context_menu.move_shared_account_down', 'Move down')}
+                      >
+                        <ArrowDown size={14} color={c.mutedForeground} />
+                      </Pressable>
+                    </>
+                  )}
                   <Pressable style={styles.iconBtn} onPress={() => setEditingId(kw.id)} accessibilityRole="button" accessibilityLabel={t('settings.keywords.edit_tag', 'Edit {name}', { name: kw.label })}>
                     <Pencil size={14} color={c.mutedForeground} />
                   </Pressable>
@@ -185,7 +224,7 @@ export function KeywordSettings() {
             existingIds={keywords.map((k) => k.id)}
             keywords={keywords}
             nested={nested}
-            onSave={(k) => saveKeyword(k, false)}
+            onSave={(k, colorPicked) => saveKeyword(k, false, colorPicked)}
             onCancel={() => setIsAdding(false)}
           />
         )}
@@ -196,6 +235,12 @@ export function KeywordSettings() {
               <Plus size={14} color={c.mutedForeground} />
               <Text style={styles.outlineBtnText}>{t('settings.keywords.add_keyword', "Add Tag")}</Text>
             </Pressable>
+            {keywords.length > 1 && (
+              <Pressable style={styles.outlineBtn} onPress={sortTagsAZ}>
+                <ArrowUpDown size={14} color={c.mutedForeground} />
+                <Text style={styles.outlineBtnText}>{t('settings.keywords.sort_az', 'Sort A–Z')}</Text>
+              </Pressable>
+            )}
             <Pressable style={styles.outlineBtn} onPress={confirmReset}>
               <RotateCcw size={14} color={c.mutedForeground} />
               <Text style={styles.outlineBtnText}>{t('settings.keywords.reset_defaults', "Reset to defaults")}</Text>
@@ -286,8 +331,8 @@ function SharedTagsSection() {
         {t('shared_tags.description', 'Tags of your group mailboxes. Everyone in the group sees the same names and colors on its mail.')}
       </Text>
       {accounts.map((account) => {
-        const entry = sharedTags[account.id];
-        const tags = entry && entry.login === login ? entry.tags : null;
+        const entry = sharedTagsForAccount(sharedTags, login, account.id);
+        const tags = entry ? entry.tags : null;
         return (
           <View key={account.id} style={styles.sharedAccount}>
             <Text style={styles.sharedAccountName}>{account.name}</Text>
@@ -321,7 +366,7 @@ interface KeywordFormProps {
   keywords: Keyword[];
   /** "Nested tags" is on: a new tag can go under another one. */
   nested: boolean;
-  onSave: (kw: Keyword) => void;
+  onSave: (kw: Keyword, colorPicked: boolean) => void;
   onCancel: () => void;
 }
 
@@ -331,6 +376,7 @@ function KeywordForm({ initial, existingIds, keywords, nested, onSave, onCancel 
   const t = useLocaleStore((s) => s.t);
   const [label, setLabel] = useState(initial?.label ?? '');
   const [color, setColor] = useState<TagColorName>(initial?.color ?? 'blue');
+  const [colorPicked, setColorPicked] = useState(!initial);
   const [parentId, setParentId] = useState('');
 
   // A new tag takes the id of its name under its parent, or a generated one
@@ -354,7 +400,7 @@ function KeywordForm({ initial, existingIds, keywords, nested, onSave, onCancel 
 
   const handleSave = () => {
     if (!isValid) return;
-    onSave({ ...(initial ?? {}), id: normalizedId, label: label.trim(), color });
+    onSave({ ...(initial ?? {}), id: normalizedId, label: label.trim(), color }, colorPicked);
   };
 
   return (
@@ -380,7 +426,7 @@ function KeywordForm({ initial, existingIds, keywords, nested, onSave, onCancel 
           placeholder={t('settings.keywords.label_placeholder', "e.g. Work, Personal, Urgent")}
           placeholderTextColor={c.mutedForeground}
           style={styles.input}
-          maxLength={30}
+          maxLength={MAX_KEYWORD_LABEL_LENGTH}
           autoFocus
         />
         {isDuplicate && <Text style={styles.errorText}>{t('settings.keywords.name_exists', 'A tag with this name already exists')}</Text>}
@@ -401,7 +447,7 @@ function KeywordForm({ initial, existingIds, keywords, nested, onSave, onCancel 
             return (
               <Pressable
                 key={key}
-                onPress={() => setColor(key)}
+                onPress={() => { setColor(key); setColorPicked(true); }}
                 accessibilityRole="radio"
                 accessibilityState={{ selected: color === key }}
                 accessibilityLabel={key}
