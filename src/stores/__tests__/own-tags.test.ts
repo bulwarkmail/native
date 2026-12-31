@@ -1,0 +1,826 @@
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { AppState } from 'react-native';
+
+const { mockClient } = vi.hoisted(() => ({
+  mockClient: {
+    username: null as string | null,
+    serverUrl: null as string | null,
+    connectedAccountId: null as string | null,
+    isConnected: false,
+    currentSession: null as unknown,
+    onAuthFailure: vi.fn(() => () => undefined),
+    onTokenRefresh: vi.fn(() => () => undefined),
+  },
+}));
+
+vi.mock('../../api/jmap-client', () => ({
+  jmapClient: mockClient,
+  JMAPClient: class {},
+  AuthenticationError: class extends Error {},
+  NetworkError: class extends Error {},
+}));
+
+import {
+  MAX_METADATA_ENTRY_BYTES,
+  MetadataChangedError,
+  MetadataPatchError,
+  MetadataRefusedError,
+  MetadataTooLargeError,
+  MetadataUnsupportedError,
+  metadataValueBytes,
+} from '../../api/bulwark-metadata';
+import { OWN_TAGS_KEY, flushOwnTagsStorage, readOwnTagsFromDisk } from '../../lib/own-tags-storage';
+import { sanitizePolicy } from '../../lib/org-policy';
+import { dispatchStateChange } from '../../lib/state-change-bus';
+import { useAccountStore, type AccountEntry } from '../account-store';
+import { useAuthStore } from '../auth-store';
+import {
+  DEFAULT_KEYWORDS,
+  changeOwnTags,
+  flushOwnTags,
+  forgetMovedDeviceList,
+  forgetOwnTagsForLogin,
+  forgetOwnTagsServerState,
+  loadOwnTags,
+  moveDeviceList,
+  onOwnTagsRefused,
+  resetKeywordsStoreForTests,
+  setOwnTagsClientProvider,
+  useKeywordsStore,
+  type KeywordDef,
+  type OwnTagsClient,
+} from '../keywords-store';
+import { startOwnTagsSync } from '../own-tags-sync';
+import { useNetworkStore } from '../network-store';
+import { usePolicyStore } from '../policy-store';
+
+type Entry = Record<string, unknown>;
+type Namespace = { tags: Record<string, Entry>; deleted?: Record<string, number> } | null;
+
+/** One account's Inbox metadata, behaving like Stalwart 1.0.3 to 1.4.0. */
+class FakeAccount {
+  namespace: Namespace = null;
+  state = 1;
+  offline = false;
+  noWrites = false;
+  advertised = true;
+  beforeWrite: (() => void) | null = null;
+  loseAnswer = false;
+  limit = MAX_METADATA_ENTRY_BYTES;
+  writes: Array<Array<{ path: string[]; value: unknown }>> = [];
+  reads = 0;
+  private readStates = new WeakMap<object, number>();
+
+  constructor(readonly id: string, public serverUrl = 'https://mail.example.org') {}
+
+  write(patches: Array<{ path: string[]; value: unknown }>): void {
+    let next = structuredClone(this.namespace) as Entry | null;
+    for (const { path, value } of patches) {
+      if (path.length === 0) { next = value as Entry; continue; }
+      let parent = next;
+      for (const segment of path.slice(0, -1)) parent = (parent?.[segment] ?? null) as Entry | null;
+      if (!parent) throw new MetadataPatchError('A parent of the patched value does not exist');
+      if (value === null) delete parent[path.at(-1)!];
+      else parent[path.at(-1)!] = value;
+    }
+    if (metadataValueBytes(next) > this.limit) throw new MetadataTooLargeError('exceeds the maximum');
+    this.namespace = structuredClone(next) as Namespace;
+    this.state += 1;
+  }
+
+  getMetadata = vi.fn(async () => {
+    this.reads += 1;
+    if (this.offline) return null;
+    const read = this.namespace ? { tags: structuredClone(this.namespace) } : {};
+    this.readStates.set(read, this.state);
+    return read;
+  });
+
+  patchMetadata = vi.fn(async (
+    _id: string,
+    _key: string,
+    patches: Array<{ path: string[]; value: unknown }>,
+    options?: { since?: Record<string, unknown> },
+  ) => {
+    if (this.offline || this.noWrites) throw new TypeError('Failed to fetch');
+    this.beforeWrite?.();
+    this.beforeWrite = null;
+    if (options?.since && this.readStates.get(options.since) !== this.state) throw new MetadataChangedError();
+    this.writes.push(patches);
+    this.write(patches);
+    if (this.loseAnswer) {
+      this.loseAnswer = false;
+      throw new TypeError('Failed to fetch');
+    }
+    return { newState: `s${this.state}` };
+  });
+
+  get client(): OwnTagsClient {
+    return {
+      accountId: this.id,
+      serverUrl: this.serverUrl,
+      isConnected: true,
+      advertisesMetadata: () => this.advertised,
+      supportsMetadata: () => this.advertised,
+      getMetadata: this.getMetadata,
+      patchMetadata: this.patchMetadata,
+    };
+  }
+}
+
+const ANNA = 'anna@mail.example.org';
+const BEN = 'ben@mail.example.org';
+const CLIENTS: KeywordDef = { id: 'clients', label: 'Clients', color: 'teal' };
+const INVOICES: KeywordDef = { id: 'invoices', label: 'Invoices', color: 'amber' };
+
+let anna: FakeAccount;
+let ben: FakeAccount;
+let stopSync: () => void;
+let appStateListeners: Array<(state: string) => void> = [];
+
+const makeAccount = (id: string, username: string, serverUrl = 'https://mail.example.org', webmailUrl?: string): AccountEntry => ({
+  id, serverUrl, username, displayName: username, email: username, avatarColor: '#000',
+  lastLoginAt: 1, isConnected: true, hasError: false, isDefault: id === ANNA,
+  ...(webmailUrl ? { webmailUrl } : {}),
+});
+
+const names = (login?: string) => useKeywordsStore.getState().ownTagsFor(login).map((tag) => tag.label);
+const serverNames = (acc: FakeAccount) => Object.values(acc.namespace?.tags ?? {}).map((tag) => tag.label);
+const settled = async () => {
+  for (let i = 0; i < 40; i++) await Promise.resolve();
+  await flushOwnTagsStorage();
+  for (let i = 0; i < 20; i++) await Promise.resolve();
+};
+const inSeconds = (offset = 0) => Math.floor(Date.now() / 1000) + offset;
+
+function setActive(login: string) {
+  useAccountStore.setState({ activeAccountId: login });
+  useAuthStore.setState({ activeAccountId: login });
+  const acc = useAccountStore.getState().getAccountById(login);
+  const fake = login === ANNA ? anna : ben;
+  mockClient.username = acc?.username ?? null;
+  mockClient.serverUrl = acc?.serverUrl ?? null;
+  mockClient.connectedAccountId = fake.id;
+  mockClient.isConnected = true;
+}
+
+function deviceList(tags: KeywordDef[], chosen = true) {
+  useKeywordsStore.setState({
+    deviceKeywords: tags,
+    keywords: tags,
+    chosen,
+    moved: {},
+    hydrated: true,
+  });
+  if (chosen) void AsyncStorage.setItem('webmail:keywords:v1', JSON.stringify(tags));
+}
+
+let syncRunning = false;
+
+function beginSync() {
+  if (syncRunning) return;
+  syncRunning = true;
+  const stop = startOwnTagsSync();
+  stopSync = () => {
+    syncRunning = false;
+    stop();
+  };
+}
+
+async function start(login = ANNA) {
+  beginSync();
+  await useKeywordsStore.getState().hydrate();
+  await loadOwnTags(login, { force: true });
+  await settled();
+  moveDeviceList();
+  await settled();
+}
+
+async function restartApp() {
+  stopSync();
+  await flushOwnTagsStorage();
+  resetKeywordsStoreForTests();
+  setOwnTagsClientProvider(async (id) => (id === ANNA ? anna.client : id === BEN ? ben.client : null));
+  beginSync();
+  await settled();
+}
+
+beforeEach(async () => {
+  await AsyncStorage.clear();
+  resetKeywordsStoreForTests();
+  appStateListeners = [];
+  vi.spyOn(AppState, 'addEventListener').mockImplementation((_type, handler) => {
+    appStateListeners.push(handler as (state: string) => void);
+    return { remove: () => { appStateListeners = appStateListeners.filter((h) => h !== handler); } } as never;
+  });
+  anna = new FakeAccount('a');
+  ben = new FakeAccount('a');
+  useNetworkStore.setState({ online: true, connected: true });
+  usePolicyStore.setState({ byAccount: {}, configByAccount: {}, missingByAccount: {}, accountId: null, effective: null, configPending: false });
+  useAccountStore.setState({
+    accounts: [makeAccount(ANNA, 'anna'), makeAccount(BEN, 'ben')],
+    activeAccountId: ANNA,
+    defaultAccountId: ANNA,
+  });
+  setActive(ANNA);
+  setOwnTagsClientProvider(async (id) => (id === ANNA ? anna.client : id === BEN ? ben.client : null));
+  syncRunning = false;
+  stopSync = () => undefined;
+});
+
+afterEach(() => {
+  stopSync();
+  vi.restoreAllMocks();
+  vi.useRealTimers();
+});
+
+describe('where the tags are', () => {
+  it("shows the account's copy in order and leaves this device's list untouched", async () => {
+    deviceList(DEFAULT_KEYWORDS, false);
+    anna.namespace = {
+      tags: {
+        b: { label: 'Second', color: 'red', position: 2000 },
+        a: { label: 'First', color: 'blue-dark', position: 1000, addedBy: 'crm' },
+        z: { label: 'From webmail', color: '#a1b2c3', visibility: 'unread' },
+      },
+      deleted: {},
+    };
+    await start();
+    expect(names()).toEqual(['First', 'Second', 'From webmail']);
+    // Rename without touching color: preserves blue-dark and #a1b2c3 and addedBy.
+    useKeywordsStore.getState().update('a', { label: 'One' });
+    useKeywordsStore.getState().update('z', { label: 'Web' });
+    await settled();
+    expect(anna.writes).toEqual([[
+      { path: ['tags', 'a', 'label'], value: 'One' },
+      { path: ['tags', 'z', 'label'], value: 'Web' },
+    ]]);
+    expect(anna.namespace!.tags.a).toMatchObject({ label: 'One', color: 'blue-dark', addedBy: 'crm' });
+    expect(anna.namespace!.tags.z).toMatchObject({ label: 'Web', color: '#a1b2c3', visibility: 'unread' });
+    expect(useKeywordsStore.getState().deviceKeywords).toEqual(DEFAULT_KEYWORDS);
+  });
+
+  it('shows no tags when the person deleted all of them', async () => {
+    anna.namespace = { tags: {}, deleted: {} };
+    await start();
+    expect(useKeywordsStore.getState().keywords).toEqual([]);
+  });
+
+  it("keeps using this device's list where the server keeps no metadata", async () => {
+    anna.advertised = false;
+    deviceList([CLIENTS]);
+    await start();
+    useKeywordsStore.getState().add(INVOICES);
+    await settled();
+    expect(names()).toEqual(['Clients', 'Invoices']);
+    expect(useKeywordsStore.getState().deviceKeywords).toEqual([CLIENTS, INVOICES]);
+    expect(anna.getMetadata).not.toHaveBeenCalled();
+  });
+
+  it('writes the whole list with the first change of an account that has none', async () => {
+    deviceList(DEFAULT_KEYWORDS, false);
+    await start();
+    expect(anna.writes).toEqual([]);
+    useKeywordsStore.getState().update('red', { label: 'Urgent' });
+    expect(names()[0]).toBe('Urgent');
+    await settled();
+    expect(serverNames(anna)).toEqual(['Urgent', 'Orange', 'Yellow', 'Green', 'Blue', 'Purple', 'Pink']);
+    expect(anna.namespace!.deleted).toEqual({});
+    expect(useKeywordsStore.getState().deviceKeywords).toEqual(DEFAULT_KEYWORDS);
+  });
+
+  it('writes a copy again that is gone from the account as a whole', async () => {
+    anna.namespace = { tags: { clients: { label: 'Clients', color: 'teal' } }, deleted: {} };
+    await start();
+    anna.namespace = null;
+    await restartApp();
+    await start();
+    expect(serverNames(anna)).toEqual(['Clients']);
+  });
+});
+
+describe('several accounts', () => {
+  it('each has its own, also with the same JMAP account id', async () => {
+    anna.namespace = { tags: { clients: { label: 'Clients', color: 'teal' } }, deleted: {} };
+    ben.namespace = { tags: { clients: { label: 'Billing', color: 'red' } }, deleted: {} };
+    await start(ANNA);
+    await start(BEN);
+    useKeywordsStore.getState().add(INVOICES, BEN);
+    await settled();
+    expect(names(ANNA)).toEqual(['Clients']);
+    expect(names(BEN)).toEqual(['Billing', 'Invoices']);
+    expect(anna.writes).toEqual([]);
+    expect(serverNames(ben)).toEqual(['Billing', 'Invoices']);
+  });
+
+  it('moves the device list into one account only', async () => {
+    deviceList([CLIENTS]);
+    await start(ANNA);
+    setActive(BEN);
+    await start(BEN);
+    expect(serverNames(anna)).toEqual(['Clients']);
+    expect(ben.namespace).toBeNull();
+    expect(names(BEN)).toEqual(['Clients']);
+  });
+
+  it("a tag made for a non-metadata account doesn't end up in another account", async () => {
+    deviceList([CLIENTS]);
+    await start(ANNA);
+    ben.advertised = false;
+    setActive(BEN);
+    await start(BEN);
+    useKeywordsStore.getState().add(INVOICES);
+    await settled();
+    setActive(ANNA);
+    await start(ANNA);
+    expect(serverNames(anna)).toEqual(['Clients']);
+    setActive(BEN);
+    expect(names(BEN)).toEqual(['Clients', 'Invoices']);
+  });
+
+  it('keeps the same address on another server separate, even with the same JMAP id', async () => {
+    anna.namespace = { tags: { secret: { label: 'Secret', color: 'red' } }, deleted: {} };
+    await start(ANNA);
+    expect(names(ANNA)).toEqual(['Secret']);
+
+    const otherServer = new FakeAccount('a', 'https://other.example.org');
+    anna = otherServer;
+    useAccountStore.setState((s) => ({
+      accounts: s.accounts.map((a) => (a.id === ANNA ? { ...a, serverUrl: 'https://other.example.org' } : a)),
+    }));
+    await start(ANNA);
+    expect(names(ANNA)).toEqual(DEFAULT_KEYWORDS.map((t) => t.label));
+    expect(otherServer.namespace).toBeNull();
+  });
+
+  it('starts over when the address gets another JMAP account id on the same server', async () => {
+    anna.namespace = { tags: { clients: { label: 'Clients', color: 'teal' } }, deleted: {} };
+    await start(ANNA);
+    anna = new FakeAccount('b');
+    await start(ANNA);
+    expect(anna.namespace).toBeNull();
+    expect(names(ANNA)).toEqual(DEFAULT_KEYWORDS.map((t) => t.label));
+  });
+});
+
+describe('the device list moving over (rule 8)', () => {
+  it('moves once when chosen and marks moved only after the server took it', async () => {
+    deviceList([INVOICES, { ...CLIENTS, visibility: 'hide' }]);
+    anna.noWrites = true;
+    await start();
+    expect(useKeywordsStore.getState().moved).toEqual({});
+    anna.noWrites = false;
+    await loadOwnTags(ANNA, { force: true });
+    await settled();
+    moveDeviceList();
+    await settled();
+    expect(anna.namespace!.tags).toEqual({
+      invoices: { label: 'Invoices', color: 'amber', position: 1000 },
+      clients: { label: 'Clients', color: 'teal', visibility: 'hide', position: 2000 },
+    });
+    expect(useKeywordsStore.getState().moved).toEqual({ invoices: true, clients: true });
+  });
+
+  it.each([
+    ['not chosen', () => deviceList([CLIENTS], false)],
+    ['the stock list', () => deviceList(DEFAULT_KEYWORDS, true)],
+    ["the admin's list", () => {
+      deviceList([CLIENTS], true);
+      useAccountStore.setState((s) => ({
+        accounts: s.accounts.map((a) => (a.id === ANNA ? { ...a, webmailUrl: 'https://web.example.org' } : a)),
+      }));
+      const policy = sanitizePolicy({ defaults: { emailKeywords: [CLIENTS] } })!;
+      usePolicyStore.setState({
+        accountId: ANNA,
+        effective: policy,
+        byAccount: { [ANNA]: { policy, partial: false, fetchedAt: 1, webmailUrl: 'https://web.example.org' } },
+      });
+    }],
+  ])('stays when it is %s', async (_name, setUp) => {
+    setUp();
+    await start();
+    expect(anna.writes).toEqual([]);
+  });
+
+  it('adds only missing ids behind the others and never brings back deleted ones', async () => {
+    anna.namespace = {
+      tags: { clients: { label: 'Customers', color: 'red', position: 1000 } },
+      deleted: { gone: 1_767_000_000 },
+    };
+    deviceList([{ id: 'gone', label: 'Gone', color: 'red' }, INVOICES, CLIENTS]);
+    await start();
+    expect(useKeywordsStore.getState().keywords).toEqual([
+      { id: 'clients', label: 'Customers', color: 'red' },
+      INVOICES,
+    ]);
+  });
+
+  it('keeps both devices tags when they move at the same moment (ifInState)', async () => {
+    deviceList([CLIENTS]);
+    anna.beforeWrite = () => anna.write([{ path: [], value: { tags: { invoices: { label: 'Invoices', color: 'amber', position: 1000 } }, deleted: {} } }]);
+    await start();
+    expect(serverNames(anna)).toEqual(['Invoices', 'Clients']);
+    expect(names()).toEqual(['Invoices', 'Clients']);
+  });
+
+  it('folds waiting offline changes into the device list when the server turns out to keep no metadata (rule 14)', async () => {
+    deviceList([CLIENTS, INVOICES, { id: 'later', label: 'Later', color: 'blue' }]);
+    anna.advertised = false;
+    useNetworkStore.setState({ online: false, connected: false });
+    useKeywordsStore.getState().remove('clients');
+    useKeywordsStore.getState().update('later', { label: 'Someday' });
+    useKeywordsStore.getState().move('later', -1);
+    useKeywordsStore.getState().add({ id: 'new', label: 'New', color: 'red' });
+    await settled();
+    useNetworkStore.setState({ online: true, connected: true });
+    await loadOwnTags(ANNA, { force: true });
+    await settled();
+    moveDeviceList();
+    await settled();
+    expect(useKeywordsStore.getState().deviceKeywords.map((t) => t.label)).toEqual(['Someday', 'Invoices', 'New']);
+    expect(names()).toEqual(['Someday', 'Invoices', 'New']);
+    expect(await readOwnTagsFromDisk()).toEqual({});
+  });
+});
+
+describe('changes, offline, lost answers and mid-request kill', () => {
+  beforeEach(async () => {
+    beginSync();
+    await settled();
+    anna.namespace = {
+      tags: {
+        clients: { label: 'Clients', color: 'teal', position: 1000 },
+        invoices: { label: 'Invoices', color: 'amber', position: 2000 },
+        later: { label: 'Later', color: 'blue', position: 3000 },
+      },
+      deleted: {},
+    };
+    await start();
+  });
+
+  it('reorder sends one position patch and leaves concurrent edits elsewhere intact', async () => {
+    anna.write([{ path: ['tags', 'later', 'label'], value: 'Someday' }]);
+    useKeywordsStore.getState().move('invoices', 1);
+    await settled();
+    expect(anna.writes).toEqual([[{ path: ['tags', 'invoices', 'position'], value: 4000 }]]);
+    expect(anna.namespace!.tags.later.label).toBe('Someday');
+  });
+
+  it('a tag deleted elsewhere stays deleted when edited here (invalidPatch)', async () => {
+    anna.write([{ path: ['tags', 'invoices'], value: null }]);
+    useKeywordsStore.getState().update('invoices', { color: 'red' });
+    useKeywordsStore.getState().update('clients', { color: 'red' });
+    await settled();
+    expect(serverNames(anna)).toEqual(['Clients', 'Later']);
+    expect(useKeywordsStore.getState().keywords.map(({ id, color }) => [id, color])).toEqual([['clients', 'red'], ['later', 'blue']]);
+  });
+
+  it('offline: sends nothing, marks nothing tried, survives restart, and reads before sending on reconnect', async () => {
+    useNetworkStore.setState({ online: false, connected: false });
+    anna.offline = true;
+    useKeywordsStore.getState().add({ id: 'new', label: 'New', color: 'red' });
+    useKeywordsStore.getState().remove('later');
+    await settled();
+    expect(anna.patchMetadata).not.toHaveBeenCalled();
+    const disk = await readOwnTagsFromDisk();
+    expect(disk[ANNA][0].pending.every((c) => !c.tried)).toBe(true);
+
+    // Another device deletes a tag with the same id using a clock 1 hour ahead.
+    anna.write([{ path: ['deleted', 'new'], value: inSeconds(3600) }]);
+
+    await restartApp();
+    expect(names()).toEqual(['Clients', 'Invoices', 'New']);
+
+    anna.offline = false;
+    useNetworkStore.setState({ online: true, connected: true });
+    await settled();
+    expect(serverNames(anna)).toEqual(['Clients', 'Invoices', 'New']);
+    expect(anna.namespace!.tags.new.made).toBeGreaterThan(inSeconds(3590));
+  });
+
+  it('app killed mid-request: tried is already on disk before the request goes out', async () => {
+    let sawTriedOnDisk = false;
+    anna.patchMetadata.mockImplementationOnce(async (_id, _key, patches) => {
+      const disk = await readOwnTagsFromDisk();
+      sawTriedOnDisk = Boolean(disk[ANNA]?.[0]?.pending?.[0]?.tried?.length);
+      anna.write(patches);
+      // Simulate process kill: request arrived, answer never returned.
+      return new Promise<never>(() => {});
+    });
+    useKeywordsStore.getState().add({ id: 'fresh', label: 'Fresh', color: 'green' });
+    await settled();
+    expect(sawTriedOnDisk).toBe(true);
+
+    // Elsewhere, the tag was deleted before this phone comes back up.
+    anna.write([{ path: ['tags', 'fresh'], value: null }, { path: ['deleted', 'fresh'], value: inSeconds(5) }]);
+    await restartApp();
+    await loadOwnTags(ANNA, { force: true });
+    await settled();
+    expect(serverNames(anna)).toEqual(['Clients', 'Invoices', 'Later']);
+    expect(names()).toEqual(['Clients', 'Invoices', 'Later']);
+  });
+
+  it('lost answer where request arrived and was renamed elsewhere keeps the new name', async () => {
+    anna.loseAnswer = true;
+    useKeywordsStore.getState().add({ id: 'fresh', label: 'Fresh', color: 'green' });
+    await settled();
+    anna.write([{ path: ['tags', 'fresh', 'label'], value: 'Important' }]);
+    appStateListeners.forEach((h) => h('active'));
+    await settled();
+    expect(anna.namespace!.tags.fresh.label).toBe('Important');
+    expect((await readOwnTagsFromDisk())[ANNA][0].pending).toEqual([]);
+  });
+
+  it('lost answer on delete does not delete a tag made again later', async () => {
+    anna.loseAnswer = true;
+    useKeywordsStore.getState().remove('clients');
+    await settled();
+    anna.write([
+      { path: ['tags', 'clients'], value: { label: 'New Clients', color: 'blue', position: 1000, made: inSeconds(5) } },
+      { path: ['deleted', 'clients'], value: null },
+    ]);
+    await loadOwnTags(ANNA, { force: true });
+    await settled();
+    expect(serverNames(anna)).toContain('New Clients');
+  });
+
+  it.each([
+    ['MetadataUnsupportedError', () => new MetadataUnsupportedError()],
+    ['MetadataRefusedError', () => new MetadataRefusedError('forbidden', 'no')],
+  ])('unmarks tried after definite refusal (%s)', async (_name, refusal) => {
+    anna.patchMetadata.mockRejectedValueOnce(refusal());
+    useKeywordsStore.getState().add({ id: 'fresh', label: 'Fresh', color: 'green' });
+    await settled();
+    const disk = await readOwnTagsFromDisk();
+    expect(disk[ANNA][0].pending[0].tried).toBeUndefined();
+    anna.write([{ path: ['deleted', 'fresh'], value: inSeconds(3600) }]);
+    await loadOwnTags(ANNA, { force: true });
+    await settled();
+    expect(serverNames(anna)).toContain('Fresh');
+  });
+
+  it('keeps both deletion notes when an entry had no deleted map yet (ifInState)', async () => {
+    anna.namespace = { tags: { a: { label: 'A', color: 'red' }, b: { label: 'B', color: 'red' } } };
+    await loadOwnTags(ANNA, { force: true });
+    await settled();
+    anna.beforeWrite = () => anna.write([{ path: ['tags', 'b'], value: null }, { path: ['deleted'], value: { b: 5 } }]);
+    useKeywordsStore.getState().remove('a');
+    await settled();
+    expect(anna.namespace).toEqual({ tags: {}, deleted: { a: expect.any(Number), b: 5 } });
+  });
+});
+
+describe('a full account (rule 11)', () => {
+  const told = vi.fn();
+  let end: () => void;
+  beforeEach(async () => {
+    told.mockClear();
+    end = onOwnTagsRefused(told);
+    anna.namespace = { tags: { a: { label: 'A', color: 'red', position: 1000 }, b: { label: 'B', color: 'blue', position: 2000 } }, deleted: {} };
+    await start();
+  });
+  afterEach(() => end());
+
+  it('refuses an 8 KB overflow before sending and notifies once', async () => {
+    const many: KeywordDef[] = Array.from({ length: 200 }, (_, i) => ({ id: `tag-number-${i}`, label: `Tag number ${i}`, color: 'blue' }));
+    expect(changeOwnTags((tags) => [...tags, ...many])).toBe(false);
+    expect(told).toHaveBeenCalledWith(ANNA);
+    expect(anna.writes).toEqual([]);
+  });
+
+  it('stops retrying on server refusal until room is made and notifies once across restarts', async () => {
+    anna.limit = metadataValueBytes(anna.namespace);
+    useKeywordsStore.getState().add(CLIENTS);
+    await settled();
+    expect(anna.patchMetadata).toHaveBeenCalledTimes(1);
+    expect(told).toHaveBeenCalledTimes(1);
+
+    await loadOwnTags(ANNA, { force: true });
+    await settled();
+    expect(anna.patchMetadata).toHaveBeenCalledTimes(1);
+
+    await restartApp();
+    end = onOwnTagsRefused(told);
+    await loadOwnTags(ANNA, { force: true });
+    await settled();
+    expect(anna.patchMetadata).toHaveBeenCalledTimes(1);
+    expect(told).toHaveBeenCalledTimes(1);
+
+    anna.limit = MAX_METADATA_ENTRY_BYTES;
+    useKeywordsStore.getState().remove('a');
+    await settled();
+    expect(serverNames(anna)).toEqual(['B', 'Clients']);
+  });
+
+  it('still sends a delete without its note when the entry is full', async () => {
+    anna.namespace = { tags: { a: { label: 'A' }, b: { label: 'B' } } };
+    await loadOwnTags(ANNA, { force: true });
+    await settled();
+    anna.limit = metadataValueBytes(anna.namespace);
+    useKeywordsStore.getState().remove('a');
+    await settled();
+    expect(anna.namespace).toEqual({ tags: { b: { label: 'B' } } });
+    expect(told).not.toHaveBeenCalled();
+  });
+
+  it('keeps the old tag when a rename (delete + add) has no room for the new tag', async () => {
+    anna.limit = metadataValueBytes(anna.namespace) + 20;
+    changeOwnTags((tags) => tags.map((t) => (t.id === 'a' ? { ...t, id: 'a-much-longer-id', label: 'A much longer display name' } : t)));
+    useKeywordsStore.getState().update('b', { color: 'green' });
+    await settled();
+    expect(anna.namespace!.tags).toMatchObject({ a: { label: 'A' }, b: { color: 'green' } });
+    expect(told).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('admin policy per login (rule 9)', () => {
+  it('shows admin list and reads/writes nothing when customKeywordsEnabled is false or emailKeywords is locked', async () => {
+    const policy = sanitizePolicy({
+      features: { customKeywordsEnabled: false },
+      defaults: { emailKeywords: [INVOICES] },
+    })!;
+    useAccountStore.setState((s) => ({
+      accounts: s.accounts.map((a) => (a.id === ANNA ? { ...a, webmailUrl: 'https://web.example.org' } : a)),
+    }));
+    usePolicyStore.setState({
+      accountId: ANNA,
+      effective: policy,
+      byAccount: { [ANNA]: { policy, partial: false, fetchedAt: 1, webmailUrl: 'https://web.example.org' } },
+    });
+    anna.namespace = { tags: { clients: { label: 'Clients', color: 'teal' } }, deleted: {} };
+    beginSync();
+    await start();
+    expect(useKeywordsStore.getState().keywords).toEqual([INVOICES]);
+    expect(useKeywordsStore.getState().add(CLIENTS)).toBe(false);
+    expect(anna.getMetadata).not.toHaveBeenCalled();
+    expect(anna.writes).toEqual([]);
+
+    // Also when emailKeywords is locked even if customKeywordsEnabled is true.
+    const locked = sanitizePolicy({
+      restrictions: { emailKeywords: { locked: true } },
+      defaults: { emailKeywords: [INVOICES] },
+    })!;
+    usePolicyStore.setState({
+      accountId: ANNA,
+      effective: locked,
+      byAccount: { [ANNA]: { policy: locked, partial: false, fetchedAt: 2, webmailUrl: 'https://web.example.org' } },
+    });
+    await start();
+    expect(useKeywordsStore.getState().add(CLIENTS)).toBe(false);
+    expect(anna.getMetadata).not.toHaveBeenCalled();
+  });
+
+  it('holds changes made before policy settles and drops them if own tags turn out to be off', async () => {
+    useAccountStore.setState((s) => ({
+      accounts: s.accounts.map((a) => (a.id === ANNA ? { ...a, webmailUrl: 'https://web.example.org' } : a)),
+    }));
+    // Policy not fetched yet -> unsettled.
+    usePolicyStore.setState({ byAccount: {}, missingByAccount: {}, accountId: ANNA, effective: null });
+    beginSync();
+    await settled();
+    useKeywordsStore.getState().add(CLIENTS);
+    await settled();
+    expect(names()).toContain('Clients');
+    expect(anna.getMetadata).not.toHaveBeenCalled();
+
+    // Policy arrives with customKeywordsEnabled: false.
+    const policy = sanitizePolicy({
+      features: { customKeywordsEnabled: false },
+      defaults: { emailKeywords: [INVOICES] },
+    })!;
+    usePolicyStore.setState({
+      accountId: ANNA,
+      effective: policy,
+      byAccount: { [ANNA]: { policy, partial: false, fetchedAt: 1, webmailUrl: 'https://web.example.org' } },
+    });
+    await settled();
+    expect(names()).toEqual(['Invoices']);
+    expect(await readOwnTagsFromDisk()).toEqual({});
+    expect(anna.writes).toEqual([]);
+  });
+
+  it('waits for session when policy has group scopes', async () => {
+    const scoped = sanitizePolicy({
+      scopes: [{ id: 'g', match: { groups: ['team@example.org'] }, policy: { features: { customKeywordsEnabled: false }, defaults: { emailKeywords: [INVOICES] } } }],
+    })!;
+    useAccountStore.setState((s) => ({
+      accounts: s.accounts.map((a) => (a.id === ANNA ? { ...a, webmailUrl: 'https://web.example.org' } : a)),
+    }));
+    mockClient.currentSession = null;
+    usePolicyStore.setState({
+      accountId: ANNA,
+      effective: null,
+      byAccount: { [ANNA]: { policy: scoped, partial: false, fetchedAt: 1, webmailUrl: 'https://web.example.org' } },
+    });
+    anna.namespace = { tags: { clients: { label: 'Clients', color: 'teal' } }, deleted: {} };
+    beginSync();
+    await start();
+    expect(anna.getMetadata).not.toHaveBeenCalled();
+  });
+
+  it('applies policy per login independently', async () => {
+    const corpPolicy = sanitizePolicy({
+      features: { customKeywordsEnabled: false },
+      defaults: { emailKeywords: [INVOICES] },
+    })!;
+    useAccountStore.setState((s) => ({
+      accounts: s.accounts.map((a) => (a.id === BEN ? { ...a, webmailUrl: 'https://corp.example.org' } : a)),
+    }));
+    usePolicyStore.setState({
+      byAccount: { [BEN]: { policy: corpPolicy, partial: false, fetchedAt: 1, webmailUrl: 'https://corp.example.org' } },
+    });
+    anna.namespace = { tags: { clients: { label: 'Clients', color: 'teal' } }, deleted: {} };
+    ben.namespace = { tags: { clients: { label: 'Clients', color: 'teal' } }, deleted: {} };
+    await start(ANNA);
+    await start(BEN);
+    expect(names(ANNA)).toEqual(['Clients']);
+    expect(names(BEN)).toEqual(['Invoices']);
+    expect(ben.getMetadata).not.toHaveBeenCalled();
+    expect(useKeywordsStore.getState().add(CLIENTS, BEN)).toBe(false);
+  });
+});
+
+describe('sign-out and server replacement (rule 10)', () => {
+  it('forgets what the server has on sign-out, keeps unsent only when keepUnsent is true', async () => {
+    anna.namespace = { tags: { clients: { label: 'Clients', color: 'teal' } }, deleted: {} };
+    await start();
+    expect(await AsyncStorage.getItem(OWN_TAGS_KEY)).toContain('Clients');
+
+    // Explicit sign-out: drops everything for that login.
+    await forgetOwnTagsForLogin(ANNA, { keepUnsent: false });
+    expect(await AsyncStorage.getItem(OWN_TAGS_KEY)).toBeNull();
+
+    // Session-limit sign-out with keepUnsent: drops server copy, keeps unsent for next sign-in.
+    await start();
+    useNetworkStore.setState({ online: false, connected: false });
+    anna.offline = true;
+    useKeywordsStore.getState().add(INVOICES);
+    await settled();
+    await forgetOwnTagsForLogin(ANNA, { keepUnsent: true });
+    const raw = await AsyncStorage.getItem(OWN_TAGS_KEY);
+    expect(raw).not.toContain('Clients');
+    expect(raw).toContain('Invoices');
+
+    anna.offline = false;
+    useNetworkStore.setState({ online: true, connected: true });
+    await start();
+    expect(serverNames(anna)).toEqual(['Clients', 'Invoices']);
+  });
+
+  it('resets the device list on full sign-out only when all of it moved into an account', async () => {
+    deviceList([CLIENTS]);
+    await start();
+    expect(useKeywordsStore.getState().moved).toEqual({ clients: true });
+    forgetMovedDeviceList();
+    expect(useKeywordsStore.getState().deviceKeywords).toEqual(DEFAULT_KEYWORDS);
+    expect(useKeywordsStore.getState().chosen).toBe(false);
+
+    // Non-metadata account: list stayed on device, so full sign-out leaves it alone.
+    anna.advertised = false;
+    deviceList([INVOICES]);
+    await start();
+    forgetMovedDeviceList();
+    expect(useKeywordsStore.getState().deviceKeywords).toEqual([INVOICES]);
+  });
+
+  it('drops old server own-tag state on server replacement', async () => {
+    anna.namespace = { tags: { clients: { label: 'Clients', color: 'teal' } }, deleted: {} };
+    await start();
+    await forgetOwnTagsServerState(ANNA, 'a');
+    expect(await AsyncStorage.getItem(OWN_TAGS_KEY)).toBeNull();
+  });
+});
+
+describe('Mailbox push throttling and own-state skip', () => {
+  it('skips the push of our own write and reads at most once a minute on bursts of incoming mail', async () => {
+    beginSync();
+    await settled();
+    anna.namespace = { tags: { a: { label: 'A', color: 'red', position: 1000 } }, deleted: {} };
+    await start();
+    vi.useFakeTimers();
+
+    // Own write returns newState 's2' -> push with 's2' must not trigger a read.
+    const readsBeforeWrite = anna.reads;
+    useKeywordsStore.getState().add(CLIENTS);
+    await vi.advanceTimersByTimeAsync(10);
+    await flushOwnTagsStorage();
+    dispatchStateChange({ '@type': 'StateChange', changed: { a: { Mailbox: `s${anna.state}` } } });
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(anna.reads).toBe(readsBeforeWrite);
+
+    // 30 mails arriving 2s apart trigger only 1 read within the minute.
+    for (let i = 0; i < 30; i++) {
+      dispatchStateChange({ '@type': 'StateChange', changed: { a: { Mailbox: `m${i}` } } });
+      await vi.advanceTimersByTimeAsync(2_000);
+    }
+    expect(anna.reads - readsBeforeWrite).toBe(1);
+
+    // After the quiet window, a lone change from another device shows after 5s.
+    await vi.advanceTimersByTimeAsync(120_000);
+    anna.write([{ path: ['tags', 'b'], value: { label: 'B', color: 'blue', position: 3000 } }]);
+    dispatchStateChange({ '@type': 'StateChange', changed: { a: { Mailbox: 'remote-edit' } } });
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(names()).toEqual(['A', 'Clients', 'B']);
+  });
+});

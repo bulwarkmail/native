@@ -23,6 +23,12 @@ import { useOutboxStore } from './outbox-store';
 import { useOfflineCacheStore } from './offline-cache-store';
 import { useSearchHistoryStore } from './search-history-store';
 import { useCalendarSubscriptionsStore } from './calendar-subscriptions-store';
+import {
+  flushOwnTags,
+  forgetMovedDeviceList,
+  forgetOwnTagsForLogin,
+  loginsWithUnsentOwnTags,
+} from './keywords-store';
 import { flushPersistedWrites } from './persist-storage';
 import { clearEmailDetailCache } from '../lib/email-detail-cache';
 import { clearBodyDocuments } from '../lib/email-body-document';
@@ -205,9 +211,19 @@ function clearAllFeatureStores(): void {
 // the accounts' mail is about, and calendar feed URLs are often secret.
 // Templates and tag names stay, as in the webmail: they are the user's own
 // work on this device, not a copy of an account's data.
+// Best-effort upload of unsent own-tag changes before credentials are cleared.
+async function flushOwnTagsBeforeSignOut(loginId: string): Promise<void> {
+  if (!loginsWithUnsentOwnTags().includes(loginId)) return;
+  await Promise.race([
+    flushOwnTags(loginId, { openSide: true }).catch(() => undefined),
+    new Promise<void>((resolve) => setTimeout(resolve, 2500)),
+  ]);
+}
+
 function clearDeviceWideAccountData(): void {
   useSearchHistoryStore.getState().clearRecentSearches();
   useCalendarSubscriptionsStore.getState().clearAll();
+  forgetMovedDeviceList();
   // The next sign-in's idle time counts from that sign-in, not from the
   // activity before this sign-out (lib/session-limits).
   void import('../lib/session-limits').then((m) => m.forgetActivity()).catch(() => undefined);
@@ -233,6 +249,7 @@ async function forgetOfflineMail(accountId: string): Promise<void> {
 // What was kept for one login alone. `keepUnsent`: see logoutAll.
 async function forgetAccountData(accountId: string, keepUnsent = false): Promise<void> {
   void forgetCachedIdentities(accountId);
+  await forgetOwnTagsForLogin(accountId, { keepUnsent }).catch(() => undefined);
   if (!keepUnsent) {
     // Drafts its composers kept on the device while signed out of the server.
     void clearRescuedDrafts(accountId);
@@ -1126,6 +1143,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     // Android account while the credentials are still here. When changes
     // could not be uploaded the user is asked, and may stay signed in.
     if (currentId && !(await releaseDeviceSyncBeforeSignOut([currentId]))) return;
+    if (currentId) await flushOwnTagsBeforeSignOut(currentId);
 
     // Best-effort: revoke this account's JMAP PushSubscription and drop its
     // relay mapping before we lose credentials. Other logged-in accounts'
@@ -1231,6 +1249,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     const ids = accountStore.accounts.map((a) => a.id);
     // Device sync (#34): as in logout, for every account.
     if (!(await releaseDeviceSyncBeforeSignOut(ids))) return false;
+    await Promise.all(ids.map(flushOwnTagsBeforeSignOut));
     await teardownPushNotifications().catch(() => undefined);
     for (const id of ids) await revokeStoredRefreshToken(id);
     await jmapClient.clearAllCredentials(ids);
@@ -1406,6 +1425,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     if (!accountStore.getAccountById(accountId)) return;
     // Device sync (#34): as in logout.
     if (!(await releaseDeviceSyncBeforeSignOut([accountId]))) return;
+    await flushOwnTagsBeforeSignOut(accountId);
     await teardownPushNotificationsForAccount(accountId).catch(() => undefined);
     await revokeStoredRefreshToken(accountId);
     await jmapClient.clearAccountCredentials(accountId).catch(() => undefined);

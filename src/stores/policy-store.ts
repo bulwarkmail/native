@@ -76,6 +76,8 @@ export interface CachedConfig {
 interface PolicyState {
   byAccount: Record<string, CachedPolicy>;
   configByAccount: Record<string, CachedConfig>;
+  /** Accounts whose webmail answered 404 to /api/admin/policy (older webmail without org policies), by webmailUrl. */
+  missingByAccount: Record<string, string>;
   /** The account `effective` was resolved for. */
   accountId: string | null;
   /** The active account's policy with its scopes applied; null without a webmail. */
@@ -229,10 +231,10 @@ async function readJson(response: Response): Promise<unknown> {
  * the account's server so the webmail checks it there and nowhere else.
  * Without one (password accounts), the public part. Null when unreachable.
  */
-export async function fetchOrgPolicy(
+async function fetchOrgPolicyResult(
   webmailUrl: string,
   auth: { authorization: string; serverUrl: string } | null,
-): Promise<{ policy: OrgPolicy; partial: boolean } | null> {
+): Promise<{ policy: OrgPolicy; partial: boolean } | 'missing' | null> {
   const base = webmailUrl.replace(/\/+$/, '');
   const headers: Record<string, string> = { Accept: 'application/json' };
   if (auth && /^Bearer\s/i.test(auth.authorization) && isSecureUrl(base)) {
@@ -247,6 +249,7 @@ export async function fetchOrgPolicy(
       signal: controller.signal,
       timeoutMs: POLICY_FETCH_TIMEOUT_MS,
     });
+    if (response.status === 404) return 'missing';
     if (!response.ok) return null;
     const policy = sanitizePolicy(await readJson(response));
     if (!policy) return null;
@@ -257,6 +260,14 @@ export async function fetchOrgPolicy(
   } finally {
     clearTimeout(timer);
   }
+}
+
+export async function fetchOrgPolicy(
+  webmailUrl: string,
+  auth: { authorization: string; serverUrl: string } | null,
+): Promise<{ policy: OrgPolicy; partial: boolean } | null> {
+  const res = await fetchOrgPolicyResult(webmailUrl, auth);
+  return res === 'missing' ? null : res;
 }
 
 /** The operator's links from <webmail>/api/config; null when unreachable. */
@@ -319,6 +330,7 @@ export const usePolicyStore = create<PolicyState>()(
     (set, get) => ({
       byAccount: {},
       configByAccount: {},
+      missingByAccount: {},
       accountId: null,
       effective: null,
       rules: EMPTY_SETTINGS_RULES,
@@ -355,10 +367,11 @@ export const usePolicyStore = create<PolicyState>()(
           const webmailUrl = account?.webmailUrl;
           if (!account || !webmailUrl) return true;
           const auth = await bearerFor(account);
-          const [fetched, links] = await Promise.all([fetchOrgPolicy(webmailUrl, auth), fetchWebmailLinks(webmailUrl)]);
+          const [policyRes, links] = await Promise.all([fetchOrgPolicyResult(webmailUrl, auth), fetchWebmailLinks(webmailUrl)]);
+          const fetched = policyRes === 'missing' ? null : policyRes;
           // Offline: keep what is cached. A webmail without the policy route
           // still has its config.
-          if (!fetched && !links) return false;
+          if (!fetched && policyRes !== 'missing' && !links) return false;
           // Signed out of the account meanwhile.
           if (!useAccountStore.getState().getAccountById(accountId)) return true;
           const previous = get().byAccount[accountId];
@@ -366,7 +379,11 @@ export const usePolicyStore = create<PolicyState>()(
           const pushRule = fetched && previous?.webmailUrl === webmailUrl
             ? keptPushRule(fetched, previous, account)
             : undefined;
+          const nextMissing = { ...get().missingByAccount };
+          if (policyRes === 'missing') nextMissing[accountId] = webmailUrl;
+          else if (fetched) delete nextMissing[accountId];
           set({
+            missingByAccount: nextMissing,
             ...(fetched ? {
               byAccount: {
                 ...get().byAccount,
@@ -397,11 +414,12 @@ export const usePolicyStore = create<PolicyState>()(
 
       prune: (accountIds) => {
         const keep = new Set(accountIds);
-        const { byAccount, configByAccount } = get();
-        if ([...Object.keys(byAccount), ...Object.keys(configByAccount)].every((id) => keep.has(id))) return;
+        const { byAccount, configByAccount, missingByAccount } = get();
+        if ([...Object.keys(byAccount), ...Object.keys(configByAccount), ...Object.keys(missingByAccount)].every((id) => keep.has(id))) return;
         set({
           byAccount: Object.fromEntries(Object.entries(byAccount).filter(([id]) => keep.has(id))),
           configByAccount: Object.fromEntries(Object.entries(configByAccount).filter(([id]) => keep.has(id))),
+          missingByAccount: Object.fromEntries(Object.entries(missingByAccount).filter(([id]) => keep.has(id))),
         });
       },
     }),
