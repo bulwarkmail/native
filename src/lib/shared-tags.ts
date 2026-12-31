@@ -59,10 +59,13 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
 
 const hasOwn = (obj: object, key: string): boolean => Object.prototype.hasOwnProperty.call(obj, key);
 
+/** Raw server entry of a single tag, preserving unknown fields. */
+export type RawSharedTag = Record<string, unknown>;
+
 /** What the server holds, as read. */
 export interface StoredSharedTags {
   /** The raw entry of each tag by id, unknown fields included. */
-  entries: Record<string, Record<string, unknown>>;
+  entries: Record<string, RawSharedTag>;
   /** Other values of the namespace next to `tags`, kept as they are. */
   extra: Record<string, unknown>;
   /** The map shape is on the server, so changes can patch one tag. */
