@@ -633,7 +633,7 @@ describe('a full account (rule 11)', () => {
     expect(told).toHaveBeenCalledTimes(1);
   });
 
-  it('retries a held tag without restarting once Inbox metadata shrinks', async () => {
+  it('offers a held tag once per shrink of Inbox metadata, then stays quiet until it fits', async () => {
     let sibling: { pad: string } | null = { pad: 'x'.repeat(1000) };
     anna.getMetadata.mockImplementation(async () => ({
       ...(anna.namespace ? { tags: structuredClone(anna.namespace) } : {}),
@@ -644,15 +644,62 @@ describe('a full account (rule 11)', () => {
     anna.limit = metadataValueBytes(anna.namespace);
     useKeywordsStore.getState().add(CLIENTS);
     await settled();
+    expect(anna.patchMetadata).toHaveBeenCalledTimes(1);
     expect(told).toHaveBeenCalledTimes(1);
     expect(anna.namespace!.tags.clients).toBeUndefined();
 
-    // Another entry is removed on the server so Inbox metadata shrinks (no restart).
+    // Less in the mailbox, and still not enough: one try, then quiet (no loop).
+    sibling = { pad: 'x'.repeat(900) };
+    await loadOwnTags(ANNA, { force: true });
+    await settled();
+    expect(anna.patchMetadata).toHaveBeenCalledTimes(2);
+    expect(told).toHaveBeenCalledTimes(1);
+
+    // Same size again: stays quiet.
+    await loadOwnTags(ANNA, { force: true });
+    await settled();
+    expect(anna.patchMetadata).toHaveBeenCalledTimes(2);
+
+    // Enough room now: saves without restarting, still told only once.
     sibling = null;
     anna.limit = MAX_METADATA_ENTRY_BYTES;
     await loadOwnTags(ANNA, { force: true });
     await settled();
+    expect(anna.patchMetadata).toHaveBeenCalledTimes(3);
     expect(serverNames(anna)).toEqual(['A', 'B', 'Clients']);
+    expect(told).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not loop when a sibling shrinks while the tags entry itself is at the 8 KB limit', async () => {
+    let sibling: { pad: string } | null = { pad: 'x'.repeat(500) };
+    anna.getMetadata.mockImplementation(async () => ({
+      ...(anna.namespace ? { tags: structuredClone(anna.namespace) } : {}),
+      ...(sibling ? { pad: sibling } : {}),
+    }));
+    await loadOwnTags(ANNA, { force: true });
+    await settled();
+
+    // Go offline and add a tag; meanwhile the server's tags entry fills near 8 KB.
+    useNetworkStore.setState({ online: false });
+    useKeywordsStore.getState().add(CLIENTS);
+    await settled();
+    let i = 0;
+    while (metadataValueBytes(anna.namespace) < MAX_METADATA_ENTRY_BYTES - 30) {
+      anna.namespace!.tags[`t${i}`] = { label: `Tag ${i} ${'z'.repeat(80)}`, color: 'red', position: (i + 10) * 1000 };
+      i++;
+    }
+    useNetworkStore.setState({ online: true });
+    await loadOwnTags(ANNA, { force: true });
+    await settled();
+    expect(told).toHaveBeenCalledTimes(1);
+    expect(anna.patchMetadata).not.toHaveBeenCalled();
+
+    // Sibling shrinks slightly while tags entry is still at the 8 KB limit: must settle cleanly without looping.
+    sibling = { pad: 'x'.repeat(400) };
+    await loadOwnTags(ANNA, { force: true });
+    await settled();
+    expect(anna.patchMetadata).not.toHaveBeenCalled();
+    expect(told).toHaveBeenCalledTimes(1);
   });
 });
 

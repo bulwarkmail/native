@@ -553,12 +553,14 @@ function withoutNewTags(pending: SharedTagChange[]): SharedTagChange[] {
 
 function nextOffer(loginId: string, entry: OwnTagsEntry): SharedTagChange[] | null {
   const print = printOf(entry);
-  const bytes = bytesRead(loginId);
-  if (entry.held?.print === print && bytes >= entry.held.bytes) return null;
-  // Metadata shrank since the refusal: start offering from step 0 again.
-  const shrank = entry.held?.print === print && bytes < entry.held.bytes;
+  if (entry.held?.print === print) {
+    if (bytesRead(loginId) >= entry.held.bytes) return null;
+    // There is less in the mailbox than at the refusal: everything is offered once more.
+    offers.delete(loginId);
+    void setOwnEntry(loginId, { held: undefined, knownAt: timeAfter(loginId, 0) });
+  }
   const known = offers.get(loginId);
-  const step = !shrank && known?.print === print ? known.step : 0;
+  const step = known?.print === print ? known.step : 0;
   offers.set(loginId, { print, step });
   if (step === 0) return entry.pending;
   if (!entry.unsaved) {
