@@ -1841,6 +1841,7 @@
       "pick_custom_color": "選擇自訂顏色",
       "invalid_color": "請使用像 #1a73e8 這樣的色碼。",
       "name_exists": "已有同名標籤",
+      "too_many": "標籤太多。請先刪除一些再新增。",
       "edit": "編輯標籤",
       "delete": "刪除標籤",
       "edit_tag": "編輯 {name}",

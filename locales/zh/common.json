@@ -1838,6 +1838,7 @@
       "pick_custom_color": "选择自定义颜色",
       "invalid_color": "请使用 #1a73e8 这样的颜色代码。",
       "name_exists": "已有同名标签",
+      "too_many": "标签太多。请先删除一些再添加。",
       "edit": "编辑标签",
       "delete": "删除标签",
       "edit_tag": "编辑 {name}",

@@ -1838,6 +1838,7 @@
       "pick_custom_color": "Vybrat vlastní barvu",
       "invalid_color": "Zadejte kód barvy, například #1a73e8.",
       "name_exists": "Štítek s tímto názvem už existuje",
+      "too_many": "Štítků je příliš mnoho. Než přidáte další, některé odstraňte.",
       "edit": "Upravit štítek",
       "delete": "Odstranit štítek",
       "edit_tag": "Upravit {name}",

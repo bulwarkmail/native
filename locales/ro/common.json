@@ -1841,6 +1841,7 @@
       "pick_custom_color": "Alegeți o culoare personalizată",
       "invalid_color": "Folosiți un cod de culoare precum #1a73e8.",
       "name_exists": "Există deja o etichetă cu acest nume",
+      "too_many": "Există prea multe etichete. Ștergeți câteva înainte de a adăuga altele.",
       "edit": "Editați eticheta",
       "delete": "Șterge eticheta",
       "edit_tag": "Editați {name}",

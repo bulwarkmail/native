@@ -1838,6 +1838,7 @@
       "pick_custom_color": "Izvēlēties pielāgotu krāsu",
       "invalid_color": "Izmantojiet krāsas kodu, piemēram, #1a73e8.",
       "name_exists": "Birka ar šādu nosaukumu jau pastāv",
+      "too_many": "Tagu ir par daudz. Pirms pievienojat jaunus, izdzēsiet dažus.",
       "edit": "Rediģēt tagu",
       "delete": "Dzēst tagu",
       "edit_tag": "Rediģēt {name}",

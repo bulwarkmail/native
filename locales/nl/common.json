@@ -1838,6 +1838,7 @@
       "pick_custom_color": "Kies een eigen kleur",
       "invalid_color": "Gebruik een kleurcode zoals #1a73e8.",
       "name_exists": "Er bestaat al een label met deze naam",
+      "too_many": "Er zijn te veel labels. Verwijder er een paar voordat u meer toevoegt.",
       "edit": "Label bewerken",
       "delete": "Label verwijderen",
       "edit_tag": "{name} bewerken",

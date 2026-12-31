@@ -1841,6 +1841,7 @@
       "pick_custom_color": "Egyéni szín kiválasztása",
       "invalid_color": "Adjon meg egy színkódot, például: #1a73e8.",
       "name_exists": "Már van ilyen nevű címke",
+      "too_many": "Túl sok a címke. Töröljön néhányat, mielőtt újakat ad hozzá.",
       "edit": "Címke szerkesztése",
       "delete": "Címke törlése",
       "edit_tag": "{name} szerkesztése",

@@ -1849,6 +1849,7 @@
       "pick_custom_color": "Vel ein eigendefinert farge",
       "invalid_color": "Bruk ein fargekode som #1a73e8.",
       "name_exists": "Det finst allereie ein etikett med dette namnet",
+      "too_many": "Det er for mange etikettar. Slett nokre før du legg til fleire.",
       "edit": "Rediger etikett",
       "delete": "Slett etikett",
       "edit_tag": "Rediger {name}",
