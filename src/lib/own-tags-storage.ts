@@ -93,7 +93,9 @@ function parseAll(raw: string | null): Record<string, OwnTagsRecord[]> {
 }
 
 let cache: Record<string, OwnTagsRecord[]> = {};
+let loadPromise: Promise<Record<string, OwnTagsRecord[]>> | null = null;
 let hydrated = false;
+let pendingPreHydrationOps = 0;
 let writeQueue: Promise<void> = Promise.resolve();
 
 /** Whether a kept record goes into the one of `owner`: its own, and what was made before the account was known. */
@@ -118,21 +120,25 @@ export async function readOwnTagsFromDisk(): Promise<Record<string, OwnTagsRecor
   }
 }
 
-/** Hydrate the in-memory mirror from AsyncStorage once. */
-export async function hydrateOwnTagsStorage(): Promise<Record<string, OwnTagsRecord[]>> {
-  if (hydrated) return cache;
-  const fromDisk = await readOwnTagsFromDisk();
-  // Keep anything written in memory before hydration completed.
-  const merged: Record<string, OwnTagsRecord[]> = { ...fromDisk };
-  for (const [login, memRecords] of Object.entries(cache)) {
-    const diskRecords = merged[login] ?? [];
-    const kept = diskRecords.filter((d) => !memRecords.some((m) => belongsTo(d, m)));
-    const combined = [...kept, ...memRecords].filter(saysSomething);
-    if (combined.length > 0) merged[login] = combined;
+/**
+ * Hydrate the in-memory mirror from AsyncStorage once. Every reader and writer
+ * shares this promise so no write can ever overtake the first disk read.
+ */
+export function hydrateOwnTagsStorage(): Promise<Record<string, OwnTagsRecord[]>> {
+  if (hydrated) return Promise.resolve(cache);
+  if (!loadPromise) {
+    loadPromise = readOwnTagsFromDisk().then((fromDisk) => {
+      cache = fromDisk;
+      hydrated = true;
+      return cache;
+    });
   }
-  cache = merged;
-  hydrated = true;
-  return cache;
+  return loadPromise;
+}
+
+/** Whether the first disk read has finished and no pre-hydration storage ops are waiting. */
+export function isOwnTagsStorageReady(): boolean {
+  return hydrated && pendingPreHydrationOps === 0;
 }
 
 /** The records by login currently held in memory. */
@@ -140,9 +146,7 @@ export function readOwnTags(): Record<string, OwnTagsRecord[]> {
   return cache;
 }
 
-function enqueuePersist(): Promise<void> {
-  const keys = Object.keys(cache);
-  const serialized = keys.length > 0 ? JSON.stringify(cache) : null;
+function persistSnapshot(serialized: string | null): Promise<void> {
   writeQueue = writeQueue
     .then(async () => {
       if (serialized === null) await AsyncStorage.removeItem(OWN_TAGS_KEY);
@@ -154,23 +158,61 @@ function enqueuePersist(): Promise<void> {
   return writeQueue;
 }
 
-function writeRecords(loginId: string, records: OwnTagsRecord[]): Promise<void> {
+function serializeCache(): string | null {
+  return Object.keys(cache).length > 0 ? JSON.stringify(cache) : null;
+}
+
+function applyRecords(loginId: string, records: OwnTagsRecord[]): boolean {
   const kept = records.filter(saysSomething);
   const current = cache[loginId] ?? [];
-  if (JSON.stringify(current) === JSON.stringify(kept)) return writeQueue;
+  if (JSON.stringify(current) === JSON.stringify(kept)) return false;
   if (kept.length > 0) cache = { ...cache, [loginId]: kept };
   else {
     const { [loginId]: _gone, ...rest } = cache;
     void _gone;
     cache = rest;
   }
-  return enqueuePersist();
+  return true;
+}
+
+/**
+ * Runs a cache mutation and persists the resulting snapshot. Before the first
+ * disk read completes, every mutation waits in FIFO order behind
+ * `hydrateOwnTagsStorage()` so nothing writes to disk before reading it and
+ * cold-start forgets take effect on what was read.
+ */
+function queueMutation(mutate: () => boolean): Promise<void> {
+  if (hydrated && pendingPreHydrationOps === 0) {
+    if (!mutate()) return writeQueue;
+    return persistSnapshot(serializeCache());
+  }
+  pendingPreHydrationOps++;
+  writeQueue = writeQueue
+    .then(() => hydrateOwnTagsStorage())
+    .then(async () => {
+      let changed = false;
+      try {
+        changed = mutate();
+      } finally {
+        pendingPreHydrationOps--;
+      }
+      if (!changed) return;
+      const serialized = serializeCache();
+      if (serialized === null) await AsyncStorage.removeItem(OWN_TAGS_KEY);
+      else await AsyncStorage.setItem(OWN_TAGS_KEY, serialized);
+    })
+    .catch((err) => {
+      console.warn('[own-tags-storage] persist failed', err);
+    });
+  return writeQueue;
 }
 
 /** Puts a record in the place of the ones belonging to the same owner; resolves once flushed to storage. */
 export function writeOwnTags(loginId: string, record: OwnTagsRecord): Promise<void> {
-  const others = (cache[loginId] ?? []).filter((kept) => !belongsTo(kept, record));
-  return writeRecords(loginId, [...others, record]);
+  return queueMutation(() => {
+    const others = (cache[loginId] ?? []).filter((kept) => !belongsTo(kept, record));
+    return applyRecords(loginId, [...others, record]);
+  });
 }
 
 /**
@@ -178,26 +220,47 @@ export function writeOwnTags(loginId: string, record: OwnTagsRecord): Promise<vo
  * hasn't got stays for the login's next sign-in and what it has goes.
  */
 export function forgetOwnTags(loginId: string, { keepUnsent = false } = {}): Promise<void> {
-  const records = keepUnsent ? (cache[loginId] ?? []).map(onlyUnsent) : [];
-  return writeRecords(loginId, records);
+  return queueMutation(() => {
+    const records = keepUnsent ? (cache[loginId] ?? []).map(onlyUnsent) : [];
+    return applyRecords(loginId, records);
+  });
+}
+
+/**
+ * Applies a transform to a login's records after hydration and persists it
+ * (used when a pre-hydration change is followed by a keepUnsent sign-out).
+ */
+export function updateOwnTagsAfterHydration(
+  loginId: string,
+  transform: (existing: OwnTagsRecord[]) => OwnTagsRecord[],
+): Promise<void> {
+  return queueMutation(() => applyRecords(loginId, transform(cache[loginId] ?? [])));
 }
 
 /** Drops records of a replaced server for `loginId`. */
 export function forgetOwnTagsForServer(loginId: string, accountId?: string | null): Promise<void> {
-  const current = cache[loginId] ?? [];
-  if (current.length === 0) return writeQueue;
-  if (!accountId) return writeRecords(loginId, []);
-  return writeRecords(loginId, current.filter((r) => r.accountId !== accountId && r.accountId !== ''));
+  return queueMutation(() => {
+    const current = cache[loginId] ?? [];
+    if (current.length === 0) return false;
+    if (!accountId) return applyRecords(loginId, []);
+    return applyRecords(loginId, current.filter((r) => r.accountId !== accountId && r.accountId !== ''));
+  });
 }
 
-/** Wait for all queued storage writes to settle. */
-export function flushOwnTagsStorage(): Promise<void> {
-  return writeQueue;
+/** Wait for all queued storage writes (including any chained during the wait) to settle. */
+export async function flushOwnTagsStorage(): Promise<void> {
+  while (true) {
+    const current = writeQueue;
+    await current;
+    if (writeQueue === current) return;
+  }
 }
 
 /** Test hook: clear in-memory mirror and reset hydration state. */
 export function resetOwnTagsStorageForTests(): void {
   cache = {};
+  loadPromise = null;
   hydrated = false;
+  pendingPreHydrationOps = 0;
   writeQueue = Promise.resolve();
 }

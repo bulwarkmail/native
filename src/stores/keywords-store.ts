@@ -48,13 +48,16 @@ import {
 } from '../lib/shared-tags';
 import {
   belongsTo,
+  flushOwnTagsStorage,
   forgetOwnTags,
   forgetOwnTagsForServer,
   hydrateOwnTagsStorage,
   latestKeys,
   normalizeServerUrl,
+  onlyUnsent,
   readOwnTags,
   resetOwnTagsStorageForTests,
+  updateOwnTagsAfterHydration,
   writeOwnTags,
   type OwnTagsOwner,
   type OwnTagsRecord,
@@ -207,9 +210,11 @@ export function wrapJmapClientForOwnTags(client: JMAPClient, expectedLogin?: str
 }
 
 type ClientProvider = (loginId: string, options?: { openSide?: boolean }) => Promise<OwnTagsClient | null>;
+type SessionConfirmedProvider = (loginId: string) => boolean;
 
 const sideClients = new Map<string, JMAPClient>();
 let customClientProvider: ClientProvider | null = null;
+let sessionConfirmedProvider: SessionConfirmedProvider | null = null;
 
 /** Test / live-rig hook: provide OwnTagsClient instances per login without touching the singleton. */
 export function setOwnTagsClientProvider(provider: ClientProvider | null): void {
@@ -217,7 +222,17 @@ export function setOwnTagsClientProvider(provider: ClientProvider | null): void 
   sideClients.clear();
 }
 
+/** Wired by own-tags-sync so a cached session waits for server confirmation before syncing or moving. */
+export function setOwnTagsSessionConfirmedProvider(provider: SessionConfirmedProvider | null): void {
+  sessionConfirmedProvider = provider;
+}
+
+function isSessionConfirmed(loginId: string): boolean {
+  return sessionConfirmedProvider ? sessionConfirmedProvider(loginId) : true;
+}
+
 async function resolveClient(loginId: string, options?: { openSide?: boolean }): Promise<OwnTagsClient | null> {
+  if (!isSessionConfirmed(loginId)) return null;
   if (customClientProvider) return customClientProvider(loginId, options);
   if (servedLoginOf(jmapClient) === loginId && jmapClient.isConnected && jmapClient.connectedAccountId) {
     return wrapJmapClientForOwnTags(jmapClient, loginId);
@@ -242,6 +257,7 @@ async function resolveClient(loginId: string, options?: { openSide?: boolean }):
 
 /** Whether `loginId` has a connected client right now (synchronously), and if so whether it advertises metadata. */
 function syncMetadataSupport(loginId: string): boolean | null {
+  if (!isSessionConfirmed(loginId)) return null;
   if (customClientProvider) return null;
   if (servedLoginOf(jmapClient) === loginId && jmapClient.isConnected && jmapClient.connectedAccountId) {
     return advertisesBulwarkMetadata(jmapClient.connectedAccountId, jmapClient, 'shared');
@@ -282,6 +298,12 @@ const retryDelays = new Map<string, number>();
 const pushTimers = new Map<string, ReturnType<typeof setTimeout>>();
 const lastPushRead = new Map<string, number>();
 const loginGen = new Map<string, number>();
+// Single hydration barrier shared by every reader/writer of own-tags storage.
+let hydratePromise: Promise<void> | null = null;
+let storeEpoch = 0;
+const preHydrationLogins = new Set<string>();
+let preHydrationDeviceList = false;
+let preHydrationDeviceReset = false;
 
 const refusedListeners = new Set<(loginId: string) => void>();
 
@@ -467,27 +489,27 @@ function takeRecordIntoMemory(loginId: string, record: OwnTagsRecord): void {
   }, { persist: false });
 }
 
-/** Loads the matching persisted OwnTagsRecord for `loginId` into memory without writing back. */
-export function loadOwnTagsRecordFromStorage(loginId: string, explicitOwner?: Partial<OwnTagsOwner>): void {
-  const records = readOwnTags()[loginId];
-  if (!records || records.length === 0) return;
-  const fallback = ownerFor(loginId, entryOf(loginId));
-  const server = explicitOwner?.server !== undefined ? normalizeServerUrl(explicitOwner.server) : fallback.server;
+function combineRecordsForOwner(
+  records: OwnTagsRecord[] | undefined,
+  explicitOwner: Partial<OwnTagsOwner>,
+  fallback: OwnTagsOwner,
+): OwnTagsRecord | null {
+  if (!records || records.length === 0) return null;
+  const server = explicitOwner.server !== undefined ? normalizeServerUrl(explicitOwner.server) : fallback.server;
   const kept = records.filter((r) => r.server === server).sort((a, b) => b.knownAt - a.knownAt);
-  if (kept.length === 0) return;
-  const accountId = explicitOwner?.accountId
+  if (kept.length === 0) return null;
+  const accountId = explicitOwner.accountId
     || fallback.accountId
     || kept.find((r) => r.accountId !== '')?.accountId
     || '';
   const owner: OwnTagsOwner = { server, accountId };
   const matches = kept.filter((r) => belongsTo(r, owner));
-  if (matches.length === 0) return;
+  if (matches.length === 0) return null;
   // Combine any pre-connect record (accountId === '') with the account's record.
   const primary = matches.find((r) => r.accountId === accountId) ?? matches[0];
   const preConnect = matches.filter((r) => r !== primary);
   if (preConnect.length === 0) {
-    takeRecordIntoMemory(loginId, { ...primary, ...owner });
-    return;
+    return { ...primary, ...owner };
   }
   const done = new Set([...primary.done, ...preConnect.flatMap((r) => r.done)]);
   let pending = [...primary.pending, ...preConnect.flatMap((r) => r.pending)]
@@ -515,7 +537,7 @@ export function loadOwnTagsRecordFromStorage(loginId: string, explicitOwner?: Pa
     }
     ({ left: pending, gone } = settleChanges(stored, pending));
   }
-  takeRecordIntoMemory(loginId, {
+  return {
     ...primary,
     ...owner,
     stored,
@@ -523,7 +545,119 @@ export function loadOwnTagsRecordFromStorage(loginId: string, explicitOwner?: Pa
     pending,
     done: latestKeys(primary.done, ...preConnect.map((r) => r.done), gone.map((c) => c.key!)),
     told: latestKeys(primary.told, ...preConnect.map((r) => r.told)),
-  });
+  };
+}
+
+/**
+ * Joins changes made in memory (before disk finished reading or before the
+ * JMAP account id was known) with a record already on disk, keeping disk's
+ * pending changes first and settling memory's changes behind them by the rules
+ * of `settleChanges` and `rebaseChanges`.
+ */
+function joinRecordWithMemory(
+  loginId: string,
+  mem: OwnTagsEntry,
+  memDone: string[],
+  memTold: string[],
+  disk: OwnTagsRecord | null,
+  deviceKeywords: KeywordDef[],
+  chosen: boolean,
+  moved: Record<string, true | string>,
+): OwnTagsRecord {
+  const owner = ownerFor(loginId, mem);
+  if (disk && disk.stored) {
+    const memPending = mem.unsaved && mem.stored
+      ? rebaseChanges(mem.pending, mem.stored, applySharedTagChanges(disk.stored, disk.pending))
+      : mem.pending;
+    const doneSet = new Set([...disk.done, ...memDone]);
+    const seen = new Set<string>();
+    const combined: SharedTagChange[] = [];
+    for (const change of [...disk.pending, ...memPending]) {
+      if (!change.key || doneSet.has(change.key) || seen.has(change.key)) continue;
+      seen.add(change.key);
+      combined.push(change);
+    }
+    const { left, gone } = settleChanges(disk.stored, combined);
+    return {
+      server: disk.server || owner.server,
+      accountId: disk.accountId || owner.accountId,
+      stored: disk.stored,
+      knownAt: disk.knownAt,
+      ...(disk.unsaved ? { unsaved: true } : {}),
+      pending: left,
+      done: latestKeys(disk.done, memDone, gone.map((c) => c.key!)),
+      ...(disk.held ? { held: disk.held } : {}),
+      told: latestKeys(disk.told, memTold),
+    };
+  }
+  if (disk) {
+    const doneSet = new Set([...disk.done, ...memDone]);
+    const seen = new Set<string>();
+    const combined: SharedTagChange[] = [];
+    for (const change of [...disk.pending, ...mem.pending]) {
+      if (!change.key || doneSet.has(change.key) || seen.has(change.key)) continue;
+      seen.add(change.key);
+      combined.push(change);
+    }
+    const stored = mem.stored;
+    const unsaved = mem.unsaved || disk.unsaved === true;
+    const settled = stored ? settleChanges(stored, combined) : { left: combined, gone: [] as SharedTagChange[] };
+    return {
+      server: disk.server || owner.server,
+      accountId: disk.accountId || owner.accountId,
+      stored,
+      knownAt: Math.max(disk.knownAt, mem.knownAt),
+      ...(unsaved ? { unsaved: true } : {}),
+      pending: settled.left,
+      done: latestKeys(disk.done, memDone, settled.gone.map((c) => c.key!)),
+      ...(disk.held ? { held: disk.held } : {}),
+      told: latestKeys(disk.told, memTold),
+    };
+  }
+  if (mem.unsaved && mem.stored && chosen) {
+    const diskBase = storedFromList(listForAccount(loginId, deviceKeywords, moved));
+    const rebased = rebaseChanges(mem.pending, mem.stored, diskBase);
+    const { left, gone } = settleChanges(diskBase, rebased);
+    return {
+      ...owner,
+      stored: diskBase,
+      knownAt: mem.knownAt,
+      unsaved: true,
+      pending: left,
+      done: latestKeys(memDone, gone.map((c) => c.key!)),
+      ...(mem.held ? { held: mem.held } : {}),
+      told: memTold,
+    };
+  }
+  return recordOf(loginId, mem);
+}
+
+/** Loads the matching persisted OwnTagsRecord for `loginId` into memory without writing back. */
+export function loadOwnTagsRecordFromStorage(loginId: string, explicitOwner?: Partial<OwnTagsOwner>): void {
+  const combined = combineRecordsForOwner(readOwnTags()[loginId], explicitOwner ?? {}, ownerFor(loginId, entryOf(loginId)));
+  if (combined) takeRecordIntoMemory(loginId, combined);
+}
+
+/** Joins a pre-connect in-memory entry (`accountId === ''`) with any existing `(server, accountId)` record on disk. */
+function joinPreConnectEntryWithDisk(loginId: string, owner: OwnTagsOwner): void {
+  const mem = entryOf(loginId);
+  if (!mem || mem.accountId !== '' || !owner.accountId) return;
+  const records = (readOwnTags()[loginId] ?? []).filter((r) => r.server === owner.server && r.accountId === owner.accountId);
+  if (records.length === 0) return;
+  const disk = combineRecordsForOwner(records, owner, owner);
+  if (!disk) return;
+  const state = useKeywordsStore.getState();
+  const joined = joinRecordWithMemory(
+    loginId,
+    mem,
+    doneKeys.get(loginId) ?? [],
+    toldKeys.get(loginId) ?? [],
+    disk,
+    state.deviceKeywords,
+    state.chosen,
+    state.moved,
+  );
+  takeRecordIntoMemory(loginId, joined);
 }
 
 function tellNoRoom(loginId: string, keys: string[]): void {
@@ -715,14 +849,19 @@ export function loadOwnTags(
   loginId: string,
   options: { force?: boolean; openSide?: boolean } = {},
 ): Promise<void> {
-  const policy = tagPolicy(loginId);
-  if (!policy.allowed || !policy.settled) return Promise.resolve();
   if (!useNetworkStore.getState().online) return Promise.resolve();
+  if (!isSessionConfirmed(loginId)) return Promise.resolve();
   const running = inflightOwn.get(loginId);
   if (running && !options.force) return running;
   const gen = loginGen.get(loginId) ?? 0;
 
   const run = (async () => {
+    await useKeywordsStore.getState().hydrate();
+    if ((loginGen.get(loginId) ?? 0) !== gen) return;
+    if (!useNetworkStore.getState().online || !isSessionConfirmed(loginId)) return;
+    const policy = tagPolicy(loginId);
+    if (!policy.allowed || !policy.settled) return;
+
     const client = await resolveClient(loginId, { openSide: options.openSide });
     if ((loginGen.get(loginId) ?? 0) !== gen || !client || !client.accountId) return;
     const accountId = client.accountId;
@@ -735,9 +874,11 @@ export function loadOwnTags(
     }
     if (!entryOf(loginId)) {
       loadOwnTagsRecordFromStorage(loginId, { server, accountId });
+    } else if (entryOf(loginId)!.accountId === '' && accountId !== '') {
+      joinPreConnectEntryWithDisk(loginId, { server, accountId });
     }
     const existing = entryOf(loginId);
-    if (!options.force && existing?.status === 'ready' && existing.loadedAt > 0 && !isUnsent(existing)) {
+    if (!options.force && (existing?.status === 'ready' || existing?.status === 'unsupported') && existing.loadedAt > 0 && !isUnsent(existing)) {
       return;
     }
     if (!existing) {
@@ -768,11 +909,13 @@ export function loadOwnTags(
 
 /** Sends any unsent own-tag changes for `loginId` and waits for the attempt. */
 export async function flushOwnTags(loginId: string, options?: { openSide?: boolean }): Promise<void> {
+  const gen = loginGen.get(loginId) ?? 0;
+  await useKeywordsStore.getState().hydrate();
+  if ((loginGen.get(loginId) ?? 0) !== gen) return;
   if (!isUnsent(entryOf(loginId))) return;
   const policy = tagPolicy(loginId);
   if (!policy.allowed || !policy.settled) return;
-  if (!useNetworkStore.getState().online) return;
-  const gen = loginGen.get(loginId) ?? 0;
+  if (!useNetworkStore.getState().online || !isSessionConfirmed(loginId)) return;
   const client = await resolveClient(loginId, { openSide: options?.openSide });
   if ((loginGen.get(loginId) ?? 0) !== gen || !client || !client.accountId) return;
   if (!client.advertisesMetadata(client.accountId)) {
@@ -817,6 +960,7 @@ export function handleOwnTagsMailboxStateChange(jmapAccountId: string, state: st
 
 function clearMemoryForLogin(loginId: string, { bumpGen = true } = {}): void {
   if (bumpGen) loginGen.set(loginId, (loginGen.get(loginId) ?? 0) + 1);
+  preHydrationLogins.delete(loginId);
   const retry = retryTimers.get(loginId);
   if (retry) clearTimeout(retry);
   const push = pushTimers.get(loginId);
@@ -845,7 +989,20 @@ function clearMemoryForLogin(loginId: string, { bumpGen = true } = {}): void {
  * for that login's next sign-in.
  */
 export async function forgetOwnTagsForLogin(loginId: string, options?: { keepUnsent?: boolean }): Promise<void> {
+  const preHydrationMem = preHydrationLogins.has(loginId) ? entryOf(loginId) : undefined;
+  const preDone = preHydrationMem ? (doneKeys.get(loginId) ?? []) : [];
+  const preTold = preHydrationMem ? (toldKeys.get(loginId) ?? []) : [];
   clearMemoryForLogin(loginId);
+  if (options?.keepUnsent && preHydrationMem) {
+    await updateOwnTagsAfterHydration(loginId, (diskRecords) => {
+      const owner = ownerFor(loginId, preHydrationMem);
+      const disk = combineRecordsForOwner(diskRecords, owner, owner);
+      const joined = joinRecordWithMemory(loginId, preHydrationMem, preDone, preTold, disk, DEFAULT_KEYWORDS, false, {});
+      const others = diskRecords.filter((kept) => !belongsTo(kept, joined));
+      return [...others, joined].map(onlyUnsent);
+    });
+    return;
+  }
   await forgetOwnTags(loginId, options);
 }
 
@@ -857,6 +1014,7 @@ export async function forgetOwnTagsServerState(loginId: string, previousJmapAcco
 
 /** Drops unsent changes for `loginId` (e.g. policy turned own tags off, or unsupported server took them into device list). */
 export function dropUnsentOwnTags(loginId: string): void {
+  if (!useKeywordsStore.getState().hydrated) return;
   const entry = entryOf(loginId);
   if (!entry) return;
   void finish(loginId, entry.pending, entry.unsaved ? { stored: null, unsaved: false, knownAt: timeAfter(loginId) } : {});
@@ -870,16 +1028,22 @@ export function changeOwnEntry(
 ): void {
   const action = newKey();
   const stamped = changes.map((change, i) => ({ ...change, key: `${action}.${String(i).padStart(3, '0')}` }));
+  const isHydrated = useKeywordsStore.getState().hydrated;
+  if (!isHydrated) preHydrationLogins.add(loginId);
   void setOwnEntry(loginId, {
     pending: [...(entryOf(loginId)?.pending ?? []), ...stamped],
     ...(first ? { stored: first.stored, unsaved: true, knownAt: timeAfter(loginId) } : {}),
-  });
-  void flushOwnTags(loginId);
+  }, { persist: isHydrated });
+  if (!isHydrated) {
+    void useKeywordsStore.getState().hydrate().then(() => flushOwnTags(loginId));
+  } else {
+    void flushOwnTags(loginId);
+  }
 }
 
 /** Changes this device's list, marking any newly added tag with `login` so it won't leak into another account. */
 function changeDeviceList(tags: KeywordDef[], login: string | null): void {
-  const { deviceKeywords, moved } = useKeywordsStore.getState();
+  const { deviceKeywords, moved, hydrated } = useKeywordsStore.getState();
   let nextMoved = moved;
   const had = new Set(deviceKeywords.map((tag) => tag.id.toLowerCase()));
   for (const tag of tags) {
@@ -900,7 +1064,13 @@ function changeDeviceList(tags: KeywordDef[], login: string | null): void {
       keywords: sameTags(keywords, state.keywords) ? state.keywords : keywords,
     };
   });
-  persistDeviceList(tags, nextMoved === moved ? undefined : nextMoved);
+  if (!hydrated) {
+    preHydrationDeviceList = true;
+    preHydrationDeviceReset = false;
+    void useKeywordsStore.getState().hydrate();
+  } else {
+    persistDeviceList(tags, nextMoved === moved ? undefined : nextMoved);
+  }
 }
 
 /** The tags of the device list that may go into `login`'s account: not ones created for another non-metadata login. */
@@ -1016,6 +1186,7 @@ export function moveDeviceList(): void {
   if (!login) return;
   const state = useKeywordsStore.getState();
   if (!state.hydrated) return;
+  if (!isSessionConfirmed(login)) return;
   const { allowed, settled, adminTags } = tagPolicy(login);
   if (!allowed || !settled) return;
 
@@ -1071,7 +1242,8 @@ export function moveDeviceList(): void {
  * every tag in it has already moved into an account, so the next person on
  * this device doesn't see the previous person's tag names.
  */
-export function forgetMovedDeviceList(): void {
+export async function forgetMovedDeviceList(): Promise<void> {
+  if (!useKeywordsStore.getState().hydrated) await useKeywordsStore.getState().hydrate();
   const { chosen, deviceKeywords, moved } = useKeywordsStore.getState();
   if (!chosen || deviceKeywords.some((tag) => moved[tag.id.toLowerCase()] !== true)) return;
   const reset = startingTags();
@@ -1081,13 +1253,13 @@ export function forgetMovedDeviceList(): void {
     chosen: false,
     moved: {},
   });
-  void AsyncStorage.multiRemove([STORAGE_KEY, MOVED_STORAGE_KEY]).catch(() => undefined);
+  await AsyncStorage.multiRemove([STORAGE_KEY, MOVED_STORAGE_KEY]).catch(() => undefined);
 }
 
 /** Recompute the top-level `keywords` (active login's own tags) after an account or policy change. */
 export function refreshVisibleOwnTags(): void {
   const active = activeTagsLogin();
-  if (active && !entryOf(active)) loadOwnTagsRecordFromStorage(active);
+  if (useKeywordsStore.getState().hydrated && active && !entryOf(active)) loadOwnTagsRecordFromStorage(active);
   useKeywordsStore.setState((state) => {
     const next = resolveOwnTagsFrom(active, tagPolicy(active), active ? state.ownEntries[active] : undefined, state.deviceKeywords, state.chosen);
     return {
@@ -1197,53 +1369,116 @@ export const useKeywordsStore = create<KeywordsState>((set, get) => ({
     return run;
   },
 
-  hydrate: async () => {
-    if (get().hydrated) return;
-    try {
-      const [raw, rawNested, rawMoved] = await Promise.all([
-        AsyncStorage.getItem(STORAGE_KEY),
-        AsyncStorage.getItem(NESTED_STORAGE_KEY),
-        AsyncStorage.getItem(MOVED_STORAGE_KEY),
-        hydrateOwnTagsStorage(),
-      ]);
-      const nested = rawNested === 'true';
-      let moved: Record<string, true | string> = {};
-      if (rawMoved) {
-        try {
-          const parsedMoved: unknown = JSON.parse(rawMoved);
-          if (parsedMoved && typeof parsedMoved === 'object' && !Array.isArray(parsedMoved)) {
-            moved = parsedMoved as Record<string, true | string>;
+  hydrate: () => {
+    if (get().hydrated) return Promise.resolve();
+    if (hydratePromise) return hydratePromise;
+    const epoch = storeEpoch;
+    hydratePromise = (async () => {
+      try {
+        const [raw, rawNested, rawMoved] = await Promise.all([
+          AsyncStorage.getItem(STORAGE_KEY),
+          AsyncStorage.getItem(NESTED_STORAGE_KEY),
+          AsyncStorage.getItem(MOVED_STORAGE_KEY),
+          hydrateOwnTagsStorage(),
+        ]);
+        // Wait for any cold-start forget queued before the disk read finished
+        // so it takes effect on what was read before we populate memory.
+        await flushOwnTagsStorage();
+        if (epoch !== storeEpoch) return;
+
+        const nested = rawNested === 'true';
+        let diskMoved: Record<string, true | string> = {};
+        if (rawMoved) {
+          try {
+            const parsedMoved: unknown = JSON.parse(rawMoved);
+            if (parsedMoved && typeof parsedMoved === 'object' && !Array.isArray(parsedMoved)) {
+              diskMoved = parsedMoved as Record<string, true | string>;
+            }
+          } catch { /* ignore */ }
+        }
+        let deviceKeywords = startingTags();
+        let chosen = false;
+        let moved = diskMoved;
+        if (raw) {
+          const parsed = JSON.parse(raw) as KeywordDef[];
+          if (Array.isArray(parsed)) {
+            deviceKeywords = parsed;
+            chosen = true;
           }
-        } catch { /* ignore */ }
-      }
-      let deviceKeywords = get().chosen ? get().deviceKeywords : startingTags();
-      let chosen = get().chosen;
-      if (raw) {
-        const parsed = JSON.parse(raw) as KeywordDef[];
-        if (Array.isArray(parsed)) {
-          deviceKeywords = parsed;
+        }
+        const hadPreDeviceReset = preHydrationDeviceReset;
+        const hadPreDeviceEdit = preHydrationDeviceList;
+        preHydrationDeviceReset = false;
+        preHydrationDeviceList = false;
+        if (hadPreDeviceReset) {
+          deviceKeywords = get().deviceKeywords;
+          chosen = false;
+          moved = {};
+        } else if (hadPreDeviceEdit) {
+          deviceKeywords = get().deviceKeywords;
           chosen = true;
+          moved = { ...diskMoved, ...get().moved };
         }
-      }
-      // Load cached own-tag entries for signed-in accounts (read-only).
-      const storedAll = readOwnTags();
-      for (const account of useAccountStore.getState().accounts) {
-        if (storedAll[account.id] && !get().ownEntries[account.id]) {
-          loadOwnTagsRecordFromStorage(account.id, { server: account.serverUrl, accountId: account.jmapAccountId });
+
+        // Join pre-hydration in-memory changes with what was on disk, and load
+        // every other signed-in login's cached own-tags record read-only.
+        const storedAll = readOwnTags();
+        const toPersist: Array<[string, OwnTagsRecord]> = [];
+        for (const login of [...preHydrationLogins]) {
+          preHydrationLogins.delete(login);
+          const mem = get().ownEntries[login];
+          if (!mem) continue;
+          const acc = useAccountStore.getState().getAccountById(login);
+          const disk = combineRecordsForOwner(
+            storedAll[login],
+            { server: acc?.serverUrl, accountId: acc?.jmapAccountId },
+            ownerFor(login, mem),
+          );
+          const joined = joinRecordWithMemory(
+            login,
+            mem,
+            doneKeys.get(login) ?? [],
+            toldKeys.get(login) ?? [],
+            disk,
+            deviceKeywords,
+            chosen,
+            moved,
+          );
+          takeRecordIntoMemory(login, joined);
+          toPersist.push([login, joined]);
         }
+
+        for (const account of useAccountStore.getState().accounts) {
+          if (storedAll[account.id] && !get().ownEntries[account.id]) {
+            loadOwnTagsRecordFromStorage(account.id, { server: account.serverUrl, accountId: account.jmapAccountId });
+          }
+        }
+        const active = activeTagsLogin();
+        if (active && storedAll[active] && !get().ownEntries[active]) {
+          loadOwnTagsRecordFromStorage(active);
+        }
+        const activeEntry = active ? get().ownEntries[active] : undefined;
+        const keywords = resolveOwnTagsFrom(active, tagPolicy(active), activeEntry, deviceKeywords, chosen);
+        set({ deviceKeywords, keywords, nested, moved, chosen, hydrated: true });
+
+        if (hadPreDeviceReset) {
+          await AsyncStorage.multiRemove([STORAGE_KEY, MOVED_STORAGE_KEY]).catch(() => undefined);
+        } else if (hadPreDeviceEdit) {
+          persistDeviceList(deviceKeywords, moved);
+        }
+        for (const [login, rec] of toPersist) {
+          void writeOwnTags(login, rec);
+        }
+        if (toPersist.length > 0) await flushOwnTagsStorage();
+        return;
+      } catch (err) {
+        console.warn('[keywords-store] hydrate failed', err);
       }
-      const active = activeTagsLogin();
-      if (active && storedAll[active] && !get().ownEntries[active]) {
-        loadOwnTagsRecordFromStorage(active);
-      }
-      const activeEntry = active ? get().ownEntries[active] : undefined;
-      const keywords = resolveOwnTagsFrom(active, tagPolicy(active), activeEntry, deviceKeywords, chosen);
-      set({ deviceKeywords, keywords, nested, moved, chosen, hydrated: true });
-      return;
-    } catch (err) {
-      console.warn('[keywords-store] hydrate failed', err);
-    }
-    set({ hydrated: true });
+      if (epoch === storeEpoch) set({ hydrated: true });
+    })().finally(() => {
+      if (epoch === storeEpoch) hydratePromise = null;
+    });
+    return hydratePromise;
   },
 
   ownTagsFor: (loginId, serverUrl) => {
@@ -1317,14 +1552,22 @@ export const useKeywordsStore = create<KeywordsState>((set, get) => ({
   resetDefaults: (loginId) => {
     const login = loginId === undefined ? activeTagsLogin() : loginId;
     const policy = tagPolicy(login);
+    if (!policy.allowed) return false;
     const defaults = startingTags(policy.adminTags);
     if (login && copyOf(entryOf(login))) {
       return changeOwnTags(() => defaults, login);
     }
+    const isHydrated = get().hydrated;
     set({ keywords: defaults, deviceKeywords: defaults, chosen: false, moved: {} });
-    void AsyncStorage.multiRemove([STORAGE_KEY, MOVED_STORAGE_KEY]).catch((err) => {
-      console.warn('[keywords-store] reset failed', err);
-    });
+    if (!isHydrated) {
+      preHydrationDeviceReset = true;
+      preHydrationDeviceList = false;
+      void get().hydrate();
+    } else {
+      void AsyncStorage.multiRemove([STORAGE_KEY, MOVED_STORAGE_KEY]).catch((err) => {
+        console.warn('[keywords-store] reset failed', err);
+      });
+    }
     return true;
   },
 }));
@@ -1368,6 +1611,11 @@ export function useAccountKeywordDefs(accountId: string | undefined, loginId?: s
 
 /** Test hook: reset all in-memory own-tag and shared-tag state. */
 export function resetKeywordsStoreForTests(): void {
+  storeEpoch++;
+  hydratePromise = null;
+  preHydrationLogins.clear();
+  preHydrationDeviceList = false;
+  preHydrationDeviceReset = false;
   for (const timer of retryTimers.values()) clearTimeout(timer);
   for (const timer of pushTimers.values()) clearTimeout(timer);
   for (const map of [

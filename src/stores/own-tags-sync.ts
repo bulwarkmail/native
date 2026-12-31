@@ -25,6 +25,7 @@ import {
   moveDeviceList,
   onOwnTagsRefused,
   refreshVisibleOwnTags,
+  setOwnTagsSessionConfirmedProvider,
   useKeywordsStore,
 } from './keywords-store';
 import { useLocaleStore } from './locale-store';
@@ -32,11 +33,24 @@ import { useNetworkStore } from './network-store';
 import { usePolicyStore } from './policy-store';
 import { toast } from './toast-store';
 
+// A cold start from a cached session leaves `auth.session === null` until
+// `checkServerChange` confirms the server: keep showing cached tags, do not
+// send or move anything before that confirmation.
+setOwnTagsSessionConfirmedProvider((loginId) => {
+  const auth = useAuthStore.getState();
+  if (auth.activeAccountId === loginId && auth.isAuthenticated) return auth.session !== null;
+  return true;
+});
+
 /** What waited for policy, sign-in, hydration or connectivity moves forward. */
-function goOn(options?: { force?: boolean; openSide?: boolean }): void {
+function runGoOn(options?: { force?: boolean; openSide?: boolean }): void {
   refreshVisibleOwnTags();
   const active = activeTagsLogin();
-  if (active) void loadOwnTags(active, { force: options?.force });
+  const loaded = new Set<string>();
+  if (active) {
+    loaded.add(active);
+    void loadOwnTags(active, { force: options?.force });
+  }
 
   for (const login of loginsWithUnsentOwnTags()) {
     const { allowed, settled } = tagPolicy(login);
@@ -46,7 +60,10 @@ function goOn(options?: { force?: boolean; openSide?: boolean }): void {
       continue;
     }
     const openSide = options?.openSide ?? login !== active;
-    void loadOwnTags(login, { force: options?.force, openSide });
+    if (!loaded.has(login)) {
+      loaded.add(login);
+      void loadOwnTags(login, { force: options?.force, openSide });
+    }
     void flushOwnTags(login, { openSide });
   }
   moveDeviceList();
@@ -57,7 +74,27 @@ function goOn(options?: { force?: boolean; openSide?: boolean }): void {
  * stop function. Called from App.tsx while authenticated.
  */
 export function startOwnTagsSync(): () => void {
-  void useKeywordsStore.getState().hydrate().then(() => goOn());
+  let stopped = false;
+  let pendingGoOn: { force?: boolean; openSide?: boolean } | null = null;
+
+  const goOn = (options?: { force?: boolean; openSide?: boolean }): void => {
+    if (stopped) return;
+    if (!useKeywordsStore.getState().hydrated) {
+      pendingGoOn = {
+        force: Boolean(pendingGoOn?.force || options?.force),
+        openSide: Boolean(pendingGoOn?.openSide || options?.openSide),
+      };
+      return;
+    }
+    runGoOn(options);
+  };
+
+  void useKeywordsStore.getState().hydrate().then(() => {
+    if (stopped) return;
+    const opts = pendingGoOn ?? undefined;
+    pendingGoOn = null;
+    goOn(opts);
+  });
 
   const stopRefused = onOwnTagsRefused(() => {
     const t = useLocaleStore.getState().t;
@@ -115,6 +152,7 @@ export function startOwnTagsSync(): () => void {
   });
 
   return () => {
+    stopped = true;
     stopRefused();
     stopAuth();
     stopAccounts();

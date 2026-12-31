@@ -841,7 +841,7 @@ describe('sign-out and server replacement (rule 10)', () => {
     deviceList([CLIENTS]);
     await start();
     expect(useKeywordsStore.getState().moved).toEqual({ clients: true });
-    forgetMovedDeviceList();
+    await forgetMovedDeviceList();
     expect(useKeywordsStore.getState().deviceKeywords).toEqual(DEFAULT_KEYWORDS);
     expect(useKeywordsStore.getState().chosen).toBe(false);
 
@@ -849,7 +849,7 @@ describe('sign-out and server replacement (rule 10)', () => {
     anna.advertised = false;
     deviceList([INVOICES]);
     await start();
-    forgetMovedDeviceList();
+    await forgetMovedDeviceList();
     expect(useKeywordsStore.getState().deviceKeywords).toEqual([INVOICES]);
   });
 
@@ -891,5 +891,177 @@ describe('Mailbox push throttling and own-state skip', () => {
     dispatchStateChange({ '@type': 'StateChange', changed: { a: { Mailbox: 'remote-edit' } } });
     await vi.advanceTimersByTimeAsync(5_000);
     expect(names()).toEqual(['A', 'Clients', 'B']);
+  });
+});
+
+describe('hydration barrier and cached-session gate', () => {
+  it('writes nothing before the first disk read while handling a tag change, a login forget, and a server answer in flight', async () => {
+    anna.namespace = {
+      tags: {
+        a: { label: 'A', color: 'red', position: 1000 },
+        b: { label: 'B', color: 'blue', position: 2000 },
+      },
+      deleted: {},
+    };
+    ben.namespace = { tags: { x: { label: 'BenTag', color: 'green', position: 1000 } }, deleted: {} };
+    await start(ANNA);
+    await loadOwnTags(BEN, { force: true, openSide: true });
+    await settled();
+
+    // Make an offline change on ANNA so disk holds pending CLIENTS + cached BEN.
+    useNetworkStore.setState({ online: false, connected: false });
+    anna.offline = true;
+    useKeywordsStore.getState().add(CLIENTS);
+    await settled();
+
+    // Simulate cold restart with a slow disk read on OWN_TAGS_KEY.
+    stopSync();
+    await flushOwnTagsStorage();
+    resetKeywordsStoreForTests();
+    setOwnTagsClientProvider(async (id) => (id === ANNA ? anna.client : id === BEN ? ben.client : null));
+    useNetworkStore.setState({ online: true, connected: true });
+    anna.offline = false;
+    const savedOnDisk = await AsyncStorage.getItem(OWN_TAGS_KEY);
+    expect(savedOnDisk).toContain('Clients');
+    expect(savedOnDisk).toContain('BenTag');
+
+    let releaseDiskRead!: (value: string | null) => void;
+    const diskReadBlocked = new Promise<string | null>((resolve) => { releaseDiskRead = resolve; });
+    const origGetImpl = vi.mocked(AsyncStorage.getItem).getMockImplementation();
+    let blockedFirst = false;
+    const getSpy = vi.spyOn(AsyncStorage, 'getItem').mockImplementation((key) => {
+      if (key === OWN_TAGS_KEY && !blockedFirst) {
+        blockedFirst = true;
+        return diskReadBlocked;
+      }
+      return origGetImpl ? origGetImpl(key) : Promise.resolve(null);
+    });
+    const setSpy = vi.spyOn(AsyncStorage, 'setItem');
+    const removeSpy = vi.spyOn(AsyncStorage, 'removeItem');
+    setSpy.mockClear();
+    removeSpy.mockClear();
+    const readsBefore = anna.reads;
+
+    try {
+      // 1. Start sync (kicks off hydrate) AND trigger goOn + loadOwnTags while disk read is still in flight.
+      beginSync();
+      useAuthStore.setState({ session: { username: 'anna@example.org', accounts: {} } as never });
+      const loadPromise = loadOwnTags(ANNA, { force: true });
+
+      // 2. Person adds a tag while disk read is still in flight: shows at once, no disk write yet.
+      expect(useKeywordsStore.getState().add(INVOICES)).toBe(true);
+      expect(names(ANNA)).toContain('Invoices');
+
+      // 3. Forget BEN while disk read is still in flight: queued behind disk read, no disk write yet.
+      const forgetBen = forgetOwnTagsForLogin(BEN, { keepUnsent: false });
+
+      for (let i = 0; i < 15; i++) await Promise.resolve();
+      // Proof: ZERO writes to OWN_TAGS_KEY and ZERO server reads before the first disk read completes.
+      expect(setSpy.mock.calls.filter(([k]) => k === OWN_TAGS_KEY)).toHaveLength(0);
+      expect(removeSpy.mock.calls.filter(([k]) => k === OWN_TAGS_KEY)).toHaveLength(0);
+      expect(anna.reads).toBe(readsBefore);
+
+      // Now let the first disk read finish.
+      releaseDiskRead(savedOnDisk);
+      await Promise.all([loadPromise, forgetBen]);
+      await settled();
+
+      // Both disk's pending CLIENTS and the pre-hydration INVOICES are joined and synced to the server.
+      expect(serverNames(anna)).toEqual(['A', 'B', 'Clients', 'Invoices']);
+      expect(names(ANNA)).toEqual(['A', 'B', 'Clients', 'Invoices']);
+      // BEN was forgotten from both memory and disk.
+      expect(useKeywordsStore.getState().ownEntries[BEN]).toBeUndefined();
+      const onDiskAfter = await readOwnTagsFromDisk();
+      expect(onDiskAfter[BEN]).toBeUndefined();
+    } finally {
+      getSpy.mockRestore();
+      setSpy.mockRestore();
+      removeSpy.mockRestore();
+    }
+  });
+
+  it('applies cold-start forgetOwnTagsServerState before hydrate so old tags never upload to a replaced server', async () => {
+    anna.namespace = { tags: { old: { label: 'OldTag', color: 'red', position: 1000 } }, deleted: {} };
+    await start(ANNA);
+
+    // Cold start on a replaced server (fresh empty metadata, same JMAP id 'a').
+    stopSync();
+    await flushOwnTagsStorage();
+    resetKeywordsStoreForTests();
+    anna.namespace = null;
+    setOwnTagsClientProvider(async (id) => (id === ANNA ? anna.client : null));
+
+    // Called during restoreSession() BEFORE hydrate() or startOwnTagsSync().
+    await forgetOwnTagsServerState(ANNA, 'a');
+    expect(await readOwnTagsFromDisk()).toEqual({});
+
+    beginSync();
+    await loadOwnTags(ANNA, { force: true });
+    await settled();
+    expect(anna.namespace).toBeNull();
+    expect(anna.writes).toHaveLength(0);
+  });
+
+  it('applies cold-start forgetOwnTagsForLogin before hydrate (both keepUnsent true and false)', async () => {
+    anna.namespace = { tags: { a: { label: 'A', color: 'red', position: 1000 } }, deleted: {} };
+    await start(ANNA);
+    useNetworkStore.setState({ online: false, connected: false });
+    anna.offline = true;
+    useKeywordsStore.getState().add(CLIENTS);
+    await settled();
+
+    // Cold start session expiry (keepUnsent: true) before hydrate.
+    stopSync();
+    await flushOwnTagsStorage();
+    resetKeywordsStoreForTests();
+    await forgetOwnTagsForLogin(ANNA, { keepUnsent: true });
+    const kept = await readOwnTagsFromDisk();
+    expect(kept[ANNA]).toHaveLength(1);
+    expect(kept[ANNA][0].stored).toBeNull();
+    expect(kept[ANNA][0].pending.some((c) => c.id === 'clients')).toBe(true);
+
+    // Cold start eviction (keepUnsent: false) before hydrate drops everything on disk.
+    resetKeywordsStoreForTests();
+    await forgetOwnTagsForLogin(ANNA, { keepUnsent: false });
+    expect(await readOwnTagsFromDisk()).toEqual({});
+  });
+
+  it('shows kept tags on a cached session but neither syncs nor moves the device list until the server is confirmed', async () => {
+    anna.namespace = { tags: { a: { label: 'A', color: 'red', position: 1000 } }, deleted: {} };
+    await start(ANNA);
+    useNetworkStore.setState({ online: false, connected: false });
+    anna.offline = true;
+    useKeywordsStore.getState().add(CLIENTS);
+    await settled();
+
+    // Also place a custom device list on disk.
+    await AsyncStorage.setItem('webmail:keywords:v1', JSON.stringify([INVOICES]));
+
+    // Cold start from cached session: isAuthenticated is true, session is null.
+    stopSync();
+    await flushOwnTagsStorage();
+    resetKeywordsStoreForTests();
+    setOwnTagsClientProvider(async (id) => (id === ANNA ? anna.client : null));
+    useNetworkStore.setState({ online: true, connected: true });
+    anna.offline = false;
+    const readsBefore = anna.reads;
+    const writesBefore = anna.writes.length;
+
+    useAuthStore.setState({ isAuthenticated: true, activeAccountId: ANNA, session: null });
+    beginSync();
+    await settled();
+    moveDeviceList();
+    await settled();
+
+    // Kept tags (including offline CLIENTS) show right away, but ZERO server traffic and no device-list move.
+    expect(names(ANNA)).toEqual(['A', 'Clients']);
+    expect(anna.reads).toBe(readsBefore);
+    expect(anna.writes.length).toBe(writesBefore);
+
+    // Server confirms the session: sync and device-list move proceed automatically.
+    useAuthStore.setState({ session: { username: 'anna@example.org', accounts: {} } as never });
+    await settled();
+    expect(anna.reads).toBeGreaterThan(readsBefore);
+    expect(serverNames(anna)).toEqual(['A', 'Clients', 'Invoices']);
   });
 });
