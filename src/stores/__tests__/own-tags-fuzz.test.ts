@@ -373,7 +373,7 @@ const tick = async (n = 8) => {
 const normVis = (v: unknown): KeywordVisibility =>
   (v === 'hide' || v === 'unread' ? v : 'show');
 
-const ROUNDS = Number(process.env.FUZZ_ROUNDS ?? 100);
+const ROUNDS = Number(process.env.FUZZ_ROUNDS ?? 200);
 
 describe('own-tags store fuzzer', () => {
   let uninstallDisk: (() => void) | null = null;
