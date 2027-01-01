@@ -2,9 +2,10 @@
 // RFC 8291 keys (Fastmail), across UnifiedPush, FCM and APNs.
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
-const { PLATFORM_STATE, IOS_TOKEN } = vi.hoisted(() => ({
+const { PLATFORM_STATE, IOS_TOKEN, DETACHED_SERVERS } = vi.hoisted(() => ({
   PLATFORM_STATE: { OS: 'android' as 'android' | 'ios', Version: 30 },
   IOS_TOKEN: { value: 'ab'.repeat(32) },
+  DETACHED_SERVERS: new Map<string, { username: string; accountId: string; request: (...args: any[]) => Promise<any> }>(),
 }));
 
 vi.mock('react-native', () => ({
@@ -69,12 +70,20 @@ vi.mock('../../api/jmap-client', () => ({
     hasCapability: vi.fn(() => false),
   },
   JMAPClient: class {
-    async loadAccount() { return true; }
+    private loaded: { username: string; accountId: string; request: (...args: any[]) => Promise<any> } | null = null;
+    async loadAccount(id: string) {
+      this.loaded = DETACHED_SERVERS.get(id) ?? {
+        username: 'alice@fastmail.example',
+        accountId: 'u-fastmail',
+        request: async () => ({ methodResponses: [] }),
+      };
+      return true;
+    }
     reset() {}
-    get username() { return 'alice@fastmail.example'; }
-    get accountId() { return 'u-fastmail'; }
+    get username() { return this.loaded?.username ?? 'alice@fastmail.example'; }
+    get accountId() { return this.loaded?.accountId ?? 'u-fastmail'; }
     get currentSession() { return { capabilities: { 'urn:ietf:params:jmap:core': {} } }; }
-    async request() { return { methodResponses: [] }; }
+    async request(...args: any[]) { return this.loaded ? this.loaded.request(...args) : { methodResponses: [] }; }
   },
   storedCredentialsKey: vi.fn(async (id: string) => `cred:${id}`),
 }));
@@ -91,6 +100,7 @@ import {
   forgetPushServerState,
   getStoredRelayBaseUrl,
   PushSetupError,
+  renewOtherPushAccounts,
   setStoredPushTransport,
   setupPushNotifications,
   teardownPushNotificationsForAccount,
@@ -249,6 +259,7 @@ describe('encrypted JMAP push subscriptions (Fastmail)', () => {
   beforeEach(async () => {
     vi.clearAllMocks();
     await AsyncStorage.clear();
+    DETACHED_SERVERS.clear();
     PLATFORM_STATE.OS = 'android';
     PLATFORM_STATE.Version = 30;
     selectAccount('alice@fastmail.example', 'https://api.fastmail.com', 'u-fastmail');
@@ -417,5 +428,46 @@ describe('encrypted JMAP push subscriptions (Fastmail)', () => {
     await setupPushNotifications({ relayBaseUrl: RELAY_NEW, forceRecreate: true });
     expect(refusingServer.createPayloads).toHaveLength(1);
     expect(refusingServer.createPayloads[0].keys).toBeUndefined();
+  });
+
+  it('recovers an inactive encrypted account in renewOtherPushAccounts when the relay lost its key', async () => {
+    const fastmail = makeFakeJmapServer({ requireKeys: true });
+    (jmapClient.request as ReturnType<typeof vi.fn>).mockImplementation(fastmail.handleRequest);
+    installRelayFetch({ [RELAY_NEW]: KEYS_A });
+
+    // Set up encrypted push while Fastmail is on screen.
+    const first = await setupPushNotifications({ relayBaseUrl: RELAY_NEW });
+    expect(first.verified).toBe(true);
+    expect(fastmail.subs.get(first.subscriptionId)?.keys).toEqual(KEYS_A);
+
+    // User switches to another account (Stalwart) so Fastmail is now off-screen.
+    selectAccount('bob@stalwart.example', 'https://mail.stalwart.example', 'u-stalwart');
+    DETACHED_SERVERS.set(FASTMAIL_ACCOUNT, {
+      username: 'alice@fastmail.example',
+      accountId: 'u-fastmail',
+      request: fastmail.handleRequest,
+    });
+
+    // While keys still match, renewOtherPushAccounts does NOT recreate the subscription.
+    const createsBefore = fastmail.createPayloads.length;
+    await renewOtherPushAccounts();
+    expect(fastmail.createPayloads).toHaveLength(createsBefore);
+
+    // Relay loses the record and issues KEYS_B on re-registration -> renewOtherPushAccounts replaces & verifies it.
+    installRelayFetch({ [RELAY_NEW]: KEYS_B });
+    await renewOtherPushAccounts();
+
+    expect(fastmail.createPayloads).toHaveLength(createsBefore + 1);
+    expect(fastmail.createPayloads.at(-1)?.keys).toEqual(KEYS_B);
+    expect(fastmail.destroyed).toContain(first.subscriptionId);
+    const newSubId = await AsyncStorage.getItem(`push:subscriptionId:v2:${FASTMAIL_ACCOUNT}`);
+    expect(newSubId).toBeTruthy();
+    expect(newSubId).not.toBe(first.subscriptionId);
+    expect(fastmail.subs.get(newSubId!)?.verified).toBe(true);
+    expect(JSON.parse((await AsyncStorage.getItem(`push:subscriptionKeys:v1:${FASTMAIL_ACCOUNT}`))!)).toEqual(KEYS_B);
+
+    // A subsequent renewal sees matching KEYS_B and does not recreate again.
+    await renewOtherPushAccounts();
+    expect(fastmail.createPayloads).toHaveLength(createsBefore + 1);
   });
 });
