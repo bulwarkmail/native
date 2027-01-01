@@ -83,6 +83,7 @@ vi.mock('../../api/jmap-client', () => ({
     get username() { return this.loaded?.username ?? 'alice@fastmail.example'; }
     get accountId() { return this.loaded?.accountId ?? 'u-fastmail'; }
     get currentSession() { return { capabilities: { 'urn:ietf:params:jmap:core': {} } }; }
+    hasCapability() { return false; }
     async request(...args: any[]) { return this.loaded ? this.loaded.request(...args) : { methodResponses: [] }; }
   },
   storedCredentialsKey: vi.fn(async (id: string) => `cred:${id}`),
@@ -96,6 +97,8 @@ vi.mock('../../api/email', () => ({
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { jmapClient } from '../../api/jmap-client';
 import {
+  deviceClientIdKey,
+  disablePushForAccount,
   enablePushFromSettings,
   forgetPushServerState,
   getStoredRelayBaseUrl,
@@ -138,11 +141,12 @@ interface FakeSub {
  * `requireKeys` is true, it refuses keyless creates with Fastmail's exact
  * SetError from bulwarkmail/native#345.
  */
-function makeFakeJmapServer(options: { requireKeys?: boolean; refuseKeys?: boolean }) {
+function makeFakeJmapServer(options: { requireKeys?: boolean; refuseKeys?: boolean; failDestroyOnce?: Set<string> }) {
   let seq = 0;
   const subs = new Map<string, FakeSub>();
   const createPayloads: Array<Record<string, unknown>> = [];
   const destroyed: string[] = [];
+  const failOnce = options.failDestroyOnce ?? new Set<string>();
 
   const handleRequest = vi.fn(async (calls: Array<[string, Record<string, any>, string]>) => {
     const methodResponses = calls.map(([method, args, callId]) => {
@@ -206,11 +210,25 @@ function makeFakeJmapServer(options: { requireKeys?: boolean; refuseKeys?: boole
           return [method, { updated }, callId];
         }
         if (args.destroy) {
+          const done: string[] = [];
+          const notDestroyed: Record<string, { type: string; description: string }> = {};
           for (const id of args.destroy as string[]) {
-            subs.delete(id);
-            destroyed.push(id);
+            if (failOnce.delete(id)) {
+              notDestroyed[id] = { type: 'serverFail', description: 'transient destroy error' };
+            } else {
+              subs.delete(id);
+              destroyed.push(id);
+              done.push(id);
+            }
           }
-          return [method, { destroyed: args.destroy }, callId];
+          return [
+            method,
+            {
+              ...(done.length > 0 ? { destroyed: done } : {}),
+              ...(Object.keys(notDestroyed).length > 0 ? { notDestroyed } : {}),
+            },
+            callId,
+          ];
         }
       }
       return ['error', { type: 'unknownMethod' }, callId];
@@ -221,7 +239,10 @@ function makeFakeJmapServer(options: { requireKeys?: boolean; refuseKeys?: boole
   return { subs, createPayloads, destroyed, handleRequest };
 }
 
-function installRelayFetch(keysByBase: Record<string, { p256dh: string; auth: string } | null>) {
+function installRelayFetch(
+  keysByBase: Record<string, { p256dh: string; auth: string } | null>,
+  opts?: { onVerifyPoll?: () => Promise<string> },
+) {
   const registeredRoutes: string[] = [];
   const events: Array<{ method: string; url: string }> = [];
   global.fetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -242,7 +263,8 @@ function installRelayFetch(keysByBase: Record<string, { p256dh: string; auth: st
       return { ok: true, status: 200, json: async () => ({ ok: true }) } as Response;
     }
     if (url.includes('/api/push/verify/')) {
-      return { ok: true, status: 200, json: async () => ({ verificationCode: 'FM-VERIFY-123' }) } as Response;
+      const code = opts?.onVerifyPoll ? await opts.onVerifyPoll() : 'FM-VERIFY-123';
+      return { ok: true, status: 200, json: async () => ({ verificationCode: code }) } as Response;
     }
     if (url.includes('/api/push/active/')) {
       return { ok: false, status: 404, json: async () => ({ error: 'Unknown subscription' }) } as Response;
@@ -519,5 +541,145 @@ describe('encrypted JMAP push subscriptions (Fastmail)', () => {
     const deleteIdx = events.findIndex((e) => e.method === 'DELETE' && e.url.startsWith(RELAY_TWO));
     expect(restoreIdx).toBeGreaterThan(-1);
     expect(deleteIdx).toBeGreaterThan(restoreIdx);
+  });
+
+  it('serializes overlapping renewOtherPushAccounts and foreground setupPushNotifications per account', async () => {
+    const fastmail = makeFakeJmapServer({ requireKeys: true });
+    (jmapClient.request as ReturnType<typeof vi.fn>).mockImplementation(fastmail.handleRequest);
+    installRelayFetch({ [RELAY_NEW]: KEYS_A });
+
+    const first = await setupPushNotifications({ relayBaseUrl: RELAY_NEW });
+    expect(first.verified).toBe(true);
+
+    // Switch to another account so Fastmail is renewed in the background.
+    selectAccount('bob@stalwart.example', 'https://mail.stalwart.example', 'u-stalwart');
+    DETACHED_SERVERS.set(FASTMAIL_ACCOUNT, {
+      username: 'alice@fastmail.example',
+      accountId: 'u-fastmail',
+      request: fastmail.handleRequest,
+    });
+
+    // Gate verification poll so two renewOtherPushAccounts runs and a foreground setup all overlap.
+    let pollStarted!: () => void;
+    const pollWaiting = new Promise<void>((r) => { pollStarted = r; });
+    let releasePoll!: (code: string) => void;
+    const pollResult = new Promise<string>((r) => { releasePoll = r; });
+    installRelayFetch({ [RELAY_NEW]: KEYS_B }, {
+      onVerifyPoll: async () => {
+        pollStarted();
+        return pollResult;
+      },
+    });
+
+    const createsBefore = fastmail.createPayloads.length;
+    const renew1 = renewOtherPushAccounts();
+    await pollWaiting;
+
+    // Second background renew overlaps while the first waits for verification.
+    const renew2 = renewOtherPushAccounts();
+    // User switches back to Fastmail and foreground setup starts while background renew is still waiting.
+    selectAccount('alice@fastmail.example', 'https://api.fastmail.com', 'u-fastmail');
+    const foreground = setupPushNotifications({ relayBaseUrl: RELAY_NEW });
+
+    releasePoll('FM-CODE-CONCURRENT');
+    const [, , fgResult] = await Promise.all([renew1, renew2, foreground]);
+
+    // Only ONE replacement subscription was created across all three overlapping callers.
+    expect(fastmail.createPayloads).toHaveLength(createsBefore + 1);
+    expect(fastmail.subs.size).toBe(1);
+    const liveSub = [...fastmail.subs.values()][0];
+    expect(liveSub.verified).toBe(true);
+    expect(liveSub.keys).toEqual(KEYS_B);
+    expect(fgResult).toEqual({ subscriptionId: liveSub.id, verified: true });
+  });
+
+  it('takes back the new subscription if push is turned off during renewOtherPushAccounts wait', async () => {
+    const fastmail = makeFakeJmapServer({ requireKeys: true });
+    (jmapClient.request as ReturnType<typeof vi.fn>).mockImplementation(fastmail.handleRequest);
+    installRelayFetch({ [RELAY_NEW]: KEYS_A });
+
+    const first = await setupPushNotifications({ relayBaseUrl: RELAY_NEW });
+    expect(first.verified).toBe(true);
+
+    selectAccount('bob@stalwart.example', 'https://mail.stalwart.example', 'u-stalwart');
+    DETACHED_SERVERS.set(FASTMAIL_ACCOUNT, {
+      username: 'alice@fastmail.example',
+      accountId: 'u-fastmail',
+      request: fastmail.handleRequest,
+    });
+
+    let pollStarted!: () => void;
+    const pollWaiting = new Promise<void>((r) => { pollStarted = r; });
+    let releasePoll!: (code: string) => void;
+    const pollResult = new Promise<string>((r) => { releasePoll = r; });
+    installRelayFetch({ [RELAY_NEW]: KEYS_B }, {
+      onVerifyPoll: async () => {
+        pollStarted();
+        return pollResult;
+      },
+    });
+
+    const renew = renewOtherPushAccounts();
+    await pollWaiting;
+
+    // User disables push for Fastmail while renewPushAccount is waiting for the code.
+    await disablePushForAccount(FASTMAIL_ACCOUNT);
+    releasePoll('FM-CODE-AFTER-DISABLE');
+    await renew;
+
+    // Draft subscription was taken back without verifying or resurrecting AsyncStorage state.
+    expect(fastmail.subs.size).toBe(0);
+    expect(await AsyncStorage.getItem(`push:optedOut:v1:${FASTMAIL_ACCOUNT}`)).not.toBeNull();
+    expect(await AsyncStorage.getItem(`push:subscriptionId:v2:${FASTMAIL_ACCOUNT}`)).toBeNull();
+    expect(await AsyncStorage.getItem(`push:subscriptionKeys:v1:${FASTMAIL_ACCOUNT}`)).toBeNull();
+  });
+
+  it('records failed deletes in pendingDestroyKey and reaps device leftovers on the next renewal', async () => {
+    const failOnce = new Set<string>();
+    const fastmail = makeFakeJmapServer({ requireKeys: true, failDestroyOnce: failOnce });
+    (jmapClient.request as ReturnType<typeof vi.fn>).mockImplementation(fastmail.handleRequest);
+    installRelayFetch({ [RELAY_NEW]: KEYS_A });
+
+    const first = await setupPushNotifications({ relayBaseUrl: RELAY_NEW });
+    expect(first.verified).toBe(true);
+    const dcid = (await AsyncStorage.getItem(deviceClientIdKey(FASTMAIL_ACCOUNT)))!;
+    expect(dcid).toBeTruthy();
+
+    // Seed an unverified leftover subscription for this same deviceClientId on the server.
+    fastmail.subs.set('sub-leftover', {
+      id: 'sub-leftover',
+      deviceClientId: dcid,
+      url: `${RELAY_NEW}/api/push/jmap/${dcid}`,
+      keys: KEYS_A,
+      expires: new Date(Date.now() + 86400_000).toISOString(),
+      types: ['EmailDelivery'],
+      verified: false,
+    });
+    // Make destroying the old subscription fail once after replacement verifies.
+    failOnce.add(first.subscriptionId);
+
+    selectAccount('bob@stalwart.example', 'https://mail.stalwart.example', 'u-stalwart');
+    DETACHED_SERVERS.set(FASTMAIL_ACCOUNT, {
+      username: 'alice@fastmail.example',
+      accountId: 'u-fastmail',
+      request: fastmail.handleRequest,
+    });
+    installRelayFetch({ [RELAY_NEW]: KEYS_B });
+
+    await renewOtherPushAccounts();
+
+    // Leftover was reaped before create, replacement is live, and the failed destroy was queued.
+    expect(fastmail.destroyed).toContain('sub-leftover');
+    expect(fastmail.subs.has('sub-leftover')).toBe(false);
+    expect(fastmail.subs.has(first.subscriptionId)).toBe(true);
+    expect(JSON.parse((await AsyncStorage.getItem(`push:pendingDestroy:v1:${FASTMAIL_ACCOUNT}`)) ?? '[]')).toEqual([
+      first.subscriptionId,
+    ]);
+
+    // Next renewal drains pendingDestroyKey and deletes the old subscription from the server.
+    await renewOtherPushAccounts();
+    expect(fastmail.subs.has(first.subscriptionId)).toBe(false);
+    expect(fastmail.subs.size).toBe(1);
+    expect(await AsyncStorage.getItem(`push:pendingDestroy:v1:${FASTMAIL_ACCOUNT}`)).toBeNull();
   });
 });

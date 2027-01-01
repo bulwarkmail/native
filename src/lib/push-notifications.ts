@@ -1544,7 +1544,17 @@ async function pollVerificationCode(
 // resulting swarm starves Stalwart's one-PushVerification-per-60s slot so none
 // of them ever verifies (the symptom is a perpetual "Timed out waiting for
 // PushVerification"). Callers share the first in-flight run instead.
-const inFlightSetups = new Map<string, Promise<PushSetupResult>>();
+type InFlightEntry =
+  | { kind: 'setup'; promise: Promise<PushSetupResult> }
+  | { kind: 'renew'; promise: Promise<void> };
+
+const inFlightSetups = new Map<string, InFlightEntry>();
+
+function setupAccountKey(): string {
+  const username = jmapClient.username;
+  const serverUrl = jmapClient.serverUrl;
+  return username && serverUrl ? generateAccountId(username, serverUrl) : `${username ?? ''}@${serverUrl ?? ''}`;
+}
 
 /**
  * The local account the singleton client serves with a live session; null
@@ -1577,20 +1587,23 @@ function accountChangedError(): PushSetupError {
 export function setupPushNotifications(
   params: PushSetupParams,
 ): Promise<PushSetupResult> {
-  const key = `${jmapClient.username ?? ''}@${jmapClient.serverUrl ?? ''}`;
+  const key = setupAccountKey();
   const existing = inFlightSetups.get(key);
-  if (existing) return existing;
+  if (existing) {
+    if (existing.kind === 'setup') return existing.promise;
+    return existing.promise.catch(() => undefined).then(() => setupPushNotifications(params));
+  }
   const rollback: SetupRollback = {};
-  const run = setupPushNotificationsInner(params, rollback)
+  const promise = setupPushNotificationsInner(params, rollback)
     .catch(async (err: unknown) => {
       await rollback.relayMove?.().catch(() => undefined);
       throw err;
     })
     .finally(() => {
-      inFlightSetups.delete(key);
+      if (inFlightSetups.get(key)?.promise === promise) inFlightSetups.delete(key);
     });
-  inFlightSetups.set(key, run);
-  return run;
+  inFlightSetups.set(key, { kind: 'setup', promise });
+  return promise;
 }
 
 function logPhase(phase: string, detail?: string): void {
@@ -1858,13 +1871,9 @@ async function setupPushNotificationsInner(
   //     ones it confirms are dead. Anything live - or anything the relay can't
   //     vouch for (a different relay, a non-Bulwark client, a network blip) -
   //     is left untouched.
+  await reapDeviceLeftovers(accountId, deviceClientId, match?.id, existingSubs, jmapClient, assertServed);
   for (const s of existingSubs) {
-    if (s.id === match?.id) continue;
-    if (s.deviceClientId === deviceClientId) {
-      assertServed();
-      await destroyPushSubscription(s.id).catch(() => undefined);
-      continue;
-    }
+    if (s.id === match?.id || s.deviceClientId === deviceClientId) continue;
     if (await relayReportsDead(relayBaseUrl, s.deviceClientId)) {
       assertServed();
       await destroyPushSubscription(s.id).catch(() => undefined);
@@ -1956,8 +1965,6 @@ async function setupPushNotificationsInner(
     throw subscriptionError(err, relayBaseUrl);
   }
 
-  logPhase('verify');
-  const verificationCode = await pollVerificationCode(relayBaseUrl, deviceClientId);
   // The code can take over a minute. Should the app serve another account by
   // now, the setup is finished through a client of the account's own.
   const accountClient = async () => {
@@ -1965,26 +1972,162 @@ async function setupPushNotificationsInner(
     if (!client) throw accountChangedError();
     return client;
   };
+  return (await verifyAndFinishSubscription({
+    accountId,
+    jmapAccountId,
+    relayBaseUrl,
+    deviceClientId,
+    serverAssignedId,
+    serverExpires,
+    replacedServerId,
+    usedKeys,
+    types,
+    createdWithEmptyTypes,
+    accountClient,
+    rollback,
+    clearOptOut: true,
+  }))!;
+}
+
+async function destroyOrQueue(accountId: string, ids: readonly string[], client: JMAPClient): Promise<void> {
+  if (ids.length === 0) return;
+  const failed: string[] = [];
+  for (const id of new Set(ids)) {
+    try {
+      await destroyPushSubscription(id, client);
+    } catch {
+      failed.push(id);
+    }
+  }
+  if (failed.length > 0) {
+    const existing = await readPendingDestroyIds(accountId);
+    await writePendingDestroyIds(accountId, [...existing, ...failed]);
+  }
+}
+
+async function drainPendingDestroys(accountId: string, client: JMAPClient, keepId?: string): Promise<void> {
+  const pending = await readPendingDestroyIds(accountId);
+  if (pending.length === 0) return;
+  const failed: string[] = [];
+  for (const id of pending) {
+    if (id === keepId) continue;
+    try {
+      await destroyPushSubscription(id, client);
+    } catch {
+      failed.push(id);
+    }
+  }
+  await writePendingDestroyIds(accountId, failed);
+}
+
+async function reapDeviceLeftovers(
+  accountId: string,
+  deviceClientId: string,
+  keepId: string | undefined,
+  existingSubs: readonly PushSubscription[],
+  client: JMAPClient,
+  beforeDestroy?: () => void,
+): Promise<void> {
+  const pending = await readPendingDestroyIds(accountId);
+  const toDestroy = new Set<string>(pending);
+  for (const s of existingSubs) {
+    if (s.deviceClientId === deviceClientId) toDestroy.add(s.id);
+  }
+  if (keepId) toDestroy.delete(keepId);
+  if (toDestroy.size === 0) return;
+  const failed: string[] = [];
+  for (const id of toDestroy) {
+    beforeDestroy?.();
+    try {
+      await destroyPushSubscription(id, client);
+    } catch {
+      failed.push(id);
+    }
+  }
+  await writePendingDestroyIds(accountId, failed);
+}
+
+interface VerifyAndFinishParams {
+  accountId: string;
+  jmapAccountId: string | null;
+  relayBaseUrl: string;
+  deviceClientId: string;
+  serverAssignedId: string;
+  serverExpires: string | null;
+  replacedServerId: string | null;
+  usedKeys: RelayJmapKeys | null;
+  types: readonly string[];
+  createdWithEmptyTypes: boolean;
+  accountClient: () => Promise<JMAPClient>;
+  rollback?: SetupRollback;
+  expectedSubId?: string;
+  clearOptOut?: boolean;
+}
+
+async function verifyAndFinishSubscription(params: VerifyAndFinishParams): Promise<PushSetupResult | null> {
+  const {
+    accountId,
+    jmapAccountId,
+    relayBaseUrl,
+    deviceClientId,
+    serverAssignedId,
+    serverExpires,
+    replacedServerId,
+    usedKeys,
+    types,
+    createdWithEmptyTypes,
+    accountClient,
+    rollback,
+    expectedSubId,
+    clearOptOut,
+  } = params;
+  const stillExpected = async (): Promise<boolean> => {
+    if (expectedSubId === undefined) return true;
+    if ((await AsyncStorage.getItem(optedOutKey(accountId))) !== null) return false;
+    return (await AsyncStorage.getItem(subscriptionIdKey(accountId))) === expectedSubId;
+  };
+  const takeBack = async (client?: JMAPClient) => {
+    const c = client ?? (await accountClient().catch(() => null));
+    if (c) await destroyOrQueue(accountId, [serverAssignedId], c);
+  };
+
+  logPhase('verify');
+  let verificationCode: string;
+  try {
+    verificationCode = await pollVerificationCode(relayBaseUrl, deviceClientId);
+  } catch (err) {
+    if (expectedSubId !== undefined) await takeBack();
+    throw err;
+  }
   const verifier = await accountClient();
+  if (!(await stillExpected())) {
+    await takeBack(verifier);
+    return null;
+  }
   try {
     await verifyPushSubscription(serverAssignedId, verificationCode, verifier);
   } catch (err) {
+    if (expectedSubId !== undefined) await takeBack(verifier);
     const detail = err instanceof Error ? err.message : String(err);
     throw new PushSetupError(
       'verify',
       t('settings.notifications.push.err_verify_rejected', 'The mail server rejected the verification code: {detail}', { detail }),
     );
   }
-  rollback.relayMove = undefined;
+  if (!(await stillExpected())) {
+    await takeBack(verifier);
+    return null;
+  }
+  if (rollback) rollback.relayMove = undefined;
   if (createdWithEmptyTypes) await settleCreatedTypes(serverAssignedId, types, accountClient);
 
-  await AsyncStorage.setItem(subKey, serverAssignedId);
+  await AsyncStorage.setItem(subscriptionIdKey(accountId), serverAssignedId);
   if (usedKeys) await AsyncStorage.setItem(subscriptionKeysKey(accountId), JSON.stringify(usedKeys));
   else await AsyncStorage.removeItem(subscriptionKeysKey(accountId));
   if (serverExpires) await AsyncStorage.setItem(subscriptionExpiresKey(accountId), serverExpires);
   if (replacedServerId) {
-    const replaced = replacedServerId;
-    await accountClient().then((client) => destroyPushSubscription(replaced, client)).catch(() => undefined);
+    const destroyer = await accountClient().catch(() => null);
+    if (destroyer) await destroyOrQueue(accountId, [replacedServerId], destroyer);
   }
   await addPushAccountId(accountId);
   await writePushJmapAccountId(accountId, jmapAccountId);
@@ -1992,7 +2135,7 @@ async function setupPushNotificationsInner(
   if (sharer) {
     await shareAccountWithExtension(accountId, jmapAccountId, sharer.currentSession?.apiUrl, sharer.username, sharer.currentSession);
   }
-  await AsyncStorage.removeItem(optedOutKey(accountId));
+  if (clearOptOut) await AsyncStorage.removeItem(optedOutKey(accountId));
   logPhase('done', 'subscription verified');
 
   return { subscriptionId: serverAssignedId, verified: true };
@@ -2500,6 +2643,19 @@ export async function renewOtherPushAccounts(): Promise<void> {
 type ListedSubscription = { id: string; deviceClientId?: string | null; expires?: string | null };
 
 async function renewPushAccount(accountId: string, relayBaseUrl: string | null): Promise<void> {
+  const existing = inFlightSetups.get(accountId);
+  if (existing) {
+    if (existing.kind === 'renew') return existing.promise;
+    return;
+  }
+  const promise = renewPushAccountInner(accountId, relayBaseUrl).finally(() => {
+    if (inFlightSetups.get(accountId)?.promise === promise) inFlightSetups.delete(accountId);
+  });
+  inFlightSetups.set(accountId, { kind: 'renew', promise });
+  return promise;
+}
+
+async function renewPushAccountInner(accountId: string, relayBaseUrl: string | null): Promise<void> {
   if (await AsyncStorage.getItem(optedOutKey(accountId))) return;
   const subscriptionId = await AsyncStorage.getItem(subscriptionIdKey(accountId));
   if (!subscriptionId) return;
@@ -2520,8 +2676,16 @@ async function renewPushAccount(accountId: string, relayBaseUrl: string | null):
     '0',
   );
   if (!current) return;
+  let jmapAccountId: string | null = null;
+  try {
+    jmapAccountId = client.accountId;
+  } catch {
+    jmapAccountId = null;
+  }
   const storedSubKeys = await readStoredSubscriptionKeys(accountId);
   if (storedSubKeys && relayBaseUrl && deviceClientId && relayJmapKeys && !sameRelayJmapKeys(storedSubKeys, relayJmapKeys)) {
+    const existingSubs = await listPushSubscriptions(client).catch(() => []);
+    await reapDeviceLeftovers(accountId, deviceClientId, current.id, existingSubs, client);
     const types = await pushTypesFor(accountId, client.currentSession);
     const created = await writeWithPushTypes(types, (wanted) =>
       createPushSubscription(
@@ -2535,39 +2699,37 @@ async function renewPushAccount(accountId: string, relayBaseUrl: string | null):
         client,
       ),
     );
-    try {
-      const verificationCode = await pollVerificationCode(relayBaseUrl, deviceClientId);
-      await verifyPushSubscription(created.id, verificationCode, client);
-    } catch (err) {
-      await destroyPushSubscription(created.id, client).catch(() => undefined);
-      throw err;
-    }
-    await AsyncStorage.setItem(subscriptionIdKey(accountId), created.id);
-    await AsyncStorage.setItem(subscriptionKeysKey(accountId), JSON.stringify(relayJmapKeys));
-    if (created.expires) await AsyncStorage.setItem(subscriptionExpiresKey(accountId), created.expires);
-    await destroyPushSubscription(current.id, client).catch(() => undefined);
-  } else {
-    let expires = current.expires ?? null;
-    const remainingMs = Date.parse(expires ?? '') - Date.now();
-    if (!(remainingMs > SUBSCRIPTION_REFRESH_THRESHOLD_DAYS * 24 * 60 * 60 * 1000)) {
-      const res = await client.request(
-        [
-          ['PushSubscription/set', { update: { [subscriptionId]: { expires: expiresFromNow(SUBSCRIPTION_EXPIRES_DAYS) } } }, '0'],
-          // The update's answer doesn't say what the server settled on.
-          ['PushSubscription/get', { ids: [subscriptionId], properties }, '1'],
-        ],
-        using,
-      );
-      expires = ownIn(res, '1')?.expires ?? expires;
-    }
-    if (expires) await AsyncStorage.setItem(subscriptionExpiresKey(accountId), expires);
+    await verifyAndFinishSubscription({
+      accountId,
+      jmapAccountId,
+      relayBaseUrl,
+      deviceClientId,
+      serverAssignedId: created.id,
+      serverExpires: created.expires,
+      replacedServerId: current.id,
+      usedKeys: relayJmapKeys,
+      types,
+      createdWithEmptyTypes: false,
+      accountClient: async () => client,
+      expectedSubId: subscriptionId,
+    });
+    return;
   }
-  let jmapAccountId: string | null = null;
-  try {
-    jmapAccountId = client.accountId;
-  } catch {
-    jmapAccountId = null;
+  await drainPendingDestroys(accountId, client, current.id);
+  let expires = current.expires ?? null;
+  const remainingMs = Date.parse(expires ?? '') - Date.now();
+  if (!(remainingMs > SUBSCRIPTION_REFRESH_THRESHOLD_DAYS * 24 * 60 * 60 * 1000)) {
+    const res = await client.request(
+      [
+        ['PushSubscription/set', { update: { [subscriptionId]: { expires: expiresFromNow(SUBSCRIPTION_EXPIRES_DAYS) } } }, '0'],
+        // The update's answer doesn't say what the server settled on.
+        ['PushSubscription/get', { ids: [subscriptionId], properties }, '1'],
+      ],
+      using,
+    );
+    expires = ownIn(res, '1')?.expires ?? expires;
   }
+  if (expires) await AsyncStorage.setItem(subscriptionExpiresKey(accountId), expires);
   await shareAccountWithExtension(accountId, jmapAccountId, client.currentSession?.apiUrl, client.username, client.currentSession);
 }
 
