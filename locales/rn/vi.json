@@ -1390,6 +1390,7 @@
         "err_permission": "Chưa được cấp quyền thông báo.",
         "err_relay_https": "URL máy chủ chuyển tiếp phải dùng https://.",
         "err_relay_no_apns": "Máy chủ chuyển tiếp push tại {url} chưa gửi được tới iPhone và iPad.",
+        "err_relay_no_encryption": "Máy chủ thư này chỉ gửi thông báo được mã hóa, và máy chủ chuyển tiếp của bạn chưa đọc được chúng. Hãy cập nhật máy chủ chuyển tiếp.",
         "err_relay_rejected": "Máy chủ chuyển tiếp push đã từ chối đăng ký: {detail}",
         "err_relay_unreachable": "Không thể kết nối tới máy chủ chuyển tiếp push tại {url} ({detail}).",
         "err_up_android_only": "UnifiedPush chỉ có trên Android.",

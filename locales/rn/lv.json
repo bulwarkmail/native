@@ -1257,6 +1257,7 @@
         "err_apns_empty": "iOS atgrieza tukšu push marķieri.",
         "err_apns_token": "iOS nevarēja izsniegt push marķieri ({detail}).",
         "err_relay_no_apns": "Push relejs adresē {url} vēl nepiegādā paziņojumus uz iPhone un iPad.",
+        "err_relay_no_encryption": "Šis pasta serveris sūta tikai šifrētus paziņojumus, un jūsu relejs tos vēl neprot lasīt. Atjauniniet releju.",
         "err_url_refused": "Pasta serveris atsakās sūtīt paziņojumus relejam adresē {url}. Tas pieņem tikai https adreses ar publisku domēna vārdu, nevis privātu IP adresi vai lokālu nosaukumu, piemēram, localhost, .local vai .lan. Izmantojiet mitināto releju vai piešķiriet savam relejam publisku domēna vārdu."
       },
       "calendar": {

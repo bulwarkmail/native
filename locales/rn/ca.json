@@ -1258,6 +1258,7 @@
         "err_apns_empty": "iOS ha retornat un testimoni push buit.",
         "err_apns_token": "iOS no ha pogut emetre un testimoni push ({detail}).",
         "err_relay_no_apns": "El repetidor push de {url} encara no entrega a iPhone i iPad.",
+        "err_relay_no_encryption": "Aquest servidor de correu només envia notificacions xifrades, i el vostre repetidor encara no les pot llegir. Actualitzeu el repetidor.",
         "err_url_refused": "El servidor de correu es nega a enviar notificacions al repetidor de {url}. Només accepta adreces https en un nom de domini públic, no una adreça IP privada ni un nom local com localhost, .local o .lan. Feu servir el repetidor allotjat o doneu al vostre repetidor un nom de domini públic."
       },
       "calendar": {

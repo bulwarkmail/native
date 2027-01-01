@@ -1261,6 +1261,7 @@
         "err_apns_empty": "O iOS retornou um token push vazio.",
         "err_apns_token": "O iOS não conseguiu emitir um token push ({detail}).",
         "err_relay_no_apns": "O relay push em {url} ainda não entrega para iPhones e iPads.",
+        "err_relay_no_encryption": "Este servidor de e-mail só envia notificações criptografadas, e o seu relay ainda não consegue lê-las. Atualize o relay.",
         "err_url_refused": "O servidor de e-mail se recusa a enviar notificações para o relay em {url}. Ele só aceita endereços https em um nome de domínio público, não um endereço IP privado nem um nome local como localhost, .local ou .lan. Use o relay hospedado ou dê ao seu relay um nome de domínio público."
       },
       "calendar": {

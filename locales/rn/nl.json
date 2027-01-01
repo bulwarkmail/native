@@ -1258,6 +1258,7 @@
         "err_apns_empty": "iOS gaf een leeg pushtoken terug.",
         "err_apns_token": "iOS kon geen pushtoken uitgeven ({detail}).",
         "err_relay_no_apns": "De push-relay op {url} levert nog niet aan iPhones en iPads.",
+        "err_relay_no_encryption": "Deze mailserver verstuurt alleen versleutelde meldingen, en je relay kan die nog niet lezen. Werk de relay bij.",
         "err_url_refused": "De mailserver weigert meldingen naar de relay op {url} te sturen. Hij accepteert alleen https-adressen op een openbare domeinnaam, geen privé-IP-adres of lokale naam zoals localhost, .local of .lan. Gebruik de gehoste relay of geef je relay een openbare domeinnaam."
       },
       "calendar": {

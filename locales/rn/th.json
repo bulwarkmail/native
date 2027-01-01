@@ -1382,6 +1382,7 @@
         "err_permission": "ไม่ได้รับสิทธิ์การแจ้งเตือน",
         "err_relay_https": "URL ของรีเลย์ต้องใช้ https://",
         "err_relay_no_apns": "พุชรีเลย์ที่ {url} ยังไม่รองรับการส่งไปยัง iPhone และ iPad",
+        "err_relay_no_encryption": "เมลเซิร์ฟเวอร์นี้ส่งเฉพาะการแจ้งเตือนแบบเข้ารหัส และรีเลย์ของคุณยังไม่สามารถอ่านได้ โปรดอัปเดตรีเลย์",
         "err_relay_rejected": "พุชรีเลย์ปฏิเสธการลงทะเบียน: {detail}",
         "err_relay_unreachable": "ติดต่อพุชรีเลย์ที่ {url} ไม่ได้ ({detail})",
         "err_up_android_only": "UnifiedPush ใช้ได้เฉพาะบน Android",

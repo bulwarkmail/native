@@ -1,0 +1,374 @@
+// Encrypted JMAP push subscription negotiation against servers that mandate
+// RFC 8291 keys (Fastmail), across UnifiedPush, FCM and APNs.
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+
+const { PLATFORM_STATE, IOS_TOKEN } = vi.hoisted(() => ({
+  PLATFORM_STATE: { OS: 'android' as 'android' | 'ios', Version: 30 },
+  IOS_TOKEN: { value: 'ab'.repeat(32) },
+}));
+
+vi.mock('react-native', () => ({
+  Platform: {
+    get OS() { return PLATFORM_STATE.OS; },
+    get Version() { return PLATFORM_STATE.Version; },
+    select: <T,>(s: { default?: T; android?: T; ios?: T }) =>
+      (PLATFORM_STATE.OS === 'ios' ? s.ios : s.android) ?? s.default,
+  },
+  NativeModules: {
+    BulwarkFcm: {
+      getToken: vi.fn(async () => 'fcm-token-xyz-0123456789'),
+      deleteToken: vi.fn(async () => undefined),
+      forgetNotifiedIds: vi.fn(async () => undefined),
+    },
+    BulwarkUnifiedPush: {
+      getDistributors: vi.fn(async () => ['io.heckel.ntfy']),
+      getSavedDistributor: vi.fn(async () => 'io.heckel.ntfy'),
+      getAckDistributor: vi.fn(async () => 'io.heckel.ntfy'),
+      saveDistributor: vi.fn(async () => undefined),
+      register: vi.fn(async () => undefined),
+      unregister: vi.fn(async () => undefined),
+      getEndpoint: vi.fn(async () => ({
+        url: 'https://ntfy.sh/upAbCdEf?up=1',
+        p256dh: 'B'.repeat(87),
+        auth: 'a'.repeat(22),
+      })),
+    },
+  },
+  NativeEventEmitter: class {
+    addListener() { return { remove: () => undefined }; }
+  },
+  PermissionsAndroid: { RESULTS: { GRANTED: 'granted' }, request: vi.fn(async () => 'granted') },
+  AppState: { currentState: 'active', addEventListener: () => ({ remove: () => undefined }) },
+  Appearance: { getColorScheme: () => 'dark', addChangeListener: () => ({ remove: () => undefined }) },
+  Linking: { openURL: async () => undefined },
+}));
+
+vi.mock('expo-notifications', () => ({
+  getPermissionsAsync: vi.fn(async () => ({ granted: true })),
+  requestPermissionsAsync: vi.fn(async () => ({ granted: true })),
+  getDevicePushTokenAsync: vi.fn(async () => ({ data: IOS_TOKEN.value })),
+  getLastNotificationResponseAsync: vi.fn(async () => null),
+  addNotificationResponseReceivedListener: vi.fn(() => ({ remove: () => undefined })),
+  DEFAULT_ACTION_IDENTIFIER: 'default',
+}));
+
+vi.mock('../ios-push-shared', () => ({
+  apnsEnvironment: () => 'production' as const,
+  writeIosPushAccount: vi.fn(async () => undefined),
+  removeIosPushAccount: vi.fn(async () => undefined),
+}));
+
+vi.mock('../../api/jmap-client', () => ({
+  jmapClient: {
+    username: 'alice@fastmail.example',
+    serverUrl: 'https://api.fastmail.com',
+    isConnected: true,
+    accountId: 'u-fastmail',
+    currentSession: { capabilities: { 'urn:ietf:params:jmap:core': {} } },
+    request: vi.fn(),
+    hasCapability: vi.fn(() => false),
+  },
+  JMAPClient: class {
+    async loadAccount() { return true; }
+    reset() {}
+    get username() { return 'alice@fastmail.example'; }
+    get accountId() { return 'u-fastmail'; }
+    get currentSession() { return { capabilities: { 'urn:ietf:params:jmap:core': {} } }; }
+    async request() { return { methodResponses: [] }; }
+  },
+  storedCredentialsKey: vi.fn(async (id: string) => `cred:${id}`),
+}));
+
+vi.mock('../../api/email', () => ({
+  getMailboxes: vi.fn(async () => [{ id: 'inbox', role: 'inbox', accountId: 'u-fastmail' }]),
+  getSharedMailboxes: vi.fn(async () => []),
+}));
+
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { jmapClient } from '../../api/jmap-client';
+import {
+  enablePushFromSettings,
+  forgetPushServerState,
+  getStoredRelayBaseUrl,
+  PushSetupError,
+  setStoredPushTransport,
+  setupPushNotifications,
+  teardownPushNotificationsForAccount,
+} from '../push-notifications';
+import { generateAccountId } from '../account-utils';
+
+const RELAY_NEW = 'https://relay-new.example.org';
+const RELAY_OLD = 'https://relay-old.example.org';
+const RELAY_TWO = 'https://relay-two.example.org';
+
+const KEYS_A = {
+  p256dh: 'BCVxsr7N_eNgVRqvHtD0zTZsEc6-VV-JvLexhqUzORcxaOzi6-AYWXvTBHm4bjyPjs7Vd8pZGH6SRpkNtoIAiw4',
+  auth: 'BTBZMqHH6r4Tts7J_aSIgg',
+};
+const KEYS_B = {
+  p256dh: 'BP4z9KsN6nGRTbVYI_c7VJSPQTBtkgcy27mlmlMoZIIgDll6e3vCYLocInmYWAmS6TlzAC8wEqKK6PBru3jl7A8',
+  auth: 'DGv6ra1nlYgDCS1FRnbzlw',
+};
+
+const FASTMAIL_ACCOUNT = generateAccountId('alice@fastmail.example', 'https://api.fastmail.com');
+const STALWART_ACCOUNT = generateAccountId('bob@stalwart.example', 'https://mail.stalwart.example');
+
+interface FakeSub {
+  id: string;
+  deviceClientId: string;
+  url: string;
+  keys: { p256dh: string; auth: string } | null;
+  expires: string;
+  types: string[];
+  verified: boolean;
+}
+
+/**
+ * In-memory JMAP server that speaks PushSubscription/get and /set. When
+ * `requireKeys` is true, it refuses keyless creates with Fastmail's exact
+ * SetError from bulwarkmail/native#345.
+ */
+function makeFakeJmapServer(options: { requireKeys: boolean }) {
+  let seq = 0;
+  const subs = new Map<string, FakeSub>();
+  const createPayloads: Array<Record<string, unknown>> = [];
+  const destroyed: string[] = [];
+
+  const handleRequest = vi.fn(async (calls: Array<[string, Record<string, any>, string]>) => {
+    const methodResponses = calls.map(([method, args, callId]) => {
+      if (method === 'PushSubscription/get') {
+        const list = [...subs.values()].map(({ id, deviceClientId, expires, types }) => ({
+          id,
+          deviceClientId,
+          expires,
+          types,
+        }));
+        return [method, { list }, callId];
+      }
+      if (method === 'PushSubscription/set') {
+        if (args.create?.new) {
+          const payload = args.create.new as Record<string, any>;
+          createPayloads.push(payload);
+          if (options.requireKeys && (!payload.keys || !payload.keys.p256dh || !payload.keys.auth)) {
+            return [method, {
+              notCreated: {
+                new: {
+                  type: 'invalidProperties',
+                  properties: ['keys'],
+                  description: "Field 'keys' in 'pushSubscription' is not valid: keys must be present — Web Push delivery is always encrypted (RFC 8291)",
+                },
+              },
+            }, callId];
+          }
+          const id = `sub-${++seq}`;
+          const expires = new Date(Date.now() + 7 * 86400_000).toISOString().replace(/\.\d{3}Z$/, 'Z');
+          subs.set(id, {
+            id,
+            deviceClientId: payload.deviceClientId,
+            url: payload.url,
+            keys: payload.keys ?? null,
+            expires,
+            types: payload.types,
+            verified: false,
+          });
+          return [method, { created: { new: { id, expires } } }, callId];
+        }
+        if (args.update) {
+          const updated: Record<string, null> = {};
+          for (const [id, patch] of Object.entries<Record<string, any>>(args.update)) {
+            const sub = subs.get(id);
+            if (!sub) return [method, { notUpdated: { [id]: { type: 'notFound' } } }, callId];
+            if (patch.verificationCode) sub.verified = true;
+            if (patch.expires) sub.expires = new Date(Date.now() + 7 * 86400_000).toISOString().replace(/\.\d{3}Z$/, 'Z');
+            updated[id] = null;
+          }
+          return [method, { updated }, callId];
+        }
+        if (args.destroy) {
+          for (const id of args.destroy as string[]) {
+            subs.delete(id);
+            destroyed.push(id);
+          }
+          return [method, { destroyed: args.destroy }, callId];
+        }
+      }
+      return ['error', { type: 'unknownMethod' }, callId];
+    });
+    return { methodResponses };
+  });
+
+  return { subs, createPayloads, destroyed, handleRequest };
+}
+
+function installRelayFetch(keysByBase: Record<string, { p256dh: string; auth: string } | null>) {
+  const registeredRoutes: string[] = [];
+  global.fetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = typeof input === 'string' ? input : input.toString();
+    const base = Object.keys(keysByBase).find((b) => url.startsWith(b));
+    if (url.includes('/api/push/vapid-public-key')) {
+      return { ok: true, status: 200, json: async () => ({ publicKey: 'VAPID' }) } as Response;
+    }
+    if (url.includes('/api/push/register') && init?.method === 'POST') {
+      registeredRoutes.push(url);
+      const jmapKeys = base ? keysByBase[base] : null;
+      const body = jmapKeys ? { ok: true, jmapKeys } : { ok: true };
+      return { ok: true, status: 200, json: async () => body } as Response;
+    }
+    if (url.includes('/api/push/register/') && init?.method === 'DELETE') {
+      return { ok: true, status: 200, json: async () => ({ ok: true }) } as Response;
+    }
+    if (url.includes('/api/push/verify/')) {
+      return { ok: true, status: 200, json: async () => ({ verificationCode: 'FM-VERIFY-123' }) } as Response;
+    }
+    if (url.includes('/api/push/active/')) {
+      return { ok: false, status: 404, json: async () => ({ error: 'Unknown subscription' }) } as Response;
+    }
+    throw new Error(`unexpected fetch: ${url}`);
+  }) as typeof fetch;
+  return { registeredRoutes };
+}
+
+function selectAccount(username: string, serverUrl: string, accountId: string) {
+  (jmapClient as any).username = username;
+  (jmapClient as any).serverUrl = serverUrl;
+  (jmapClient as any).accountId = accountId;
+}
+
+describe('encrypted JMAP push subscriptions (Fastmail)', () => {
+  beforeEach(async () => {
+    vi.clearAllMocks();
+    await AsyncStorage.clear();
+    PLATFORM_STATE.OS = 'android';
+    PLATFORM_STATE.Version = 30;
+    selectAccount('alice@fastmail.example', 'https://api.fastmail.com', 'u-fastmail');
+  });
+
+  it('tries keyless first on Fastmail, retries with relay keys, remembers it, and keeps Stalwart keyless with zero extra requests', async () => {
+    const fastmail = makeFakeJmapServer({ requireKeys: true });
+    (jmapClient.request as ReturnType<typeof vi.fn>).mockImplementation(fastmail.handleRequest);
+    installRelayFetch({ [RELAY_NEW]: KEYS_A });
+
+    // First setup on Fastmail: keyless refused -> retries with relay keys.
+    const first = await setupPushNotifications({ relayBaseUrl: RELAY_NEW });
+    expect(first.verified).toBe(true);
+    expect(fastmail.createPayloads).toHaveLength(2);
+    expect(fastmail.createPayloads[0].keys).toBeUndefined();
+    expect(fastmail.createPayloads[1].keys).toEqual(KEYS_A);
+    // RFC 8620 §1.4 normalized UTCDate (no fractional seconds).
+    expect(fastmail.createPayloads[1].expires).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/);
+    expect(fastmail.subs.get(first.subscriptionId)?.verified).toBe(true);
+
+    // Renewal with the same relay keys reuses the subscription without recreating.
+    const reused = await setupPushNotifications({ relayBaseUrl: RELAY_NEW });
+    expect(reused.subscriptionId).toBe(first.subscriptionId);
+    expect(fastmail.createPayloads).toHaveLength(2);
+
+    // Later recreation goes straight with keys on the first try.
+    const recreated = await setupPushNotifications({ relayBaseUrl: RELAY_NEW, forceRecreate: true });
+    expect(recreated.verified).toBe(true);
+    expect(fastmail.createPayloads).toHaveLength(3);
+    expect(fastmail.createPayloads[2].keys).toEqual(KEYS_A);
+
+    // Separate Stalwart account on the same phone stays keyless with one create call.
+    selectAccount('bob@stalwart.example', 'https://mail.stalwart.example', 'u-stalwart');
+    const stalwart = makeFakeJmapServer({ requireKeys: false });
+    (jmapClient.request as ReturnType<typeof vi.fn>).mockImplementation(stalwart.handleRequest);
+    const stalwartRes = await setupPushNotifications({ relayBaseUrl: RELAY_NEW });
+    expect(stalwartRes.verified).toBe(true);
+    expect(stalwart.createPayloads).toHaveLength(1);
+    expect(stalwart.createPayloads[0].keys).toBeUndefined();
+    expect(STALWART_ACCOUNT).not.toBe(FASTMAIL_ACCOUNT);
+  });
+
+  it('tells the user to update an older relay that returns no keys, and rolls back a failed relay move', async () => {
+    const fastmail = makeFakeJmapServer({ requireKeys: true });
+    (jmapClient.request as ReturnType<typeof vi.fn>).mockImplementation(fastmail.handleRequest);
+    installRelayFetch({ [RELAY_OLD]: null, [RELAY_NEW]: KEYS_A });
+
+    // Older relay from scratch: plain actionable message.
+    const err = await setupPushNotifications({ relayBaseUrl: RELAY_OLD }).catch((e) => e);
+    expect(err).toBeInstanceOf(PushSetupError);
+    expect(err.phase).toBe('relay');
+    expect(err.message).toBe(
+      "This mail server only sends encrypted notifications, and your relay can't read them yet. Update the relay.",
+    );
+
+    // Working on the new relay, then trying to switch to the older relay: fails and rolls back.
+    const ok = await setupPushNotifications({ relayBaseUrl: RELAY_NEW });
+    expect(ok.verified).toBe(true);
+    const moved = await enablePushFromSettings({ relayBaseUrl: RELAY_OLD, forceRecreate: true });
+    expect(moved.error).toBeInstanceOf(PushSetupError);
+    expect((moved.error as Error).message).toBe(
+      "This mail server only sends encrypted notifications, and your relay can't read them yet. Update the relay.",
+    );
+    expect(moved.relayBaseUrl).toBe(RELAY_NEW);
+    expect(await getStoredRelayBaseUrl()).toBe(RELAY_NEW);
+  });
+
+  it('replaces the subscription when the relay key changes or the user moves to another new relay', async () => {
+    const fastmail = makeFakeJmapServer({ requireKeys: true });
+    (jmapClient.request as ReturnType<typeof vi.fn>).mockImplementation(fastmail.handleRequest);
+    installRelayFetch({ [RELAY_NEW]: KEYS_A, [RELAY_TWO]: KEYS_B });
+
+    const first = await setupPushNotifications({ relayBaseUrl: RELAY_NEW });
+    expect(first.verified).toBe(true);
+
+    // Relay rotates/loses its record and hands back KEYS_B -> app replaces the subscription even without forceRecreate.
+    installRelayFetch({ [RELAY_NEW]: KEYS_B, [RELAY_TWO]: KEYS_B });
+    const rotated = await setupPushNotifications({ relayBaseUrl: RELAY_NEW });
+    expect(rotated.subscriptionId).not.toBe(first.subscriptionId);
+    expect(fastmail.createPayloads.at(-1)?.keys).toEqual(KEYS_B);
+    expect(fastmail.destroyed).toContain(first.subscriptionId);
+  });
+
+  it('works across UnifiedPush, FCM and APNs', async () => {
+    for (const transport of ['unifiedpush', 'fcm', 'apns'] as const) {
+      await AsyncStorage.clear();
+      const fastmail = makeFakeJmapServer({ requireKeys: true });
+      (jmapClient.request as ReturnType<typeof vi.fn>).mockImplementation(fastmail.handleRequest);
+      const { registeredRoutes } = installRelayFetch({ [RELAY_NEW]: KEYS_A });
+
+      if (transport === 'apns') {
+        PLATFORM_STATE.OS = 'ios';
+      } else {
+        PLATFORM_STATE.OS = 'android';
+        await setStoredPushTransport(transport);
+      }
+
+      const res = await setupPushNotifications({ relayBaseUrl: RELAY_NEW });
+      expect(res.verified).toBe(true);
+      expect(fastmail.createPayloads).toHaveLength(2);
+      expect(fastmail.createPayloads[1].keys).toEqual(KEYS_A);
+
+      const expectedSuffix = transport === 'apns'
+        ? '/api/push/register/apns'
+        : transport === 'unifiedpush'
+          ? '/api/push/register/unifiedpush'
+          : '/api/push/register';
+      expect(registeredRoutes.at(-1)).toBe(RELAY_NEW + expectedSuffix);
+    }
+  });
+
+  it('clears remembered key state on sign-out teardown and server change', async () => {
+    const fastmail = makeFakeJmapServer({ requireKeys: true });
+    (jmapClient.request as ReturnType<typeof vi.fn>).mockImplementation(fastmail.handleRequest);
+    installRelayFetch({ [RELAY_NEW]: KEYS_A });
+
+    await setupPushNotifications({ relayBaseUrl: RELAY_NEW });
+    await teardownPushNotificationsForAccount(FASTMAIL_ACCOUNT);
+
+    // After teardown the account probes keyless again first.
+    fastmail.createPayloads.length = 0;
+    await setupPushNotifications({ relayBaseUrl: RELAY_NEW });
+    expect(fastmail.createPayloads).toHaveLength(2);
+    expect(fastmail.createPayloads[0].keys).toBeUndefined();
+    expect(fastmail.createPayloads[1].keys).toEqual(KEYS_A);
+
+    // forgetPushServerState also clears remembered key state.
+    await forgetPushServerState(FASTMAIL_ACCOUNT);
+    fastmail.createPayloads.length = 0;
+    await setupPushNotifications({ relayBaseUrl: RELAY_NEW, forceRecreate: true });
+    expect(fastmail.createPayloads).toHaveLength(2);
+    expect(fastmail.createPayloads[0].keys).toBeUndefined();
+  });
+});

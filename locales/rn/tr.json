@@ -1259,6 +1259,7 @@
         "err_apns_empty": "iOS boş bir push belirteci döndürdü.",
         "err_apns_token": "iOS push belirteci veremedi ({detail}).",
         "err_relay_no_apns": "{url} adresindeki push rölesi henüz iPhone ve iPad'lere iletim yapmıyor.",
+        "err_relay_no_encryption": "Bu posta sunucusu yalnızca şifreli bildirimler gönderiyor ve röleniz bunları henüz okuyamıyor. Röleyi güncelleyin.",
         "err_url_refused": "Posta sunucusu {url} adresindeki röleye bildirim göndermeyi reddediyor. Yalnızca genel bir alan adındaki https adreslerini kabul eder; özel bir IP adresini veya localhost, .local ya da .lan gibi yerel bir adı kabul etmez. Barındırılan röleyi kullanın veya rölenize genel bir alan adı verin."
       },
       "calendar": {

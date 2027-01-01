@@ -1459,6 +1459,7 @@
         "err_permission": "Løyve til varsel vart ikkje gitt.",
         "err_relay_https": "URL-en til reléet må bruke https://.",
         "err_relay_no_apns": "Push-reléet på {url} leverer ikkje til iPhone og iPad enno.",
+        "err_relay_no_encryption": "Denne e-postserveren sender berre krypterte varsel, og reléet ditt kan ikkje lese dei enno. Oppdater reléet.",
         "err_relay_rejected": "Push-reléet avviste registreringa: {detail}",
         "err_relay_unreachable": "Fekk ikkje kontakt med push-reléet på {url} ({detail}).",
         "err_up_android_only": "UnifiedPush er berre tilgjengeleg på Android.",

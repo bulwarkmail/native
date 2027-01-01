@@ -1254,6 +1254,7 @@
         "err_apns_empty": "Az iOS üres push tokent adott vissza.",
         "err_apns_token": "Az iOS nem tudott push tokent kiadni ({detail}).",
         "err_relay_no_apns": "A(z) {url} címen lévő push relé még nem kézbesít iPhone-okra és iPadekre.",
+        "err_relay_no_encryption": "Ez a levelezőszerver csak titkosított értesítéseket küld, és a reléd még nem tudja őket olvasni. Frissítsd a relét.",
         "err_url_refused": "A levelezőszerver nem hajlandó értesítéseket küldeni a(z) {url} címen lévő relének. Csak nyilvános domainnévvel rendelkező https címeket fogad el, privát IP-címet vagy helyi nevet (például localhost, .local vagy .lan) nem. Használd a hosztolt relét, vagy adj a relédnek nyilvános domainnevet."
       },
       "calendar": {
