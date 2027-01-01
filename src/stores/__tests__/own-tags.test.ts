@@ -30,8 +30,10 @@ import {
   MetadataUnsupportedError,
   metadataValueBytes,
 } from '../../api/bulwark-metadata';
+import { AuthenticationError } from '../../api/jmap-client';
 import { OWN_TAGS_KEY, flushOwnTagsStorage, readOwnTagsFromDisk } from '../../lib/own-tags-storage';
 import { sanitizePolicy } from '../../lib/org-policy';
+import { sessionFingerprint, writeServerFingerprint } from '../../lib/server-fingerprint';
 import { deleteKeywordWithUndo } from '../../lib/settings-undo';
 import { dispatchStateChange } from '../../lib/state-change-bus';
 import { useAccountStore, type AccountEntry } from '../account-store';
@@ -1171,6 +1173,7 @@ describe('secondary login policy and side-client retries', () => {
         g1: { name: 'other-team@example.org', isPersonal: false },
       },
     };
+    await writeServerFingerprint(BEN, sessionFingerprint(ben.session as never), 'b');
     useKeywordsStore.getState().add(CLIENTS, BEN);
     await flushOwnTags(BEN, { openSide: true });
     await settled();
@@ -1185,6 +1188,7 @@ describe('secondary login policy and side-client retries', () => {
         g1: { name: 'locked-team@example.org', isPersonal: false },
       },
     };
+    await writeServerFingerprint(BEN, sessionFingerprint(ben.session as never), 'b');
     const writesBefore = ben.writes.length;
     useKeywordsStore.getState().add(INVOICES, BEN);
     await loadOwnTags(BEN, { force: true, openSide: true });
@@ -1216,6 +1220,190 @@ describe('secondary login policy and side-client retries', () => {
     // Once side client recovers, the scheduled retry uploads BEN's tag automatically.
     failSide = false;
     await vi.advanceTimersByTimeAsync(60_000);
+    await settled();
+    expect(serverNames(ben)).toEqual(['X', 'Clients']);
+  });
+
+  it('opens at most one side client per round and stops retrying after AuthenticationError until sign-in again', async () => {
+    await start(ANNA);
+    ben.namespace = { tags: { x: { label: 'X', color: 'red', position: 1000 } }, deleted: {} };
+    let refuse = true;
+    const benCalls = vi.fn(async () => {
+      if (refuse) throw new AuthenticationError('401 Unauthorized');
+      return ben.client;
+    });
+    setOwnTagsClientProvider(async (id, opts) => {
+      if (id === ANNA) return anna.client;
+      if (id === BEN && opts?.openSide) return benCalls();
+      return null;
+    });
+
+    useKeywordsStore.getState().add(CLIENTS, BEN);
+    await settled();
+    // Foreground resume triggers goOn({ force: true, openSide: true }): only ONE side open attempt.
+    for (const fn of appStateListeners) fn('active');
+    await settled();
+    expect(benCalls).toHaveBeenCalledTimes(1);
+
+    // Subsequent foreground resumes and online transitions must not repeat 401s.
+    for (const fn of appStateListeners) fn('background');
+    for (const fn of appStateListeners) fn('active');
+    useNetworkStore.setState({ online: false, connected: false });
+    useNetworkStore.setState({ online: true, connected: true });
+    await settled();
+    expect(benCalls).toHaveBeenCalledTimes(1);
+
+    // Signing in again (lastLoginAt updated on BEN) clears the refusal and syncs BEN's tag.
+    refuse = false;
+    useAccountStore.setState((s) => ({
+      accounts: s.accounts.map((a) => (a.id === BEN ? { ...a, lastLoginAt: 2 } : a)),
+    }));
+    await settled();
+    expect(benCalls).toHaveBeenCalledTimes(2);
+    expect(serverNames(ben)).toEqual(['X', 'Clients']);
+  });
+
+  it('never settles waiting disk changes against stock tags when pre-hydration edits happen after keepUnsent sign-out', async () => {
+    anna.namespace = { tags: { a: { label: 'A', color: 'red', position: 1000 } }, deleted: { blue: 50 } };
+    await start(ANNA);
+
+    // Offline: user recreates 'blue' as "Sky", then session expires (keepUnsent: true -> stored becomes null).
+    useNetworkStore.setState({ online: false, connected: false });
+    anna.offline = true;
+    useKeywordsStore.getState().add({ id: 'blue', label: 'Sky', color: 'blue' });
+    await settled();
+    await forgetOwnTagsForLogin(ANNA, { keepUnsent: true });
+
+    // Cold start with slow disk read; user adds CLIENTS before hydrate finishes.
+    stopSync();
+    await flushOwnTagsStorage();
+    resetKeywordsStoreForTests();
+    setOwnTagsClientProvider(async (id) => (id === ANNA ? anna.client : null));
+    const savedOnDisk = await AsyncStorage.getItem(OWN_TAGS_KEY);
+    let releaseRead!: (v: string | null) => void;
+    const blocked = new Promise<string | null>((r) => { releaseRead = r; });
+    const origGetImpl = vi.mocked(AsyncStorage.getItem).getMockImplementation();
+    let intercepted = false;
+    const getSpy = vi.spyOn(AsyncStorage, 'getItem').mockImplementation((key) => {
+      if (key === OWN_TAGS_KEY && !intercepted) {
+        intercepted = true;
+        return blocked;
+      }
+      return origGetImpl ? origGetImpl(key) : Promise.resolve(null);
+    });
+    try {
+      beginSync();
+      useKeywordsStore.getState().add(CLIENTS);
+      releaseRead(savedOnDisk);
+      await settled();
+    } finally {
+      getSpy.mockRestore();
+    }
+
+    // Back online: both "Sky" (blue) and "Clients" settle against the server's real list and upload.
+    useNetworkStore.setState({ online: true, connected: true });
+    anna.offline = false;
+    await loadOwnTags(ANNA, { force: true });
+    await settled();
+    expect(serverNames(anna)).toEqual(['A', 'Sky', 'Clients']);
+  });
+
+  it('Undo of a deleted tag after sign-out does nothing and leaves the device list untouched', async () => {
+    anna.namespace = {
+      tags: { vip: { label: 'Board M&A', color: '#a1b2c3', position: 1000, made: 10 } },
+      deleted: {},
+    };
+    useToastStore.getState().clearToasts();
+    await start(ANNA);
+
+    deleteKeywordWithUndo('vip', (_k, fb) => fb ?? '');
+    const undo = useToastStore.getState().toasts.at(-1)!.action!;
+
+    // Sign ANNA out before tapping Undo.
+    useAccountStore.setState({ accounts: [makeAccount(BEN, 'ben@example.org')], activeAccountId: null });
+    useAuthStore.setState({ activeAccountId: null, session: null });
+    await forgetOwnTagsForLogin(ANNA, { keepUnsent: false });
+
+    undo.onPress();
+    await settled();
+    expect(useKeywordsStore.getState().deviceKeywords).toEqual(DEFAULT_KEYWORDS);
+    expect(useKeywordsStore.getState().chosen).toBe(false);
+  });
+
+  it('persists pre-hydration changes before hydrated turns true so synchronous subscribers cannot be overwritten', async () => {
+    anna.namespace = { tags: { a: { label: 'A', color: 'red', position: 1000 } }, deleted: {} };
+    await start(ANNA);
+    stopSync();
+    await flushOwnTagsStorage();
+    resetKeywordsStoreForTests();
+    setOwnTagsClientProvider(async (id) => (id === ANNA ? anna.client : null));
+    useNetworkStore.setState({ online: false, connected: false });
+    anna.offline = true;
+
+    const savedOnDisk = await AsyncStorage.getItem(OWN_TAGS_KEY);
+    let releaseRead!: (v: string | null) => void;
+    const blocked = new Promise<string | null>((r) => { releaseRead = r; });
+    const origGetImpl = vi.mocked(AsyncStorage.getItem).getMockImplementation();
+    let intercepted = false;
+    const getSpy = vi.spyOn(AsyncStorage, 'getItem').mockImplementation((key) => {
+      if (key === OWN_TAGS_KEY && !intercepted) {
+        intercepted = true;
+        return blocked;
+      }
+      return origGetImpl ? origGetImpl(key) : Promise.resolve(null);
+    });
+    const unsub = useKeywordsStore.subscribe((state, prev) => {
+      if (!prev.hydrated && state.hydrated) {
+        useKeywordsStore.getState().add(INVOICES);
+      }
+    });
+    try {
+      const p = useKeywordsStore.getState().hydrate();
+      useKeywordsStore.getState().add(CLIENTS);
+      releaseRead(savedOnDisk);
+      await p;
+      await flushOwnTagsStorage();
+    } finally {
+      unsub();
+      getSpy.mockRestore();
+    }
+
+    const onDisk = await readOwnTagsFromDisk();
+    const pendingIds = onDisk[ANNA]?.[0]?.pending.map((c) => c.id) ?? [];
+    expect(pendingIds).toEqual(['clients', 'invoices']);
+  });
+
+  it('checks the server fingerprint for an inactive login before sending anything on a side client', async () => {
+    await start(ANNA);
+    ben.namespace = { tags: { x: { label: 'X', color: 'red', position: 1000 } }, deleted: {} };
+    const oldSession = {
+      apiUrl: 'https://old.example.org/jmap',
+      username: 'ben@example.org',
+      primaryAccounts: { 'urn:ietf:params:jmap:mail': 'b' },
+      capabilities: { 'urn:ietf:params:jmap:core': {}, 'urn:ietf:params:jmap:metadata': {} },
+      accounts: { b: { name: 'ben@example.org', isPersonal: true, accountCapabilities: { 'urn:ietf:params:jmap:mail': {} } } },
+    };
+    const replacedSession = {
+      ...oldSession,
+      apiUrl: 'https://replaced.example.org/jmap',
+    };
+    await writeServerFingerprint(BEN, sessionFingerprint(oldSession as never), 'b');
+    ben.session = replacedSession as never;
+
+    useKeywordsStore.getState().add(CLIENTS, BEN);
+    const readsBefore = ben.reads;
+    const writesBefore = ben.writes.length;
+    await loadOwnTags(BEN, { force: true, openSide: true });
+    await flushOwnTags(BEN, { openSide: true });
+    await settled();
+
+    // Replaced server fingerprint mismatch: zero reads and zero writes sent to BEN's server.
+    expect(ben.reads).toBe(readsBefore);
+    expect(ben.writes.length).toBe(writesBefore);
+
+    // Once the recorded fingerprint matches, syncing BEN proceeds normally.
+    await writeServerFingerprint(BEN, sessionFingerprint(replacedSession as never), 'b');
+    await loadOwnTags(BEN, { force: true, openSide: true });
     await settled();
     expect(serverNames(ben)).toEqual(['X', 'Clients']);
   });

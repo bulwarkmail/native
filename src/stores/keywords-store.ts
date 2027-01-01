@@ -66,6 +66,7 @@ import {
   type OwnTagsRecord,
 } from '../lib/own-tags-storage';
 import { servedLoginOf } from '../lib/draft-login';
+import { readServerFingerprint, sessionFingerprint } from '../lib/server-fingerprint';
 import { getTagPolicy, setLoginSessionProvider, type TagPolicy } from '../lib/tag-policy-provider';
 import { useAccountStore } from './account-store';
 import { useNetworkStore } from './network-store';
@@ -219,6 +220,8 @@ type SessionConfirmedProvider = (loginId: string) => boolean;
 
 const sideClients = new Map<string, JMAPClient>();
 const sideSessions = new Map<string, JMAPSession>();
+const sideClientOpening = new Map<string, Promise<{ client: OwnTagsClient | null; retryable: boolean }>>();
+const sideAuthRefused = new Set<string>();
 let customClientProvider: ClientProvider | null = null;
 let sessionConfirmedProvider: SessionConfirmedProvider | null = null;
 
@@ -229,6 +232,13 @@ export function setOwnTagsClientProvider(provider: ClientProvider | null): void 
   customClientProvider = provider;
   sideClients.clear();
   sideSessions.clear();
+  sideClientOpening.clear();
+  sideAuthRefused.clear();
+}
+
+/** Clears a recorded side-client password/token refusal after the person signs in again. */
+export function clearOwnTagsAuthRefusal(loginId: string): void {
+  sideAuthRefused.delete(loginId);
 }
 
 /** Wired by own-tags-sync so a cached session waits for server confirmation before syncing or moving. */
@@ -240,24 +250,68 @@ function isSessionConfirmed(loginId: string): boolean {
   return sessionConfirmedProvider ? sessionConfirmedProvider(loginId) : true;
 }
 
+/**
+ * Checks that an inactive login's side-client session matches the server
+ * fingerprint last recorded for that login. If no fingerprint is recorded or
+ * it differs (server replaced), refuse to sync via the side client so nothing
+ * is sent to a replaced server until the user switches to that login.
+ */
+async function sideServerFingerprintMatches(loginId: string, session: JMAPSession): Promise<boolean> {
+  try {
+    const recorded = await readServerFingerprint(loginId);
+    return recorded !== null && recorded === sessionFingerprint(session);
+  } catch {
+    return false;
+  }
+}
+
 async function resolveClient(
   loginId: string,
   options?: { openSide?: boolean },
 ): Promise<{ client: OwnTagsClient | null; retryable: boolean }> {
   if (!isSessionConfirmed(loginId)) return { client: null, retryable: false };
+  const isInactive = loginId !== activeTagsLogin();
   if (customClientProvider) {
-    try {
-      const client = await customClientProvider(loginId, options);
-      if (client?.session) sideSessions.set(loginId, client.session);
-      return { client, retryable: !client && !!options?.openSide };
-    } catch (err) {
-      return { client: null, retryable: !(err instanceof AuthenticationError) };
+    if (isInactive && options?.openSide && sideAuthRefused.has(loginId)) {
+      return { client: null, retryable: false };
     }
+    if (isInactive && options?.openSide) {
+      const inflight = sideClientOpening.get(loginId);
+      if (inflight) return inflight;
+    }
+    const open = (async (): Promise<{ client: OwnTagsClient | null; retryable: boolean }> => {
+      try {
+        const client = await customClientProvider!(loginId, options);
+        if (!client) return { client: null, retryable: !!options?.openSide };
+        if (isInactive && client.session) {
+          if (!(await sideServerFingerprintMatches(loginId, client.session))) {
+            return { client: null, retryable: false };
+          }
+        }
+        if (client.session) sideSessions.set(loginId, client.session);
+        return { client, retryable: false };
+      } catch (err) {
+        if (err instanceof AuthenticationError) {
+          if (isInactive) sideAuthRefused.add(loginId);
+          return { client: null, retryable: false };
+        }
+        return { client: null, retryable: true };
+      }
+    })();
+    if (isInactive && options?.openSide) {
+      sideClientOpening.set(loginId, open);
+      void open.finally(() => {
+        if (sideClientOpening.get(loginId) === open) sideClientOpening.delete(loginId);
+      });
+    }
+    return open;
   }
   if (servedLoginOf(jmapClient) === loginId && jmapClient.isConnected && jmapClient.connectedAccountId) {
+    sideAuthRefused.delete(loginId);
     return { client: wrapJmapClientForOwnTags(jmapClient, loginId), retryable: false };
   }
   if (!options?.openSide) return { client: null, retryable: false };
+  if (sideAuthRefused.has(loginId)) return { client: null, retryable: false };
   const account = useAccountStore.getState().getAccountById(loginId);
   if (!account || account.needsSignIn) return { client: null, retryable: false };
   const existing = sideClients.get(loginId);
@@ -265,17 +319,33 @@ async function resolveClient(
     if (existing.currentSession) sideSessions.set(loginId, existing.currentSession);
     return { client: wrapJmapClientForOwnTags(existing), retryable: false };
   }
+  const opening = sideClientOpening.get(loginId);
+  if (opening) return opening;
   sideClients.delete(loginId);
-  const client = new JMAPClient();
-  try {
-    if (!(await client.loadAccount(loginId))) return { client: null, retryable: false };
-  } catch (err) {
-    return { client: null, retryable: !(err instanceof AuthenticationError) };
-  }
-  if (!client.connectedAccountId) return { client: null, retryable: true };
-  sideClients.set(loginId, client);
-  if (client.currentSession) sideSessions.set(loginId, client.currentSession);
-  return { client: wrapJmapClientForOwnTags(client), retryable: false };
+  const open = (async (): Promise<{ client: OwnTagsClient | null; retryable: boolean }> => {
+    const client = new JMAPClient();
+    try {
+      if (!(await client.loadAccount(loginId))) return { client: null, retryable: false };
+    } catch (err) {
+      if (err instanceof AuthenticationError) {
+        sideAuthRefused.add(loginId);
+        return { client: null, retryable: false };
+      }
+      return { client: null, retryable: true };
+    }
+    if (!client.connectedAccountId || !client.currentSession) return { client: null, retryable: true };
+    if (!(await sideServerFingerprintMatches(loginId, client.currentSession))) {
+      return { client: null, retryable: false };
+    }
+    sideClients.set(loginId, client);
+    sideSessions.set(loginId, client.currentSession);
+    return { client: wrapJmapClientForOwnTags(client), retryable: false };
+  })();
+  sideClientOpening.set(loginId, open);
+  void open.finally(() => {
+    if (sideClientOpening.get(loginId) === open) sideClientOpening.delete(loginId);
+  });
+  return open;
 }
 
 /** Whether `loginId` has a connected client right now (synchronously), and if so whether it advertises metadata. */
@@ -628,6 +698,9 @@ function joinRecordWithMemory(
     };
   }
   if (disk) {
+    // `disk.stored` is null (e.g. after keepUnsent sign-out). Never settle
+    // waiting changes against `mem.stored` (stock tags): keep them intact
+    // until the login's real list arrives from the server.
     const doneSet = new Set([...disk.done, ...memDone]);
     const seen = new Set<string>();
     const combined: SharedTagChange[] = [];
@@ -636,17 +709,13 @@ function joinRecordWithMemory(
       seen.add(change.key);
       combined.push(change);
     }
-    const stored = mem.stored;
-    const unsaved = mem.unsaved || disk.unsaved === true;
-    const settled = stored ? settleChanges(stored, combined) : { left: combined, gone: [] as SharedTagChange[] };
     return {
       server: disk.server || owner.server,
       accountId: disk.accountId || owner.accountId,
-      stored,
-      knownAt: Math.max(disk.knownAt, mem.knownAt),
-      ...(unsaved ? { unsaved: true } : {}),
-      pending: settled.left,
-      done: latestKeys(disk.done, memDone, settled.gone.map((c) => c.key!)),
+      stored: null,
+      knownAt: disk.knownAt,
+      pending: combined,
+      done: latestKeys(disk.done, memDone),
       ...(disk.held ? { held: disk.held } : {}),
       told: latestKeys(disk.told, memTold),
     };
@@ -1046,9 +1115,10 @@ function clearMemoryForLogin(loginId: string, { bumpGen = true } = {}): void {
   if (retry) clearTimeout(retry);
   const push = pushTimers.get(loginId);
   if (push) clearTimeout(push);
-  for (const map of [inflightOwn, turns, ownStates, lastRead, doneKeys, toldKeys, offers, retryTimers, retryDelays, pushTimers, lastPushRead, sideClients, sideSessions]) {
+  for (const map of [inflightOwn, turns, ownStates, lastRead, doneKeys, toldKeys, offers, retryTimers, retryDelays, pushTimers, lastPushRead, sideClients, sideSessions, sideClientOpening]) {
     map.delete(loginId);
   }
+  sideAuthRefused.delete(loginId);
   useKeywordsStore.setState((state) => {
     if (!(loginId in state.ownEntries)) return state;
     const { [loginId]: _gone, ...ownEntries } = state.ownEntries;
@@ -1571,11 +1641,11 @@ export const useKeywordsStore = create<KeywordsState>((set, get) => ({
         }
         const activeEntry = active ? get().ownEntries[active] : undefined;
         const keywords = resolveOwnTagsFrom(active, tagPolicy(active), activeEntry, deviceKeywords, chosen);
-        set({ deviceKeywords, keywords, nested, moved, chosen, hydrated: true });
-
         for (const [login, rec] of toPersist) {
           void writeOwnTags(login, rec);
         }
+        set({ deviceKeywords, keywords, nested, moved, chosen, hydrated: true });
+
         if (toPersist.length > 0) await flushOwnTagsStorage();
         return;
       } catch (err) {
@@ -1723,10 +1793,11 @@ export function resetKeywordsStoreForTests(): void {
   for (const timer of pushTimers.values()) clearTimeout(timer);
   for (const map of [
     sharedInflight, sharedReadAt, inflightOwn, turns, ownStates, lastRead,
-    doneKeys, toldKeys, offers, retryTimers, retryDelays, pushTimers, lastPushRead, loginGen, sideClients, sideSessions,
+    doneKeys, toldKeys, offers, retryTimers, retryDelays, pushTimers, lastPushRead, loginGen, sideClients, sideSessions, sideClientOpening,
   ]) {
     map.clear();
   }
+  sideAuthRefused.clear();
   refusedListeners.clear();
   customClientProvider = null;
   policyDefault = null;

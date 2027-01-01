@@ -16,9 +16,9 @@ import { useAccountStore } from './account-store';
 import { useAuthStore } from './auth-store';
 import {
   activeTagsLogin,
+  clearOwnTagsAuthRefusal,
   clearOwnTagsLastRead,
   dropUnsentOwnTags,
-  flushOwnTags,
   handleOwnTagsMailboxStateChange,
   loadOwnTags,
   loginsWithUnsentOwnTags,
@@ -64,7 +64,6 @@ function runGoOn(options?: { force?: boolean; openSide?: boolean }): void {
       loaded.add(login);
       void loadOwnTags(login, { force: options?.force, openSide });
     }
-    void flushOwnTags(login, { openSide });
   }
   moveDeviceList();
 }
@@ -102,12 +101,24 @@ export function startOwnTagsSync(): () => void {
   });
 
   const stopAuth = useAuthStore.subscribe((state, prev) => {
+    if (state.activeAccountId && state.session !== null && (state.session !== prev.session || state.activeAccountId !== prev.activeAccountId)) {
+      clearOwnTagsAuthRefusal(state.activeAccountId);
+    }
     if (state.activeAccountId !== prev.activeAccountId || state.session !== prev.session) {
       goOn();
     }
   });
 
   const stopAccounts = useAccountStore.subscribe((state, prev) => {
+    if (state.accounts !== prev.accounts) {
+      const prevById = new Map(prev.accounts.map((a) => [a.id, a]));
+      for (const acc of state.accounts) {
+        const before = prevById.get(acc.id);
+        if (!before || before.lastLoginAt !== acc.lastLoginAt || (before.needsSignIn && !acc.needsSignIn)) {
+          clearOwnTagsAuthRefusal(acc.id);
+        }
+      }
+    }
     if (state.activeAccountId !== prev.activeAccountId || state.accounts !== prev.accounts) {
       goOn();
     }

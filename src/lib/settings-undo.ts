@@ -56,10 +56,14 @@ export function deleteKeywordWithUndo(id: string, t: Translate): void {
     action: {
       label: t('notifications.rule_undo', 'Undo'),
       onPress: () => {
+        if (login && !useAccountStore.getState().getAccountById(login)) return;
         // Added again meanwhile (same id): nothing to put back.
         const current = login ? useKeywordsStore.getState().ownTagsFor(login) : useKeywordsStore.getState().keywords;
         if (current.some((k) => k.id.toLowerCase() === id.toLowerCase())) return;
-        if (rawSnapshot && restoreRawOwnTag(rawSnapshot, index, login)) return;
+        if (rawSnapshot) {
+          restoreRawOwnTag(rawSnapshot, index, login);
+          return;
+        }
         useKeywordsStore.getState().insert(removed, index, login);
       },
     },
