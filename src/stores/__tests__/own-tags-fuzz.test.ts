@@ -28,7 +28,7 @@ import {
   metadataValueBytes,
 } from '../../api/bulwark-metadata';
 import { OWN_TAGS_KEY, flushOwnTagsStorage, readOwnTagsFromDisk } from '../../lib/own-tags-storage';
-import { ownDefinitions, readSharedTags } from '../../lib/shared-tags';
+import { applySharedTagChanges, ownDefinitions, ownTagChanges, planSharedTagsSave, readSharedTags } from '../../lib/shared-tags';
 import { deleteKeywordWithUndo } from '../../lib/settings-undo';
 import { useAccountStore, type AccountEntry } from '../account-store';
 import { useAuthStore } from '../auth-store';
@@ -42,6 +42,7 @@ import {
   useKeywordsStore,
   type KeywordColor,
   type KeywordDef,
+  type KeywordVisibility,
   type OwnTagsClient,
 } from '../keywords-store';
 import { startOwnTagsSync } from '../own-tags-sync';
@@ -56,6 +57,8 @@ const ANNA = 'anna@mail.example.org';
 const BEN = 'ben@other.example.org';
 const LOGINS = [ANNA, BEN] as const;
 const COLORS: KeywordColor[] = ['red', 'orange', 'yellow', 'green', 'blue', 'purple', 'pink', 'teal', 'amber', 'gray'];
+const WEB_SHADES = ['blue-dark', 'red-light', '#a1b2c3', '#445566', '#778899'] as const;
+const VISIBILITIES: KeywordVisibility[] = ['show', 'hide', 'unread'];
 
 /** Deterministic PRNG (Mulberry32) so any failing seed replays cleanly. */
 function makeRng(seed: number) {
@@ -90,7 +93,7 @@ class FakeDisk {
   delayWrites = false;
 
   resetBoot() {
-    // Any uncommitted delayed write from before the kill is lost, as on a real crash.
+    // Any uncommitted delayed write from before the kill never reached flash.
     this.pendingOps = [];
     this.bootFirstReadDone = false;
     this.bootFirstReadStarted = false;
@@ -105,13 +108,8 @@ class FakeDisk {
 
   drainAll(): void {
     while (this.pendingOps.length > 0) {
-      const op = this.pendingOps.shift()!;
-      op.run();
+      this.pendingOps.shift()!.run();
     }
-  }
-
-  hasPending(): boolean {
-    return this.pendingOps.length > 0;
   }
 
   install() {
@@ -189,7 +187,7 @@ class FakeDisk {
   }
 }
 
-/** Fake JMAP server account with controllable delayed reads/writes, lost answers and conflicts. */
+/** Fake JMAP server account with controllable delayed reads/writes, lost answers and post-kill arriving requests. */
 class FakeServer {
   namespace: Namespace;
   state = 1;
@@ -199,7 +197,7 @@ class FakeServer {
   delayNet = false;
   unconfirmedTraffic = false;
   private readStates = new WeakMap<object, number>();
-  private pendingNet: Array<() => void> = [];
+  private pendingNet: Array<{ kind: 'read' | 'write'; run: () => void; dead?: boolean }> = [];
 
   constructor(
     readonly loginId: string,
@@ -232,19 +230,47 @@ class FakeServer {
     this.state += 1;
   }
 
+  /**
+   * Simulates an app kill on in-flight network traffic:
+   * - pending reads are dropped (the dead process never reads their answer),
+   * - pending writes may stay on the wire when `keepOpenWrites` is true so they
+   *   still arrive at the server after the next boot (with their answer lost to the dead process).
+   */
+  onKill(keepOpenWrites: boolean): number {
+    if (!keepOpenWrites) {
+      this.pendingNet = [];
+      return 0;
+    }
+    this.pendingNet = this.pendingNet
+      .filter((op) => op.kind === 'write')
+      .map((op) => ({ ...op, dead: true }));
+    return this.pendingNet.length;
+  }
+
+  drainDeadWrites(): number {
+    let count = 0;
+    const kept: typeof this.pendingNet = [];
+    for (const op of this.pendingNet) {
+      if (op.dead) {
+        op.run();
+        count++;
+      } else {
+        kept.push(op);
+      }
+    }
+    this.pendingNet = kept;
+    return count;
+  }
+
   drainOne(): boolean {
-    const fn = this.pendingNet.shift();
-    if (!fn) return false;
-    fn();
+    const op = this.pendingNet.shift();
+    if (!op) return false;
+    op.run();
     return true;
   }
 
   drainAll(): void {
-    while (this.pendingNet.length > 0) this.pendingNet.shift()!();
-  }
-
-  dropInFlight(): void {
-    this.pendingNet = [];
+    while (this.pendingNet.length > 0) this.pendingNet.shift()!.run();
   }
 
   client(): OwnTagsClient {
@@ -264,14 +290,14 @@ class FakeServer {
         };
         if (!this.delayNet) return exec();
         return new Promise<Record<string, unknown> | null>((resolve) => {
-          this.pendingNet.push(() => resolve(exec()));
+          this.pendingNet.push({ kind: 'read', run: () => resolve(exec()) });
         });
       },
       patchMetadata: async (_id, _key, patches, options) => {
         this.checkConfirmed();
-        const exec = () => {
-          if (this.offline) throw new TypeError('Failed to fetch');
-          if (this.dropNextWrite) {
+        const exec = (dead: boolean) => {
+          if (!dead && this.offline) throw new TypeError('Failed to fetch');
+          if (!dead && this.dropNextWrite) {
             this.dropNextWrite = false;
             throw new TypeError('Failed to fetch');
           }
@@ -279,25 +305,60 @@ class FakeServer {
             throw new MetadataChangedError();
           }
           this.applyPatches(patches);
-          if (this.loseNextAnswer) {
-            this.loseNextAnswer = false;
+          if (dead || this.loseNextAnswer) {
+            if (!dead) this.loseNextAnswer = false;
             throw new TypeError('Failed to fetch');
           }
           return { newState: `s${this.state}` };
         };
-        if (!this.delayNet) return exec();
+        if (!this.delayNet) return exec(false);
         return new Promise<{ newState?: string }>((resolve, reject) => {
-          this.pendingNet.push(() => {
-            try {
-              resolve(exec());
-            } catch (err) {
-              reject(err);
-            }
-          });
+          const item: { kind: 'write'; run: () => void; dead?: boolean } = {
+            kind: 'write',
+            run: () => {
+              try {
+                resolve(exec(!!item.dead));
+              } catch (err) {
+                reject(err);
+              }
+            },
+          };
+          this.pendingNet.push(item);
         });
       },
     };
   }
+}
+
+/**
+ * Second device (webmail) acting on the same server through the real contract
+ * (`readSharedTags`, `ownTagChanges`, `planSharedTagsSave`).
+ */
+function device2Apply(
+  server: FakeServer,
+  nowSec: number,
+  fn: (list: KeywordDef[], stored: ReturnType<typeof readSharedTags>) => {
+    after: KeywordDef[];
+    pickedColors?: Set<string>;
+    rawPatches?: Record<string, Record<string, unknown>>;
+  },
+): boolean {
+  if (!server.namespace) return false;
+  const stored = readSharedTags(server.namespace);
+  const before = ownDefinitions(stored);
+  const { after, pickedColors, rawPatches } = fn(before, stored);
+  const changes = ownTagChanges(stored, after, nowSec, pickedColors ? { pickedColors } : undefined);
+  if (rawPatches) {
+    for (const change of changes) {
+      const extra = rawPatches[change.id];
+      if (extra && change.value) change.value = { ...change.value, ...extra };
+    }
+  }
+  if (changes.length === 0) return false;
+  const plan = planSharedTagsSave(stored, changes);
+  if (plan.patches.length === 0) return false;
+  server.applyPatches(plan.patches);
+  return true;
 }
 
 const makeAccount = (id: string, username: string, serverUrl: string): AccountEntry => ({
@@ -308,6 +369,9 @@ const makeAccount = (id: string, username: string, serverUrl: string): AccountEn
 const tick = async (n = 8) => {
   for (let i = 0; i < n; i++) await Promise.resolve();
 };
+
+const normVis = (v: unknown): KeywordVisibility =>
+  (v === 'hide' || v === 'unread' ? v : 'show');
 
 const ROUNDS = Number(process.env.FUZZ_ROUNDS ?? 100);
 
@@ -328,28 +392,27 @@ describe('own-tags store fuzzer', () => {
     resetKeywordsStoreForTests();
   });
 
-  it(`survives ${ROUNDS} random rounds of kills, late reads, lost answers and two logins`, async () => {
-    // Advance clock per tag action so two deletes/adds of the same id never fall into the same wall-clock second.
+  it(`survives ${ROUNDS} random rounds with two devices, kills, late reads, lost answers, dropped writes and two logins`, async () => {
     let fakeNow = 1_750_000_000_000;
     const nowSpy = vi.spyOn(Date, 'now').mockImplementation(() => fakeNow);
 
     try {
       for (let round = 0; round < ROUNDS; round++) {
-        const rng = makeRng(0x2716_0000 + round);
+        const rng = makeRng(0x2716_2000 + round);
         const disk = new FakeDisk();
         uninstallDisk = disk.install();
 
         const initialAnna: Namespace = {
           tags: {
-            a1: { label: 'Alpha', color: 'blue-dark', position: 1000, made: 10, addedBy: 'web', customX: 1 },
+            a1: { label: 'Alpha', color: 'blue-dark', visibility: 'show', position: 1000, made: 10, addedBy: 'web', customX: 1 },
             a2: { label: 'Beta', color: '#a1b2c3', visibility: 'unread', position: 2000, made: 10 },
           },
           deleted: {},
         };
         const initialBen: Namespace = {
           tags: {
-            b1: { label: 'BenOne', color: 'green', position: 1000, made: 10 },
-            b2: { label: 'BenTwo', color: '#112233', position: 2000, made: 10, addedBy: 'bot' },
+            b1: { label: 'BenOne', color: 'green', visibility: 'show', position: 1000, made: 10 },
+            b2: { label: 'BenTwo', color: '#112233', visibility: 'hide', position: 2000, made: 10, addedBy: 'bot' },
           },
           deleted: {},
         };
@@ -358,18 +421,34 @@ describe('own-tags store fuzzer', () => {
           [BEN]: new FakeServer(BEN, 'a', 'https://other.example.org', initialBen),
         };
 
-        // Expected oracle of each login's tags (tracks id -> { label, rawColor, addedBy, customX, visibility }).
-        type OracleTag = { id: string; label: string; rawColor: string; visibility?: string; addedBy?: string; customX?: number };
+        type OracleTag = {
+          id: string;
+          label: string;
+          rawColor: string;
+          visibility: KeywordVisibility;
+          addedBy?: string;
+          customX?: number;
+        };
         const oracle: Record<string, OracleTag[]> = {
           [ANNA]: [
-            { id: 'a1', label: 'Alpha', rawColor: 'blue-dark', addedBy: 'web', customX: 1 },
+            { id: 'a1', label: 'Alpha', rawColor: 'blue-dark', visibility: 'show', addedBy: 'web', customX: 1 },
             { id: 'a2', label: 'Beta', rawColor: '#a1b2c3', visibility: 'unread' },
           ],
           [BEN]: [
-            { id: 'b1', label: 'BenOne', rawColor: 'green' },
-            { id: 'b2', label: 'BenTwo', rawColor: '#112233', addedBy: 'bot' },
+            { id: 'b1', label: 'BenOne', rawColor: 'green', visibility: 'show' },
+            { id: 'b2', label: 'BenTwo', rawColor: '#112233', visibility: 'hide', addedBy: 'bot' },
           ],
         };
+
+        // Track tags that must stay deleted (e.g. deleted by Device 2 after a lost-answer add)
+        // and tags re-created by Device 2 after a lost-answer delete (must survive with exact fields).
+        const mustStayDeleted: Record<string, Set<string>> = { [ANNA]: new Set(), [BEN]: new Set() };
+        const mustSurviveWeb: Record<string, Map<string, OracleTag>> = { [ANNA]: new Map(), [BEN]: new Map() };
+
+        // 25% of rounds exercise brutal dirty crashes where uncommitted AsyncStorage writes never hit flash.
+        const dirtyCrashRound = round % 4 === 3;
+        let droppedDirtyWrite = false;
+        let orderAmbiguous: Record<string, boolean> = { [ANNA]: false, [BEN]: false };
 
         let nextTagSeq = 1;
         let activeLogin: (typeof LOGINS)[number] = ANNA;
@@ -395,127 +474,332 @@ describe('own-tags store fuzzer', () => {
           useNetworkStore.setState({ online, connected: online });
         };
 
-        const boot = (delayDiskRead: boolean) => {
+        const boot = (delayDiskRead: boolean, keepOpenWrites = false) => {
           stopSync?.();
           stopSync = null;
-          servers[ANNA].dropInFlight();
-          servers[BEN].dropInFlight();
+          const keptA = servers[ANNA].onKill(keepOpenWrites);
+          const keptB = servers[BEN].onKill(keepOpenWrites);
           disk.resetBoot();
           disk.delayReads = delayDiskRead;
-          disk.delayWrites = false;
+          disk.delayWrites = dirtyCrashRound;
           resetKeywordsStoreForTests();
           configureAccounts();
           setOwnTagsClientProvider(async (id) => servers[id]?.client() ?? null);
           stopSync = startOwnTagsSync();
+          return keptA + keptB;
         };
 
         // Initial clean boot and initial sync so both logins have their starting copy.
-        boot(false);
+        boot(false, false);
+        disk.delayWrites = false;
         await loadOwnTags(ANNA, { force: true });
         await loadOwnTags(BEN, { force: true, openSide: true });
         await tick(15);
         await flushOwnTagsStorage();
 
-        // Enable random delays and faults for the fuzz steps.
+        // Enable delays and faults for the fuzz steps.
         servers[ANNA].delayNet = true;
         servers[BEN].delayNet = true;
+        disk.delayWrites = dirtyCrashRound;
 
-        const steps = 12 + rng.int(12);
+        const steps = 14 + rng.int(10);
         for (let step = 0; step < steps; step++) {
-          fakeNow += 2_000; // advance 2s per step so timestamps stay strictly ordered
+          fakeNow += 2_000;
           const login = rng.pick(LOGINS);
           const server = servers[login];
           const expected = oracle[login];
-          const action = rng.int(12);
+          const action = rng.int(16);
 
-          // Drain a few pending disk/network events randomly before acting.
           if (rng.chance(0.5)) disk.drainOne();
           if (rng.chance(0.5)) servers[ANNA].drainOne();
           if (rng.chance(0.5)) servers[BEN].drainOne();
           await tick(4);
 
+          const pendingOf = (id: string) => {
+            const mem = useKeywordsStore.getState().ownEntries[id]?.pending ?? [];
+            if (useKeywordsStore.getState().hydrated) return mem;
+            const raw = disk.data.get(OWN_TAGS_KEY);
+            if (!raw) return mem;
+            try {
+              const parsed = JSON.parse(raw) as Record<string, Array<{ pending?: typeof mem }>>;
+              return [...(parsed[id]?.flatMap((r) => r.pending ?? []) ?? []), ...mem];
+            } catch {
+              return mem;
+            }
+          };
+
           const visibleIds = new Set(useKeywordsStore.getState().ownTagsFor(login).map((t) => t.id));
           const visibleExpected = expected.filter((t) => visibleIds.has(t.id));
 
           if (action === 0 && expected.length < 7) {
-            // Add a new tag (always safe after boot; if before disk read, joins on hydration).
+            // Phone adds a tag (sometimes with loseNextAnswer so Device 2 can delete it while Phone still thinks it's pending!).
             const id = `t${nextTagSeq++}`;
             const color = rng.pick(COLORS);
             const kw: KeywordDef = { id, label: `Tag ${id}`, color };
+            const lose = rng.chance(0.45);
+            if (lose) server.loseNextAnswer = true;
             if (useKeywordsStore.getState().add(kw, login)) {
-              expected.push({ id, label: kw.label, rawColor: color });
+              expected.push({ id, label: kw.label, rawColor: color, visibility: 'show' });
               if (!useKeywordsStore.getState().hydrated) hasUncommittedPreHydration = true;
-              trace.push(`s${step} ${login} add ${id} hydrated=${useKeywordsStore.getState().hydrated} hasEntry=${!!useKeywordsStore.getState().ownEntries[login]?.stored}`);
+              trace.push(`s${step} ${login} phone:add ${id} lose=${lose} hydrated=${useKeywordsStore.getState().hydrated}`);
             }
           } else if (action === 1 && visibleExpected.length > 0 && useKeywordsStore.getState().hydrated) {
-            // Rename without picking a colour -> MUST preserve rawColor (blue-dark / #a1b2c3) & addedBy!
+            // Phone renames a tag without picking a colour (must preserve raw shade/hex & visibility & addedBy).
             const target = rng.pick(visibleExpected);
             const newLabel = `Ren ${nextTagSeq++}`;
             if (useKeywordsStore.getState().update(target.id, { label: newLabel }, login, { colorPicked: false })) {
               target.label = newLabel;
-              trace.push(`s${step} ${login} rename ${target.id}->${newLabel}`);
+              const webEntry = mustSurviveWeb[login].get(target.id);
+              if (webEntry) webEntry.label = newLabel;
+              trace.push(`s${step} ${login} phone:rename ${target.id}->${newLabel}`);
             }
           } else if (action === 2 && visibleExpected.length > 0 && useKeywordsStore.getState().hydrated) {
-            // Explicitly pick a colour (including base colour over a shade/hex!).
+            // Phone explicitly picks a colour different from its current raw colour
+            // (including picking base colour `blue` over `blue-dark` or `gray` over `#a1b2c3`).
             const target = rng.pick(visibleExpected);
-            const picked = rng.pick(['blue', 'gray', 'red', 'green'] as KeywordColor[]);
+            const entry = useKeywordsStore.getState().ownEntries[login];
+            const phoneRawColor = entry?.stored ? applySharedTagChanges(entry.stored, entry.pending).entries[target.id]?.color : undefined;
+            const choices = (['blue', 'gray', 'red', 'green'] as KeywordColor[]).filter((c) => c !== phoneRawColor);
+            const picked = rng.pick(choices);
             if (useKeywordsStore.getState().update(target.id, { color: picked }, login, { colorPicked: true })) {
               target.rawColor = picked;
-              trace.push(`s${step} ${login} recolor ${target.id}->${picked}`);
+              const webEntry = mustSurviveWeb[login].get(target.id);
+              if (webEntry) webEntry.rawColor = picked;
+              trace.push(`s${step} ${login} phone:recolor ${target.id}->${picked}`);
             }
-          } else if (action === 3 && visibleExpected.length > 1 && useKeywordsStore.getState().hydrated) {
-            // Delete a tag, and 50% of the time Undo it right away (preserving raw fields!).
+          } else if (action === 3 && visibleExpected.length > 0 && useKeywordsStore.getState().hydrated) {
+            // Phone changes visibility to a different value without picking a colour.
+            const target = rng.pick(visibleExpected);
+            const phoneTag = useKeywordsStore.getState().ownTagsFor(login).find((t) => t.id === target.id);
+            const curVis = normVis(phoneTag?.visibility);
+            const vis = rng.pick(VISIBILITIES.filter((v) => v !== curVis));
+            if (useKeywordsStore.getState().update(target.id, { visibility: vis }, login, { colorPicked: false })) {
+              target.visibility = vis;
+              const webEntry = mustSurviveWeb[login].get(target.id);
+              if (webEntry) webEntry.visibility = vis;
+              trace.push(`s${step} ${login} phone:vis ${target.id}->${vis}`);
+            }
+          } else if (action === 4 && visibleExpected.length > 1 && useKeywordsStore.getState().hydrated) {
+            // Phone deletes a tag (sometimes with loseNextAnswer so Device 2 can re-create it, or Undo).
             const target = rng.pick(visibleExpected);
             const idx = expected.indexOf(target);
-            if (rng.chance(0.5) && login === activeLogin) {
+            const entry = useKeywordsStore.getState().ownEntries[login];
+            const phoneStored = entry?.stored ? applySharedTagChanges(entry.stored, entry.pending) : null;
+            const phoneMade = phoneStored?.entries[target.id]?.made;
+            const serverMade = server.namespace?.tags[target.id]?.made;
+            const sameGeneration = serverMade === undefined
+              || phoneMade === serverMade
+              || (typeof phoneMade === 'number' && typeof serverMade === 'number' && phoneMade > serverMade);
+            if (rng.chance(0.3) && login === activeLogin && sameGeneration) {
               useToastStore.getState().clearToasts();
               deleteKeywordWithUndo(target.id, (_k, fb) => fb ?? '');
               if (rng.chance(0.5)) {
-                // Let delete travel part-way or finish before Undo.
-                servers[login].drainOne();
+                server.drainOne();
                 await tick(4);
               }
-              const toasts = useToastStore.getState().toasts;
-              const undo = toasts[toasts.length - 1]?.action;
+              const undo = useToastStore.getState().toasts.at(-1)?.action;
               if (undo) {
                 fakeNow += 2_000;
                 undo.onPress();
-                trace.push(`s${step} ${login} del+undo ${target.id}`);
+                if (dirtyCrashRound) mustSurviveWeb[login].delete(target.id);
+                // Undo deletes (of: phoneMade) and makes the tag again from Phone's snapshot.
+                const snap = phoneStored?.entries[target.id];
+                if (snap) {
+                  if (typeof snap.label === 'string') target.label = snap.label;
+                  if (typeof snap.color === 'string') target.rawColor = snap.color;
+                  target.visibility = normVis(snap.visibility);
+                  const webEntry = mustSurviveWeb[login].get(target.id);
+                  if (webEntry) {
+                    webEntry.label = target.label;
+                    webEntry.rawColor = target.rawColor;
+                    webEntry.visibility = target.visibility;
+                  }
+                }
+                trace.push(`s${step} ${login} phone:del+undo ${target.id}`);
               } else {
                 expected.splice(idx, 1);
-                trace.push(`s${step} ${login} del(noundo) ${target.id}`);
+                mustSurviveWeb[login].delete(target.id);
+                trace.push(`s${step} ${login} phone:del(noundo) ${target.id}`);
               }
-            } else if (useKeywordsStore.getState().remove(target.id, login)) {
-              expected.splice(idx, 1);
-              trace.push(`s${step} ${login} del ${target.id}`);
+            } else {
+              const lose = rng.chance(0.5);
+              if (lose) server.loseNextAnswer = true;
+              if (useKeywordsStore.getState().remove(target.id, login)) {
+                if (sameGeneration) {
+                  expected.splice(idx, 1);
+                  mustSurviveWeb[login].delete(target.id);
+                }
+                trace.push(`s${step} ${login} phone:del ${target.id} lose=${lose} sameGen=${sameGeneration}`);
+              }
             }
           } else if (
-            action === 4
+            action === 5
             && expected.length > 1
+            && visibleIds.size === expected.length
             && visibleExpected.length === expected.length
+            && useKeywordsStore.getState().ownTagsFor(login).every((t, i) => t.id === expected[i].id)
             && useKeywordsStore.getState().hydrated
+            && !orderAmbiguous[login]
           ) {
-            // Move a tag up or down.
+            // Phone moves a tag up or down.
             const idx = rng.int(expected.length);
             const delta: -1 | 1 = idx === 0 ? 1 : idx === expected.length - 1 ? -1 : rng.chance(0.5) ? 1 : -1;
             const target = expected[idx];
             if (useKeywordsStore.getState().move(target.id, delta, login)) {
               const [moved] = expected.splice(idx, 1);
               expected.splice(idx + delta, 0, moved);
-              trace.push(`s${step} ${login} move ${target.id} ${delta} vis=${useKeywordsStore.getState().ownTagsFor(login).map((t) => t.id).join(',')}`);
+              trace.push(`s${step} ${login} phone:move ${target.id} ${delta}`);
             }
-          } else if (action === 5) {
+          } else if (action === 6) {
+            // SECOND DEVICE: delete a tag currently on the server!
+            // If Phone added it and lost the answer (still in Phone's pending with `tried`),
+            // BOTH `tried` and `deleted` notes are required so Phone does NOT resurrect it.
+            // If Phone is offline and edits it later, it must ALSO stay deleted.
+            // Drain any pending network write first half the time so lost-answer adds land on server right before Device 2 deletes them!
+            if (rng.chance(0.7)) {
+              disk.drainAll();
+              await tick(6);
+              server.drainAll();
+              await tick(6);
+            }
+            const serverTags = server.namespace ? Object.keys(server.namespace.tags) : [];
+            const pending = pendingOf(login);
+            const pendingMakeIds = new Set(pending.filter((c) => c.value !== null && !c.edit).map((c) => c.id.toLowerCase()));
+            const pendingDelIds = new Set(pending.filter((c) => c.value === null).map((c) => c.id.toLowerCase()));
+            // Only skip a local del+undo cycle whose old generation is still on the server;
+            // any other tag already on the server with a pending make is a lost-answer add.
+            const deletable = serverTags.filter((id) => {
+              const folded = id.toLowerCase();
+              return !(pendingMakeIds.has(folded) && pendingDelIds.has(folded));
+            });
+            if (deletable.length > 1) {
+              // Prefer deleting a tag still in Phone's pending makes (lost-answer add) to hammer `tried` + `deleted` notes.
+              const targetId = deletable.find((id) => pendingMakeIds.has(id.toLowerCase())) ?? rng.pick(deletable);
+              fakeNow += 2_000;
+              if (device2Apply(server, Math.floor(fakeNow / 1000), (list) => ({ after: list.filter((t) => t.id !== targetId) }))) {
+                const oi = expected.findIndex((t) => t.id === targetId);
+                if (oi >= 0) expected.splice(oi, 1);
+                mustStayDeleted[login].add(targetId);
+                mustSurviveWeb[login].delete(targetId);
+                trace.push(`s${step} ${login} web:del ${targetId} (hadPendingAdd=${pendingMakeIds.has(targetId.toLowerCase())})`);
+              }
+            }
+          } else if (action === 7) {
+            // SECOND DEVICE: re-create a deleted tag with new label/colour/visibility (tests delete `of`!),
+            // OR create a brand-new webmail tag with custom hex/shade & addedBy.
+            if (rng.chance(0.7)) {
+              disk.drainAll();
+              await tick(6);
+              server.drainAll();
+              await tick(6);
+            }
+            const deletedIds = server.namespace?.deleted ? Object.keys(server.namespace.deleted) : [];
+            const pending = pendingOf(login);
+            const pendingMakeOrEditIds = new Set(
+              pending
+                .filter((c) => c.value !== null)
+                .map((c) => c.id.toLowerCase()),
+            );
+            const recreatable = deletedIds.filter((id) => !server.namespace?.tags[id] && !pendingMakeOrEditIds.has(id.toLowerCase()));
+            if (recreatable.length > 0 && rng.chance(0.75)) {
+              // Prefer re-creating a tag whose delete is still in Phone's pending (lost-answer delete!) to hammer `of`!
+              const pendingDelIds = new Set(pending.filter((c) => c.value === null).map((c) => c.id.toLowerCase()));
+              const id = recreatable.find((d) => pendingDelIds.has(d.toLowerCase())) ?? rng.pick(recreatable);
+              const label = `WebReborn ${nextTagSeq++}`;
+              const rawColor = rng.pick(WEB_SHADES);
+              const visibility = rng.pick(VISIBILITIES);
+              fakeNow += 2_000;
+              if (device2Apply(server, Math.floor(fakeNow / 1000), (list) => ({
+                after: [...list, { id, label, color: 'blue', visibility }],
+                rawPatches: { [id]: { color: rawColor, addedBy: 'web' } },
+              }))) {
+                const rebuilt: OracleTag = { id, label, rawColor, visibility, addedBy: 'web' };
+                const oi = expected.findIndex((t) => t.id === id);
+                if (oi >= 0) expected.splice(oi, 1);
+                expected.push(rebuilt);
+                orderAmbiguous[login] = true;
+                mustStayDeleted[login].delete(id);
+                mustSurviveWeb[login].set(id, rebuilt);
+                trace.push(`s${step} ${login} web:recreate ${id} (hadPendingDel=${pendingDelIds.has(id.toLowerCase())})`);
+              }
+            } else if (expected.length < 7) {
+              const id = `w${nextTagSeq++}`;
+              const label = `Web ${id}`;
+              const rawColor = rng.pick(WEB_SHADES);
+              const visibility = rng.pick(VISIBILITIES);
+              fakeNow += 2_000;
+              if (device2Apply(server, Math.floor(fakeNow / 1000), (list) => ({
+                after: [...list, { id, label, color: 'gray', visibility }],
+                rawPatches: { [id]: { color: rawColor, addedBy: 'web' } },
+              }))) {
+                const created: OracleTag = { id, label, rawColor, visibility, addedBy: 'web' };
+                expected.push(created);
+                orderAmbiguous[login] = true;
+                mustSurviveWeb[login].set(id, created);
+                trace.push(`s${step} ${login} web:add ${id}`);
+              }
+            }
+          } else if (action === 8) {
+            // SECOND DEVICE: rename, recolour (with shade/hex), or change visibility on a server tag
+            // on a field Phone does not currently have a pending edit for (tests concurrent per-field merge!).
+            const serverTags = server.namespace ? Object.keys(server.namespace.tags) : [];
+            const pending = pendingOf(login);
+            const pendingDelOrMake = new Set(pending.filter((c) => !c.edit).map((c) => c.id.toLowerCase()));
+            const editable = serverTags.filter((id) => !pendingDelOrMake.has(id.toLowerCase()));
+            if (editable.length > 0) {
+              const id = rng.pick(editable);
+              const pendingFields = new Set(
+                pending
+                  .filter((c) => c.edit && c.id.toLowerCase() === id.toLowerCase() && c.value)
+                  .flatMap((c) => Object.keys(c.value!)),
+              );
+              const oi = expected.find((t) => t.id === id);
+              if (oi) {
+                const field = rng.pick(['label', 'color', 'visibility'] as const);
+                if (!pendingFields.has(field)) {
+                  fakeNow += 2_000;
+                  if (field === 'label') {
+                    const label = `WebRen ${nextTagSeq++}`;
+                    if (device2Apply(server, Math.floor(fakeNow / 1000), (list) => ({
+                      after: list.map((t) => (t.id === id ? { ...t, label } : t)),
+                    }))) {
+                      oi.label = label;
+                      trace.push(`s${step} ${login} web:rename ${id}->${label}`);
+                    }
+                  } else if (field === 'color') {
+                    const rawColor = rng.pick(WEB_SHADES);
+                    if (device2Apply(server, Math.floor(fakeNow / 1000), (list) => ({
+                      after: list.map((t) => (t.id === id ? { ...t, color: 'blue' } : t)),
+                      pickedColors: new Set([id]),
+                      rawPatches: { [id]: { color: rawColor } },
+                    }))) {
+                      oi.rawColor = rawColor;
+                      trace.push(`s${step} ${login} web:recolor ${id}->${rawColor}`);
+                    }
+                  } else {
+                    const vis = rng.pick(VISIBILITIES);
+                    if (device2Apply(server, Math.floor(fakeNow / 1000), (list) => ({
+                      after: list.map((t) => (t.id === id ? { ...t, visibility: vis } : t)),
+                    }))) {
+                      oi.visibility = vis;
+                      trace.push(`s${step} ${login} web:vis ${id}->${vis}`);
+                    }
+                  }
+                }
+              }
+            }
+          } else if (action === 9) {
             // Toggle online / offline.
             online = !online;
             servers[ANNA].offline = !online;
             servers[BEN].offline = !online;
             useNetworkStore.setState({ online, connected: online });
             trace.push(`s${step} online=${online}`);
-          } else if (action === 6) {
+          } else if (action === 10) {
             // Inject a lost answer or dropped write on the next patch.
-            if (rng.chance(0.6)) { server.loseNextAnswer = true; trace.push(`s${step} ${login} loseNextAnswer`); }
+            if (rng.chance(0.65)) { server.loseNextAnswer = true; trace.push(`s${step} ${login} loseNextAnswer`); }
             else { server.dropNextWrite = true; trace.push(`s${step} ${login} dropNextWrite`); }
-          } else if (action === 7) {
+          } else if (action === 11) {
             // Switch active login.
             activeLogin = activeLogin === ANNA ? BEN : ANNA;
             useAccountStore.setState({ activeAccountId: activeLogin });
@@ -524,41 +808,58 @@ describe('own-tags store fuzzer', () => {
               session: sessionConfirmed ? ({ username: activeLogin, accounts: {} } as never) : null,
             });
             trace.push(`s${step} switch->${activeLogin}`);
-          } else if (action === 8) {
+          } else if (action === 12) {
             // Toggle cached unconfirmed session vs confirmed session.
             sessionConfirmed = !sessionConfirmed;
             useAuthStore.setState({
               session: sessionConfirmed ? ({ username: activeLogin, accounts: {} } as never) : null,
             });
             trace.push(`s${step} confirmed=${sessionConfirmed}`);
-          } else if (action === 9) {
-            // Simulate an app kill! If a pre-hydration change was made before disk finished reading,
-            // let hydration persist it to flash first (since no write may happen before first read);
-            // otherwise kill even mid-read or mid-request!
-            if (hasUncommittedPreHydration && !useKeywordsStore.getState().hydrated) {
-              disk.drainAll();
-              await useKeywordsStore.getState().hydrate();
+          } else if (action === 13) {
+            // App kill!
+            // - In dirtyCrashRound: drop uncommitted disk writes (writes that never hit flash) AND
+            //   leave open in-flight server requests on the wire to arrive AFTER the next boot!
+            // - In exact-oracle rounds: flush committed flash writes before kill, AND still leave
+            //   open in-flight server requests on the wire 50% of the time so they arrive AFTER boot!
+            if (dirtyCrashRound) {
+              droppedDirtyWrite = true;
+              const slowRead = rng.chance(0.5);
+              const kept = boot(slowRead, true);
+              trace.push(`s${step} DIRTY-KILL slowRead=${slowRead} openWrites=${kept}`);
+              if (rng.chance(0.7)) {
+                servers[ANNA].drainDeadWrites();
+                servers[BEN].drainDeadWrites();
+              }
+            } else {
+              if (hasUncommittedPreHydration && !useKeywordsStore.getState().hydrated) {
+                disk.drainAll();
+                await useKeywordsStore.getState().hydrate();
+              }
+              hasUncommittedPreHydration = false;
+              if (useKeywordsStore.getState().hydrated) {
+                disk.drainAll();
+                await flushOwnTagsStorage();
+              }
+              const slowRead = rng.chance(0.5);
+              const keepOpenWrites = rng.chance(0.5);
+              const kept = boot(slowRead, keepOpenWrites);
+              trace.push(`s${step} KILL slowRead=${slowRead} openWrites=${kept}`);
+              // Let any open write from the dead process arrive on the server after reboot!
+              if (kept > 0) {
+                servers[ANNA].drainDeadWrites();
+                servers[BEN].drainDeadWrites();
+              }
             }
-            hasUncommittedPreHydration = false;
-            if (useKeywordsStore.getState().hydrated) {
-              disk.drainAll();
-              await flushOwnTagsStorage();
-            }
-            // Randomly decide whether the cold restart has a slow disk read.
-            const slowRead = rng.chance(0.5);
-            boot(slowRead);
-            trace.push(`s${step} KILL slowRead=${slowRead}`);
-            if (slowRead) {
-              // Immediately try loading while disk read is in flight.
+            if (disk.delayReads) {
               void loadOwnTags(ANNA, { force: true });
               void loadOwnTags(BEN, { force: true, openSide: true });
             }
-          } else if (action === 10 && !disk.bootFirstReadDone && rng.chance(0.35)) {
+          } else if (action === 14 && !disk.bootFirstReadDone && rng.chance(0.35)) {
             // Cold-start forgetOwnTagsForLogin(keepUnsent: true) while disk read is still in flight.
             void forgetOwnTagsForLogin(login, { keepUnsent: true });
             trace.push(`s${step} ${login} forget(keepUnsent)`);
-          } else if (action === 11 && round % 7 === 0 && !annaForgottenClean && step === steps - 1) {
-            // Occasionally test server replacement forget before/during hydration on ANNA.
+          } else if (action === 15 && round % 9 === 0 && !annaForgottenClean && step === steps - 1 && !dirtyCrashRound) {
+            // Server replacement forget before/during hydration on ANNA.
             annaForgottenClean = true;
             if (hasUncommittedPreHydration && !useKeywordsStore.getState().hydrated) {
               disk.drainAll();
@@ -567,10 +868,12 @@ describe('own-tags store fuzzer', () => {
             hasUncommittedPreHydration = false;
             disk.drainAll();
             await flushOwnTagsStorage();
-            boot(true);
+            boot(true, false);
             const forgetP = forgetOwnTagsServerState(ANNA, 'a');
             servers[ANNA].namespace = null;
             oracle[ANNA] = [];
+            mustStayDeleted[ANNA].clear();
+            mustSurviveWeb[ANNA].clear();
             disk.drainAll();
             await forgetP;
             trace.push(`s${step} ANNA server-replaced`);
@@ -601,7 +904,7 @@ describe('own-tags store fuzzer', () => {
         });
 
         await useKeywordsStore.getState().hydrate();
-        for (let pass = 0; pass < 3; pass++) {
+        for (let pass = 0; pass < 4; pass++) {
           await loadOwnTags(ANNA, { force: true, openSide: true });
           await flushOwnTags(ANNA, { openSide: true });
           await loadOwnTags(BEN, { force: true, openSide: true });
@@ -622,7 +925,8 @@ describe('own-tags store fuzzer', () => {
         expect(servers[ANNA].unconfirmedTraffic, `round ${round}: unconfirmed server traffic on ANNA`).toBe(false);
         expect(servers[BEN].unconfirmedTraffic, `round ${round}: unconfirmed server traffic on BEN`).toBe(false);
 
-        // INVARIANT 3 & 4 & 5: For both logins, pending is empty and server matches oracle (ids, labels, raw colours, unknown fields, order).
+        // INVARIANTS 3–6: For both logins on their separate servers, check pending, full field-by-field parity
+        // (name, colour, order, visibility, addedBy, customX), and multi-device rules.
         for (const login of LOGINS) {
           const entry = useKeywordsStore.getState().ownEntries[login];
           expect(entry?.pending ?? [], `round ${round} ${login}: pending not empty`).toEqual([]);
@@ -638,31 +942,73 @@ describe('own-tags store fuzzer', () => {
           const stored = readSharedTags(serverNs);
           const actualDefs = ownDefinitions(stored);
 
-          // App visible tags match server tags exactly.
+          // App visible tags match server tags on EVERY field: id, label, colour, visibility, AND order!
           expect(
-            useKeywordsStore.getState().ownTagsFor(login).map((t) => [t.id, t.label, t.color]),
+            useKeywordsStore.getState().ownTagsFor(login).map((t) => [t.id, t.label, t.color, normVis(t.visibility)]),
             `round ${round} ${login}: app tags diverge from server`,
-          ).toEqual(actualDefs.map((t) => [t.id, t.label, t.color]));
+          ).toEqual(actualDefs.map((t) => [t.id, t.label, t.color, normVis(t.visibility)]));
 
-          // Server tags match oracle (exact order, labels, raw colours, preserved addedBy/customX).
-          expect(
-            actualDefs.map((t) => ({
+          // Multi-device invariants hold EVEN on dirty-crash rounds:
+          // (a) Tags deleted by Device 2 after a committed/tried add must NEVER be resurrected.
+          for (const deletedId of mustStayDeleted[login]) {
+            expect(
+              stored.entries[deletedId],
+              `round ${round} ${login}: deleted tag ${deletedId} was resurrected!\ntrace:\n${trace.join('\n')}`,
+            ).toBeUndefined();
+          }
+          // (b) Tags re-created by Device 2 after a deleted `of` must survive with their exact fields.
+          for (const [id, webTag] of mustSurviveWeb[login]) {
+            const actual = stored.entries[id];
+            expect(
+              actual,
+              `round ${round} ${login}: webmail-created tag ${id} was lost/deleted!\ntrace:\n${trace.join('\n')}`,
+            ).toBeDefined();
+            if (!droppedDirtyWrite) {
+              expect(
+                { label: actual?.label, rawColor: actual?.color, visibility: normVis(actual?.visibility), addedBy: actual?.addedBy },
+                `round ${round} ${login}: webmail tag ${id} fields corrupted\ntrace:\n${trace.join('\n')}`,
+              ).toEqual({
+                label: webTag.label,
+                rawColor: webTag.rawColor,
+                visibility: webTag.visibility,
+                addedBy: webTag.addedBy,
+              });
+            }
+          }
+
+          // On exact-oracle rounds (all disk writes committed before kills), compare EVERY field against oracle!
+          if (!droppedDirtyWrite) {
+            const actualFields = actualDefs.map((t) => ({
               id: t.id,
               label: t.label,
               rawColor: stored.entries[t.id]?.color,
+              visibility: normVis(stored.entries[t.id]?.visibility),
               addedBy: stored.entries[t.id]?.addedBy,
               customX: stored.entries[t.id]?.customX,
-            })),
-            `round ${round} ${login}: server tags diverge from oracle\nentries=${JSON.stringify(stored.entries)}\ntrace:\n${trace.join('\n')}`,
-          ).toEqual(
-            expected.map((t) => ({
+            }));
+            const expectedFields = expected.map((t) => ({
               id: t.id,
               label: t.label,
               rawColor: t.rawColor,
+              visibility: t.visibility,
               addedBy: t.addedBy,
               customX: t.customX,
-            })),
-          );
+            }));
+            if (orderAmbiguous[login]) {
+              // When Device 2 added/re-created tags concurrently with phone adds, compare by id across every field.
+              const byId = (arr: typeof actualFields) => [...arr].sort((a, b) => a.id.localeCompare(b.id));
+              expect(
+                byId(actualFields),
+                `round ${round} ${login}: server fields diverge from oracle\nentries=${JSON.stringify(stored.entries)}\ntrace:\n${trace.join('\n')}`,
+              ).toEqual(byId(expectedFields));
+            } else {
+              // Exact order AND exact fields (name, raw colour, visibility, addedBy, customX)!
+              expect(
+                actualFields,
+                `round ${round} ${login}: server tags/order/fields diverge from oracle\nentries=${JSON.stringify(stored.entries)}\ntrace:\n${trace.join('\n')}`,
+              ).toEqual(expectedFields);
+            }
+          }
         }
 
         stopSync?.();
