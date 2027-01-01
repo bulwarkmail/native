@@ -223,8 +223,11 @@ function makeFakeJmapServer(options: { requireKeys?: boolean; refuseKeys?: boole
 
 function installRelayFetch(keysByBase: Record<string, { p256dh: string; auth: string } | null>) {
   const registeredRoutes: string[] = [];
+  const events: Array<{ method: string; url: string }> = [];
   global.fetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = typeof input === 'string' ? input : input.toString();
+    const method = init?.method ?? 'GET';
+    events.push({ method, url });
     const base = Object.keys(keysByBase).find((b) => url.startsWith(b));
     if (url.includes('/api/push/vapid-public-key')) {
       return { ok: true, status: 200, json: async () => ({ publicKey: 'VAPID' }) } as Response;
@@ -246,7 +249,7 @@ function installRelayFetch(keysByBase: Record<string, { p256dh: string; auth: st
     }
     throw new Error(`unexpected fetch: ${url}`);
   }) as typeof fetch;
-  return { registeredRoutes };
+  return { registeredRoutes, events };
 }
 
 function selectAccount(username: string, serverUrl: string, accountId: string) {
@@ -469,5 +472,52 @@ describe('encrypted JMAP push subscriptions (Fastmail)', () => {
     // A subsequent renewal sees matching KEYS_B and does not recreate again.
     await renewOtherPushAccounts();
     expect(fastmail.createPayloads).toHaveLength(createsBefore + 1);
+  });
+
+  it('keeps the live relay record on a failed move to an alias URL of the same relay, and deletes only unused relays', async () => {
+    const RELAY_ALIAS = 'https://relay-alias.example.org';
+    const fastmail = makeFakeJmapServer({ requireKeys: true });
+    (jmapClient.request as ReturnType<typeof vi.fn>).mockImplementation(fastmail.handleRequest);
+    const { events } = installRelayFetch({
+      [RELAY_NEW]: KEYS_A,
+      [RELAY_ALIAS]: KEYS_A,
+      [RELAY_TWO]: KEYS_B,
+    });
+
+    const first = await setupPushNotifications({ relayBaseUrl: RELAY_NEW });
+    expect(first.verified).toBe(true);
+
+    // Mail server refuses the new URL on PushSubscription/set create.
+    const refuseNewUrl = vi.fn(async (calls: Array<[string, Record<string, any>, string]>) => {
+      if (calls.some(([m, a]) => m === 'PushSubscription/set' && a.create?.new)) {
+        return {
+          methodResponses: calls.map(([m, , cid]) => [
+            m,
+            { notCreated: { new: { type: 'invalidProperties', properties: ['url'], description: 'refused' } } },
+            cid,
+          ]),
+        };
+      }
+      return fastmail.handleRequest(calls);
+    });
+    (jmapClient.request as ReturnType<typeof vi.fn>).mockImplementation(refuseNewUrl);
+
+    // Move to alias of the SAME relay (returns KEYS_A): restores previous relay and sends NO DELETE.
+    events.length = 0;
+    const aliasMove = await enablePushFromSettings({ relayBaseUrl: RELAY_ALIAS, forceRecreate: true });
+    expect(aliasMove.error).toBeInstanceOf(PushSetupError);
+    expect(await getStoredRelayBaseUrl()).toBe(RELAY_NEW);
+    expect(events.filter((e) => e.method === 'DELETE')).toHaveLength(0);
+    expect(events.some((e) => e.method === 'POST' && e.url.startsWith(RELAY_NEW))).toBe(true);
+
+    // Move to a DIFFERENT relay (returns KEYS_B): restores previous relay FIRST, then DELETEs the unused relay.
+    events.length = 0;
+    const otherMove = await enablePushFromSettings({ relayBaseUrl: RELAY_TWO, forceRecreate: true });
+    expect(otherMove.error).toBeInstanceOf(PushSetupError);
+    expect(await getStoredRelayBaseUrl()).toBe(RELAY_NEW);
+    const restoreIdx = events.findIndex((e) => e.method === 'POST' && e.url.startsWith(RELAY_NEW));
+    const deleteIdx = events.findIndex((e) => e.method === 'DELETE' && e.url.startsWith(RELAY_TWO));
+    expect(restoreIdx).toBeGreaterThan(-1);
+    expect(deleteIdx).toBeGreaterThan(restoreIdx);
   });
 });

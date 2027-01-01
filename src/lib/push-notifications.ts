@@ -1705,25 +1705,37 @@ async function setupPushNotificationsInner(
   // pushes. Registering with the previous relay again puts both back; the
   // record itself only for an account that had a working subscription
   // through it.
-  const restoreRelay = async (relay: string, hadSubscription: boolean) => {
+  const restoreRelay = async (relay: string, hadSubscription: boolean): Promise<RelayJmapKeys | null> => {
     const endpoint = upEndpoint ? await getUnifiedPushEndpointOrThrow(relay) : null;
-    if (hadSubscription) await registerWith(relay, endpoint);
+    if (hadSubscription) return registerWith(relay, endpoint);
+    return null;
   };
   // Until a subscription through the new relay is verified, whatever still
   // works goes through the relay used before, whichever step failed (the
   // server refused the address, the subscription limit, a verification that
   // never came): keep that one stored, since token refreshes, the settings,
   // the device list and the next launch all follow it, and drop the record
-  // this run left on the new relay.
+  // this run left on the new relay - unless both URLs reach the same relay
+  // (shown by both returning the same JMAP key), where deleting would drop
+  // the live record and rotate its key.
   let match: PushSubscription | undefined;
+  let relayJmapKeys: RelayJmapKeys | null = null;
+  const storedSubKeys = await readStoredSubscriptionKeys(accountId);
   if (previousRelayBaseUrl !== relayBaseUrl) {
     rollback.relayMove = async () => {
       await setStoredRelayBaseUrl(previousRelayBaseUrl);
+      if (relayJmapKeys && previousRelayBaseUrl) {
+        const restored = await restoreRelay(previousRelayBaseUrl, !!match).catch(() => null);
+        const sameRelay = (restored !== null && sameRelayJmapKeys(restored, relayJmapKeys))
+          || (storedSubKeys !== null && sameRelayJmapKeys(storedSubKeys, relayJmapKeys));
+        if (!sameRelay) await deregisterFromRelay(relayBaseUrl, deviceClientId);
+        return;
+      }
       await deregisterFromRelay(relayBaseUrl, deviceClientId);
       if (previousRelayBaseUrl) await restoreRelay(previousRelayBaseUrl, !!match).catch(() => undefined);
     };
   }
-  const relayJmapKeys = await registerWith(relayBaseUrl, upEndpoint);
+  relayJmapKeys = await registerWith(relayBaseUrl, upEndpoint);
 
   // Reuse the previous JMAP subscription when the server still has it, but
   // push the expiry forward so it doesn't time out before the next app start.
@@ -1791,7 +1803,6 @@ async function setupPushNotificationsInner(
         && !(await AsyncStorage.getItem(emptyTypesTriedKey(accountId)));
       // An encrypted subscription is tied to the relay key it was created with:
       // if the relay lost or rotated its key, replace the subscription.
-      const storedSubKeys = await readStoredSubscriptionKeys(accountId);
       const keysMismatch = storedSubKeys !== null && !sameRelayJmapKeys(storedSubKeys, relayJmapKeys);
       if (!params.forceRecreate && !emptyTypesUntried && !keysMismatch) {
         let refreshed: Awaited<ReturnType<typeof refreshSubscriptionExpires>>;
