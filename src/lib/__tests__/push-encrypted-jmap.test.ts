@@ -128,7 +128,7 @@ interface FakeSub {
  * `requireKeys` is true, it refuses keyless creates with Fastmail's exact
  * SetError from bulwarkmail/native#345.
  */
-function makeFakeJmapServer(options: { requireKeys: boolean }) {
+function makeFakeJmapServer(options: { requireKeys?: boolean; refuseKeys?: boolean }) {
   let seq = 0;
   const subs = new Map<string, FakeSub>();
   const createPayloads: Array<Record<string, unknown>> = [];
@@ -156,6 +156,17 @@ function makeFakeJmapServer(options: { requireKeys: boolean }) {
                   type: 'invalidProperties',
                   properties: ['keys'],
                   description: "Field 'keys' in 'pushSubscription' is not valid: keys must be present — Web Push delivery is always encrypted (RFC 8291)",
+                },
+              },
+            }, callId];
+          }
+          if (options.refuseKeys && payload.keys) {
+            return [method, {
+              notCreated: {
+                new: {
+                  type: 'invalidProperties',
+                  properties: ['keys'],
+                  description: 'keys are not supported by this server',
                 },
               },
             }, callId];
@@ -370,5 +381,41 @@ describe('encrypted JMAP push subscriptions (Fastmail)', () => {
     await setupPushNotifications({ relayBaseUrl: RELAY_NEW, forceRecreate: true });
     expect(fastmail.createPayloads).toHaveLength(2);
     expect(fastmail.createPayloads[0].keys).toBeUndefined();
+  });
+
+  it('forgets requiresKeys when a keyless subscription succeeds and when the server refuses keys', async () => {
+    // Seed an account that previously needed keys.
+    const fastmail = makeFakeJmapServer({ requireKeys: true });
+    (jmapClient.request as ReturnType<typeof vi.fn>).mockImplementation(fastmail.handleRequest);
+    installRelayFetch({ [RELAY_NEW]: KEYS_A, [RELAY_OLD]: null });
+    await setupPushNotifications({ relayBaseUrl: RELAY_NEW });
+    expect(await AsyncStorage.getItem(`push:requiresKeys:v1:${FASTMAIL_ACCOUNT}`)).toBe('1');
+
+    // Case 1: server now accepts keyless subscriptions and the user recreates on an older relay -> forgets requiresKeys.
+    const plainServer = makeFakeJmapServer({ requireKeys: false });
+    (jmapClient.request as ReturnType<typeof vi.fn>).mockImplementation(plainServer.handleRequest);
+    const plainRes = await setupPushNotifications({ relayBaseUrl: RELAY_OLD, forceRecreate: true });
+    expect(plainRes.verified).toBe(true);
+    expect(plainServer.createPayloads).toHaveLength(1);
+    expect(plainServer.createPayloads[0].keys).toBeUndefined();
+    expect(await AsyncStorage.getItem(`push:requiresKeys:v1:${FASTMAIL_ACCOUNT}`)).toBeNull();
+    expect(await AsyncStorage.getItem(`push:subscriptionKeys:v1:${FASTMAIL_ACCOUNT}`)).toBeNull();
+
+    // Case 2: requiresKeys is remembered, but the server now refuses `keys` -> forgets requiresKeys and retries keyless.
+    await AsyncStorage.setItem(`push:requiresKeys:v1:${FASTMAIL_ACCOUNT}`, '1');
+    const refusingServer = makeFakeJmapServer({ refuseKeys: true });
+    (jmapClient.request as ReturnType<typeof vi.fn>).mockImplementation(refusingServer.handleRequest);
+    const retried = await setupPushNotifications({ relayBaseUrl: RELAY_NEW, forceRecreate: true });
+    expect(retried.verified).toBe(true);
+    expect(refusingServer.createPayloads).toHaveLength(2);
+    expect(refusingServer.createPayloads[0].keys).toEqual(KEYS_A);
+    expect(refusingServer.createPayloads[1].keys).toBeUndefined();
+    expect(await AsyncStorage.getItem(`push:requiresKeys:v1:${FASTMAIL_ACCOUNT}`)).toBeNull();
+
+    // Next recreate goes straight keyless without sending keys first.
+    refusingServer.createPayloads.length = 0;
+    await setupPushNotifications({ relayBaseUrl: RELAY_NEW, forceRecreate: true });
+    expect(refusingServer.createPayloads).toHaveLength(1);
+    expect(refusingServer.createPayloads[0].keys).toBeUndefined();
   });
 });

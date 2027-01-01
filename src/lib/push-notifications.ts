@@ -922,8 +922,8 @@ function isRefusedPushUrl(err: unknown): boolean {
   return isJMAPSetError(err) && err.type === 'invalidProperties' && !!err.properties?.includes('url');
 }
 
-/** Whether the mail server refused a keyless PushSubscription over `keys` (RFC 8620 §7.2). */
-function isRefusedMissingKeys(err: unknown): boolean {
+/** Whether the mail server refused a PushSubscription over `keys` (RFC 8620 §7.2). */
+function isRefusedKeysProperty(err: unknown): boolean {
   return isJMAPSetError(err) && err.type === 'invalidProperties' && !!err.properties?.includes('keys');
 }
 
@@ -1890,7 +1890,15 @@ async function setupPushNotificationsInner(
       usedKeys = initialKeys;
       return res;
     } catch (err) {
-      if (initialKeys || !isRefusedMissingKeys(err)) throw err;
+      if (initialKeys) {
+        if (!isRefusedKeysProperty(err)) throw err;
+        await AsyncStorage.removeItem(requiresKeysKey(accountId));
+        logPhase('jmap', 'server refused encryption keys, retrying without keys');
+        const res = await createOnce(null);
+        usedKeys = null;
+        return res;
+      }
+      if (!isRefusedKeysProperty(err)) throw err;
       if (!relayJmapKeys) {
         throw new PushSetupError(
           'relay',
@@ -1931,6 +1939,7 @@ async function setupPushNotificationsInner(
     serverExpires = created.result.expires;
     createdWithEmptyTypes = coversEveryAccount(created.emailPush);
     if (usedKeys) await AsyncStorage.setItem(requiresKeysKey(accountId), '1');
+    else await AsyncStorage.removeItem(requiresKeysKey(accountId));
     await rememberRefusedEmailPushAccounts(accountId, refusedBefore, emailPush, created.emailPush);
   } catch (err) {
     throw subscriptionError(err, relayBaseUrl);
