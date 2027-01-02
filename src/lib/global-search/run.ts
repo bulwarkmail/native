@@ -1,3 +1,4 @@
+import { mapWithConcurrency } from '../concurrency';
 import { accountMatches, hasRemoteQuery, type ParsedQuery, type SearchKind } from './query-parser';
 import { mergeHits, rankHits } from './rank';
 import { emptyOutcome, type SearchAccount, type SearchOutcome, type SearchProvider } from './types';
@@ -40,7 +41,7 @@ export function localOutcome(
   const matching = accounts.filter((a) => accountMatches(parsed.account, a));
   for (const provider of providers) {
     if (parsed.scope !== 'all' && provider.kind !== parsed.scope) continue;
-    if (parsed.terms.length > 0) {
+    if (parsed.terms.length > 0 || (provider.kind === 'calendar' && (parsed.after || parsed.before))) {
       try {
         outcome.hits[provider.kind] = rankHits(mergeHits([], provider.local(parsed, matching, limit)), parsed);
       } catch {
@@ -120,13 +121,6 @@ export async function runGlobalSearch(options: RunGlobalSearchOptions): Promise<
     }
   };
 
-  let next = 0;
-  const workers = Array.from({ length: Math.max(1, Math.min(concurrency, tasks.length)) }, async () => {
-    while (next < tasks.length && !signal.aborted) {
-      const task = tasks[next++];
-      await runTask(task);
-    }
-  });
-  await Promise.all(workers);
+  await mapWithConcurrency(tasks, concurrency, runTask, signal);
   return snapshot(outcome);
 }

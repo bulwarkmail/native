@@ -137,7 +137,7 @@
       "time_zone_auto": "Tidssona til eininga",
       "time_zone_auto_zone": "Tidssona til eininga ({zone})",
       "time_zone_desc": "Sona som blir brukt for nye hendingar og for å tolke kalenderen. «Eining» følgjer tidssona som er sett på denne eininga.",
-      "maps_provider": "Karttenest for adresser",
+      "maps_provider": "Karttenesta for adresser",
       "maps_provider_system": "Systemstandard"
     },
     "share": {
@@ -713,7 +713,8 @@
     "upload": "Last opp",
     "upload_failed": "{count, plural, one {# fil kunne ikkje lastast opp} other {# filer kunne ikkje lastast opp}}",
     "upload_unavailable": "Filveljaren er ikkje installert i denne versjonen. Bygg appen på nytt for å kunne laste opp.",
-    "uploading_progress": "Lastar opp {current}/{total} · {name}"
+    "uploading_progress": "Lastar opp {current}/{total} · {name}",
+    "saved": "Lagra {name}"
   },
   "identities": {
     "badge": {
@@ -910,6 +911,7 @@
     "status_failed_reason": "Ikkje send: {reason}",
     "status_offline": "Ventar på tilkopling",
     "status_retrying": "Ventar på å sende",
+    "storage_failed": "Fekk ikkje tilgang til utboksen. Sjekk ledig plass og prøv igjen.",
     "status_sending": "Sender …",
     "title": "Utboks",
     "waiting": "{count, plural, one {# melding} other {# meldingar}} i utboksen"
@@ -1065,6 +1067,9 @@
         "per_widget_description": "Vel ulik dekkevne for dei einskilde widgetane.",
         "title": "Widgetar på heimeskjermen",
         "transparent": "0 % (gjennomsiktig)"
+      },
+      "list_density": {
+        "regular_no_avatars": "Vanleg utan avatarar"
       }
     },
     "backup": {
@@ -1459,6 +1464,7 @@
         "err_permission": "Løyve til varsel vart ikkje gitt.",
         "err_relay_https": "URL-en til reléet må bruke https://.",
         "err_relay_no_apns": "Push-reléet på {url} leverer ikkje til iPhone og iPad enno.",
+        "err_relay_no_encryption": "Denne e-postserveren sender berre krypterte varsel, og reléet ditt kan ikkje lese dei enno. Oppdater reléet.",
         "err_relay_rejected": "Push-reléet avviste registreringa: {detail}",
         "err_relay_unreachable": "Fekk ikkje kontakt med push-reléet på {url} ({detail}).",
         "err_up_android_only": "UnifiedPush er berre tilgjengeleg på Android.",

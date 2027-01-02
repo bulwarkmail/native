@@ -16,6 +16,15 @@ function guardFor(config: Partial<SwipeConfig> = {}, openSide: OpenSide = null) 
 }
 
 describe('a swipe does not press the row under it', () => {
+  it('does not recapture an iOS scroll as the thumb curves, but resets for the next swipe', () => {
+    const guard = guardFor({ preferScroll: true });
+    guard.down(at(finger(100, 100)));
+    expect(guard.takes(at(finger(108, 106)))).toBe(false);
+    expect(guard.takes(at(finger(124, 110)))).toBe(false);
+    guard.down(at(finger(100, 100)));
+    expect(guard.takes(at(finger(124, 110)))).toBe(true);
+  });
+
   it('takes the touch from the row once the finger swipes', () => {
     const guard = guardFor();
     guard.down(at(finger(300, 100)));

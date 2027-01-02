@@ -13,12 +13,11 @@ describe('compose button in the unified views', () => {
   const mailTab = read('screens/MailTab.tsx');
   const folder = read('screens/EmailListScreen.tsx');
 
-  it('draws the compose button in the unified list column, under the folder drawer', () => {
+  it('draws the compose button in the unified list column', () => {
     const start = unified.indexOf('const listColumn = (');
     const column = unified.slice(start, unified.indexOf('if (!layout.isSplit) {', start));
     const fab = column.indexOf('<ComposeFab onPress={onComposePress} split={layout.isSplit} />');
     expect(fab).toBeGreaterThan(column.indexOf('<SwipeLockedFlatList'));
-    expect(fab).toBeLessThan(column.indexOf('<SidebarDrawer'));
   });
 
   it('keeps the last row of a unified list clear of the button, as in a folder', () => {

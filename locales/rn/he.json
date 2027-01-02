@@ -39,7 +39,11 @@
     "form": {
       "description_placeholder": "הערות, סדר יום…",
       "location_placeholder": "מקום או כתובת",
-      "time": "שעה"
+      "time": "שעה",
+      "status": "סטטוס",
+      "status_cancelled": "בוטל",
+      "status_confirmed": "מאושר",
+      "status_tentative": "טנטטיבי"
     },
     "import": {
       "file_too_large_max": "הקובץ גדול מדי (עד {size} MB).",
@@ -78,7 +82,9 @@
       "cancel_outdated": "ביומן שלך יש גרסה חדשה יותר של האירוע הזה מאשר הביטול הזה.",
       "remove_error": "לא ניתן היה להסיר את האירוע",
       "remove_from_calendar": "הסרה מהיומן",
-      "removed_from_calendar": "הוסר מהיומן שלך."
+      "removed_from_calendar": "הוסר מהיומן שלך.",
+      "cancel_not_organizer": "ביטול זה נשלח מ-{sender}, אך המארגן של האירוע ביומן שלך הוא {organizer}. רק המארגן יכול לבטל אותו.",
+      "cancel_unverified": "לא ניתן לאמת שהביטול הזה הגיע מהמארגן."
     },
     "management": {
       "clear_confirm": "הסר הכול",
@@ -124,7 +130,9 @@
       "time_zone": "אזור זמן",
       "time_zone_auto": "אזור הזמן של המכשיר",
       "time_zone_auto_zone": "אזור הזמן של המכשיר ({zone})",
-      "time_zone_desc": "האזור המשמש לאירועים חדשים ולפירוש לוח השנה. \"אזור הזמן של המכשיר\" פועל לפי הגדרות המכשיר הזה."
+      "time_zone_desc": "האזור המשמש לאירועים חדשים ולפירוש לוח השנה. \"אזור הזמן של המכשיר\" פועל לפי הגדרות המכשיר הזה.",
+      "maps_provider": "שירות מפות לכתובות",
+      "maps_provider_system": "ברירת המחדל של המערכת"
     },
     "share": {
       "add_people": "הוסף אנשים",
@@ -281,7 +289,8 @@
       "not_found": "הקבוצה לא נמצאה",
       "remove_member": "הסר חבר",
       "remove_member_confirm": "להסיר את \"{name}\" מהקבוצה הזו?",
-      "remove_member_failed": "הסרת החבר נכשלה"
+      "remove_member_failed": "הסרת החבר נכשלה",
+      "title": "קבוצות"
     },
     "import": {
       "change_target": "שינוי",
@@ -447,7 +456,9 @@
     "draft_kept_title": "נשמר במכשיר הזה",
     "draft_kept_body": "הוא יעבור לטיוטות כשתתחבר שוב ותהיה מחובר לרשת.",
     "rescued_draft_title": "נשמר בטיוטות",
-    "rescued_draft_body": "לא ניתן היה לשמור קודם הודעה שכתבת. היא נמצאת עכשיו בטיוטות."
+    "rescued_draft_body": "לא ניתן היה לשמור קודם הודעה שכתבת. היא נמצאת עכשיו בטיוטות.",
+    "different_account_body": "ההודעה הזו הגיעה אל {origin}. התשובה תישלח מ־{sender}.",
+    "different_account_title": "להשיב מחשבון אחר?"
   },
   "email_list": {
     "cross_account_move_offline": "העברה בין חשבונות דורשת חיבור",
@@ -589,7 +600,12 @@
       "share": "שיתוף הקישור",
       "copy_text": "העתקת הטקסט"
     },
-    "print_failed": "לא ניתן היה להדפיס את ההודעה."
+    "print_failed": "לא ניתן היה להדפיס את ההודעה.",
+    "delete_conversation": "מחיקת השיחה",
+    "move_conversation": "העברת השיחה אל…",
+    "verification_code": {
+      "copy_short": "העתקת הקוד"
+    }
   },
   "files": {
     "delete_cascade_hint": "תיקיות נמחקות יחד עם כל מה שבתוכן. לא ניתן לבטל פעולה זו.",
@@ -654,7 +670,8 @@
     "share_remove_confirm": "להסיר גישה?",
     "share_remove_for": "הסר גישה עבור {name}",
     "trash_unavailable_message": "{count, plural, one {לא ניתן להעביר את הפריט הזה לאשפה.} two {לא ניתן להעביר את שני הפריטים האלה לאשפה.} other {לא ניתן להעביר את # הפריטים האלה לאשפה.}} למחוק לצמיתות במקום? לא ניתן לבטל פעולה זו.",
-    "upload": "העלה"
+    "upload": "העלה",
+    "saved": "{name} נשמר"
   },
   "identities": {
     "badge": {
@@ -894,7 +911,13 @@
       "accessibility_link": {
         "description_mobile": "גודל טקסט, הפחתת תנועה והגדרות הנגישות המוכנות נמצאים בעמוד נגישות."
       },
-      "description_mobile": "התאם את מראה האפליקציה"
+      "description_mobile": "התאם את מראה האפליקציה",
+      "list_density": {
+        "regular_no_avatars": "רגיל ללא אווטארים"
+      },
+      "widget_opacity": {
+        "default": "ברירת מחדל"
+      }
     },
     "badges": {
       "experimental": "ניסיוני",
@@ -1085,6 +1108,17 @@
       },
       "recipient_mentions": {
         "description_mobile": "הקלדת @ בהודעה מציעה את הנמענים שלה ומוסיפה את השם הפרטי של מי שנבחר."
+      },
+      "mark_read_on_reply": {
+        "description": "הודעה שעונים עליה או מעבירים אותה מסומנת כנקראה, גם כשהודעות אף פעם לא מסומנות כנקראו בפתיחה.",
+        "label": "סימון כנקרא כשאני עונה או מעביר"
+      },
+      "request_dsn": {
+        "description": "מפעיל הודעת מסירה לכל הודעה שאתה כותב, כאשר שרת הדואר שלך מציע זאת.",
+        "label": "בקש הודעות מסירה כברירת מחדל"
+      },
+      "message_zoom": {
+        "default": "100% (ברירת מחדל)"
       }
     },
     "experimental": {
@@ -1099,7 +1133,8 @@
         "confirm_save": "אשר את השמירה",
         "save_warning": "שמירה תחליף את כל הכללים החזותיים. לא ניתן לבטל זאת. לחץ שוב על שמור כדי לאשר."
       },
-      "validation_header_name": "הזן שם כותרת שכולל רק את האותיות A-Z, ספרות, מקפים וקווים תחתונים, למשל X-Spam-Flag."
+      "validation_header_name": "הזן שם כותרת שכולל רק את האותיות A-Z, ספרות, מקפים וקווים תחתונים, למשל X-Spam-Flag.",
+      "server_rules": "כללי שרת"
     },
     "folders": {
       "account": "חשבון",
@@ -1188,7 +1223,13 @@
         "reveal": "חשיפה (החלקה ואז הקשה)"
       },
       "unified_cross_account": "תצוגות מאוחדות בין חשבונות",
-      "unified_cross_account_description": "שלב את כל החשבונות המחוברים ב\"תיבת דואר מאוחדת\". כשהאפשרות כבויה, התצוגות המאוחדות נשארות בתוך החשבון הפעיל והתיקיות המשותפות שלו."
+      "unified_cross_account_description": "שלב את כל החשבונות המחוברים ב\"תיבת דואר מאוחדת\". כשהאפשרות כבויה, התצוגות המאוחדות נשארות בתוך החשבון הפעיל והתיקיות המשותפות שלו.",
+      "open_at_start": {
+        "label": "פתיחה בהפעלה"
+      },
+      "visible_tabs": {
+        "title": "ניווט"
+      }
     },
     "message_list_order": {
       "description": "אילו הודעות מופיעות ראשונות ברשימה. בתוך כל קבוצה החדשות מופיעות תחילה; המתג בכותרת עדיין הופך בין ישנות לחדשות.",
@@ -1209,7 +1250,11 @@
         "app_icon_badge_desc": "הצג את מספר ההודעות שלא נקראו בדואר הנכנס כתג על סמל האפליקציה.",
         "sound_channel_hint": "הצליל והרטט של התראות הדואר נשלטים על ידי ערוץ ההתראות של Android: לחץ לחיצה ארוכה על התראה או פתח את הגדרות האפליקציה במערכת.",
         "mute_account": "השתק חשבון זה",
-        "mute_account_desc": "אין התראות על דואר חדש בחשבון זה. לחיצה ארוכה על תיקייה בסרגל הצד משתיקה אותה או מבטלת את ההשתקה שלה בנפרד."
+        "mute_account_desc": "אין התראות על דואר חדש בחשבון זה. לחיצה ארוכה על תיקייה בסרגל הצד משתיקה אותה או מבטלת את ההשתקה שלה בנפרד.",
+        "do_not_disturb": "השהיית התראות",
+        "quiet_hours": "שעות שקט",
+        "quiet_hours_end": "סיום",
+        "quiet_hours_start": "התחלה"
       },
       "push": {
         "confirm_disable_message_mobile": "המכשיר הזה יפסיק לקבל התראות על דואר חדש בחשבון זה.",
@@ -1256,6 +1301,7 @@
         "err_apns_empty": "iOS החזיר אסימון Push ריק.",
         "err_apns_token": "iOS לא הצליח להנפיק אסימון Push ({detail}).",
         "err_relay_no_apns": "ממסר ה-Push בכתובת {url} עדיין לא מעביר התראות ל-iPhone ול-iPad.",
+        "err_relay_no_encryption": "שרת דואר זה שולח רק התראות מוצפנות, והממסר שלך עדיין לא יכול לקרוא אותן. יש לעדכן את הממסר.",
         "err_url_refused": "שרת הדואר מסרב לשלוח התראות לממסר בכתובת {url}. הוא מקבל רק כתובות https עם שם דומיין ציבורי, לא כתובת IP פרטית או שם מקומי כמו localhost, .local או .lan. השתמש בממסר המתארח, או תן לממסר שלך שם דומיין ציבורי."
       },
       "calendar": {
@@ -1402,6 +1448,14 @@
         "block_screenshots": "חסום צילומי מסך",
         "block_screenshots_description": "מונע צילומי מסך והקלטות מסך של האפליקציה ומסתיר את התוכן שלה בתצוגת האפליקציות האחרונות.",
         "title": "פרטיות מסך"
+      },
+      "app_lock": {
+        "grace_label": "נעילה אחרי",
+        "unlock": "פתיחה",
+        "grace_15m": "15 דקות",
+        "grace_1m": "דקה אחת",
+        "grace_30s": "30 שניות",
+        "grace_5m": "5 דקות"
       }
     },
     "sidebar_apps": {
@@ -1560,7 +1614,8 @@
         "description_mobile": "מכבה חלוניות מחליקות ומעברים. האפליקציה עושה זאת גם כשהפחתת תנועה מופעלת בהגדרות המכשיר."
       },
       "text_size": {
-        "description_mobile": "משנה את גודל הטקסט באפליקציה מעבר לגודל הטקסט במכשיר. 100% הוא הגודל של המכשיר."
+        "description_mobile": "משנה את גודל הטקסט באפליקציה מעבר לגודל הטקסט במכשיר. 100% הוא הגודל של המכשיר.",
+        "follow_account": "ברירת מחדל ({size})"
       },
       "toast_duration": {
         "automatic": "אוטומטי (ארוך יותר עם קורא מסך)"
@@ -1792,7 +1847,10 @@
   "notifications": {
     "none_in_spam": "לא בוצע שינוי: אף אחת מההודעות האלה אינה בספאם.",
     "vacation_filters_off": "הגדרות ההיעדרות נשמרו, אבל המסננים שלך כבויים. שמור שוב כדי להפעיל אותם מחדש.",
-    "view_moved": "לא בוצע שינוי: בינתיים נפתחה תיקייה אחרת."
+    "view_moved": "לא בוצע שינוי: בינתיים נפתחה תיקייה אחרת.",
+    "archive_own_copies": "{count, plural, one {לא הועברה לארכיון: את ההודעה הזו שלחת בעצמך, היא נשארת בפריטים שנשלחו.} other {לא הועברו לארכיון: את ההודעות האלה שלחת בעצמך, הן נשארות בפריטים שנשלחו.}}",
+    "row_only_drafts": "{count, plural, one {לא שונה: זו טיוטה. פתח את הטיוטות כדי לשנות אותה.} other {לא שונו: אלה טיוטות. פתח את הטיוטות כדי לשנות אותן.}}",
+    "spam_own_copies": "{count, plural, one {לא דווח כספאם: את ההודעה הזו שלחת בעצמך.} other {לא דווחו כספאם: את ההודעות האלה שלחת בעצמך.}}"
   },
   "offlineWipe": {
     "hidden_until_sign_in": "השרת כבר לא מקבל את פרטי ההתחברות השמורים עבור {account}. הדואר שלו נשאר מוסתר במכשיר הזה עד שתתחבר שוב."
@@ -1815,6 +1873,7 @@
     "status_failed_reason": "לא נשלחה: {reason}",
     "status_offline": "ממתין לחיבור",
     "status_retrying": "ממתין לשליחה",
+    "storage_failed": "לא ניתן לגשת לתיבת הדואר היוצא. בדקו את נפח האחסון הפנוי ונסו שוב.",
     "status_sending": "שולח…",
     "title": "דואר יוצא",
     "waiting": "{count, plural, one {הודעה אחת בדואר היוצא} two {שתי הודעות בדואר היוצא} other {# הודעות בדואר היוצא}}",
@@ -2021,6 +2080,26 @@
     "unreachable": "אין גישה אל {host}. ייתכן שדואר חדש לא יגיע.",
     "server_error": "ב־{host} יש תקלות. ייתכן שדואר חדש לא יגיע.",
     "rate_limited": "{host} מגביל את מספר הבקשות. ייתכן שדואר חדש יתעכב.",
-    "sign_in_failing": "לא ניתן לחדש את ההתחברות שלך אל {host}. דואר חדש לא יגיע עד שהיא תחודש."
+    "sign_in_failing": "לא ניתן לחדש את ההתחברות שלך אל {host}. דואר חדש לא יגיע עד שהיא תחודש.",
+    "reconnecting": "מתחבר מחדש…"
+  },
+  "classification": {
+    "encryption_required": "תווית זו מחייבת הצפנה. יש להפעיל הצפנת S/MIME או OpenPGP בעת כתיבת ההודעה."
+  },
+  "mail_p2_folders": {
+    "empty_folder_confirm_delete": "למחוק לצמיתות {count, plural, one {את ההודעה} two {את שתי ההודעות} other {את כל # ההודעות}} בתיקייה {folder}? אי אפשר לבטל את זה.",
+    "empty_folder_confirm_trash": "להעביר {count, plural, one {את ההודעה} two {את שתי ההודעות} other {את כל # ההודעות}} מהתיקייה {folder} לאשפה?",
+    "empty_folder_delete": "מחיקה לצמיתות",
+    "empty_folder_move": "העברה לאשפה",
+    "empty_folder_title": "לרוקן את {folder}?"
+  },
+  "remove_questions": {
+    "delete_conversation_forever_message": "{count, plural, one {לא תהיה דרך לשחזר את ההודעה שלה.} other {לא תהיה דרך לשחזר את # ההודעות שלה.}}",
+    "delete_conversation_forever_title": "למחוק את השיחה הזו לצמיתות?",
+    "delete_conversation_message": "ההודעות שלה יועברו לאשפה.",
+    "delete_conversation_title": "למחוק את השיחה הזו?"
+  },
+  "account": {
+    "not_connected": "החשבון לא מחובר"
   }
 }

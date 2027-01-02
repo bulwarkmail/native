@@ -14,11 +14,14 @@ import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import type { RootStackParamList } from '../navigation/types';
 import SenderAvatar from '../components/SenderAvatar';
 import MessagePane from '../components/MessagePane';
-import SidebarDrawer from '../components/SidebarDrawer';
+import { openMailDrawer } from '../stores/drawer-store';
 import { MailListSubheader, MailPhoneHeader, MailSearchPill } from '../components/MailListHeader';
 import { HeaderMenuButton, screenHeaderRow } from '../components/ScreenHeader';
 import { ComposeFab, LIST_BOTTOM_CLEARANCE } from '../components/ComposeFab';
 import { SwipeableRow } from '../components/SwipeableRow';
+import { useDragSelection } from '../components/useDragSelection';
+import { isDraftEmail } from '../lib/draft-context';
+import { useMessagePrefetch } from '../lib/use-message-prefetch';
 import { SwipeLockedFlatList } from '../components/SwipeLockedFlatList';
 import { usePullRefresh } from '../lib/pull-refresh';
 import { refreshWithSession } from '../lib/session-recovery';
@@ -27,7 +30,7 @@ import { RowHoverActions, useRowHoverList } from '../components/RowHoverActions'
 import { rowHoverActions, type RowHoverAction } from '../lib/row-hover-actions';
 import {
   fetchUnifiedInbox, patchUnifiedKeywords, moveUnifiedEmails, deleteUnifiedEmails, unifiedPermanentDeleteCount, emptyUnifiedRole,
-  unifiedCanArchive, UnifiedActionError,
+  unifiedCanArchive, unifiedPerAccountLimit, UnifiedActionError,
   unifiedSnippetStamp, shiftPositions, positionsAfterPage, keepUnreachableAccounts, putBackRows, type UnifiedEmail, type UnifiedRole, type CrossView, type UnifiedInboxResult,
 } from '../api/unified-inbox';
 import { withSearchSnippets } from '../lib/search-snippet';
@@ -149,9 +152,8 @@ export default function UnifiedInboxScreen({ navigation, role = 'inbox', view, w
   const [searchInput, setSearchInput] = React.useState('');
   const [query, setQuery] = React.useState('');
   const [selected, setSelected] = React.useState<Set<string>>(new Set());
-  const [drawerOpen, setDrawerOpen] = React.useState(false);
-  const [drawerOpenAccountMenu, setDrawerOpenAccountMenu] = React.useState(false);
   const positionsRef = React.useRef<Record<string, number>>({});
+  const exhaustedRef = React.useRef<Record<string, true>>({});
   const hasMoreRef = React.useRef(false);
   // The view the rows on screen were read for.
   const shownOptsRef = React.useRef<object | null>(null);
@@ -205,15 +207,17 @@ export default function UnifiedInboxScreen({ navigation, role = 'inbox', view, w
     const active = useAuthStore.getState().activeAccountId;
     reloadTracker.loaded([accountIds, fetchOpts], active, accountIds.some((id) => id !== active));
     if (!opts?.quiet) setLoading(true);
-    const limit = opts?.quiet ? Math.max(PAGE_SIZE, ...Object.values(positionsRef.current)) : PAGE_SIZE;
+    const limit = unifiedPerAccountLimit(accountIds.length, PAGE_SIZE);
+    const perTargetLimits = opts?.quiet ? positionsRef.current : undefined;
     try {
-      const read = await fetchUnifiedInbox(accountIds, limit, { ...fetchOpts, positions: {} });
+      const read = await fetchUnifiedInbox(accountIds, limit, { ...fetchOpts, positions: {}, perTargetLimits });
       if (seq !== loadSeq.current) return;
       const result = shownOptsRef.current === fetchOpts
         ? keepUnreachableAccounts({ emails: emailsRef.current, positions: positionsRef.current }, read)
         : read;
       shownOptsRef.current = fetchOpts;
       positionsRef.current = result.positions;
+      exhaustedRef.current = result.exhausted ?? {};
       hasMoreRef.current = result.hasMore || (result !== read && hasMoreRef.current);
       setMoreFailed(false);
       setEmails(result.emails);
@@ -231,14 +235,26 @@ export default function UnifiedInboxScreen({ navigation, role = 'inbox', view, w
     if (loading || loadingMore || !hasMoreRef.current || (moreFailed && !retry)) return;
     const seq = loadSeq.current;
     const asked = positionsRef.current;
+    const askedExhausted = exhaustedRef.current;
+    const exhaustedAccounts = new Set(Object.keys(askedExhausted).map((k) => k.split('|')[0]));
+    const activeAccounts = fetchOpts.includeGroup
+      ? accountIds.length
+      : Math.max(1, accountIds.filter((id) => !exhaustedAccounts.has(id)).length);
+    const limit = unifiedPerAccountLimit(activeAccounts, PAGE_SIZE);
     setLoadingMore(true);
     try {
-      const result = await fetchUnifiedInbox(accountIds, PAGE_SIZE, { ...fetchOpts, positions: asked });
+      const result = await fetchUnifiedInbox(accountIds, limit, { ...fetchOpts, positions: asked, exhausted: askedExhausted });
       if (seq !== loadSeq.current) return;
       const failed = Object.keys(result.errors).length > 0;
       setMoreFailed(failed && !result.hasMore);
       hasMoreRef.current = result.hasMore || failed || positionsRef.current !== asked;
-      positionsRef.current = positionsAfterPage(asked, positionsRef.current, result.positions);
+      const nextPositions = positionsAfterPage(asked, positionsRef.current, result.positions);
+      const nextExhausted: Record<string, true> = { ...(result.exhausted ?? {}) };
+      for (const key of Object.keys(positionsRef.current)) {
+        if (positionsRef.current[key] !== asked[key]) delete nextExhausted[key];
+      }
+      positionsRef.current = nextPositions;
+      exhaustedRef.current = nextExhausted;
       setEmails((prev) => {
         const seen = new Set(prev.map(rowKey));
         const merged = [...prev];
@@ -531,6 +547,11 @@ export default function UnifiedInboxScreen({ navigation, role = 'inbox', view, w
 
   const selectionMode = selected.size > 0;
   const rowHoverListProps = useRowHoverList(emails);
+  const prefetchListProps = useMessagePrefetch<UnifiedEmail>((email) => (
+    isDraftEmail(email) || email.sourceAccountId !== activeAccountId
+      ? null
+      : { id: email.id, accountId: email.isShared ? email.jmapAccountId : undefined }
+  ));
   // No quick actions while rows are being picked: a click picks the row. No
   // Archive on a row whose account has no Archive folder.
   const hoverActionsFor = (email: UnifiedEmail): RowHoverAction[] => (selectionMode
@@ -539,6 +560,10 @@ export default function UnifiedInboxScreen({ navigation, role = 'inbox', view, w
   const selectedEmails = React.useMemo(
     () => emails.filter((e) => selected.has(rowKey(e))),
     [emails, selected],
+  );
+  const dragSelection = useDragSelection(
+    listRef, emails, rowKey, selected, setSelected, JSON.stringify([accountIds, fetchOpts]),
+    rowHoverListProps.onScroll,
   );
   const toggleSelect = (email: UnifiedEmail) => {
     setSelected((prev) => {
@@ -744,11 +769,6 @@ export default function UnifiedInboxScreen({ navigation, role = 'inbox', view, w
     );
   };
 
-  const openDrawer = (accountMenu: boolean) => {
-    setDrawerOpenAccountMenu(accountMenu);
-    setDrawerOpen(true);
-  };
-
   const searchPill = (compact: boolean) => (
     <MailSearchPill
       value={searchInput}
@@ -830,7 +850,7 @@ export default function UnifiedInboxScreen({ navigation, role = 'inbox', view, w
       ) : !layout.isSplit ? (
         <MailPhoneHeader
           sidebarDocked={sidebarDocked}
-          onOpenDrawer={openDrawer}
+          onOpenDrawer={openMailDrawer}
           action={opening ? {
             icon: <ActivityIndicator size="small" color={c.primary} />,
             label: t('email_list.loading', 'Loading…'),
@@ -851,7 +871,7 @@ export default function UnifiedInboxScreen({ navigation, role = 'inbox', view, w
         <View style={besideControls([styles.header, sidebarDocked && styles.headerWithoutMenu])}>
           {!sidebarDocked && (
             <HeaderMenuButton
-              onPress={() => openDrawer(false)}
+              onPress={() => openMailDrawer(false)}
               accessibilityLabel={t('sidebar.mobile.toggle_menu', 'Toggle menu')}
             />
           )}
@@ -920,19 +940,11 @@ export default function UnifiedInboxScreen({ navigation, role = 'inbox', view, w
           ) : null}
           contentContainerStyle={styles.listContent}
           {...rowHoverListProps}
+          {...dragSelection}
+          {...prefetchListProps}
         />
       )}
       <ComposeFab onPress={onComposePress} split={layout.isSplit} />
-      {!sidebarDocked && (
-        <SidebarDrawer
-          visible={drawerOpen}
-          openAccountMenu={drawerOpenAccountMenu}
-          onClose={() => {
-            setDrawerOpen(false);
-            setDrawerOpenAccountMenu(false);
-          }}
-        />
-      )}
     </>
   );
 

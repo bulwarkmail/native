@@ -39,7 +39,11 @@
     "form": {
       "description_placeholder": "备注、议程…",
       "location_placeholder": "地点或地址",
-      "time": "时间"
+      "time": "时间",
+      "status": "状态",
+      "status_cancelled": "已取消",
+      "status_confirmed": "已确认",
+      "status_tentative": "暂定"
     },
     "import": {
       "file_too_large_max": "文件过大（最大 {size} MB）。",
@@ -78,7 +82,9 @@
       "cancel_outdated": "您的日历中此活动的版本比这份取消通知更新。",
       "remove_error": "无法移除活动",
       "remove_from_calendar": "从日历中移除",
-      "removed_from_calendar": "已从您的日历中移除。"
+      "removed_from_calendar": "已从您的日历中移除。",
+      "cancel_not_organizer": "此取消通知由 {sender} 发送，但你日历中此活动的组织者是 {organizer}。只有组织者才能取消活动。",
+      "cancel_unverified": "无法确认此取消通知来自组织者。"
     },
     "management": {
       "clear_confirm": "全部删除",
@@ -124,7 +130,9 @@
       "time_zone": "时区",
       "time_zone_auto": "设备时区",
       "time_zone_auto_zone": "设备时区（{zone}）",
-      "time_zone_desc": "用于新建活动和显示日历的时区。“设备”将跟随此设备的设置。"
+      "time_zone_desc": "用于新建活动和显示日历的时区。“设备”将跟随此设备的设置。",
+      "maps_provider": "地址使用的地图服务",
+      "maps_provider_system": "系统默认"
     },
     "share": {
       "add_people": "添加用户",
@@ -281,7 +289,8 @@
       "not_found": "未找到群组",
       "remove_member": "移除成员",
       "remove_member_confirm": "将“{name}”从此群组中移除？",
-      "remove_member_failed": "移除成员失败"
+      "remove_member_failed": "移除成员失败",
+      "title": "群组"
     },
     "import": {
       "change_target": "更改",
@@ -448,7 +457,9 @@
     "draft_kept_title": "已保存在此设备上",
     "draft_kept_body": "重新登录并联网后，它会保存到草稿箱。",
     "rescued_draft_title": "已保存到草稿箱",
-    "rescued_draft_body": "你之前写的一封邮件当时未能保存，现在已在草稿箱中。"
+    "rescued_draft_body": "你之前写的一封邮件当时未能保存，现在已在草稿箱中。",
+    "different_account_body": "这封邮件发到了 {origin}。回复将从 {sender} 发送。",
+    "different_account_title": "要从其他账户回复吗？"
   },
   "email_list": {
     "cross_account_move_offline": "在账户之间移动需要网络连接",
@@ -590,7 +601,12 @@
       "share": "分享链接",
       "copy_text": "复制文字"
     },
-    "print_failed": "无法打印此邮件。"
+    "print_failed": "无法打印此邮件。",
+    "delete_conversation": "删除会话",
+    "move_conversation": "移动会话到…",
+    "verification_code": {
+      "copy_short": "复制验证码"
+    }
   },
   "files": {
     "delete_cascade_hint": "文件夹将连同其中的所有内容一起删除。此操作无法撤销。",
@@ -655,7 +671,8 @@
     "share_remove_confirm": "取消访问权限？",
     "share_remove_for": "取消 {name} 的访问权限",
     "trash_unavailable_message": "{count, plural, other {这 # 个项目}}无法移到回收站。要改为永久删除吗？此操作无法撤销。",
-    "upload": "上传"
+    "upload": "上传",
+    "saved": "已保存 {name}"
   },
   "identities": {
     "badge": {
@@ -895,7 +912,13 @@
       "accessibility_link": {
         "description_mobile": "文字大小、减少动效和无障碍预设都在“无障碍”页面中。"
       },
-      "description_mobile": "自定义应用的外观"
+      "description_mobile": "自定义应用的外观",
+      "list_density": {
+        "regular_no_avatars": "默认（无头像）"
+      },
+      "widget_opacity": {
+        "default": "默认"
+      }
     },
     "badges": {
       "experimental": "实验性",
@@ -1086,6 +1109,17 @@
       },
       "recipient_mentions": {
         "description_mobile": "在正文中输入 @ 会列出邮件的收件人，并插入所选收件人的名字。"
+      },
+      "mark_read_on_reply": {
+        "description": "你回复或转发的邮件会标为已读，即使设置为打开邮件时从不标为已读。",
+        "label": "回复或转发时标为已读"
+      },
+      "request_dsn": {
+        "description": "为你撰写的每封邮件开启投递通知（需邮件服务器支持）。",
+        "label": "默认请求投递通知"
+      },
+      "message_zoom": {
+        "default": "100%（默认）"
       }
     },
     "experimental": {
@@ -1100,7 +1134,8 @@
         "confirm_save": "确认保存",
         "save_warning": "保存将覆盖所有可视化规则，此操作无法撤销。再次点击\"保存\"以确认。"
       },
-      "validation_header_name": "请输入仅包含字母 A-Z、数字、连字符和下划线的标头名称，例如 X-Spam-Flag。"
+      "validation_header_name": "请输入仅包含字母 A-Z、数字、连字符和下划线的标头名称，例如 X-Spam-Flag。",
+      "server_rules": "服务器规则"
     },
     "folders": {
       "account": "账户",
@@ -1189,7 +1224,13 @@
         "reveal": "显示（滑动后点按）"
       },
       "unified_cross_account": "跨账户统一视图",
-      "unified_cross_account_description": "将所有已登录账户合并到“所有收件箱”中。关闭后，统一视图仅限于当前账户及其共享文件夹。"
+      "unified_cross_account_description": "将所有已登录账户合并到“所有收件箱”中。关闭后，统一视图仅限于当前账户及其共享文件夹。",
+      "open_at_start": {
+        "label": "启动时打开"
+      },
+      "visible_tabs": {
+        "title": "导航"
+      }
     },
     "message_list_order": {
       "description": "设置列表中哪些邮件排在前面。每组内按最新在前排序；标题栏的切换按钮仍可在最早/最新之间切换。",
@@ -1210,7 +1251,11 @@
         "app_icon_badge_desc": "在应用图标上以角标显示收件箱的未读数。",
         "sound_channel_hint": "邮件提醒的声音和振动由 Android 通知渠道控制：长按通知或打开系统应用设置即可调整。",
         "mute_account": "将此账户设为静音",
-        "mute_account_desc": "此账户收到新邮件时不提醒。在侧边栏中长按文件夹，可单独为其设为静音或取消静音。"
+        "mute_account_desc": "此账户收到新邮件时不提醒。在侧边栏中长按文件夹，可单独为其设为静音或取消静音。",
+        "do_not_disturb": "暂停通知",
+        "quiet_hours": "免打扰时段",
+        "quiet_hours_end": "结束",
+        "quiet_hours_start": "开始"
       },
       "push": {
         "confirm_disable_message_mobile": "此设备将停止接收此账户的新邮件提醒。",
@@ -1257,6 +1302,7 @@
         "err_apns_empty": "iOS 返回了空的推送令牌。",
         "err_apns_token": "iOS 无法签发推送令牌（{detail}）。",
         "err_relay_no_apns": "位于 {url} 的推送中继暂不支持向 iPhone 和 iPad 推送。",
+        "err_relay_no_encryption": "此邮件服务器仅发送加密通知，而您的中继尚无法读取。请更新中继。",
         "err_url_refused": "邮件服务器拒绝向位于 {url} 的中继发送通知。它只接受使用公共域名的 https 地址，不接受私有 IP 地址或 localhost、.local、.lan 等本地名称。请使用托管中继，或为您的中继配置公共域名。"
       },
       "calendar": {
@@ -1403,6 +1449,14 @@
         "block_screenshots": "禁止截屏",
         "block_screenshots_description": "禁止对应用截屏和录屏，并在最近使用的应用视图中隐藏其内容。",
         "title": "屏幕隐私"
+      },
+      "app_lock": {
+        "grace_label": "锁定时间",
+        "unlock": "解锁",
+        "grace_15m": "15 分钟",
+        "grace_1m": "1 分钟",
+        "grace_30s": "30 秒",
+        "grace_5m": "5 分钟"
       }
     },
     "sidebar_apps": {
@@ -1561,7 +1615,8 @@
         "description_mobile": "关闭滑动面板和过渡效果。设备设置中开启减少动效时，应用也会这样做。"
       },
       "text_size": {
-        "description_mobile": "在设备文字大小的基础上缩放应用文字。100% 即设备的文字大小。"
+        "description_mobile": "在设备文字大小的基础上缩放应用文字。100% 即设备的文字大小。",
+        "follow_account": "默认（{size}）"
       },
       "toast_duration": {
         "automatic": "自动（使用屏幕阅读器时更长）"
@@ -1793,7 +1848,10 @@
   "notifications": {
     "none_in_spam": "未更改：这些邮件都不在垃圾邮件中。",
     "vacation_filters_off": "外出设置已保存，但您的过滤器已关闭。再次保存即可重新开启。",
-    "view_moved": "未更改：期间打开了另一个文件夹。"
+    "view_moved": "未更改：期间打开了另一个文件夹。",
+    "archive_own_copies": "{count, plural, other {未归档：这些是你发送的邮件，仍保留在已发送中。}}",
+    "row_only_drafts": "{count, plural, other {未更改：这些是草稿。请打开草稿箱进行更改。}}",
+    "spam_own_copies": "{count, plural, other {未举报为垃圾邮件：这些是你发送的邮件。}}"
   },
   "offlineWipe": {
     "hidden_until_sign_in": "服务器不再接受 {account} 已保存的登录信息。在您重新登录之前，该账户的邮件会在此设备上保持隐藏。"
@@ -1816,6 +1874,7 @@
     "status_failed_reason": "未发送：{reason}",
     "status_offline": "正在等待连接",
     "status_retrying": "等待发送",
+    "storage_failed": "无法访问发件箱。请检查可用空间后重试。",
     "status_sending": "正在发送…",
     "title": "发件箱",
     "waiting": "发件箱中有 {count, plural, other {# 封邮件}}",
@@ -2022,6 +2081,26 @@
     "unreachable": "无法连接 {host}。新邮件可能无法送达。",
     "server_error": "{host} 出现问题。新邮件可能无法送达。",
     "rate_limited": "{host} 正在限制请求。新邮件可能会延迟。",
-    "sign_in_failing": "无法续期您在 {host} 的登录。续期成功前不会收到新邮件。"
+    "sign_in_failing": "无法续期您在 {host} 的登录。续期成功前不会收到新邮件。",
+    "reconnecting": "正在重新连接…"
+  },
+  "classification": {
+    "encryption_required": "此标签要求加密。请在撰写邮件时启用 S/MIME 或 OpenPGP 加密。"
+  },
+  "mail_p2_folders": {
+    "empty_folder_confirm_delete": "要永久删除“{folder}”中的{count, plural, other {全部 # 封邮件}}吗？此操作无法撤销。",
+    "empty_folder_confirm_trash": "要将“{folder}”中的{count, plural, other {全部 # 封邮件}}移到已删除吗？",
+    "empty_folder_delete": "永久删除",
+    "empty_folder_move": "移到已删除",
+    "empty_folder_title": "要清空“{folder}”吗？"
+  },
+  "remove_questions": {
+    "delete_conversation_forever_message": "{count, plural, other {会话中的 # 封邮件删除后无法恢复。}}",
+    "delete_conversation_forever_title": "永久删除此会话？",
+    "delete_conversation_message": "会话中的邮件将移到废纸篓。",
+    "delete_conversation_title": "删除此会话？"
+  },
+  "account": {
+    "not_connected": "此账户未连接"
   }
 }

@@ -4,7 +4,7 @@ import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider, initialWindowMetrics, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useColorScheme } from 'react-native';
 import {
-  DarkTheme, DefaultTheme, NavigationContainer, createNavigationContainerRef, useIsFocused,
+  DarkTheme, DefaultTheme, NavigationContainer, StackActions, createNavigationContainerRef, useIsFocused,
 } from '@react-navigation/native';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { createNativeStackNavigator, type NativeStackScreenProps } from '@react-navigation/native-stack';
@@ -74,6 +74,8 @@ import { BesideWindowControls, WindowControlsSafeArea } from './src/lib/window-c
 import { toast } from './src/stores/toast-store';
 import { useNetworkStore } from './src/stores/network-store';
 import { useUpdatesStore } from './src/stores/updates-store';
+import { DrawerBackground, Drawers } from './src/components/Drawers';
+import { closeDrawer } from './src/stores/drawer-store';
 import { UpdateBanner } from './src/components/UpdateBanner';
 import { PushOnboardingPrompt } from './src/components/PushOnboardingPrompt';
 import { ToastHost } from './src/components/ToastHost';
@@ -169,6 +171,11 @@ async function openCalendarReminder(target: CalendarReminderTarget): Promise<voi
   }
 }
 
+// External shares seed their own editor, even when another draft is open.
+function openCompose(params: NonNullable<RootStackParamList['Compose']>) {
+  navigationRef.dispatch(StackActions.push('Compose', params));
+}
+
 // Deep links (bulwarkmobile://, webmail https permalinks, mailto:) and
 // Android share-sheet payloads all end up here once the navigator is ready.
 async function openDeepLink(link: DeepLink): Promise<void> {
@@ -176,6 +183,7 @@ async function openDeepLink(link: DeepLink): Promise<void> {
   if (!ready) return;
   const opened = await handleDeepLink(link, {
     navigation: navigationRef,
+    openCompose,
     resolveThreadId: async (emailId, jmapAccountId) => {
       try {
         const [email] = await getEmails([emailId], jmapAccountId);
@@ -189,7 +197,7 @@ async function openDeepLink(link: DeepLink): Promise<void> {
         // Cache first, so a draft read before still opens offline.
         const draft = draftContextFromEmail(await loadDetail(emailId, jmapAccountId), jmapAccountId);
         if (!navigationRef.isReady()) return false;
-        navigationRef.navigate('Compose', { draft });
+        openCompose({ draft });
         return true;
       } catch {
         return false;
@@ -287,7 +295,7 @@ function MainTabsNavigator({ navigation }: NativeStackScreenProps<RootStackParam
   // Select the count, not the list: every mailbox fetch sets a new array, and
   // re-rendering here re-renders the mail list with it.
   const inboxUnreadCount = useEmailStore(
-    (state) => state.mailboxes.find((mailbox) => mailbox.role === 'inbox')?.unreadEmails ?? 0,
+    (state) => state.mailboxes.find((mailbox) => !mailbox.isShared && mailbox.role === 'inbox')?.unreadEmails ?? 0,
   );
   const logout = useAuthStore((state) => state.logout);
   const hasCalendar = useHasCalendar();
@@ -366,6 +374,7 @@ function MainTabsNavigator({ navigation }: NativeStackScreenProps<RootStackParam
 
   return (
     <View style={{ flex: 1, backgroundColor: c.background, paddingBottom: isSplit ? bottomInset : 0 }}>
+      <DrawerBackground>
       <UpdateBanner />
       <OfflineCacheBanner />
       <PushOnboardingPrompt active={activeTab === 'Mail'} />
@@ -378,6 +387,7 @@ function MainTabsNavigator({ navigation }: NativeStackScreenProps<RootStackParam
         ...(perfMarksEnabled() ? { tabPress: () => perfStart('tab-switch') } : null),
         focus: () => {
           setActiveTab(route.name);
+          closeDrawer();
           if (perfMarksEnabled()) perfEndAfterPaint('tab-switch', { to: route.name });
         },
       })}
@@ -535,6 +545,8 @@ function MainTabsNavigator({ navigation }: NativeStackScreenProps<RootStackParam
         {() => <SettingsScreen onLogout={logout} />}
       </Tab.Screen>
     </Tab.Navigator>
+      </DrawerBackground>
+      <Drawers />
     </View>
   );
 }
@@ -779,7 +791,7 @@ export default function App() {
       if (link.kind === 'compose' && share.uris?.length) {
         void waitForNavigationReady(navigationRef).then((ready) => {
           if (!ready || cancelled) return;
-          navigationRef.navigate('Compose', {
+          openCompose({
             prefillTo: link.to,
             prefillSubject: link.subject,
             prefillBody: link.body,
@@ -1174,6 +1186,7 @@ export default function App() {
             <Stack.Screen name="ContactDetail" component={ContactDetailScreen} />
             <Stack.Screen
               name="ContactForm"
+              getId={({ params }) => params?.contactId ? `edit:${params.contactId}` : 'new'}
               getComponent={() => require('./src/screens/ContactFormScreen').default}
               options={{
                 presentation: 'modal',

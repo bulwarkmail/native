@@ -2,6 +2,15 @@ import { useOfflineCacheStore, type OfflineChoice } from '../stores/offline-cach
 import { deviceRulesFor } from './device-rules';
 import type { OrgDevices } from './org-organisation';
 
+/**
+ * Device-wide offline mail budget in MB so combined caches stay below
+ * Android's 1,024 MB AsyncStorage database limit without one account taking
+ * mail away from another.
+ */
+export const OFFLINE_CACHE_DEVICE_BUDGET_MB = 900;
+/** Stop syncing instead of writing next to nothing when less than this remains. */
+export const OFFLINE_CACHE_MIN_BUDGET_MB = 5;
+
 // What an account keeps on this device (webmail lib/offline/scope.ts), from
 // three sources in this order: the organisation's device policy, the
 // account's own choice, the device-wide setting. The policy only ever
@@ -59,6 +68,21 @@ export function effectiveOfflineScope(
 /** The scope of an account (local registry id) right now. */
 export function offlineScopeFor(accountId: string, defaults: OfflineDefaults): OfflineScope {
   return effectiveOfflineScope(useOfflineCacheStore.getState().choices[accountId], defaults, deviceRulesFor(accountId));
+}
+
+/**
+ * Effective size limit for one account, in MB: the smaller of the user's
+ * choice (under org policy) and 900 MB minus what other accounts have stored.
+ * Returns 0 when less than {@link OFFLINE_CACHE_MIN_BUDGET_MB} remain so the
+ * sync stops instead of filling the shared database.
+ */
+export function offlineAccountBudgetMB(
+  choiceMaxMB: number,
+  otherAccountsBytes: number,
+): number {
+  const remainingMB = Math.max(0, OFFLINE_CACHE_DEVICE_BUDGET_MB - otherAccountsBytes / (1024 * 1024));
+  if (remainingMB < OFFLINE_CACHE_MIN_BUDGET_MB) return 0;
+  return choiceMaxMB > 0 ? Math.min(choiceMaxMB, remainingMB) : remainingMB;
 }
 
 /** The choices on offer under a cap: the ones below it, and the cap itself when it falls between them. */

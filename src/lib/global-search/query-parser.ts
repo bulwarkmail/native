@@ -199,6 +199,7 @@ export function matchesTerms(terms: string[], fields: Array<string | null | unde
 /** Whether the parsed query has anything the server can be asked for this kind. */
 export function hasRemoteQuery(parsed: ParsedQuery, kind: SearchKind): boolean {
   if (parsed.text.trim()) return true;
+  if (kind === 'calendar') return Boolean(parsed.after || parsed.before);
   if (kind !== 'mail') return false;
   const { mail } = parsed;
   return Boolean(mail.from || mail.to || mail.subject || mail.body

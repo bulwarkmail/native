@@ -102,9 +102,10 @@ interface OfflineCacheState {
   /**
    * Cache a body in the loaded bucket. `forAccountId` names the account the
    * caller read it for; the put is dropped when another bucket is loaded by
-   * then (an account switch during a sync).
+   * then (an account switch during a sync). Returns false when AsyncStorage
+   * refused the write (e.g. storage full).
    */
-  put: (email: Email, approxBytes: number, jmapAccountId?: string, forAccountId?: string) => Promise<void>;
+  put: (email: Email, approxBytes: number, jmapAccountId?: string, forAccountId?: string) => Promise<boolean>;
   // Apply a change to a cached email (no-op when not cached). Used to keep the
   // cached body consistent with an optimistic/queued mutation so a re-open
   // while offline reflects the new keywords / mailboxIds. `keywords` is a
@@ -127,10 +128,16 @@ interface OfflineCacheState {
   clearAccount: (accountId: string) => Promise<void>;
 
   // Returns cached emails whose `mailboxIds` include the given mailbox,
-  // sorted by `receivedAt` descending. Used by selectMailbox to seed the
-  // list when the network is unavailable. Loads each entry from
-  // AsyncStorage; the index doesn't carry the mailbox set.
-  getEmailsInMailbox: (mailboxId: string, limit?: number, jmapAccountId?: string) => Promise<Email[]>;
+  // sorted by `receivedAt` (descending by default, or ascending when
+  // `ascending` is true). Used by selectMailbox and offline paging.
+  // Loads each entry from AsyncStorage; the index doesn't carry the mailbox set.
+  getEmailsInMailbox: (
+    mailboxId: string,
+    limit?: number,
+    jmapAccountId?: string,
+    skip?: ReadonlySet<string>,
+    ascending?: boolean,
+  ) => Promise<Email[]>;
 
   totalSize: () => number;
   totalCount: () => number;
@@ -194,6 +201,27 @@ async function loadIndex(accountId: string): Promise<CacheIndex> {
     console.warn('[offline-cache] hydrate failed', err);
   }
   return { entries: {} };
+}
+
+/** Total cached bytes recorded in the offline indexes of accounts other than `excludeAccountId`. */
+export async function otherAccountsCachedBytes(excludeAccountId: string): Promise<number> {
+  let keys: readonly string[];
+  try {
+    keys = await AsyncStorage.getAllKeys();
+  } catch {
+    return 0;
+  }
+  const otherIds = keys
+    .filter((k) => k.startsWith(INDEX_KEY_PREFIX))
+    .map((k) => k.slice(INDEX_KEY_PREFIX.length))
+    .filter((id) => id !== excludeAccountId);
+  if (otherIds.length === 0) return 0;
+  const indexes = await Promise.all(otherIds.map((id) => loadIndex(id)));
+  let total = 0;
+  for (const idx of indexes) {
+    for (const e of Object.values(idx.entries)) total += e.size;
+  }
+  return total;
 }
 
 function sameSet(a: Record<string, boolean> | undefined, b: Record<string, boolean> | undefined): boolean {
@@ -335,8 +363,8 @@ export const useOfflineCacheStore = create<OfflineCacheState>((set, get) => ({
   put: async (email, approxBytes, jmapAccountId, forAccountId) => {
     const state = get();
     const accountId = state.activeAccountId;
-    if (!accountId) return;
-    if (forAccountId !== undefined && forAccountId !== accountId) return;
+    if (!accountId) return true;
+    if (forAccountId !== undefined && forAccountId !== accountId) return true;
     const epoch = bucketEpoch;
     const key = cacheKey(email.id, jmapAccountId);
     const indexed = key in state.index.entries;
@@ -344,7 +372,7 @@ export const useOfflineCacheStore = create<OfflineCacheState>((set, get) => ({
       await AsyncStorage.setItem(entryKey(accountId, key), JSON.stringify(email));
     } catch (err) {
       console.warn('[offline-cache] put failed', email.id, err);
-      return;
+      return false;
     }
     // Re-read the active account in case it changed while we were awaiting
     // AsyncStorage — don't stamp the new account's index with the old
@@ -354,7 +382,7 @@ export const useOfflineCacheStore = create<OfflineCacheState>((set, get) => ({
     if (epoch !== bucketEpoch || get().activeAccountId !== accountId) {
       const loaded = get().activeAccountId === accountId && key in get().index.entries;
       if (!indexed && !loaded) await AsyncStorage.removeItem(entryKey(accountId, key)).catch(() => undefined);
-      return;
+      return true;
     }
     const nextEntries = {
       ...get().index.entries,
@@ -369,6 +397,7 @@ export const useOfflineCacheStore = create<OfflineCacheState>((set, get) => ({
     const index = { entries: nextEntries };
     set({ index });
     persistIndex(accountId, index);
+    return true;
   },
 
   patch: async (id, changes, jmapAccountId) => {
@@ -414,6 +443,7 @@ export const useOfflineCacheStore = create<OfflineCacheState>((set, get) => ({
     if (!Number.isFinite(maxBytes) || maxBytes <= 0) return;
     const accountId = get().activeAccountId;
     if (!accountId) return;
+    const epoch = bucketEpoch;
     let total = get().totalSize();
     if (total <= maxBytes) return;
     // Drop the oldest mail first (by receivedAt) — that's what users expect a
@@ -435,7 +465,10 @@ export const useOfflineCacheStore = create<OfflineCacheState>((set, get) => ({
       const list = byAccount.get(r.jmapAccountId);
       if (list) list.push(r.id); else byAccount.set(r.jmapAccountId, [r.id]);
     }
-    for (const [jmapAccountId, ids] of byAccount) await get().remove(ids, jmapAccountId);
+    for (const [jmapAccountId, ids] of byAccount) {
+      if (epoch !== bucketEpoch || get().activeAccountId !== accountId) return;
+      await get().remove(ids, jmapAccountId);
+    }
   },
 
   clearAll: async () => {
@@ -471,21 +504,24 @@ export const useOfflineCacheStore = create<OfflineCacheState>((set, get) => ({
     await AsyncStorage.removeItem(indexKey(accountId)).catch(() => undefined);
   },
 
-  getEmailsInMailbox: async (mailboxId, limit = 200, jmapAccountId) => {
+  getEmailsInMailbox: async (mailboxId, limit = 200, jmapAccountId, skip, ascending = false) => {
     const state = get();
     const accountId = state.activeAccountId;
     if (!accountId) return [];
-    // Sort the index by receivedAt descending first so we don't have to read
-    // entries we won't return — the index already carries receivedAt. Only
-    // the requested namespace (own mail, or one shared account) is scanned.
-    const sorted = Object.values(state.index.entries).filter((e) => e.jmapAccountId === jmapAccountId).sort((a, b) => {
-      const at = a.receivedAt ? new Date(a.receivedAt).getTime() : 0;
-      const bt = b.receivedAt ? new Date(b.receivedAt).getTime() : 0;
-      return bt - at;
-    });
+    // Sort the index by receivedAt first so we don't have to read entries
+    // we won't return — the index already carries receivedAt. Only the
+    // requested namespace (own mail, or one shared account) is scanned.
+    const sorted = Object.values(state.index.entries)
+      .filter((e) => e.jmapAccountId === jmapAccountId)
+      .sort((a, b) => {
+        const at = a.receivedAt ? new Date(a.receivedAt).getTime() : 0;
+        const bt = b.receivedAt ? new Date(b.receivedAt).getTime() : 0;
+        return ascending ? at - bt : bt - at;
+      });
     const matches: Email[] = [];
     for (const entry of sorted) {
       if (matches.length >= limit) break;
+      if (skip?.has(entry.id)) continue;
       try {
         const raw = await AsyncStorage.getItem(entryKey(accountId, cacheKey(entry.id, entry.jmapAccountId)));
         if (!raw) continue;

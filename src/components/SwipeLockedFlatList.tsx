@@ -1,6 +1,6 @@
 import React, { createContext, forwardRef, useCallback, useMemo, useRef } from 'react';
 import {
-  FlatList, Platform, RefreshControl, ScrollView, type FlatListProps, type LayoutChangeEvent,
+  FlatList, View, Platform, RefreshControl, ScrollView, type FlatListProps, type LayoutChangeEvent,
   type ScrollViewProps, type StyleProp, type ViewStyle,
 } from 'react-native';
 import { Gesture, GestureDetector, type NativeGesture } from 'react-native-gesture-handler';
@@ -13,7 +13,7 @@ export const SwipeScrollGestureContext = createContext<readonly NativeGesture[]>
 const ROW_SHIFT = LinearTransition.duration(300).easing(Easing.bezier(0.3, 0.5, 0.2, 1));
 const ANDROID_REFRESH_STYLE: ViewStyle = { flexGrow: 1, flexShrink: 1 };
 
-const ShiftingCell = forwardRef<Animated.View, {
+export const ShiftingCell = forwardRef<Animated.View, {
   children?: React.ReactNode;
   style?: StyleProp<ViewStyle>;
   onLayout?: (e: LayoutChangeEvent) => void;
@@ -63,7 +63,9 @@ const ScrollWithGesture = forwardRef<ScrollView, ListScrollProps>(
   },
 );
 
-function SwipeLockedFlatListInner<T>(props: FlatListProps<T>, ref: React.ForwardedRef<FlatList<T>>) {
+type ListProps<T> = FlatListProps<T> & { rangeGesture?: ReturnType<typeof Gesture.Pan> };
+
+function SwipeLockedFlatListInner<T>({ rangeGesture, ...props }: ListProps<T>, ref: React.ForwardedRef<FlatList<T>>) {
   const listRef = useRef<FlatList<T> | null>(null);
   const scrollEnabledRef = useRef(props.scrollEnabled !== false);
   scrollEnabledRef.current = props.scrollEnabled !== false;
@@ -72,7 +74,9 @@ function SwipeLockedFlatListInner<T>(props: FlatListProps<T>, ref: React.Forward
     if (typeof ref === 'function') ref(node);
     else if (ref) ref.current = node;
   }, [ref]);
-  const lock = useMemo(() => createScrollLock((locked) => {
+  // On iOS blocksExternalGesture already arbitrates each touch natively.
+  // A queued JS scrollEnabled toggle can otherwise disable the next drag.
+  const lock = useMemo(() => Platform.OS === 'ios' ? NO_SCROLL_LOCK : createScrollLock((locked) => {
     listRef.current?.setNativeProps({ scrollEnabled: !locked && scrollEnabledRef.current });
   }), []);
   const hasRefresh = props.refreshControl != null || props.onRefresh != null;
@@ -88,7 +92,7 @@ function SwipeLockedFlatListInner<T>(props: FlatListProps<T>, ref: React.Forward
     ),
     [scrollGesture, refreshGesture],
   );
-  return (
+  const list = (
     <SwipeScrollGestureContext.Provider value={externalGestures}>
       <SwipeScrollLockContext.Provider value={lock}>
         <FlatList
@@ -100,8 +104,14 @@ function SwipeLockedFlatListInner<T>(props: FlatListProps<T>, ref: React.Forward
       </SwipeScrollLockContext.Provider>
     </SwipeScrollGestureContext.Provider>
   );
+  const selection = useMemo(() => rangeGesture?.blocksExternalGesture(scrollGesture), [rangeGesture, scrollGesture]);
+  return selection ? (
+    <GestureDetector gesture={selection}>
+      <View style={{ flex: 1 }} collapsable={false}>{list}</View>
+    </GestureDetector>
+  ) : list;
 }
 
 export const SwipeLockedFlatList = forwardRef(SwipeLockedFlatListInner) as <T>(
-  props: FlatListProps<T> & { ref?: React.Ref<FlatList<T>> },
+  props: ListProps<T> & { ref?: React.Ref<FlatList<T>> },
 ) => React.ReactElement;

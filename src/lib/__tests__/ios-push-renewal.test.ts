@@ -195,4 +195,14 @@ describe('the native renewal', () => {
     expect(task).toMatch(/BGAppRefreshTaskRequest\(identifier: identifier\)/);
     expect(task).toMatch(/task\.expirationHandler = \{ work\.cancel\(\) \}/);
   });
+
+  it('renews due accounts earliest-expiring first with bounded concurrency and stops on cancellation', () => {
+    const body = renewal.slice(renewal.indexOf('static func renewAll('), renewal.indexOf('@discardableResult'));
+    expect(renewal).toContain('static let maxConcurrentRenewals = 4');
+    expect(renewal).toContain('static func orderedDue(');
+    expect(body).toContain('orderedDue(');
+    expect(body).toContain('withTaskGroup(of: Void.self)');
+    expect(body).toContain('maxConcurrentRenewals');
+    expect(body).toContain('Task.isCancelled');
+  });
 });

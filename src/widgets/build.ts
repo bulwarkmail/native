@@ -8,9 +8,10 @@
 // snapshot; the time-dependent views are still recomputed when a widget draws.
 
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { jmapClient } from '../api/jmap-client';
+import { jmapClient, NetworkError, RefreshUnavailableError, RequestTimeoutError } from '../api/jmap-client';
 import { CAPABILITIES, type CalendarEvent, type ContactCard, type FileNode } from '../api/types';
-import { generateAccountId } from '../lib/account-utils';
+import { accountServerKey, generateAccountId } from '../lib/account-utils';
+import { createServerProbe, mapByGroupWithConcurrency, type ServerOutcome } from '../lib/concurrency';
 import { generateEmailAvatarColor, getEmailInitials } from '../lib/avatar-utils';
 import { getEventEndDate, getEventStartDate, getTaskDueDisplayDate, isDateOnlyDue, ownEventColor } from '../lib/calendar-utils';
 import { displayNow, fromDisplayDate, getDeviceTimeZone, getEffectiveTimeZone, toDisplayDate } from '../lib/calendar-timezone';
@@ -396,6 +397,8 @@ async function buildScheduled(previous: WidgetSnapshot): Promise<ScheduledItem[]
   }
 }
 
+const WIDGET_ACCOUNT_CONCURRENCY = 4;
+
 // ── Assembly ─────────────────────────────────────────────────────────────
 
 async function buildSnapshot(previous: WidgetSnapshot): Promise<WidgetSnapshot> {
@@ -456,14 +459,43 @@ async function buildSnapshot(previous: WidgetSnapshot): Promise<WidgetSnapshot> 
   assertStillServed();
 
   const others = accounts.filter((a) => a.id !== activeAccountId);
-  const previews = await Promise.all(others.map(async (a) => {
-    try {
-      const c = await openClient(a.id);
-      return c ? { account: a, ...(await fetchInboxPreview(c, a.id)) } : null;
-    } catch {
-      return null;
-    }
-  }));
+  const fetchOthers = others.length > 0
+    && (await import('./render').then((m) => m.hasPlacedMultiAccountWidgets()).catch(() => false));
+  // A server counts as not answering only once every in-flight attempt on it
+  // failed unreachable without any answer; the active account's server just
+  // answered fetchMailSection.
+  const probe = createServerProbe<true>();
+  probe.markAnswered(accountServerKey(activeAccountId, activeAccount?.serverUrl));
+  const previews = fetchOthers
+    ? await mapByGroupWithConcurrency(
+        others,
+        (a) => accountServerKey(a.id, a.serverUrl),
+        WIDGET_ACCOUNT_CONCURRENCY,
+        async (a, _index, serverKey) =>
+          probe.run(
+            serverKey,
+            async () => {
+              try {
+                const c = await openClient(a.id, { throwOnNetwork: true });
+                if (!c) return { outcome: { status: 'neutral' as const }, value: null };
+                const preview = await fetchInboxPreview(c, a.id);
+                return { outcome: { status: 'answered' as const }, value: { account: a, ...preview } };
+              } catch (err) {
+                const outcome: ServerOutcome<true> =
+                  (err instanceof NetworkError && !(err instanceof RefreshUnavailableError))
+                  || err instanceof RequestTimeoutError
+                    ? { status: 'unreachable', error: true }
+                    : err instanceof RefreshUnavailableError
+                      || (err instanceof Error && (err.name === 'SessionSupersededError' || err.message === 'Account signed out'))
+                      ? { status: 'neutral' }
+                      : { status: 'answered' };
+                return { outcome, value: null };
+              }
+            },
+            () => null,
+          ),
+      )
+    : [];
   const inboxUnread = section.folders.find((f) => f.role === 'inbox')?.unread ?? 0;
   const summaries: AccountSummary[] = accounts.map((a) => {
     const preview = previews.find((p) => p?.account.id === a.id);

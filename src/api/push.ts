@@ -54,6 +54,9 @@ export async function createPushSubscription(params: {
   deviceClientId: string;
   url: string;
   types: string[];
+  // RFC 8291 encryption keys from the relay (RFC 8620 §7.2), sent when the
+  // mail server requires encrypted push payloads.
+  keys?: { p256dh: string; auth: string };
   // ISO date. Servers may clamp to their own ceiling - we send the maximum we
   // want and accept whatever Stalwart returns.
   expires?: string;
@@ -66,6 +69,7 @@ export async function createPushSubscription(params: {
     url: params.url,
     types: params.types,
   };
+  if (params.keys) created.keys = { p256dh: params.keys.p256dh, auth: params.keys.auth };
   if (params.expires) created.expires = params.expires;
   const withEmailPush = !!params.emailPush && hasEmailPushCapability(client);
   if (withEmailPush) created.emailPush = params.emailPush;

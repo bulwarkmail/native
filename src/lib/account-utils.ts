@@ -1,7 +1,7 @@
-// Registry cap. Raised from 5: the per-account cost is one stored credential
-// set and one cached snapshot; the SSE socket budget is bounded separately
-// (MAX_SSE_STREAMS), so nothing scales with this number at runtime.
-export const MAX_ACCOUNTS = 10;
+// Registry cap. Only the active account holds a live SSE connection;
+// background push renewal, widgets and the unified inbox fan out a few
+// accounts at a time, and persisted caches are bounded across accounts.
+export const MAX_ACCOUNTS = 50;
 
 /** A new account would take the registry past MAX_ACCOUNTS. */
 export class AccountLimitError extends Error {
@@ -37,6 +37,14 @@ export function serverHostLabel(serverUrl: string): string {
   }
   const port = nonDefaultPort(serverUrl);
   return port ? `${host}:${port}` : host;
+}
+
+/** Mail server key (host, plus non-default port) for grouping accounts by server. */
+export function accountServerKey(accountId: string, serverUrl?: string): string {
+  const url = serverUrl ?? knownAccounts.find((a) => a.id === accountId)?.serverUrl;
+  if (url) return serverHostLabel(url).toLowerCase();
+  const at = accountId.lastIndexOf('@');
+  return (at >= 0 ? accountId.slice(at + 1) : accountId).toLowerCase();
 }
 
 /** The id an account got before ports were part of it: username@host. */

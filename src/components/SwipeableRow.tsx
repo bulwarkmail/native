@@ -1,5 +1,5 @@
 import React, { useContext, useEffect, useRef, useState } from 'react';
-import { View, Text, StyleSheet, Pressable, Dimensions } from 'react-native';
+import { View, Text, StyleSheet, Pressable, Platform, Dimensions } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, {
   cancelAnimation, Extrapolation, FadeIn, FadeOut, interpolate, interpolateColor, runOnJS,
@@ -17,7 +17,7 @@ import { haptic } from '../lib/haptics';
 import {
   dragOffset, resolveRelease, exitsRow, releaseWouldAct, nextArmedState, flyPlan, flyProgress,
   panTravel, decidePanActivation, restingOffset, armChange, releaseHaptic,
-  CLAIM_DX, COMMIT_THRESHOLD, DISARM_THRESHOLD, REVEAL_WIDTH, SETTLE_SPRING,
+  swipeClaimDistance, COMMIT_THRESHOLD, DISARM_THRESHOLD, REVEAL_WIDTH, SETTLE_SPRING,
   type SwipeConfig,
 } from './swipe-gesture';
 import { createSwipePressGuard } from './swipe-press-guard';
@@ -182,10 +182,11 @@ export const SwipeableRow = React.memo(function SwipeableRow({
   const scrollLockRef = useRef(scrollLock);
   scrollLockRef.current = scrollLock;
 
+  const preferScroll = Platform.OS === 'ios';
   const latest = useRef<SwipeConfig & { onAction: (a: SwipeAction) => void }>({
-    leftAction, rightAction, mode, onAction,
+    leftAction, rightAction, mode, preferScroll, onAction,
   });
-  latest.current = { leftAction, rightAction, mode, onAction };
+  latest.current = { leftAction, rightAction, mode, preferScroll, onAction };
 
   const openSideRef = useRef<'left' | 'right' | null>(null);
   const [openSide, setOpenSide] = useState<'left' | 'right' | null>(null);
@@ -278,7 +279,8 @@ export const SwipeableRow = React.memo(function SwipeableRow({
   }, []);
 
   const pan = React.useMemo(() => {
-    const config: SwipeConfig = { leftAction, rightAction, mode };
+    const config: SwipeConfig = { leftAction, rightAction, mode, preferScroll };
+    const threshold = swipeClaimDistance(config);
     const side = openSide;
     const springBack = (toValue: number, velocity: number) => {
       'worklet';
@@ -305,6 +307,10 @@ export const SwipeableRow = React.memo(function SwipeableRow({
         decided.value = false;
       })
       .onTouchesMove((e, stateManager) => {
+        if (Platform.OS === 'ios' && e.numberOfTouches > 1 && !started.value) {
+          stateManager.fail();
+          return;
+        }
         if (decided.value) return;
         const touch = e.allTouches[0] ?? e.changedTouches[0];
         if (!touch) return;
@@ -313,7 +319,7 @@ export const SwipeableRow = React.memo(function SwipeableRow({
         const verdict = decidePanActivation(dx, dy, config, side);
         if (verdict === 'activate') {
           decided.value = true;
-          claimX.value = downX.value + (dx > 0 ? Math.min(dx, CLAIM_DX) : Math.max(dx, -CLAIM_DX));
+          claimX.value = downX.value + (dx > 0 ? Math.min(dx, threshold) : Math.max(dx, -threshold));
           hasClaimX.value = true;
           stateManager.activate();
         } else if (verdict === 'fail') {
@@ -347,7 +353,7 @@ export const SwipeableRow = React.memo(function SwipeableRow({
         runOnJS(begin)();
       })
       .onUpdate((e) => {
-        const travel = panTravel(e.absoluteX, claimX.value, hasClaimX.value, e.translationX);
+        const travel = panTravel(e.absoluteX, claimX.value, hasClaimX.value, e.translationX, threshold);
         const next = dragOffset({ dx: travel, dy: e.translationY, vx: 0 }, config, side, startTx.value);
         tx.value = next;
         if ((armedSide.value === 1 && next <= 0) || (armedSide.value === -1 && next >= 0)) {
@@ -414,7 +420,7 @@ export const SwipeableRow = React.memo(function SwipeableRow({
       });
     return scrollGestures.length > 0 ? gesture.blocksExternalGesture(...scrollGestures) : gesture;
   }, [
-    leftAction, rightAction, mode, openSide, leaving, scrollGestures, tx, armed, armedProgress, armedSide,
+    leftAction, rightAction, mode, preferScroll, openSide, leaving, scrollGestures, tx, armed, armedProgress, armedSide,
     startTx, downX, downY, claimX, hasClaimX, decided, started, rowWidth,
     prepare, begin, endDrag, setOpen, startLeaving, afterFly, fireInPlace, releaseScroll, unmountBandsAtRest,
   ]);

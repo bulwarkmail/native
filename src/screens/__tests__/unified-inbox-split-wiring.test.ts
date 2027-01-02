@@ -47,8 +47,8 @@ describe('unified inbox split view wiring', () => {
     expect(src).toMatch(/else if \(paneRef\.current\) void load\(\{ quiet: true \}\);/);
     expect(src).toMatch(/if \(!opts\?\.quiet\) setLoading\(true\);/);
     // ...without dropping the pages loaded after the first.
-    expect(src).toMatch(/const limit = opts\?\.quiet \? Math\.max\(PAGE_SIZE, \.\.\.Object\.values\(positionsRef\.current\)\) : PAGE_SIZE;/);
-    expect(src).toMatch(/fetchUnifiedInbox\(accountIds, limit, \{ \.\.\.fetchOpts, positions: \{\} \}\)/);
+    expect(src).toMatch(/const perTargetLimits = opts\?\.quiet \? positionsRef\.current : undefined;/);
+    expect(src).toMatch(/fetchUnifiedInbox\(accountIds, limit, \{ \.\.\.fetchOpts, positions: \{\}, perTargetLimits \}\)/);
   });
 
   it('moves on within the same account after a removal', () => {

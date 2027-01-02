@@ -12,7 +12,7 @@ import type { Calendar, Email, CalendarEvent } from '../../api/types';
 import { spacing, radius, typography, type ThemePalette } from '../../theme/tokens';
 import { useColors, useCvdColor } from '../../theme/colors';
 import { fetchCalendarBlobText, findEventsByUid, parseCalendarBlob } from '../../api/calendar';
-import { useCalendarStore } from '../../stores/calendar-store';
+import { loadEventsInRange, useCalendarStore } from '../../stores/calendar-store';
 import { useSettingsStore } from '../../stores/settings-store';
 import { useLocaleStore } from '../../stores/locale-store';
 import { useAuthStore } from '../../stores/auth-store';
@@ -51,6 +51,10 @@ import {
   sameRecurrenceId,
   type CancellationRemoval,
 } from '../../lib/calendar-cancellation';
+import { invitationOccurrence, loadInvitationOccurrence } from '../../lib/invitation-occurrence';
+
+const lookupDate = (request: Partial<CalendarEvent>) => loadInvitationOccurrence(request,
+  (after, before) => loadEventsInRange(useCalendarStore.getState().calendars, [], after, before));
 
 type BannerState = 'loading' | 'parsed' | 'done' | 'error';
 type RsvpStatus = 'accepted' | 'tentative' | 'declined';
@@ -176,7 +180,11 @@ function MessageInvitationBanner({
         // The store only holds the calendar's loaded window; look the event
         // up on the server so one already there counts as existing and the
         // RSVP goes to it. Best-effort, must not block the banner.
-        if (parsed.uid && !findOwnEventByUid(useCalendarStore.getState().events, parsed.uid)) {
+        if (parsed.recurrenceId) {
+          if (invitationOccurrence(useCalendarStore.getState().events, parsed) === undefined) {
+            lookupDate(parsed).then((found) => { if (!cancelled) setServerMatch(found); }).catch(() => undefined);
+          }
+        } else if (parsed.uid && !findOwnEventByUid(useCalendarStore.getState().events, parsed.uid)) {
           findEventsByUid(parsed.uid)
             .then((found) => { if (!cancelled && found[0]) setServerMatch(found[0]); })
             .catch(() => undefined);
@@ -233,8 +241,12 @@ function MessageInvitationBanner({
   // what the server lookup found.
   const existing = React.useMemo(() => {
     if (!event?.uid) return null;
+    if (event.recurrenceId) {
+      const match = invitationOccurrence(storeEvents, event);
+      return match === undefined ? serverMatch : match;
+    }
     return findOwnEventByUid(storeEvents, event.uid) ?? serverMatch;
-  }, [storeEvents, event?.uid, serverMatch]);
+  }, [storeEvents, event, serverMatch]);
 
   const trust = React.useMemo(
     () => (event ? getInvitationTrustAssessment(event, email, method, currentUserEmails, internalMailDomains) : null),
@@ -294,7 +306,10 @@ function MessageInvitationBanner({
     setNotice(null);
     try {
       let target = existing;
-      if (!target) {
+      if (event.recurrenceId && !target) {
+        if (invitationOccurrence(storeEvents, event) === undefined) target = await lookupDate(event);
+        if (target) setServerMatch(target);
+      } else if (!target) {
         // Make sure the event exists in a local calendar (dedupes by UID),
         // then find it on the server for its id and participant: the store
         // never sees an event outside the loaded window.
@@ -302,10 +317,12 @@ function MessageInvitationBanner({
         target = event.uid ? (await findEventsByUid(event.uid))[0] ?? null : null;
         if (target) setServerMatch(target);
       }
+      if (!isSameLoginEpoch(originRef.current.login, originRef.current.epoch, useAuthStore.getState().activeAccountId)) return;
       const participant = target ? findParticipantByEmail(target, currentUserEmails) : null;
       // Never claim success when no response went out.
       if (!target || !participant) throw new Error('No event to respond to');
-      await rsvpEvent(target.id, participant.id, status, buildReplyTo(event), target);
+      await rsvpEvent(target.id, participant.id, status, buildReplyTo(event), target,
+        event.recurrenceId ? 'occurrence' : 'series');
       setRsvpStatus(status);
       setNotice(t('calendar.invitation.response_sent', 'Response sent'));
       setState('done');

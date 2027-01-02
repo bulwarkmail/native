@@ -6,6 +6,12 @@ import path from 'node:path';
 // themselves are covered in src/api/__tests__/calendar-availability.test.ts.
 const modal = fs.readFileSync(path.resolve(__dirname, '../EventModal.tsx'), 'utf8');
 
+it('offers and sends a cancellation when the organizer removes the last guest', () => {
+  expect(modal).toContain('organizes && (hadGuests || attendees.length > 0)');
+  expect(modal).toContain('organizes && (hadGuests || invitees.length > 0) && sendInvitations');
+  expect(modal).toContain('edits.sendScheduling !== false || (!hadGuests && !edits.edit?.attendees.length)');
+});
+
 describe('free/busy in the event editor', () => {
   it('shows the attendees’ availability under the participants for the event’s window', () => {
     expect(modal).toMatch(/<ParticipantAvailability attendees=\{attendees\} window=\{availabilityWindow\} \/>/);
