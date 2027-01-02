@@ -77,6 +77,7 @@ export function removeUnifiedPaneRow<T extends UnifiedRowRef>(
   keyOf: (row: T) => string,
   removedEmailId?: string,
   activePage?: { emailId: string; rowKey: string; index: number } | null,
+  alsoRemoved: readonly string[] = [],
 ): { rows: T[]; next: T | null } {
   const targetEmailId = removedEmailId ?? current.params.emailId;
   const targetRef = activePage && activePage.emailId === targetEmailId ? activePage : current;
@@ -84,10 +85,12 @@ export function removeUnifiedPaneRow<T extends UnifiedRowRef>(
   const matches = (row: T) =>
     (targetRef.rowKey !== '' && (targetEmailId === current.params.emailId || targetRef === activePage) && keyOf(row) === targetRef.rowKey)
     || (row.id === targetEmailId && accountOf(row) === current.params.jmapAccountId);
+  const others = new Set(alsoRemoved);
+  const leaves = (row: T) => matches(row) || (others.has(row.id) && accountOf(row) === current.params.jmapAccountId);
   const removedIndex = rows.findIndex(matches);
   const removed = removedIndex >= 0 ? rows[removedIndex] : undefined;
-  const remaining = rows.filter((row) => !matches(row));
-  const position = removedIndex >= 0 ? removedIndex : targetRef.index;
+  const remaining = rows.filter((row) => !leaves(row));
+  const position = removedIndex >= 0 ? rows.slice(0, removedIndex).filter((row) => !leaves(row)).length : targetRef.index;
   if (position < 0) return { rows: remaining, next: null };
   const removedKey = removed ? keyOf(removed) : targetRef.rowKey;
   const sameAccount = (row: T) =>

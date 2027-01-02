@@ -303,7 +303,6 @@ RN covers the core single-folder loop well (folder tree incl. shared/group accou
 - Category tabs / message-list tabs (`stores/message-list-tabs-store.ts`) — plugin-registered; RN has no plugin runtime.
 - Keyboard navigation/shortcuts, right-click context menus, drag-and-drop of mail onto folders/tags and folder-tab drag (Pro) — desktop interactions; RN has swipe + selection instead.
 - Admin policy gates for unified/cross views (`usePolicyStore` feature flags) — RN has no admin policy channel; only the user-side toggles apply.
-- Return-to-list-after-action setting — the RN thread screen always returns after delete/archive/spam.
 - "Refresh" toolbar button and F5/Ctrl+R interception — pull-to-refresh covers it.
 - Favicon unread badge (its native counterpart, the app-icon badge, landed in 25c0883, iOS only), sidebar collapse/resize, Pro multi-pane shell, a folder subscription UI (neither client shows `isSubscribed`; both subscribe the folders they create, native since 30aea63, #951).
 - Plugin search hooks / external search results, `onEmailsFetched` transforms.

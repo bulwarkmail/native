@@ -1,6 +1,7 @@
+import type { Email } from '../../api/types';
 import { describe, it, expect } from 'vitest';
 
-import { foldOutStep, leavesShownList, rowAfterRemoval, settledParams } from '../use-message-pane';
+import { foldOutStep, leavesShownList, paneNextAfterRemoval, paneRows, pendingStillListed, rowAfterRemoval, settledParams } from '../use-message-pane';
 
 const keyOf = (row: string) => row;
 
@@ -126,5 +127,78 @@ describe('foldOutStep', () => {
   it('leaves the pane alone while it fits or holds nothing', () => {
     expect(foldOutStep({ ...open, isSplit: true })).toBe('stay');
     expect(foldOutStep({ ...open, hasOpen: false })).toBe('stay');
+  });
+});
+
+describe('paneNextAfterRemoval', () => {
+  const mail = (id: string, threadId = `t${id}`) => ({ id, threadId }) as Email;
+  const rowKey = (row: Email) => row.id;
+  const none = new Set<string>();
+  const after = (emails: Email[], pending: ReadonlySet<string>, rowKey_: string, index: number) =>
+    paneNextAfterRemoval(emails, pending, { rowKey: rowKey_, index }, [rowKey_], rowKey, false);
+
+  it('shows the next message while the store still lists the deleted one', () => {
+    const emails = [mail('a'), mail('b'), mail('c')];
+    expect(after(emails, none, 'b', 1).next?.id).toBe('c');
+  });
+
+  it('keeps the conversation open when other messages of it stay in the folder', () => {
+    const emails = [mail('a'), mail('b2', 'tb'), mail('b1', 'tb'), mail('c')];
+    expect(after(emails, none, 'b2', 1).next?.id).toBe('b1');
+  });
+
+  it('never opens a message deleted a moment earlier that the list still shows', () => {
+    const emails = [mail('a'), mail('b'), mail('c')];
+    const first = after(emails, none, 'b', 1);
+    expect(first.next?.id).toBe('c');
+    const second = after(emails, first.pending, 'c', 2);
+    expect(second.rows.map(rowKey)).toEqual(['a']);
+    expect(second.next?.id).toBe('a');
+  });
+
+  it('opens the message right below after deleting several from the top in a row', () => {
+    const emails = [mail('a'), mail('b'), mail('c'), mail('d')];
+    const first = after(emails, none, 'a', 0);
+    expect(first.next?.id).toBe('b');
+    const second = after(emails, first.pending, 'b', 1);
+    expect(second.next?.id).toBe('c');
+    expect(second.rows.map(rowKey)).toEqual(['c', 'd']);
+  });
+
+  it('opens the next conversation after a whole conversation is deleted, moved or reported as spam', () => {
+    const emails = [mail('a'), mail('b2', 'tb'), mail('b1', 'tb'), mail('c')];
+    const result = paneNextAfterRemoval(emails, none, { rowKey: 'b2', index: 1 }, ['b2', 'b1'], rowKey, false);
+    expect(result.next?.id).toBe('c');
+    expect(result.rows.map(rowKey)).toEqual(['a', 'c']);
+  });
+
+  it('never skips a message that stays when the pane lost track of the one removed', () => {
+    const emails = [mail('a'), mail('c')];
+    const result = paneNextAfterRemoval(emails, none, { rowKey: 'a', index: 0 }, ['b'], rowKey, false);
+    expect([...result.pending]).not.toContain('a');
+    expect(result.rows.map(rowKey)).toEqual(['a', 'c']);
+  });
+
+  it('keeps a message deleted a moment earlier out of the pane while the list still shows it', () => {
+    const emails = [mail('a'), mail('b2', 'tb'), mail('b1', 'tb'), mail('c')];
+    const first = after(emails, none, 'b2', 1);
+    expect(paneRows(emails, first.pending, rowKey, false).map(rowKey)).toEqual(['a', 'b1', 'c']);
+    const second = after(emails, first.pending, 'b1', 1);
+    expect(second.next?.id).toBe('c');
+  });
+});
+
+describe('pendingStillListed', () => {
+  const mail = (id: string) => ({ id, threadId: `t${id}` }) as Email;
+  const rowKey = (row: Email) => row.id;
+
+  it('forgets a deletion once the list no longer shows it, so Undo brings the message back as a neighbour', () => {
+    const pending = new Set(['a', 'b']);
+    expect([...pendingStillListed(pending, [mail('a'), mail('c')], rowKey)]).toEqual(['a']);
+  });
+
+  it('keeps the same set when nothing changed', () => {
+    const pending = new Set(['a']);
+    expect(pendingStillListed(pending, [mail('a')], rowKey)).toBe(pending);
   });
 });

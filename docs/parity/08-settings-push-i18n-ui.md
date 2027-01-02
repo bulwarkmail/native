@@ -24,7 +24,7 @@ Legend: RN? = key exists in RN store; Honored = read by RN app code outside `sto
 | markAsReadDelay (0) | markAsReadDelay (0) | yes | yes | |
 | deleteAction (trash) | deleteAction (trash) | yes | yes | email-store |
 | permanentlyDeleteJunk (false) | same | yes | yes | |
-| returnToListAfterAction (true) | – | no | – | Owner: mail viewer agent |
+| returnToListAfterAction (true) | same | yes | yes | Viewer and reading pane; Automatic, Go back to the list or Open the next message, Automatic follows the layout (`RN: src/lib/return-to-list.ts`) |
 | showPreview (true) | showPreview (true) | yes | yes | |
 | mailLayout (split) | mailLayout (split) | yes | **no** | ReadingSettings offers Split/Focus, nothing reads it. N/A on phone; remove the control or hide it |
 | emailsPerPage (50) | emailsPerPage (25) | yes | yes | Default differs |
