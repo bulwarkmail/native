@@ -17,7 +17,9 @@ import {
 } from './icons';
 import { moveSharedMailAccountBy, sharedMailOrderIds, sortSharedMailAccounts } from '../lib/shared-mail-order';
 import { spacing, radius, typography, type ThemePalette } from '../theme/tokens';
+import { themedStyles } from '../theme/themed-styles';
 import { useColors, tintWithAlpha } from '../theme/colors';
+import { useGrowingList } from '../lib/use-growing-list';
 import { useStableHandler } from '../lib/use-stable-handler';
 import { useEmailStore, spannedAccounts, trashAndJunkIds } from '../stores/email-store';
 import { useAuthStore } from '../stores/auth-store';
@@ -82,6 +84,9 @@ import { openSidebarApp, useMobileSidebarApps } from '../lib/sidebar-apps';
 const CHEVRON_SLOT = 20;
 const INDENT_STEP = 12;
 const ROW_PX_BASE = 8;
+// More rows than a tall screen shows, and how many follow at a time.
+const FIRST_ROWS = 30;
+const MORE_ROWS = 30;
 
 const STORAGE_KEYS = {
   expanded: 'sidebar:expandedMailboxes',
@@ -502,6 +507,7 @@ export default React.memo(function SidebarDrawer({ onClose, docked = false }: Si
     () => flattenVisible(tree, expandedFolders),
     [tree, expandedFolders],
   );
+  const shownNodes = useGrowingList(visibleNodes, FIRST_ROWS, MORE_ROWS);
 
   const persistExpanded = React.useCallback(async (next: Set<string>) => {
     try {
@@ -1410,7 +1416,7 @@ export default React.memo(function SidebarDrawer({ onClose, docked = false }: Si
             mailboxes.length === 0 ? (
               <Text style={styles.empty}>{t('sidebar.loading_mailboxes', 'Loading mailboxes...')}</Text>
             ) : (
-              visibleNodes.map((node) => {
+              shownNodes.map((node) => {
                 const hasChildren = node.children.length > 0;
                 const isExpanded = expandedFolders.has(node.id);
                 // A shared/group account's header has no mailbox behind it —
@@ -1589,7 +1595,7 @@ export default React.memo(function SidebarDrawer({ onClose, docked = false }: Si
   );
 });
 
-function makeStyles(c: ThemePalette) {
+const makeStyles = themedStyles((c: ThemePalette) => {
   return StyleSheet.create({
   drawerSafe: { flex: 1 },
   docked: {
@@ -1931,4 +1937,4 @@ function makeStyles(c: ThemePalette) {
   promptButton: { paddingHorizontal: spacing.md, paddingVertical: spacing.sm },
   promptButtonText: { ...typography.bodyMedium, color: c.text },
   });
-}
+});
