@@ -60,6 +60,7 @@ vi.mock('../ios-push-shared', () => ({
 }));
 
 vi.mock('../../api/jmap-client', () => ({
+  possibleCredentialsKeys: (id: string) => [`jmap_credentials__${id}`],
   jmapClient: {
     username: 'alice@fastmail.example',
     serverUrl: 'https://api.fastmail.com',

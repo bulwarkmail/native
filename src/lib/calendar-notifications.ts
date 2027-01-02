@@ -29,6 +29,7 @@ import { onDeviceRemindersChange, remindedOnDevice } from '../device-sync/app/re
 import { startCalendarEventNotificationSync } from './calendar-event-notifications';
 import { exactAlarmsAllowed } from './exact-alarms';
 import { pushWithoutContentFor } from './push-notifications';
+import { isNotificationOpenActive, waitForNotificationOpen } from './notification-launch';
 
 // Local reminders for calendar events and tasks. The webmail polls
 // `getPendingAlerts` every minute while a tab is open; a phone is mostly
@@ -304,6 +305,7 @@ async function loadUpcomingEvents(
   now: number,
   knownFar: FarReminder[] | undefined,
 ): Promise<{ events: CalendarEvent[]; far: FarReminder[]; until: number } | null> {
+  if (isNotificationOpenActive()) await waitForNotificationOpen();
   if (!jmapClient.isConnected) return null;
   if (!hasCalendarCapability()) return { events: [], far: [], until: now };
   if (useCalendarStore.getState().calendars.length === 0) {

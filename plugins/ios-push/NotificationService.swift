@@ -17,7 +17,7 @@ import UserNotifications
 /// placeholder text is shown, so the user still learns there is new mail.
 final class NotificationService: UNNotificationServiceExtension {
   private var contentHandler: ((UNNotificationContent) -> Void)?
-  private var placeholder: UNMutableNotificationContent?
+  private var placeholder: UNNotificationContent?
   /// As the relay sent it, for an account that signed out meanwhile.
   private var relayed: UNMutableNotificationContent?
   private var work: Task<Void, Never>?
@@ -39,7 +39,9 @@ final class NotificationService: UNNotificationServiceExtension {
     relayed = content.mutableCopy() as? UNMutableNotificationContent
     let push = request.content.userInfo["body"] as? [String: Any]
     work = Task { [weak self] in
-      let enriched = await NotificationService.enrich(content, push: push, identifier: request.identifier)
+      let enriched = await NotificationService.enrich(content, push: push, identifier: request.identifier) { ready in
+        self?.placeholder = ready
+      }
       // A timeout from here on shows what was fetched.
       self?.placeholder = enriched
       // Keep the account's subscription alive (PushRenewal.swift). Does
@@ -89,7 +91,7 @@ final class NotificationService: UNNotificationServiceExtension {
     SharedKeychain.keyPart(id)
   }
 
-  static func enrich(_ content: UNMutableNotificationContent, push: [String: Any]?, identifier: String) async -> UNMutableNotificationContent {
+  static func enrich(_ content: UNMutableNotificationContent, push: [String: Any]?, identifier: String, ready: (UNNotificationContent) -> Void) async -> UNMutableNotificationContent {
     // First of all: quiet hours hold for every notification, also for one
     // that shows no message.
     let settings = SharedKeychain.readJSON("bulwark_push_settings") ?? [:]
@@ -171,46 +173,53 @@ final class NotificationService: UNNotificationServiceExtension {
         await removeDelivered(emailId: repeated.id, accountId: accountId, except: identifier)
       }
 
-      if let first = shown.first ?? claim.repeated {
-        content.title = first.sender
-        content.subtitle = first.subject.isEmpty ? (strings["noSubject"] ?? "(no subject)") : first.subject
-        content.body = first.preview
-        var foundCode: String?
-        var codeFromBody = false
-        if showCodes && VerificationCode.isFresh(receivedAt: first.receivedAt) {
-          foundCode = VerificationCode.forNotification(subject: first.subject, preview: first.preview, receivedAt: first.receivedAt)
-          if foundCode == nil {
-            let bodyText = (try? await Jmap.fetchBodyText(apiUrl: apiUrl, accountId: accountId, emailId: first.id, authorization: authorization)) ?? ""
-            if !bodyText.isEmpty {
-              foundCode = VerificationCode.forNotificationWithBody(subject: first.subject, preview: first.preview, bodyText: bodyText, receivedAt: first.receivedAt)
-              codeFromBody = foundCode != nil
-            }
-          }
-        }
-        if let code = foundCode {
-          body["verificationCode"] = code
-          content.categoryIdentifier = "BULWARK_MAIL_CODE"
-          if codeFromBody && !first.subject.contains(code) && !first.preview.contains(code) {
-            let line = "Code: \(code)"
-            content.body = content.body.isEmpty ? line : "\(content.body)\n\(line)"
-          }
-        } else {
-          content.categoryIdentifier = "BULWARK_MAIL"
-        }
-        if shown.count > 1 {
-          let more = (strings["more"] ?? "and {count} more").replacingOccurrences(of: "{count}", with: String(shown.count - 1))
-          content.body = content.body.isEmpty ? more : "\(content.body)\n\(more)"
-        }
-        body["emailId"] = first.id
-        body["threadId"] = first.threadId
-      }
-
       // Badge: like the app, the active account's inbox unread count. A push
       // for another account leaves the badge as it is.
       if settings["badge"] as? Bool == true,
          settings["activeAccountId"] as? String == accountId,
          let unread = result.inboxUnread {
         content.badge = NSNumber(value: unread)
+      }
+
+      if let first = shown.first ?? claim.repeated {
+        content.title = first.sender
+        content.subtitle = first.subject.isEmpty ? (strings["noSubject"] ?? "(no subject)") : first.subject
+        let more = shown.count > 1
+          ? (strings["more"] ?? "and {count} more").replacingOccurrences(of: "{count}", with: String(shown.count - 1))
+          : ""
+        content.body = lines(first.preview, more)
+        body["emailId"] = first.id
+        body["threadId"] = first.threadId
+        if !first.subject.isEmpty { body["subject"] = first.subject }
+        if !first.senderName.isEmpty { body["senderName"] = first.senderName }
+        if !first.senderEmail.isEmpty { body["senderEmail"] = first.senderEmail }
+        if !first.preview.isEmpty { body["preview"] = first.preview }
+        if let receivedAtISO = first.receivedAtISO { body["receivedAt"] = receivedAtISO }
+        content.categoryIdentifier = "BULWARK_MAIL"
+        let fresh = showCodes && VerificationCode.isFresh(receivedAt: first.receivedAt)
+        let shownCode = fresh ? VerificationCode.forNotification(subject: first.subject, preview: first.preview, receivedAt: first.receivedAt) : nil
+        if let shownCode {
+          body["verificationCode"] = shownCode
+          content.categoryIdentifier = "BULWARK_MAIL_CODE"
+        }
+        var opened = content.userInfo
+        opened["body"] = body
+        content.userInfo = opened
+        if let complete = content.copy() as? UNNotificationContent { ready(complete) }
+
+        if let message = try? await Jmap.fetchMessage(apiUrl: apiUrl, accountId: accountId, emailId: first.id, authorization: authorization) {
+          PushedBody.save(owner: credentialsKey, accountId: accountId, email: message)
+          if isSignedOut(content) { PushedBody.remove(accountId: accountId, emailId: first.id) }
+          let bodyText = fresh && shownCode == nil ? VerificationCode.extractBodyText(from: message) : ""
+          if !bodyText.isEmpty,
+             let code = VerificationCode.forNotificationWithBody(subject: first.subject, preview: first.preview, bodyText: bodyText, receivedAt: first.receivedAt) {
+            body["verificationCode"] = code
+            content.categoryIdentifier = "BULWARK_MAIL_CODE"
+            if !first.subject.contains(code) && !first.preview.contains(code) {
+              content.body = lines(first.preview, "Code: \(code)", more)
+            }
+          }
+        }
       }
     } catch {
       // Keep the placeholder.
@@ -220,6 +229,10 @@ final class NotificationService: UNNotificationServiceExtension {
     userInfo["body"] = body
     content.userInfo = userInfo
     return content
+  }
+
+  private static func lines(_ parts: String...) -> String {
+    parts.filter { !$0.isEmpty }.joined(separator: "\n")
   }
 
   /// Silences notifications while Do Not Disturb or local quiet hours are active.

@@ -89,6 +89,7 @@ vi.mock('../ios-push-shared', () => ({
 
 vi.mock('../../api/jmap-client', () => ({
   storedCredentialsKey: async (id: string) => 'credentials-' + id,
+  possibleCredentialsKeys: (id: string) => ['credentials-' + id],
   jmapClient: {
     username: 'user@example.com',
     serverUrl: 'https://mail.example.com',

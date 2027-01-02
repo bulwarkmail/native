@@ -143,6 +143,11 @@ describe('the mail notifications of one account on iOS', () => {
     const beforeFirstReturn = enrich.slice(0, enrich.indexOf('return content'));
     expect(beforeFirstReturn).toMatch(/isQuietNow\(settings\) \{\s*content\.sound = nil[\s\S]*interruptionLevel = \.passive/);
   });
+
+  it('keeps no message on the iPhone for an account that signed out while it was downloading', () => {
+    const swift = fs.readFileSync(path.resolve(process.cwd(), 'plugins/ios-push/NotificationService.swift'), 'utf8');
+    expect(swift).toMatch(/content\.userInfo = opened[\s\S]*PushedBody\.save\([^\n]*\n\s*if isSignedOut\(content\) \{ PushedBody\.remove\(accountId: accountId, emailId: first\.id\) \}/);
+  });
 });
 
 describe('the mail notifications of one account on Android', () => {

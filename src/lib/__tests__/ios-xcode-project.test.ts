@@ -131,6 +131,7 @@ describe('the Xcode project after the iOS config plugins', () => {
         'NewMail.swift',
         'NotificationService.swift',
         'PushRenewal.swift',
+        'PushedBody.swift',
         'SharedKeychain.swift',
         'VerificationCode.swift',
       ].map((f) => `NotificationService/${f}`),
