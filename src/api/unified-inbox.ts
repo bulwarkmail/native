@@ -728,7 +728,13 @@ export async function fetchUnifiedInbox(
   const seenKeys = new Set<string>();
   const topUpTargets = new Map<
     string,
-    { entry: AccountEntry; target: { jmapId: string; isShared: boolean; label?: string }; oldestTs: number }
+    {
+      entry: AccountEntry;
+      target: { jmapId: string; isShared: boolean; label?: string };
+      serverKey: string;
+      oldestTs: number;
+      loaded: number;
+    }
   >();
 
   const collectEmails = (rows: UnifiedEmail[]): number => {
@@ -796,7 +802,7 @@ export async function fetchUnifiedInbox(
                 if (page.hasMore && page.emails.length > 0) {
                   hasMoreTargets.add(key);
                   delete exhausted[key];
-                  topUpTargets.set(key, { entry, target, oldestTs });
+                  topUpTargets.set(key, { entry, target, serverKey, oldestTs, loaded: page.emails.length });
                 } else {
                   hasMoreTargets.delete(key);
                   exhausted[key] = true;
@@ -832,10 +838,11 @@ export async function fetchUnifiedInbox(
     },
   );
 
-  // With more than 10 accounts, the first round fetches fewer than 25 messages
-  // per account. Top up any account whose oldest loaded message is still newer
-  // than the 50th newest overall so the first 50 rows are the true top 50.
-  if (accountIds.length > UNIFIED_SCALING_ACCOUNTS && !isLoadMore && topUpTargets.size > 0) {
+  // With more than 10 accounts, each page starts with fewer than 25 messages
+  // per account. Top up any account whose oldest message loaded for this page
+  // is still newer than or equal to the 50th newest overall so each page's
+  // top 50 rows are the true next 50.
+  if (accountIds.length > UNIFIED_SCALING_ACCOUNTS && topUpTargets.size > 0) {
     for (let round = 0; round < UNIFIED_MAX_TOP_UP_ROUNDS; round++) {
       allEmails.sort(newestFirst);
       const cutoff = allEmails.length >= UNIFIED_TOP_GUARANTEE
@@ -844,26 +851,27 @@ export async function fetchUnifiedInbox(
       const due = [...topUpTargets.entries()].filter(
         ([key, info]) =>
           !exhausted[key]
-          && !probe.isDead(accountServerKey(info.entry.accountId))
-          && (positions[key] ?? 0) < UNIFIED_TOP_GUARANTEE
-          && info.oldestTs > cutoff,
+          && !probe.isDead(info.serverKey)
+          && info.loaded < UNIFIED_TOP_GUARANTEE
+          && info.oldestTs >= cutoff,
       );
       if (due.length === 0) break;
       const perDue = Math.max(baseLimit, Math.ceil(UNIFIED_TOP_GUARANTEE / due.length));
       await mapByGroupWithConcurrency(
         due,
-        ([, info]) => accountServerKey(info.entry.accountId),
+        ([, info]) => info.serverKey,
         UNIFIED_ACCOUNT_CONCURRENCY,
         async ([key, info], _index, serverKey) => {
           await probe.run(
             serverKey,
             async () => {
               const position = positions[key] ?? 0;
-              const limit = Math.min(UNIFIED_TOP_GUARANTEE - position, perDue);
+              const limit = Math.min(UNIFIED_TOP_GUARANTEE - info.loaded, perDue);
               if (limit <= 0) return { outcome: { status: 'neutral' as const }, value: undefined };
               try {
                 const page = await fetchTarget(info.entry, info.target, opts, position, limit);
                 positions[key] = position + page.emails.length;
+                info.loaded += page.emails.length;
                 const oldestTs = collectEmails(page.emails);
                 if (oldestTs < info.oldestTs) info.oldestTs = oldestTs;
                 if (page.hasMore && page.emails.length > 0) {

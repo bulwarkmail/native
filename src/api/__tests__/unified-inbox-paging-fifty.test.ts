@@ -261,6 +261,61 @@ describe('unified inbox scaling and paging up to 50 accounts', () => {
     expect(page2.emails.every((e) => !ids1.has(e.id))).toBe(true);
   });
 
+  it('fills further pages with the true next 50 messages even when quiet accounts are not exhausted', async () => {
+    const accounts = Array.from({ length: 50 }, (_, i) => `u${i}@u${i}.example.org`);
+    const data = new Map<string, FakeMessage[]>();
+    const todayBase = Date.UTC(2026, 11, 28, 12, 0, 0);
+    const oldBase = Date.UTC(2026, 10, 1, 12, 0, 0);
+    // 1 busy account with 200 messages today; 49 quiet accounts with 20 old messages each (none exhausted on page 1).
+    data.set('u0', makeMessages('u0', 200, todayBase));
+    for (let i = 1; i < 50; i++) {
+      data.set(`u${i}`, makeMessages(`u${i}`, 20, oldBase - i * 3600_000));
+    }
+    installFiftyServer(data);
+
+    const page1 = await fetchUnifiedInbox(accounts);
+    expect(page1.emails.slice(0, 50).map((e) => e.id)).toEqual(
+      Array.from({ length: 50 }, (_, i) => `u0-m${i}`),
+    );
+
+    const page2 = await fetchUnifiedInbox(accounts, undefined, {
+      positions: page1.positions,
+      exhausted: page1.exhausted,
+    });
+    expect(page2.errors).toEqual({});
+    expect(page2.emails.slice(0, 50).map((e) => e.id)).toEqual(
+      Array.from({ length: 50 }, (_, i) => `u0-m${50 + i}`),
+    );
+  });
+
+  it('tops up accounts whose oldest loaded message equals the 50th newest timestamp', async () => {
+    const accounts = Array.from({ length: 50 }, (_, i) => `u${i}@u${i}.example.org`);
+    const data = new Map<string, FakeMessage[]>();
+    const sameTs = new Date(Date.UTC(2026, 11, 28, 12, 0, 0)).toISOString();
+    const olderTs = new Date(Date.UTC(2026, 11, 27, 12, 0, 0)).toISOString();
+    // u0 has 15 messages at sameTs + 5 older; u1..u9 have 5 at sameTs + 5 older; u10..u49 have 5 older.
+    // Round 1 loads 5 from each -> exactly 50 messages at sameTs (cutoff === sameTs).
+    data.set('u0', [
+      ...Array.from({ length: 15 }, (_, i) => ({ id: `u0-same-${i}`, receivedAt: sameTs })),
+      ...Array.from({ length: 5 }, (_, i) => ({ id: `u0-old-${i}`, receivedAt: olderTs })),
+    ]);
+    for (let i = 1; i < 10; i++) {
+      data.set(`u${i}`, [
+        ...Array.from({ length: 5 }, (_, j) => ({ id: `u${i}-same-${j}`, receivedAt: sameTs })),
+        ...Array.from({ length: 5 }, (_, j) => ({ id: `u${i}-old-${j}`, receivedAt: olderTs })),
+      ]);
+    }
+    for (let i = 10; i < 50; i++) {
+      data.set(`u${i}`, Array.from({ length: 5 }, (_, j) => ({ id: `u${i}-old-${j}`, receivedAt: olderTs })));
+    }
+    installFiftyServer(data);
+
+    const page1 = await fetchUnifiedInbox(accounts);
+
+    const u0SameLoaded = page1.emails.filter((e) => e.id.startsWith('u0-same-'));
+    expect(u0SameLoaded).toHaveLength(15);
+  });
+
   it('isolates concurrency per mail server and skips remaining accounts on a server that never answers after one timeout', async () => {
     vi.useFakeTimers();
     try {
