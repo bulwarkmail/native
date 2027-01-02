@@ -35,6 +35,11 @@ export function draftContextFromEmail(email: Email, jmapAccountId?: string): Com
   const encrypted = encryptedDraft(email, { htmlBody, textBody });
   return {
     id: email.id,
+    incomplete: [...(email.htmlBody ?? []), ...(email.textBody ?? [])].some((part) => {
+      if (part.type && !/^text\/(plain|html)(?:;|$)/i.test(part.type)) return false;
+      const body = part.partId && email.bodyValues?.[part.partId];
+      return !body || body.isTruncated;
+    }),
     jmapAccountId,
     from: email.from ?? undefined,
     to: email.to ?? undefined,

@@ -182,6 +182,7 @@ async function syncOnce(defaults: RunOptions): Promise<void> {
   // A cached body never changes, but its keywords and folders do: bring the
   // copies already held up to date with what other clients did meanwhile.
   for (const tgt of targets) {
+    if (!onAccount(account)) return;
     const held = tgt.ids.filter((id) => cache.has(id, tgt.accountId));
     if (held.length === 0) continue;
     let flags: Awaited<ReturnType<typeof getEmailFlags>>;
@@ -191,15 +192,18 @@ async function syncOnce(defaults: RunOptions): Promise<void> {
       console.warn('[offline-sync] flag refresh failed:', err);
       continue;
     }
-    if (!onAccount(account)) return;
     for (const f of flags.list) {
+      if (!onAccount(account)) return;
       await cache.patch(f.id, { allKeywords: f.keywords ?? {}, mailboxIds: f.mailboxIds ?? {} }, tgt.accountId);
     }
   }
   if (!onAccount(account)) return;
 
   if (toFetchCount === 0) {
-    if (opts.maxMB) await cache.evictToFit(opts.maxMB * 1024 * 1024);
+    if (opts.maxMB) {
+      await cache.evictToFit(opts.maxMB * 1024 * 1024);
+      if (!onAccount(account)) return;
+    }
     cache.setSyncState({
       phase: 'done',
       finishedAt: Date.now(),
@@ -244,12 +248,14 @@ async function syncOnce(defaults: RunOptions): Promise<void> {
       if (!onAccount(account)) return;
 
       for (const email of emails) {
+        if (!onAccount(account)) return;
         const size = approxSize(email);
         await cache.put(email, size, tgt.accountId, account);
         fetched += 1;
         bytes += size;
         completed += 1;
       }
+      if (!onAccount(account)) return;
 
       // Some chunked ids may have been deleted server-side between query and
       // fetch — they don't come back. Account for that in the completed count
@@ -275,7 +281,10 @@ async function syncOnce(defaults: RunOptions): Promise<void> {
   // Trim the cache back under its size cap, shedding the oldest mail. Done
   // after fetching so we never evict something we're about to keep.
   if (!onAccount(account)) return;
-  if (opts.maxMB) await cache.evictToFit(opts.maxMB * 1024 * 1024);
+  if (opts.maxMB) {
+    await cache.evictToFit(opts.maxMB * 1024 * 1024);
+    if (!onAccount(account)) return;
+  }
 
   cache.setSyncState({
     phase: 'done',

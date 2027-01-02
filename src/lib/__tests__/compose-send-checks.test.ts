@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import fs from 'node:fs';
 import path from 'node:path';
 import { findAttachmentKeyword, passesQuickReplyChecks, type SendQuestion } from '../compose-send-checks';
+import { identityAddresses } from '../reply-identity';
 import { placeholderWordsFor } from '../placeholder-check';
 
 const read = (rel: string) => fs.readFileSync(path.resolve(__dirname, rel), 'utf8');
@@ -78,6 +79,29 @@ describe('passesQuickReplyChecks (webmail lib/outgoing/quick-reply.ts)', () => {
 });
 
 describe('send checks wiring', () => {
+  it('checks and sends Auto Bcc and sets Reply-To on a quick reply', () => {
+    const source = read('../../components/email/QuickReplyBox.tsx');
+    expect(source).toContain('const { bcc, replyTo } = identityAddresses(identity)');
+    expect(source).toContain('[...recipients.to, ...recipients.cc, ...bcc]');
+    expect(source).toContain('recipientCount: addresses.length');
+    expect(source).toContain('bcc: bcc.map((r) => r.email)');
+    expect(source).toContain('recipients: addresses');
+    expect(source.slice(source.indexOf('await sendEmail('))).toMatch(/bcc: bcc\.length \? bcc : undefined,\s+replyTo,/);
+    const id = {
+      id: 'i1', name: 'Sender', email: 'sender@example.org',
+      bcc: [{ email: 'audit@example.org' }, { email: '' }],
+      replyTo: [{ email: 'reply@example.org' }, { email: '' }],
+    } as any;
+    expect(identityAddresses(id)).toEqual({
+      bcc: [{ email: 'audit@example.org' }],
+      replyTo: [{ email: 'reply@example.org' }],
+    });
+    expect(identityAddresses(id, true)).toEqual({
+      bcc: [],
+      replyTo: [{ email: 'reply@example.org' }],
+    });
+  });
+
   it('runs the checks in quick reply before anything is sent', () => {
     const source = read('../../components/email/QuickReplyBox.tsx');
     const checks = source.indexOf('await passesQuickReplyChecks(');

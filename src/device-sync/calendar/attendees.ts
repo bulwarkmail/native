@@ -11,6 +11,7 @@
  * by address.
  */
 import type { Participant } from '../../api/types';
+import { isMarkedOwner, readParticipantRoles } from '../../lib/calendar-participant-roles';
 import { AttendeeRelationship, Attendees } from '../android-columns';
 import type { Row } from '../types';
 import { attendeeTypeToDevice, participationToDevice, relationshipToDevice } from './values';
@@ -96,7 +97,7 @@ export function organizerAddress(
     : null;
   if (direct) return deviceAddress(direct, ctx);
   for (const p of Object.values(event.participants ?? {})) {
-    if (p?.roles?.owner) {
+    if (p && isMarkedOwner(p)) {
       const email = mailtoAddress(p);
       if (email) return deviceAddress(email, ctx);
     }
@@ -114,7 +115,7 @@ export function attendeeRows(
   event: { organizerCalendarAddress?: string | null; participants?: Participants },
   ctx: SelfContext,
 ): Row[] {
-  const participants = event.participants ?? {};
+  const participants = readParticipantRoles({ organizerCalendarAddress: event.organizerCalendarAddress, participants: event.participants ?? {} }).participants;
   const organizer = organizerAddress(event, ctx);
   return addressGroups(participants, ctx).map((group) => {
     const p = participants[group.preferred];

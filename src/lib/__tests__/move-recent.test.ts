@@ -71,6 +71,6 @@ describe('move filter', () => {
     expect(src).toMatch(/const showFilter = mailboxes\.length > MOVE_FILTER_THRESHOLD;/);
     expect(src).toMatch(/\{!filtering && recent\.length > 0 && \(/);
     expect(src).toMatch(/noteMoveTarget\(accountKey, id\);\r?\n\s*onPick\(id\);/);
-    expect(src).toMatch(/onPress=\{targetable \? \(\) => pick\(node\.id\) : undefined\}/);
+    expect(src).toMatch(/onPick=\{canTarget\(node\) \? pick : undefined\}/);
   });
 });

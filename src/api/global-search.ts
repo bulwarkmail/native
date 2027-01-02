@@ -17,6 +17,7 @@ import { freshStoredCredentials } from '../lib/stored-token-refresh';
 import { basicAuthHeader } from '../lib/basic-auth';
 import { generateAccountId } from '../lib/account-utils';
 import { accountSupports } from '../lib/account-capability';
+import { readParticipantRoles } from '../lib/calendar-participant-roles';
 import { getEventStartDate } from '../lib/calendar-utils';
 import { contactFromWire } from '../lib/contact-wire';
 import { getContactDisplayName, getContactPrimaryEmail } from '../lib/contact-utils';
@@ -50,7 +51,7 @@ const MAIL_PROPERTIES = [
 ];
 const EVENT_PROPERTIES = [
   'id', 'uid', 'calendarIds', 'title', 'description', 'start', 'duration', 'timeZone',
-  'showWithoutTime', 'locations', 'participants', 'recurrenceRule', 'recurrenceId',
+  'showWithoutTime', 'locations', 'participants', 'organizerCalendarAddress', 'recurrenceRule', 'recurrenceId',
 ];
 
 // ── Logins ───────────────────────────────────────────────────────────────
@@ -397,10 +398,10 @@ function eventHit(
   };
 }
 
-/** Stalwart names it recurrenceRule (singular); the app's type has the plural. */
+/** Stalwart names it recurrenceRule (singular), the app's type has the plural; and 1.4 has `role` for the app's `roles`. */
 function eventFromWire(raw: Record<string, any>): CalendarEvent {
   const rules = raw.recurrenceRules ?? (raw.recurrenceRule ? [raw.recurrenceRule] : null);
-  return { ...raw, recurrenceRules: rules } as CalendarEvent;
+  return readParticipantRoles({ ...raw, recurrenceRules: rules } as CalendarEvent, 'server');
 }
 
 export const calendarProvider: SearchProvider = {
@@ -414,7 +415,9 @@ export const calendarProvider: SearchProvider = {
     // The store holds occurrences; a matching series shows once.
     const seen = new Set<string>();
     for (const event of events) {
-      if (!matchesTerms(parsed.terms, eventFields(event))) continue;
+      if (parsed.terms.length
+        ? !matchesTerms(parsed.terms, eventFields(event))
+        : !event.start || !(parsed.after || parsed.before)) continue;
       const day = event.start?.slice(0, 10);
       if (parsed.after && day && day < parsed.after) continue;
       if (parsed.before && day && day > parsed.before) continue;

@@ -356,6 +356,33 @@ describe('expandRecurringEvents - event timezone DST handling', () => {
     const utcEnds = result.map((e) => e.utcEnd);
     expect(utcEnds[1]).toBe('2025-03-10T15:00:00.000Z');
   });
+
+  it('shifts calendar-day durations in the event timezone across DST while keeping PT24H elapsed', () => {
+    // Europe/Berlin springs forward on 2026-03-29 (CET UTC+1 -> CEST UTC+2).
+    const p1d = ev({
+      start: '2026-03-21T12:00:00',
+      timeZone: 'Europe/Berlin',
+      duration: 'P1D',
+      utcStart: '2026-03-21T11:00:00Z',
+      utcEnd: '2026-03-22T11:00:00Z',
+      recurrenceRules: [{ frequency: 'weekly' }],
+    });
+    const pt24h = ev({
+      ...p1d,
+      id: 'evt-24h',
+      duration: 'PT24H',
+    });
+
+    const [dayBefore, acrossDst] = expandRecurringEvents([p1d], '2026-03-21T00:00:00', '2026-03-31T00:00:00');
+    expect(dayBefore.utcEnd).toBe('2026-03-22T11:00:00.000Z');
+    // Saturday 12:00 CET + P1D = Sunday 12:00 CEST (10:00Z), not 13:00 CEST (11:00Z).
+    expect(acrossDst.utcStart).toBe('2026-03-28T11:00:00.000Z');
+    expect(acrossDst.utcEnd).toBe('2026-03-29T10:00:00.000Z');
+
+    const [, across24h] = expandRecurringEvents([pt24h], '2026-03-21T00:00:00', '2026-03-31T00:00:00');
+    // PT24H is 24 elapsed hours (11:00Z -> 11:00Z).
+    expect(across24h.utcEnd).toBe('2026-03-29T11:00:00.000Z');
+  });
 });
 
 // Overrides as Stalwart 1.0 returns them - RFC 8984 PatchObjects with keys

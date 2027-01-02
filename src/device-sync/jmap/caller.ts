@@ -53,6 +53,8 @@ export interface SetErrorShape {
   type: string;
   description?: string;
   properties?: string[];
+  /** With `alreadyExists`: the object that is there. */
+  existingId?: string;
 }
 
 export interface SetResponse {
@@ -312,8 +314,9 @@ export class JmapCaller {
  * What a SetError means for the item (docs/device-sync.md, "Uploads"):
  * - `notFound`: gone on the server (an update: a remote delete; a destroy: done);
  * - `forbidden`: not allowed (retried without scheduling messages, else reverted);
- * - `uidExists`: `invalidProperties` on `uid`: the object exists already (a
- *   lost response, or the client's automatic retry of a create);
+ * - `uidExists`: `invalidProperties` on `uid`, or `alreadyExists` for an event
+ *   from Stalwart 1.4 on: the object exists already (a lost response, or the
+ *   client's automatic retry of a create);
  * - `poison`: the object itself is refused; back off until it changes.
  */
 export type SetErrorClass = 'notFound' | 'forbidden' | 'uidExists' | 'poison';
@@ -322,12 +325,13 @@ export function classifySetError(error: SetErrorShape | undefined, op: 'create' 
   const type = error?.type;
   if (type === 'notFound') return 'notFound';
   if (type === 'forbidden') return 'forbidden';
-  if (op === 'create' && type === 'invalidProperties' && error?.properties?.includes('uid')) return 'uidExists';
+  if (op === 'create' && (type === 'alreadyExists' || (type === 'invalidProperties' && error?.properties?.includes('uid')))) return 'uidExists';
   return 'poison';
 }
 
-/** The existing card Stalwart names in a duplicate-uid error ("… already exists with id c5."). */
+/** The existing object Stalwart names in a duplicate-uid error: a card in words ("… already exists with id c5."), 1.4 an event as `existingId`. */
 export function existingIdFromUidError(error: SetErrorShape | undefined): string | null {
+  if (error?.existingId) return error.existingId;
   const m = /already exists with id ([A-Za-z0-9_-]+)/.exec(error?.description ?? '');
   return m ? m[1] : null;
 }

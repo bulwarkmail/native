@@ -50,6 +50,7 @@ vi.mock('react-native', () => {
     Platform: { OS: 'android', Version: 33, select: <T,>(spec: { default?: T; android?: T; ios?: T }) => spec.android ?? spec.default ?? spec.ios },
     NativeModules: {},
     NativeEventEmitter,
+    processColor: (color: unknown) => color,
     PermissionsAndroid: {
       RESULTS: { GRANTED: 'granted', DENIED: 'denied', NEVER_ASK_AGAIN: 'never_ask_again' },
       request: async () => 'granted',

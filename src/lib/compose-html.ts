@@ -2,7 +2,7 @@
 // what the webmail composer (`components/email/email-composer.tsx`) produces.
 // All values are HTML-escaped before insertion into the document.
 
-import { escapeHtml, isInlineImageDataUri, stripDangerousTags } from './email-html';
+import { cidForms, escapeHtml, isInlineImageDataUri, stripDangerousTags } from './email-html';
 import { buildQuoteHeader, type QuoteHeaderLabels } from './quote-header';
 import { decodeCharacterReferences } from './structured-mail/html-parser';
 import type { TimeFormat } from '../stores/settings-store';
@@ -323,13 +323,14 @@ export const INLINE_IMAGE_PLACEHOLDER =
  * quoted original (a `cid:` URL would show a broken image) while still
  * carrying the cid through edits. Returns the cids found.
  */
-export function rewriteCidImagesForEditor(html: string): { html: string; cids: string[] } {
-  if (!html || html.indexOf('cid:') === -1) return { html, cids: [] };
+export function rewriteCidImagesForEditor(html: string, ids?: ReadonlySet<string>): { html: string; cids: string[] } {
+  if (!html || !/cid:/i.test(html)) return { html, cids: [] };
   const cids = new Set<string>();
   const out = html.replace(
     /<img\b([^>]*?)\ssrc=("cid:([^"]*)"|'cid:([^']*)')([^>]*)>/gi,
     (_full, before: string, _q: string, dq: string | undefined, sq: string | undefined, after: string) => {
-      const cid = (dq ?? sq ?? '').trim();
+      const ref = (dq ?? sq ?? '').trim();
+      const cid = cidForms(ref).find((id) => ids?.has(id)) ?? ref;
       if (!cid) return _full;
       cids.add(cid);
       const rest = (before + after).replace(/\sdata-cid=("[^"]*"|'[^']*')/gi, '').trim();

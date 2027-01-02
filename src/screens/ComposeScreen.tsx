@@ -1,7 +1,7 @@
 import React from 'react';
 import {
   View, Text, StyleSheet, TextInput, Pressable, ScrollView,
-  Keyboard, Platform, ActivityIndicator, Alert, Modal, useWindowDimensions, Image,
+  AppState, Keyboard, Platform, ActivityIndicator, Alert, Modal, useWindowDimensions, Image,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { SafeAreaView } from '../lib/window-controls';
@@ -85,7 +85,7 @@ import {
 import { toUnicodeEmail } from '../lib/idn';
 import { mergeRecipientSuggestions } from '../lib/recipient-suggestions';
 import {
-  findComposeIdentityId, resolveComposeAccountEmail, resolveReplyIdentity,
+  findComposeIdentityId, identityAddresses, resolveComposeAccountEmail, resolveReplyIdentity,
 } from '../lib/reply-identity';
 import { shouldBlockEditorRemoteImages } from '../lib/editor-html';
 import { placeholderWordsFor, unfilledPlaceholdersInMessage } from '../lib/placeholder-check';
@@ -146,7 +146,7 @@ import {
 import {
   signatureIdentityFor, buildEmbeddedSignatureHtml, containsEmbeddedSignature, spliceSignature,
   insertBeforePlainTextSignature, insertSignatureAboveQuote, getPlainTextSignature,
-  plainTextBodyHasSignature, SIGNATURE_RANGE_MARKER, swapPlainTextSignature,
+  plainTextBodyHasSignature, SIGNATURE_RANGE_MARKER, signatureQuoteLine, swapPlainTextSignature,
 } from '../lib/signature-utils';
 import {
   embedTemplateImages, getAutoFilledPlaceholders, getPlaceholdersFromTemplate, placeholderPromptValues, substitutePlaceholders, templateBodyToHtml,
@@ -569,7 +569,9 @@ export default function ComposeScreen({ route, navigation }: Props) {
   const seedHtml = React.useMemo(() => {
     const raw = draft ? draft.htmlBody : replyTo?.htmlBody;
     if (!raw) return { html: undefined as string | undefined, cids: [] as string[] };
-    const { html, cids } = rewriteCidImagesForEditor(stripDangerousTags(raw));
+    const ids = new Set((draft ? draft.attachments : replyTo?.attachments)
+      ?.flatMap((a) => (a.cid ? [stripMessageIdBrackets(a.cid)] : [])) ?? []);
+    const { html, cids } = rewriteCidImagesForEditor(stripDangerousTags(raw), ids);
     return { html, cids };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -1154,7 +1156,7 @@ export default function ComposeScreen({ route, navigation }: Props) {
     if (replyTo) {
       // The catch-all From rewrite is opt-in and never used on a forward.
       const resolved = resolveReplyIdentity(identities, replyTo, {
-        ownEmails,
+        ownEmails: selfSentEmails,
         catchAll: autoSelectReplyIdentity && mode !== 'forward',
         // Without the organisation's custom From, only an exact identity (webmail email-composer.tsx).
         matchMode: customFromEnabled ? replyIdentityMatch : 'exact',
@@ -1498,6 +1500,10 @@ export default function ComposeScreen({ route, navigation }: Props) {
   const composeIdRef = React.useRef(composeId);
   /** The last save didn't reach the server: it is on the device, or nowhere when that failed too. */
   const keptOnDeviceRef = React.useRef(false);
+  const keptSnapshotRef = React.useRef<string | null>(null);
+  const checkpointedRef = React.useRef(false);
+  const checkpointTimerRef = React.useRef<ReturnType<typeof setTimeout> | null>(null);
+  const lastCheckpointAtRef = React.useRef(0);
   /** Closed with the draft kept on the device: it stays for the Outbox flush. */
   const closedWithKeptDraftRef = React.useRef(false);
   React.useEffect(() => {
@@ -1506,11 +1512,15 @@ export default function ComposeScreen({ route, navigation }: Props) {
     composerOpened(id);
     return () => {
       composerClosed(id);
+      if (checkpointTimerRef.current) {
+        clearTimeout(checkpointTimerRef.current);
+        checkpointTimerRef.current = null;
+      }
       if (!login) return;
       // Sent, queued, discarded or saved: nothing left to keep. Torn down
       // without leaving (the app's stack was reset): the kept draft stays.
       if (allowLeaveRef.current && !closedWithKeptDraftRef.current) void forgetRescuedDraft(login, id);
-      else if (keptOnDeviceRef.current) void useOutboxStore.getState().flush();
+      else if (keptOnDeviceRef.current || checkpointedRef.current) void useOutboxStore.getState().flush();
     };
   }, []);
   const [draftStatus, setDraftStatus] = React.useState<'idle' | 'saving' | 'saved' | 'failed'>('idle');
@@ -1543,8 +1553,8 @@ export default function ComposeScreen({ route, navigation }: Props) {
 
   // Latest state for callbacks that outlive a render (autosave timer,
   // beforeRemove listener, hydration).
-  const latestRef = React.useRef({ bodyHtml, plainBody, isDirty, needsSave, currentSnapshot, attachments });
-  latestRef.current = { bodyHtml, plainBody, isDirty, needsSave, currentSnapshot, attachments };
+  const latestRef = React.useRef({ bodyHtml, plainBody, isDirty, needsSave, currentSnapshot, attachments, fromKey, plainTextMode });
+  latestRef.current = { bodyHtml, plainBody, isDirty, needsSave, currentSnapshot, attachments, fromKey, plainTextMode };
 
   // ── Signature ────────────────────────────────────────────────────────
 
@@ -1556,12 +1566,18 @@ export default function ComposeScreen({ route, navigation }: Props) {
     return `${html}${sigHtml}`;
   }, [isReplyLike, signaturePosition]);
 
+  const restoredQuote = typeof draft?.signatureAtEnd === 'number'
+    ? draft.textBody?.split(/\r?\n/)[draft.signatureAtEnd]
+    : undefined;
+  const quoteLine = restoredQuote || (isReplyLike && signaturePosition === 'above_quote'
+    ? plainQuoteHeader.split('\n')[0]
+    : undefined);
   const placeSignaturePlain = React.useCallback((body: string, previous: Identity | null, next: Identity | null): string => (
     swapPlainTextSignature(body, previous, next, {
       separator: signatureSeparatorEnabled,
-      aboveQuote: isReplyLike && signaturePosition === 'above_quote' ? plainQuoteHeader.split('\n')[0] : null,
+      aboveQuote: quoteLine,
     })
-  ), [isReplyLike, signaturePosition, signatureSeparatorEnabled, plainQuoteHeader]);
+  ), [signatureSeparatorEnabled, quoteLine]);
 
   // A reply opens with the caret in the body, where the user's text goes
   // (webmail email-composer.tsx handleEditorReady): in front of the
@@ -1592,10 +1608,14 @@ export default function ComposeScreen({ route, navigation }: Props) {
     ? `${signatureIdentity.id}\0${signatureIdentity.htmlSignature ?? ''}\0${signatureIdentity.textSignature ?? ''}`
     : '';
   const prevSignatureKeyRef = React.useRef('');
-  const plainSignatureAtEndRef = React.useRef<boolean | undefined>(draft?.signatureAtEnd);
+  const plainSignatureAtEndRef = React.useRef<boolean | undefined>(
+    typeof draft?.signatureAtEnd === 'number' ? false : draft?.signatureAtEnd,
+  );
   // A draft saved with `X-Bulwark-Signature: none` ends with text that is no
   // signature, also when it reads like one; until one is put in here.
-  const draftUnsignedRef = React.useRef(draft?.signatureAtEnd === false);
+  const draftUnsignedRef = React.useRef(
+    draft?.signatureAtEnd === false || (typeof draft?.signatureAtEnd === 'number' && !restoredQuote),
+  );
   const signatureEmbeddedRef = React.useRef(false);
   const prevSignatureIdentityRef = React.useRef<Identity | null>(null);
   React.useEffect(() => {
@@ -1667,8 +1687,9 @@ export default function ComposeScreen({ route, navigation }: Props) {
     if (plainTextMode) {
       const replaced = draftUnsignedRef.current ? null : prev;
       if (signatureIdentity) draftUnsignedRef.current = false;
+      const aboveQuoteNow = !!quoteLine && latestRef.current.plainBody.split(/\r?\n/).includes(quoteLine);
       plainSignatureAtEndRef.current = signatureIdentity
-        ? (!isReplyLike || signaturePosition !== 'above_quote')
+        ? !aboveQuoteNow
         : false;
       setPlainBody((body) => placeSignaturePlain(body, replaced, signatureIdentity));
       return;
@@ -1774,8 +1795,8 @@ export default function ComposeScreen({ route, navigation }: Props) {
       textBody = finished.text;
     }
 
-    const identityBcc = opts.forDraft ? [] : (identity.bcc ?? []).filter((r) => !!r.email);
-    const bccAll = [...expandRecipients(finalBcc).map(toAddress), ...identityBcc];
+    const defaults = identityAddresses(identity, opts.forDraft);
+    const bccAll = [...expandRecipients(finalBcc).map(toAddress), ...defaults.bcc];
 
     // The classification label (webmail classifyOutgoing): on a send the
     // subject's prefix and the label's headers (throws while a required
@@ -1785,13 +1806,17 @@ export default function ComposeScreen({ route, navigation }: Props) {
       : classifyOutgoing(labelsPolicy, sendLabel, subject);
     const labelHeaders = labelled.headers && Object.keys(labelled.headers).length > 0 ? labelled.headers : undefined;
 
+    const above = opts.forDraft && plainTextMode && !draftUnsignedRef.current
+      ? signatureQuoteLine(plainBody, quoteLine, signatureIdentity)
+      : undefined;
+
     return {
       from: [from],
       to: expandRecipients(finalTo).map(toAddress),
       cc: finalCc.length ? expandRecipients(finalCc).map(toAddress) : undefined,
       bcc: bccAll.length ? bccAll : undefined,
       // The identity's Reply-To rides along on every message sent with it.
-      replyTo: identity.replyTo?.length ? identity.replyTo : undefined,
+      replyTo: defaults.replyTo,
       subject: labelled.subject,
       htmlBody,
       textBody,
@@ -1807,14 +1832,12 @@ export default function ComposeScreen({ route, navigation }: Props) {
       labelHeaderLines: labelled.headerLines,
       ...(opts.forDraft && plainTextMode
         ? {
-            signatureAtEnd:
-              plainSignatureAtEndRef.current !== undefined
-                ? plainSignatureAtEndRef.current
-                : (signatureIdentity ? plainTextBodyHasSignature(plainBody, signatureIdentity) : false),
+            signatureAtEnd: above ?? plainSignatureAtEndRef.current
+              ?? (signatureIdentity ? plainTextBodyHasSignature(plainBody, signatureIdentity) : false),
           }
         : {}),
     };
-  }, [senderAddress, plainTextMode, plainBody, attachments, replyTo, draft, mode, finalTo, finalCc, finalBcc, subject, requestReadReceipt, priority, tagTokens, signatureSeparatorEnabled, t, labelsPolicy, sendLabel, draftLabelChoice, signatureIdentity]);
+  }, [senderAddress, plainTextMode, plainBody, attachments, replyTo, draft, mode, finalTo, finalCc, finalBcc, subject, requestReadReceipt, priority, tagTokens, signatureSeparatorEnabled, t, labelsPolicy, sendLabel, draftLabelChoice, signatureIdentity, quoteLine]);
 
   // Which of OpenPGP / S/MIME the From address has a key for, and who of the
   // recipients has none (read while the options sheet is open).
@@ -1933,18 +1956,34 @@ export default function ComposeScreen({ route, navigation }: Props) {
     return { ...outgoing, attachments: outgoing.attachments?.map((a) => ({ ...a, blobId: moved.get(a.blobId) ?? a.blobId })) };
   };
 
+  const dropKeptDraft = () => {
+    if (checkpointTimerRef.current) {
+      clearTimeout(checkpointTimerRef.current);
+      checkpointTimerRef.current = null;
+    }
+    if (!keptOnDeviceRef.current && !checkpointedRef.current) return;
+    checkpointedRef.current = false;
+    keptSnapshotRef.current = null;
+    keptOnDeviceRef.current = false;
+    if (ownerLoginRef.current) void forgetRescuedDraft(ownerLoginRef.current, composeIdRef.current);
+  };
+
   // Save one draft version (create, then destroy the previous one - #849).
   const saveDraftOnce = async (opts: { live: boolean }): Promise<string | null> => {
     const identity = primaryIdentity;
-    if (!identity || !draftsMailbox || sendingRef.current) return draftIdRef.current;
+    if (discardedRef.current || !identity || !draftsMailbox || sendingRef.current) return draftIdRef.current;
     // Another login is active: its Drafts and ids are not this draft's.
     if (loginMoved()) return draftIdRef.current;
     let html = latestRef.current.bodyHtml;
+    let htmlChanged = false;
     if (opts.live && !plainTextMode) {
       try {
         html = (await editorRef.current?.getHtml()) ?? html;
       } catch { /* the last change message is the best we have */ }
-      if (html !== latestRef.current.bodyHtml) setBodyHtml(html);
+      if (html !== latestRef.current.bodyHtml) {
+        htmlChanged = true;
+        setBodyHtml(html);
+      }
       // Reading the editor gave a switch time to land.
       if (loginMoved()) return draftIdRef.current;
     }
@@ -1952,6 +1991,10 @@ export default function ComposeScreen({ route, navigation }: Props) {
       to: finalTo, cc: finalCc, bcc: finalBcc, subject,
       body: plainTextMode ? plainBody : html, attachments, priority, tags: tagTokens, label: labelChoice,
     });
+    if (htmlChanged) latestRef.current = { ...latestRef.current, bodyHtml: html, currentSnapshot: snapshot };
+    // An older request must neither drop nor overwrite more recent recovery text.
+    const stillCurrent = () => snapshot === latestRef.current.currentSnapshot
+      && fromKey === latestRef.current.fromKey && seal === latestSealRef.current;
     if (snapshot === lastSavedRef.current && !fromUnsaved() && !sealUnsaved()) return draftIdRef.current;
     if (snapshot === baselineRef.current && !draftIdRef.current) return null;
     // A part of the opened draft that couldn't be copied exists nowhere else:
@@ -2045,7 +2088,9 @@ export default function ComposeScreen({ route, navigation }: Props) {
       // after the next pull-to-refresh.
       const thread = draftThreadOf({ replyTo, draft });
       if (thread) void refreshDraftThread(thread);
-      if (keptOnDeviceRef.current && ownerLoginRef.current) {
+      if ((keptOnDeviceRef.current || checkpointedRef.current) && ownerLoginRef.current && stillCurrent() && !lacksPicture) {
+        checkpointedRef.current = false;
+        keptSnapshotRef.current = null;
         keptOnDeviceRef.current = false;
         void forgetRescuedDraft(ownerLoginRef.current, composeIdRef.current);
       }
@@ -2055,7 +2100,7 @@ export default function ComposeScreen({ route, navigation }: Props) {
       sealerRef.current.failed();
       // The server can't be reached or no longer takes the sign-in: keep
       // the draft on the device instead (lib/compose-rescue).
-      if (outgoing && ownerLoginRef.current && !loginMoved() && (isAuthError(err) || isTransientNetworkError(err))) {
+      if (!discardedRef.current && outgoing && stillCurrent() && ownerLoginRef.current && !loginMoved() && (isAuthError(err) || isTransientNetworkError(err))) {
         keptOnDeviceRef.current = true;
         try {
           await rescueDraft(ownerLoginRef.current, {
@@ -2070,6 +2115,7 @@ export default function ComposeScreen({ route, navigation }: Props) {
             // Undefined is the login's own account (the getter throws without a session).
             previousDraftAccountId: draftIdRef.current ? draftAccountRef.current : undefined,
           });
+          keptSnapshotRef.current = snapshot;
         } catch (keepErr) {
           // Kept nowhere: a save that failed, so the text stays on screen.
           // The ref stays set: the save runs again once the session is back.
@@ -2096,9 +2142,10 @@ export default function ComposeScreen({ route, navigation }: Props) {
       return saveDraftOnce(opts);
     })();
     inflightSaveRef.current = promise;
-    void promise.finally(() => {
+    const finished = () => {
       if (inflightSaveRef.current === promise) inflightSaveRef.current = null;
-    });
+    };
+    void promise.then(finished, finished);
     return promise;
   };
   const saveDraftRef = React.useRef(saveDraft);
@@ -2107,6 +2154,80 @@ export default function ComposeScreen({ route, navigation }: Props) {
   React.useEffect(() => registerComposerFlush(composeIdRef.current, () => (
     latestRef.current.needsSave && !sendingRef.current ? saveDraftRef.current({ live: true }) : undefined
   )), []);
+
+  // Recovery is independent of the server timer. After a restart save a new
+  // draft: another device may have edited the original in the meantime.
+  const checkpoint = (html: string) => {
+    const owner = ownerLoginRef.current;
+    if (!owner || !primaryIdentity || discardedRef.current || allowLeaveRef.current || sendingRef.current || copyingDraftParts || loginMoved()) {
+      return;
+    }
+    if (!needsSave && html === bodyHtml) {
+      if (checkpointedRef.current) {
+        checkpointedRef.current = false;
+        if (!keptOnDeviceRef.current) void forgetRescuedDraft(owner, composeId);
+      }
+      return;
+    }
+    if (keptOnDeviceRef.current && keptSnapshotRef.current === currentSnapshot && html === bodyHtml) return;
+    checkpointedRef.current = true;
+    lastCheckpointAtRef.current = Date.now();
+    void rescueDraft(owner, {
+      id: composeId, savedAt: Date.now(),
+      outgoing: buildOutgoing(primaryIdentity, html, { forDraft: true }),
+      ...(seal ? { encrypt: seal } : {}),
+    }).catch((err) => console.warn('[compose] checkpoint failed', err));
+  };
+  const checkpointRef = React.useRef(checkpoint);
+  checkpointRef.current = checkpoint;
+
+  React.useEffect(() => {
+    if (checkpointTimerRef.current) {
+      clearTimeout(checkpointTimerRef.current);
+      checkpointTimerRef.current = null;
+    }
+    if (!needsSave) {
+      checkpointRef.current(bodyHtml);
+      return;
+    }
+    if (Date.now() - lastCheckpointAtRef.current >= 2000) {
+      checkpointRef.current(bodyHtml);
+      return;
+    }
+    checkpointTimerRef.current = setTimeout(() => {
+      checkpointTimerRef.current = null;
+      checkpointRef.current(latestRef.current.bodyHtml);
+    }, 500);
+    return () => {
+      if (checkpointTimerRef.current) {
+        clearTimeout(checkpointTimerRef.current);
+        checkpointTimerRef.current = null;
+      }
+    };
+    // Only edits, uploaded parts and a change to the saved state need a write.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [needsSave, currentSnapshot, fromKey, primaryIdentity, seal, plainTextMode, hasUploadInFlight, unsentRuns, copyingDraftParts]);
+
+  React.useEffect(() => {
+    let mounted = true;
+    const sub = AppState.addEventListener('change', (state) => {
+      if (state === 'active') return;
+      if (checkpointTimerRef.current) {
+        clearTimeout(checkpointTimerRef.current);
+        checkpointTimerRef.current = null;
+      }
+      checkpointRef.current(latestRef.current.bodyHtml);
+      if (latestRef.current.plainTextMode) return;
+      // The WebView posts changes throttled. Keep its last keystrokes too.
+      void editorRef.current?.getHtml().then((html) => {
+        if (mounted && html !== latestRef.current.bodyHtml) {
+          checkpointRef.current(html);
+          setBodyHtml(html);
+        }
+      }).catch(() => { /* the last posted change is already kept */ });
+    });
+    return () => { mounted = false; sub.remove(); };
+  }, []);
 
   // Debounced autosave: two seconds after the last change, rate-limited to
   // one save per `autoSaveDraftInterval`.
@@ -2298,6 +2419,7 @@ export default function ComposeScreen({ route, navigation }: Props) {
     // The message went out while the question was open.
     if (allowLeaveRef.current) return;
     discardedRef.current = true;
+    dropKeptDraft();
     if (saveTimerRef.current) {
       clearTimeout(saveTimerRef.current);
       saveTimerRef.current = null;
@@ -2307,18 +2429,17 @@ export default function ComposeScreen({ route, navigation }: Props) {
     // re-opened one too (webmail handleDiscardAndClose). Keeping the latest
     // autosaved version of a re-opened draft kept the very edits the user
     // discarded.
-    const autosaved = draftIdRef.current;
-    // In another login that id names another message; the draft stays.
-    if (autosaved && !loginMoved()) {
-      void (async () => {
-        try { await inflightSaveRef.current; } catch { /* ignore */ }
-        const id = draftIdRef.current ?? autosaved;
+    void (async () => {
+      try { await inflightSaveRef.current; } catch { /* the save reported it */ }
+      const id = draftIdRef.current;
+      // In another login that id names another message; the draft stays.
+      if (id && !loginMoved()) {
         assertSameServer();
         // Out of its conversation too: the reader and the list's count
         // kept the discarded draft until the conversation was read again.
         await discardDraft(id, draftAccountRef.current, draftThreadOf({ replyTo, draft }));
-      })().catch((err) => console.warn('[compose] discard failed', err));
-    }
+      }
+    })().catch((err) => console.warn('[compose] discard failed', err));
     allowLeaveRef.current = true;
     proceed();
   };
@@ -2403,7 +2524,7 @@ export default function ComposeScreen({ route, navigation }: Props) {
   // re-opened draft or a scheduled message back for editing, which the X
   // closes and keeps (webmail handleDiscardClick).
   const onDiscard = () => {
-    if (!isDirty && !needsSave && !draftIdRef.current) {
+    if (!isDirty && !needsSave && !draftIdRef.current && !inflightSaveRef.current) {
       allowLeaveRef.current = true;
       navigation.goBack();
       return;
@@ -3357,19 +3478,19 @@ export default function ComposeScreen({ route, navigation }: Props) {
     // "offline send"). The Outbox takes over the autosaved draft, which it
     // removes once the message is sent.
     let queuedOutgoing: OutgoingEmail | null = null;
-    const queueForLater = (outgoing: OutgoingEmail, maybeSent: boolean): boolean => {
+    const queueForLater = async (outgoing: OutgoingEmail, maybeSent: boolean): Promise<boolean> => {
       if (!primaryIdentity || !sentMailbox || loginMoved()) return false;
       const outbox = useOutboxStore.getState();
       // Only into the queue of the login the message was written in.
       if (outbox.activeAccountId !== ownerLoginRef.current) return false;
-      const queuedId = outbox.enqueueSend({
+      const queuedId = await outbox.enqueueSend({
         outgoing,
         identity: primaryIdentity,
         fromEmail: outgoing.from[0]?.email ?? primaryIdentity.email,
         sentMailboxId: sentMailbox.id,
         draftsMailboxId: sameServer() ? draftsMailbox?.id : undefined,
         draftId: draftIdRef.current ?? undefined,
-        draftAccountId: draftIdRef.current ? draftAccount() : undefined,
+        draftAccountId: draftIdRef.current ? (draftAccountRef.current ?? jmapClient.connectedAccountId ?? undefined) : undefined,
         requestDsn,
         requireTls,
         labelId: sendLabel?.id,
@@ -3378,10 +3499,17 @@ export default function ComposeScreen({ route, navigation }: Props) {
         original: replyTo?.originalEmailId && openedOnThisServer()
           ? { emailId: replyTo.originalEmailId, accountId: replyTo.jmapAccountId, keyword: mode === 'forward' ? '$forwarded' : '$answered' }
           : undefined,
-      }, { maybeSent });
-      if (!queuedId) return false;
+      }, { maybeSent }).catch(() => null);
+      if (!queuedId) {
+        if (loginMoved()) return false;
+        const reason = t('outbox.storage_failed', 'Could not access the Outbox. Check free space and try again.');
+        const warning = maybeSent ? t('email_composer.send_timeout_body', 'The message may already have gone out. Check your Sent folder before sending it again.') : '';
+        Alert.alert(t('email_composer.save_failed', 'Failed to save'), [reason, warning].filter(Boolean).join('\n\n'));
+        return true;
+      }
       draftIdRef.current = null;
       lastSavedRef.current = null;
+      dropKeptDraft();
       toast.info(
         t('outbox.queued_title', 'Saved to the Outbox'),
         { message: t('outbox.queued_body', 'It goes out as soon as you are back online.') },
@@ -3413,7 +3541,7 @@ export default function ComposeScreen({ route, navigation }: Props) {
         }
       } else {
         queuedOutgoing = outgoing;
-        if (!useNetworkStore.getState().online && queueForLater(outgoing, false)) return;
+        if (!useNetworkStore.getState().online && await queueForLater(outgoing, false)) return;
       }
       // The account the submission is held in, for Undo (read before the
       // request: a switch may land while it is out).
@@ -3497,6 +3625,7 @@ export default function ComposeScreen({ route, navigation }: Props) {
       );
       draftIdRef.current = null;
       lastSavedRef.current = null;
+      dropKeptDraft();
       // Each send leaves a submission record; sweep the ones that can go
       // (throttled per account).
       void pruneEmailSubmissions();
@@ -3581,7 +3710,7 @@ export default function ComposeScreen({ route, navigation }: Props) {
       // The connection failed: the request may have got through, so the
       // Outbox looks for the message before it sends it again.
       if (queuedOutgoing && shouldQueueFailedSend(classifySendFailure(e, isTransientNetworkError))
-        && queueForLater(queuedOutgoing, true)) {
+        && await queueForLater(queuedOutgoing, true)) {
         return;
       }
       // The Bcc recipients' own messages wait for the server's answer, so
@@ -3654,7 +3783,7 @@ export default function ComposeScreen({ route, navigation }: Props) {
 
   const draftStatusText =
     savingDraft || draftStatus === 'saving' ? t('email_composer.saving', 'Saving...')
-    : draftStatus === 'saved' ? t('email_composer.draft_saved', 'Draft saved')
+    : draftStatus === 'saved' && !needsSave ? t('email_composer.draft_saved', 'Draft saved')
     : draftStatus === 'failed' ? t('email_composer.save_failed', 'Failed to save')
     : '';
 
