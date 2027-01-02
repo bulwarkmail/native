@@ -591,6 +591,7 @@
         "err_permission": "Teavituste luba ei antud.",
         "err_relay_https": "Relee URL peab kasutama https://.",
         "err_relay_no_apns": "Push-relee aadressil {url} ei edasta veel teavitusi iPhone'idele ja iPadidele.",
+        "err_relay_no_encryption": "See meiliserver saadab ainult krüpteeritud teavitusi ja sinu relee ei oska neid veel lugeda. Uuenda releed.",
         "err_relay_rejected": "Push-relee lükkas registreerimise tagasi: {detail}",
         "err_relay_unreachable": "Push-releega aadressil {url} ei saadud ühendust ({detail}).",
         "err_up_android_only": "UnifiedPush on saadaval ainult Androidis.",

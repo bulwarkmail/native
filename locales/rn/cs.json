@@ -1303,6 +1303,7 @@
         "err_apns_empty": "iOS vrátil prázdný push token.",
         "err_apns_token": "iOS nemohl vydat push token ({detail}).",
         "err_relay_no_apns": "Push relay na adrese {url} zatím nedoručuje na iPhony a iPady.",
+        "err_relay_no_encryption": "Tento poštovní server posílá jen šifrovaná oznámení a váš relay je zatím neumí číst. Aktualizujte relay.",
         "err_url_refused": "Poštovní server odmítá posílat oznámení na relay na adrese {url}. Přijímá jen adresy https s veřejným doménovým jménem, ne soukromou IP adresu ani místní název jako localhost, .local nebo .lan. Použijte hostovaný relay, nebo svému relay dejte veřejné doménové jméno."
       },
       "calendar": {

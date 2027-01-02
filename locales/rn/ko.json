@@ -1301,6 +1301,7 @@
         "err_apns_empty": "iOS에서 빈 푸시 토큰을 반환했어요.",
         "err_apns_token": "iOS에서 푸시 토큰을 발급하지 못했어요({detail}).",
         "err_relay_no_apns": "{url}의 푸시 릴레이는 아직 iPhone과 iPad로 알림을 전달하지 않아요.",
+        "err_relay_no_encryption": "이 메일 서버는 암호화된 알림만 보내는데, 사용 중인 릴레이가 아직 이를 읽지 못해요. 릴레이를 업데이트해 주세요.",
         "err_url_refused": "메일 서버가 {url}의 릴레이로 알림을 보내는 것을 거부하고 있어요. 공개 도메인 이름의 https 주소만 허용하며, 사설 IP 주소나 localhost, .local, .lan 같은 로컬 이름은 허용하지 않아요. 호스팅 릴레이를 사용하거나 릴레이에 공개 도메인 이름을 지정해 주세요."
       },
       "calendar": {

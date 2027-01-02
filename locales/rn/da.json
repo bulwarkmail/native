@@ -1300,6 +1300,7 @@
         "err_apns_empty": "iOS returnerede et tomt push-token.",
         "err_apns_token": "iOS kunne ikke udstede et push-token ({detail}).",
         "err_relay_no_apns": "Push-relæet på {url} leverer endnu ikke til iPhones og iPads.",
+        "err_relay_no_encryption": "Denne mailserver sender kun krypterede notifikationer, og dit relæ kan ikke læse dem endnu. Opdater relæet.",
         "err_url_refused": "Mailserveren nægter at sende notifikationer til relæet på {url}. Den accepterer kun https-adresser på et offentligt domænenavn, ikke en privat IP-adresse eller et lokalt navn som localhost, .local eller .lan. Brug det hostede relæ, eller giv dit relæ et offentligt domænenavn."
       },
       "calendar": {

@@ -1303,6 +1303,7 @@
         "err_apns_empty": "iOS zwrócił pusty token push.",
         "err_apns_token": "iOS nie mógł wydać tokenu push ({detail}).",
         "err_relay_no_apns": "Przekaźnik push pod adresem {url} nie dostarcza jeszcze powiadomień na urządzenia iPhone i iPad.",
+        "err_relay_no_encryption": "Ten serwer poczty wysyła tylko szyfrowane powiadomienia, a Twój przekaźnik nie potrafi ich jeszcze odczytać. Zaktualizuj przekaźnik.",
         "err_url_refused": "Serwer poczty odmawia wysyłania powiadomień do przekaźnika pod adresem {url}. Akceptuje tylko adresy https w publicznej domenie, a nie prywatny adres IP ani nazwę lokalną, taką jak localhost, .local lub .lan. Użyj hostowanego przekaźnika albo nadaj swojemu przekaźnikowi publiczną nazwę domeny."
       },
       "calendar": {

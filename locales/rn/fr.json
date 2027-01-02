@@ -1307,6 +1307,7 @@
         "err_apns_empty": "iOS a renvoyé un jeton push vide.",
         "err_apns_token": "iOS n'a pas pu émettre de jeton push ({detail}).",
         "err_relay_no_apns": "Le relais push à l'adresse {url} ne distribue pas encore vers les iPhone et iPad.",
+        "err_relay_no_encryption": "Ce serveur de messagerie n'envoie que des notifications chiffrées, et votre relais ne sait pas encore les lire. Mettez à jour le relais.",
         "err_url_refused": "Le serveur de messagerie refuse d'envoyer des notifications au relais à l'adresse {url}. Il n'accepte que des adresses https sur un nom de domaine public, pas une adresse IP privée ni un nom local comme localhost, .local ou .lan. Utilisez le relais hébergé, ou donnez un nom de domaine public à votre relais."
       },
       "calendar": {

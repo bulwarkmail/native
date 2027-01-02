@@ -1322,6 +1322,7 @@
         "err_apns_empty": "iOS returnerte et tomt push-token.",
         "err_apns_token": "iOS kunne ikke utstede et push-token ({detail}).",
         "err_relay_no_apns": "Push-reléet på {url} leverer ikke til iPhone og iPad ennå.",
+        "err_relay_no_encryption": "Denne e-postserveren sender bare krypterte varsler, og reléet ditt kan ikke lese dem ennå. Oppdater reléet.",
         "err_url_refused": "E-postserveren nekter å sende varsler til reléet på {url}. Den godtar bare https-adresser på et offentlig domenenavn, ikke en privat IP-adresse eller et lokalt navn som localhost, .local eller .lan. Bruk det driftede reléet, eller gi reléet ditt et offentlig domenenavn.",
         "err_fcm_play_services": "Google Play-tjenester er ikke tilgjengelig på denne enheten, så Firebase-push kan ikke slås på. Installer en UnifiedPush-distributør, for eksempel ntfy, og bytt Leveringsmetode til UnifiedPush.",
         "err_fcm_play_services_up": "Google Play-tjenester er ikke tilgjengelig på denne enheten. Bytt Leveringsmetode til UnifiedPush i stedet."

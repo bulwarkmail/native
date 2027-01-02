@@ -1303,6 +1303,7 @@
         "err_apns_empty": "iOS a returnat un token push gol.",
         "err_apns_token": "iOS nu a putut emite un token push ({detail}).",
         "err_relay_no_apns": "Releul push de la {url} nu livrează încă notificări pe iPhone și iPad.",
+        "err_relay_no_encryption": "Acest server de e-mail trimite doar notificări criptate, iar releul dvs. nu le poate citi încă. Actualizați releul.",
         "err_url_refused": "Serverul de e-mail refuză să trimită notificări către releul de la {url}. Acceptă doar adrese https cu un nume de domeniu public, nu o adresă IP privată sau un nume local precum localhost, .local sau .lan. Folosiți releul găzduit sau dați releului dvs. un nume de domeniu public."
       },
       "calendar": {

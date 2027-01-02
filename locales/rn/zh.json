@@ -1302,6 +1302,7 @@
         "err_apns_empty": "iOS 返回了空的推送令牌。",
         "err_apns_token": "iOS 无法签发推送令牌（{detail}）。",
         "err_relay_no_apns": "位于 {url} 的推送中继暂不支持向 iPhone 和 iPad 推送。",
+        "err_relay_no_encryption": "此邮件服务器仅发送加密通知，而您的中继尚无法读取。请更新中继。",
         "err_url_refused": "邮件服务器拒绝向位于 {url} 的中继发送通知。它只接受使用公共域名的 https 地址，不接受私有 IP 地址或 localhost、.local、.lan 等本地名称。请使用托管中继，或为您的中继配置公共域名。"
       },
       "calendar": {

@@ -1522,6 +1522,7 @@
         "err_permission": "Die Benachrichtigungsberechtigung wurde nicht erteilt.",
         "err_relay_https": "Die Relay-URL muss https:// verwenden.",
         "err_relay_no_apns": "Das Push-Relay unter {url} stellt noch nicht an iPhones und iPads zu.",
+        "err_relay_no_encryption": "Dieser Mailserver sendet nur verschlüsselte Benachrichtigungen, und Ihr Relay kann sie noch nicht lesen. Aktualisieren Sie das Relay.",
         "err_relay_rejected": "Das Push-Relay hat die Registrierung abgelehnt: {detail}",
         "err_relay_unreachable": "Das Push-Relay unter {url} ist nicht erreichbar ({detail}).",
         "err_up_android_only": "UnifiedPush ist nur unter Android verfügbar.",

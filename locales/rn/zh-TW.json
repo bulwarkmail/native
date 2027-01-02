@@ -1302,6 +1302,7 @@
         "err_apns_empty": "iOS 傳回了空白的推送權杖。",
         "err_apns_token": "iOS 無法核發推送權杖（{detail}）。",
         "err_relay_no_apns": "位於 {url} 的推送中繼尚不支援傳送至 iPhone 和 iPad。",
+        "err_relay_no_encryption": "此郵件伺服器僅傳送加密通知，而您的中繼尚無法讀取。請更新中繼。",
         "err_url_refused": "郵件伺服器拒絕將通知傳送至位於 {url} 的中繼。它只接受使用公開網域名稱的 https 位址，不接受私人 IP 位址或 localhost、.local、.lan 等本機名稱。請使用代管中繼，或為您的中繼設定公開網域名稱。"
       },
       "calendar": {

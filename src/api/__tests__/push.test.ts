@@ -158,6 +158,16 @@ describe('push operations', () => {
         methodResponses: [['PushSubscription/set', { created: { new: { id: 's1' } } }, '0']],
       });
       await expect(createPushSubscription(params)).resolves.toEqual({ id: 's1', expires: '2026-12-01T00:00:00Z' });
+      expect(mockRequest.mock.calls[0][0][0][1].create.new.keys).toBeUndefined();
+    });
+
+    it('sends RFC 8291 keys when provided', async () => {
+      mockRequest.mockResolvedValue({
+        methodResponses: [['PushSubscription/set', { created: { new: { id: 's1' } } }, '0']],
+      });
+      const keys = { p256dh: 'BCVxsr7N_eNgVRqvHtD0zTZsEc6-VV-JvLexhqUzORcxaOzi6-AYWXvTBHm4bjyPjs7Vd8pZGH6SRpkNtoIAiw4', auth: 'BTBZMqHH6r4Tts7J_aSIgg' };
+      await createPushSubscription({ ...params, keys });
+      expect(mockRequest.mock.calls[0][0][0][1].create.new.keys).toEqual(keys);
     });
   });
 
