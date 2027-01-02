@@ -18,6 +18,7 @@ import {
 import { LIST_AUTH_RESULTS_PROPERTY, LIST_RECEIVED_PROPERTY } from '../lib/email-headers';
 import { deletePolicyFor, destroysOnDelete, mailboxesWithout, partitionDelete } from '../lib/delete-messages';
 import { generateAccountId } from '../lib/account-utils';
+import { mapWithConcurrency } from '../lib/concurrency';
 
 // Aggregated views across accounts ("All inboxes", "All Sent", All mail /
 // Unread / Starred). Because the JMAP client is a single-account singleton
@@ -71,6 +72,20 @@ export interface UnifiedEmail extends Email {
   sourceFolder?: string;
 }
 
+export const UNIFIED_ACCOUNT_CONCURRENCY = 4;
+export const UNIFIED_SCALING_ACCOUNTS = 10;
+export const UNIFIED_MIN_PER_ACCOUNT = 5;
+
+/**
+ * Messages asked per account on one page. Up to 10 accounts keep the full
+ * `pageSize` (25); above that, the per-account slice shrinks so one page
+ * stays around 10 * pageSize instead of fetching 25 * 50 = 1,250 rows.
+ */
+export function unifiedPerAccountLimit(accountCount: number, pageSize = 25): number {
+  if (accountCount <= UNIFIED_SCALING_ACCOUNTS) return pageSize;
+  return Math.max(UNIFIED_MIN_PER_ACCOUNT, Math.ceil((pageSize * UNIFIED_SCALING_ACCOUNTS) / accountCount));
+}
+
 export interface UnifiedInboxResult {
   emails: UnifiedEmail[];
   /**
@@ -80,6 +95,8 @@ export interface UnifiedInboxResult {
   errors: Record<string, string>;
   /** Per-target paging cursors to pass back as `positions` for the next page. */
   positions: Record<string, number>;
+  /** Targets that reached the end of their list; skipped on later pages. */
+  exhausted?: Record<string, true>;
   hasMore: boolean;
   /**
    * With a search, the SearchSnippet/get excerpts of this page, already in
@@ -101,6 +118,10 @@ export interface UnifiedFetchOptions {
   query?: string;
   /** Cursors from the previous page (`UnifiedInboxResult.positions`). */
   positions?: Record<string, number>;
+  /** Targets already exhausted on an earlier page (`UnifiedInboxResult.exhausted`). */
+  exhausted?: Record<string, true>;
+  /** Per-target minimum row count for quiet refreshes, keyed like `positions`. */
+  perTargetLimits?: Record<string, number>;
 }
 
 // ── Detached transport ──────────────────────────────────────────────────
@@ -662,19 +683,29 @@ export function keepUnreachableAccounts(
  */
 export async function fetchUnifiedInbox(
   accountIds: string[],
-  perAccountLimit = 25,
+  perAccountLimit?: number,
   opts: UnifiedFetchOptions = {},
 ): Promise<UnifiedInboxResult> {
   const { includeGroup = false } = opts;
+  const baseLimit = perAccountLimit ?? unifiedPerAccountLimit(accountIds.length);
   const errors: Record<string, string> = {};
   const positions: Record<string, number> = { ...(opts.positions ?? {}) };
+  const exhausted: Record<string, true> = { ...(opts.exhausted ?? {}) };
   if (Object.values(positions).some((position) => position > 0)) await Promise.allSettled([...actionsUnderWay]);
   let hasMore = false;
   const snippetBatches: Array<Promise<SnippetBatch | null>> = [];
 
-  const settled = await Promise.all(
-    accountIds.map(async (accountId) => {
+  const settled = await mapWithConcurrency(
+    accountIds,
+    UNIFIED_ACCOUNT_CONCURRENCY,
+    async (accountId) => {
       try {
+        if (!includeGroup) {
+          const cached = entries.get(accountId);
+          if (cached && exhausted[targetKey(accountId, cached.primaryJmapId)]) {
+            return [] as UnifiedEmail[];
+          }
+        }
         const entry = await entryFor(accountId);
         const targets: { jmapId: string; isShared: boolean; label?: string }[] = [
           { jmapId: entry.primaryJmapId, isShared: false },
@@ -682,13 +713,20 @@ export async function fetchUnifiedInbox(
         if (includeGroup) {
           for (const acc of entry.shared) targets.push({ jmapId: acc.id, isShared: true, label: acc.name });
         }
-        const perTarget = await Promise.all(targets.map(async (target) => {
+        const perTarget = await mapWithConcurrency(targets, UNIFIED_ACCOUNT_CONCURRENCY, async (target) => {
           const key = targetKey(accountId, target.jmapId);
+          if (exhausted[key]) return [] as UnifiedEmail[];
           const position = positions[key] ?? 0;
+          const targetLimit = Math.max(baseLimit, opts.perTargetLimits?.[key] ?? 0);
           try {
-            const page = await fetchTarget(entry, target, opts, position, perAccountLimit);
+            const page = await fetchTarget(entry, target, opts, position, targetLimit);
             positions[key] = position + page.emails.length;
-            if (page.hasMore) hasMore = true;
+            if (page.hasMore) {
+              hasMore = true;
+              delete exhausted[key];
+            } else {
+              exhausted[key] = true;
+            }
             if (page.snippets) {
               snippetBatches.push(page.snippets.then((list) => (list ? { accountId: key, list } : null)));
             }
@@ -704,16 +742,16 @@ export async function fetchUnifiedInbox(
             else if (!isAccountAccessDenial(jmapErrorType(err))) errors[key] = `${target.label}: ${message}`;
             return [] as UnifiedEmail[];
           }
-        }));
+        });
         return perTarget.flat();
       } catch (err) {
         errors[accountId] = err instanceof Error ? err.message : 'Failed to load';
         return [] as UnifiedEmail[];
       }
-    }),
+    },
   );
   const emails = settled.flat().sort(newestFirst);
-  const result: UnifiedInboxResult = { emails, errors, positions, hasMore };
+  const result: UnifiedInboxResult = { emails, errors, positions, exhausted, hasMore };
   if (snippetBatches.length > 0) {
     result.snippets = Promise.all(snippetBatches)
       .then((batches) => batches.filter((b): b is SnippetBatch => b !== null));
