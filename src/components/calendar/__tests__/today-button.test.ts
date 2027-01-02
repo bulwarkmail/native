@@ -4,11 +4,12 @@ import { describe, it, expect, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-vi.mock('react-native-svg', () => ({ default: 'Svg', Path: 'Path' }));
+vi.mock('react-native-svg', () => ({ RNSVGPath: 'Path', RNSVGSvgAndroid: 'Svg', RNSVGSvgIOS: 'Svg' }));
 
 function glyphOf(icon: unknown): string[] {
   const memo = icon as { type: (p: object) => { props: { children: { props: { d: string } }[] } } };
-  return memo.type({}).props.children.map((child) => child.props.d);
+  // Filled, because an outline is drawn with its parts in one path.
+  return memo.type({ fill: '#000' }).props.children.map((child) => child.props.d);
 }
 
 describe('today button', () => {
