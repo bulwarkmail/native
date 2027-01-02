@@ -58,7 +58,11 @@ export default function ConfirmStep({
         <Text style={styles.title}>
           {discovered ? t('login.mobile.confirm_found', 'Found your mail server') : t('login.mobile.confirm_check', 'Check this looks right')}
         </Text>
-        <Text style={styles.subtitle}>{t('login.mobile.confirm_subtitle', "Next you'll sign in on your provider's own page.")}</Text>
+        <Text style={styles.subtitle}>
+          {warningDomain
+            ? t('login.mobile.confirm_subtitle_outside', "Next you'll sign in on this server's page.")
+            : t('login.mobile.confirm_subtitle', "Next you'll sign in on your provider's own page.")}
+        </Text>
       </View>
 
       <View style={styles.card}>

@@ -204,6 +204,8 @@ it('keeps a DNS warning separate from transient notices before either sign-in ac
   expect(screen).toContain('toUnicodeDomain(warningDomain)');
   expect(confirm).toMatch(/warningDomain \? \(\s*<DnsWarning[^>]*hostOf\(serverUrl\)[\s\S]*\) : \([\s\S]*provider_title/);
   expect(confirm.indexOf('<DnsWarning')).toBeLessThan(confirm.indexOf('onPress={onUsePassword}'));
+  // Nor is a server DNS named outside the domain called the user's provider.
+  expect(confirm).toMatch(/warningDomain\s*\? t\('login\.mobile\.confirm_subtitle_outside'[\s\S]*?: t\('login\.mobile\.confirm_subtitle',/);
   // The password step says it too, before any field.
   expect(screen.match(/warningDomain=\{warningDomain \? toUnicodeDomain/g)).toHaveLength(2);
   expect(password).toMatch(/warningDomain \? <DnsWarning[^>]*hostOf\(serverUrl\)/);

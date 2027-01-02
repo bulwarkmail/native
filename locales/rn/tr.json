@@ -676,6 +676,7 @@
       "confirm_check": "Her şeyin doğru olduğunu kontrol edin",
       "confirm_found": "Posta sunucunuz bulundu",
       "confirm_subtitle": "Ardından sağlayıcınızın kendi sayfasında giriş yapacaksınız.",
+      "confirm_subtitle_outside": "Ardından bu sunucunun sayfasında giriş yapacaksınız.",
       "connecting": "{host} ile bağlantı kuruluyor",
       "connecting_detail": "Posta kutunuz ayarlanıyor…",
       "continue": "Devam",

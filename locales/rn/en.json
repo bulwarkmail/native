@@ -929,6 +929,7 @@
       "confirm_check": "Check this looks right",
       "confirm_found": "Found your mail server",
       "confirm_subtitle": "Next you'll sign in on your provider's own page.",
+      "confirm_subtitle_outside": "Next you'll sign in on this server's page.",
       "connecting": "Connecting to {host}",
       "connecting_detail": "Setting up your mailbox…",
       "continue": "Continue",
