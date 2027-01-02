@@ -7,7 +7,7 @@ import type { WidgetTaskHandlerProps } from 'react-native-android-widget';
 import { handleWidgetAction } from './actions';
 import { refreshSnapshot } from './build';
 import { removeLocal } from './local-state';
-import { drawOne, invalidatePlacedCache, redrawAll } from './render';
+import { drawOne, invalidatePlacedCache, MULTI_ACCOUNT_WIDGETS, redrawAll } from './render';
 import { loadSnapshot } from './snapshot';
 
 /** A snapshot younger than this is drawn as it is; older ones trigger a fetch. */
@@ -25,10 +25,13 @@ export async function widgetTaskHandler(props: WidgetTaskHandlerProps): Promise<
       renderWidget(await drawOne(name, widgetInfo));
       if (widgetAction === 'WIDGET_RESIZED') return;
       const stored = await loadSnapshot();
-      if (stored && Date.now() - stored.generatedAt < FRESH_MS) return;
+      const addedMultiAccount = widgetAction === 'WIDGET_ADDED' && MULTI_ACCOUNT_WIDGETS.includes(name);
+      if (!addedMultiAccount && stored && Date.now() - stored.generatedAt < FRESH_MS) return;
       // Every placed widget gets its own periodic update; they share one
       // refresh (see refreshSnapshot) and the redraws that follow collapse.
-      await refreshSnapshot();
+      // Adding a multi-account widget must run after any in-flight single-account
+      // refresh rather than joining it.
+      await refreshSnapshot(addedMultiAccount ? { after: 'change' } : undefined);
       await redrawAll();
       return;
     }

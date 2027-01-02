@@ -102,9 +102,10 @@ interface OfflineCacheState {
   /**
    * Cache a body in the loaded bucket. `forAccountId` names the account the
    * caller read it for; the put is dropped when another bucket is loaded by
-   * then (an account switch during a sync).
+   * then (an account switch during a sync). Returns false when AsyncStorage
+   * refused the write (e.g. storage full).
    */
-  put: (email: Email, approxBytes: number, jmapAccountId?: string, forAccountId?: string) => Promise<void>;
+  put: (email: Email, approxBytes: number, jmapAccountId?: string, forAccountId?: string) => Promise<boolean>;
   // Apply a change to a cached email (no-op when not cached). Used to keep the
   // cached body consistent with an optimistic/queued mutation so a re-open
   // while offline reflects the new keywords / mailboxIds. `keywords` is a
@@ -200,6 +201,27 @@ async function loadIndex(accountId: string): Promise<CacheIndex> {
     console.warn('[offline-cache] hydrate failed', err);
   }
   return { entries: {} };
+}
+
+/** Total cached bytes recorded in the offline indexes of accounts other than `excludeAccountId`. */
+export async function otherAccountsCachedBytes(excludeAccountId: string): Promise<number> {
+  let keys: readonly string[];
+  try {
+    keys = await AsyncStorage.getAllKeys();
+  } catch {
+    return 0;
+  }
+  const otherIds = keys
+    .filter((k) => k.startsWith(INDEX_KEY_PREFIX))
+    .map((k) => k.slice(INDEX_KEY_PREFIX.length))
+    .filter((id) => id !== excludeAccountId);
+  if (otherIds.length === 0) return 0;
+  const indexes = await Promise.all(otherIds.map((id) => loadIndex(id)));
+  let total = 0;
+  for (const idx of indexes) {
+    for (const e of Object.values(idx.entries)) total += e.size;
+  }
+  return total;
 }
 
 function sameSet(a: Record<string, boolean> | undefined, b: Record<string, boolean> | undefined): boolean {
@@ -341,8 +363,8 @@ export const useOfflineCacheStore = create<OfflineCacheState>((set, get) => ({
   put: async (email, approxBytes, jmapAccountId, forAccountId) => {
     const state = get();
     const accountId = state.activeAccountId;
-    if (!accountId) return;
-    if (forAccountId !== undefined && forAccountId !== accountId) return;
+    if (!accountId) return true;
+    if (forAccountId !== undefined && forAccountId !== accountId) return true;
     const epoch = bucketEpoch;
     const key = cacheKey(email.id, jmapAccountId);
     const indexed = key in state.index.entries;
@@ -350,7 +372,7 @@ export const useOfflineCacheStore = create<OfflineCacheState>((set, get) => ({
       await AsyncStorage.setItem(entryKey(accountId, key), JSON.stringify(email));
     } catch (err) {
       console.warn('[offline-cache] put failed', email.id, err);
-      return;
+      return false;
     }
     // Re-read the active account in case it changed while we were awaiting
     // AsyncStorage — don't stamp the new account's index with the old
@@ -360,7 +382,7 @@ export const useOfflineCacheStore = create<OfflineCacheState>((set, get) => ({
     if (epoch !== bucketEpoch || get().activeAccountId !== accountId) {
       const loaded = get().activeAccountId === accountId && key in get().index.entries;
       if (!indexed && !loaded) await AsyncStorage.removeItem(entryKey(accountId, key)).catch(() => undefined);
-      return;
+      return true;
     }
     const nextEntries = {
       ...get().index.entries,
@@ -375,6 +397,7 @@ export const useOfflineCacheStore = create<OfflineCacheState>((set, get) => ({
     const index = { entries: nextEntries };
     set({ index });
     persistIndex(accountId, index);
+    return true;
   },
 
   patch: async (id, changes, jmapAccountId) => {

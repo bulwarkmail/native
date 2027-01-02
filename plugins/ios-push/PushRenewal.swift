@@ -22,6 +22,9 @@ enum PushRenewal {
   static let extendBelowSeconds: TimeInterval = 6 * 24 * 60 * 60
   /// SUBSCRIPTION_EXPIRES_DAYS in src/lib/push-notifications.ts; servers clamp it.
   static let wantedSeconds: TimeInterval = 90 * 24 * 60 * 60
+  /// Maximum subscriptions renewed in parallel so 50 accounts finish within
+  /// iOS's background refresh window without bursting the server.
+  static let maxConcurrentRenewals = 4
 
   static func parseDate(_ value: String?) -> Date? {
     guard let value, !value.isEmpty else { return nil }
@@ -54,11 +57,43 @@ enum PushRenewal {
     await renew(key: accountPrefix + SharedKeychain.keyPart(jmapAccountId), allowRefresh: true)
   }
 
-  /// Every shared account's subscription that is due, one after the other.
+  /// Keys whose subscription needs extension, earliest-expiring first
+  /// (unknown expiries come first so nothing is left behind).
+  static func orderedDue(_ items: [(key: String, expires: String?)], now: Date = Date()) -> [String] {
+    items
+      .filter { needsExtension($0.expires, now: now) }
+      .sorted { a, b in
+        let da = parseDate(a.expires) ?? .distantPast
+        let db = parseDate(b.expires) ?? .distantPast
+        return da == db ? a.key < b.key : da < db
+      }
+      .map { $0.key }
+  }
+
+  /// Every shared account's subscription that is due, earliest-expiring first
+  /// and a few at a time so up to 50 accounts fit in the background window.
   static func renewAll(allowRefresh: Bool) async {
-    for key in SharedKeychain.keys(withPrefix: accountPrefix) {
-      if Task.isCancelled { return }
-      await renew(key: key, allowRefresh: allowRefresh)
+    let items: [(key: String, expires: String?)] = SharedKeychain.keys(withPrefix: accountPrefix)
+      .compactMap { key in
+        guard let account = SharedKeychain.readJSON(key),
+              let subscriptionId = account["subscriptionId"] as? String, !subscriptionId.isEmpty else {
+          return nil
+        }
+        return (key: key, expires: account["subscriptionExpires"] as? String)
+      }
+    let due = orderedDue(items)
+    guard !due.isEmpty else { return }
+
+    await withTaskGroup(of: Void.self) { group in
+      var next = due.makeIterator()
+      for _ in 0..<min(maxConcurrentRenewals, due.count) {
+        guard !Task.isCancelled, let key = next.next() else { break }
+        group.addTask { await renew(key: key, allowRefresh: allowRefresh) }
+      }
+      while await group.next() != nil {
+        guard !Task.isCancelled, let key = next.next() else { continue }
+        group.addTask { await renew(key: key, allowRefresh: allowRefresh) }
+      }
     }
   }
 

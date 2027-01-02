@@ -46,12 +46,12 @@ describe('describeLoginError', () => {
 
   it('says the account limit is reached and what to do about it', () => {
     const want = {
-      title: 'Maximum of 10 accounts reached.',
+      title: 'Maximum of 50 accounts reached.',
       detail: 'Remove an account in Settings to add another one.',
     };
     expect(describeLoginError(new AccountLimitError())).toEqual(want);
     // As the store keeps it: the message alone.
-    expect(describeLoginError('Maximum of 10 accounts reached')).toEqual(want);
+    expect(describeLoginError('Maximum of 50 accounts reached')).toEqual(want);
   });
 
   it('explains a scanned, pasted or tapped pairing link for a plain-http webmail', () => {

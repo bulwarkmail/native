@@ -99,9 +99,11 @@ class BulwarkPushJobService : JobService(), HeadlessJsTaskEventListener {
 
         // A block of job ids for push jobs, one per push that is waiting or
         // running. A pending job with the same id would be replaced (and a
-        // running one stopped), so each push takes a free id.
+        // running one stopped), so each push takes a free id. Covers all 50
+        // signed-in accounts with headroom while staying under Android's
+        // 100-job cap; 0x42554c00..0x42554c3f ("BUL\0") is unused elsewhere.
         private const val JOB_ID_BASE = 0x42554c00
-        private const val JOB_ID_COUNT = 32
+        private const val JOB_ID_COUNT = 64
 
         internal data class JobAttempt(val expedited: Boolean, val persisted: Boolean)
 

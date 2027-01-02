@@ -104,6 +104,7 @@ import {
   getStoredRelayBaseUrl,
   PushSetupError,
   renewOtherPushAccounts,
+  resyncPushNotifications,
   setStoredPushTransport,
   setupPushNotifications,
   teardownPushNotificationsForAccount,
@@ -478,7 +479,9 @@ describe('encrypted JMAP push subscriptions (Fastmail)', () => {
     await renewOtherPushAccounts();
     expect(fastmail.createPayloads).toHaveLength(createsBefore);
 
-    // Relay loses the record and issues KEYS_B on re-registration -> renewOtherPushAccounts replaces & verifies it.
+    // Relay loses the record and issues KEYS_B on the next daily confirmation -> renewOtherPushAccounts replaces & verifies it.
+    const prevReg = JSON.parse((await AsyncStorage.getItem(`push:relayRegistration:v1:${FASTMAIL_ACCOUNT}`))!);
+    await AsyncStorage.setItem(`push:relayRegistration:v1:${FASTMAIL_ACCOUNT}`, JSON.stringify({ ...prevReg, registeredAt: Date.now() - 25 * 3600_000 }));
     installRelayFetch({ [RELAY_NEW]: KEYS_B });
     await renewOtherPushAccounts();
 
@@ -572,6 +575,8 @@ describe('encrypted JMAP push subscriptions (Fastmail)', () => {
     });
 
     const createsBefore = fastmail.createPayloads.length;
+    const prevReg = JSON.parse((await AsyncStorage.getItem(`push:relayRegistration:v1:${FASTMAIL_ACCOUNT}`))!);
+    await AsyncStorage.setItem(`push:relayRegistration:v1:${FASTMAIL_ACCOUNT}`, JSON.stringify({ ...prevReg, registeredAt: Date.now() - 25 * 3600_000 }));
     const renew1 = renewOtherPushAccounts();
     await pollWaiting;
 
@@ -619,6 +624,8 @@ describe('encrypted JMAP push subscriptions (Fastmail)', () => {
       },
     });
 
+    const prevReg = JSON.parse((await AsyncStorage.getItem(`push:relayRegistration:v1:${FASTMAIL_ACCOUNT}`))!);
+    await AsyncStorage.setItem(`push:relayRegistration:v1:${FASTMAIL_ACCOUNT}`, JSON.stringify({ ...prevReg, registeredAt: Date.now() - 25 * 3600_000 }));
     const renew = renewOtherPushAccounts();
     await pollWaiting;
 
@@ -664,6 +671,8 @@ describe('encrypted JMAP push subscriptions (Fastmail)', () => {
       accountId: 'u-fastmail',
       request: fastmail.handleRequest,
     });
+    const prevReg = JSON.parse((await AsyncStorage.getItem(`push:relayRegistration:v1:${FASTMAIL_ACCOUNT}`))!);
+    await AsyncStorage.setItem(`push:relayRegistration:v1:${FASTMAIL_ACCOUNT}`, JSON.stringify({ ...prevReg, registeredAt: Date.now() - 25 * 3600_000 }));
     installRelayFetch({ [RELAY_NEW]: KEYS_B });
 
     await renewOtherPushAccounts();
@@ -681,5 +690,88 @@ describe('encrypted JMAP push subscriptions (Fastmail)', () => {
     expect(fastmail.subs.has(first.subscriptionId)).toBe(false);
     expect(fastmail.subs.size).toBe(1);
     expect(await AsyncStorage.getItem(`push:pendingDestroy:v1:${FASTMAIL_ACCOUNT}`)).toBeNull();
+  });
+
+  it('recreates an unencrypted account subscription on its own resync after another account changed the relay URL', async () => {
+    const stalwartA = makeFakeJmapServer({ requireKeys: false });
+    const stalwartB = makeFakeJmapServer({ requireKeys: false });
+    installRelayFetch({ [RELAY_OLD]: null, [RELAY_NEW]: null });
+
+    // Set up account B on RELAY_OLD first.
+    selectAccount('bob@stalwart.example', 'https://mail.stalwart.example', 'u-stalwart');
+    (jmapClient.request as ReturnType<typeof vi.fn>).mockImplementation(stalwartB.handleRequest);
+    const subB1 = await setupPushNotifications({ relayBaseUrl: RELAY_OLD });
+    expect(subB1.verified).toBe(true);
+    expect(stalwartB.subs.get(subB1.subscriptionId)?.url).toContain(RELAY_OLD);
+
+    // Set up account A on RELAY_OLD, then move the relay URL to RELAY_NEW from account A.
+    selectAccount('alice@fastmail.example', 'https://api.fastmail.com', 'u-fastmail');
+    (jmapClient.request as ReturnType<typeof vi.fn>).mockImplementation(stalwartA.handleRequest);
+    await setupPushNotifications({ relayBaseUrl: RELAY_OLD });
+    await setupPushNotifications({ relayBaseUrl: RELAY_NEW, forceRecreate: true });
+
+    // Background renewal registers B at RELAY_NEW without touching B's JMAP subscription.
+    DETACHED_SERVERS.set(STALWART_ACCOUNT, {
+      username: 'bob@stalwart.example',
+      accountId: 'u-stalwart',
+      request: stalwartB.handleRequest,
+    });
+    const bCreatesBeforeRenew = stalwartB.createPayloads.length;
+    await renewOtherPushAccounts();
+    expect(stalwartB.createPayloads).toHaveLength(bCreatesBeforeRenew);
+    expect(stalwartB.subs.get(subB1.subscriptionId)?.url).toContain(RELAY_OLD);
+
+    // Switching back to B and running its own resync (without forceRecreate) detects
+    // that B's JMAP subscription still points at RELAY_OLD and replaces it on RELAY_NEW.
+    selectAccount('bob@stalwart.example', 'https://mail.stalwart.example', 'u-stalwart');
+    (jmapClient.request as ReturnType<typeof vi.fn>).mockImplementation(stalwartB.handleRequest);
+    const resynced = await resyncPushNotifications({ relayBaseUrl: RELAY_NEW });
+
+    expect(resynced?.verified).toBe(true);
+    expect(resynced?.subscriptionId).not.toBe(subB1.subscriptionId);
+    expect(stalwartB.subs.has(subB1.subscriptionId)).toBe(false);
+    expect(stalwartB.subs.get(resynced!.subscriptionId)?.url).toContain(RELAY_NEW);
+  });
+
+  it('backfills subscriptionRelay for an upgraded inactive account so a later relay move recreates its subscription on switch', async () => {
+    const stalwartA = makeFakeJmapServer({ requireKeys: false });
+    const stalwartB = makeFakeJmapServer({ requireKeys: false });
+    installRelayFetch({ [RELAY_OLD]: null, [RELAY_NEW]: null });
+
+    // Set up B and A on RELAY_OLD, then strip the new tracking keys on B to simulate an upgraded device.
+    selectAccount('bob@stalwart.example', 'https://mail.stalwart.example', 'u-stalwart');
+    (jmapClient.request as ReturnType<typeof vi.fn>).mockImplementation(stalwartB.handleRequest);
+    const subB1 = await setupPushNotifications({ relayBaseUrl: RELAY_OLD });
+    await AsyncStorage.multiRemove([
+      `push:subscriptionRelay:v1:${STALWART_ACCOUNT}`,
+      `push:relayRegistration:v1:${STALWART_ACCOUNT}`,
+    ]);
+
+    selectAccount('alice@fastmail.example', 'https://api.fastmail.com', 'u-fastmail');
+    (jmapClient.request as ReturnType<typeof vi.fn>).mockImplementation(stalwartA.handleRequest);
+    await setupPushNotifications({ relayBaseUrl: RELAY_OLD });
+
+    // First launch after upgrade while still on RELAY_OLD: background renewal runs for inactive B.
+    DETACHED_SERVERS.set(STALWART_ACCOUNT, {
+      username: 'bob@stalwart.example',
+      accountId: 'u-stalwart',
+      request: stalwartB.handleRequest,
+    });
+    await renewOtherPushAccounts();
+
+    // User changes the relay URL on A before ever switching to B, then background renewal runs on RELAY_NEW.
+    await setupPushNotifications({ relayBaseUrl: RELAY_NEW, forceRecreate: true });
+    await renewOtherPushAccounts();
+    expect(stalwartB.subs.get(subB1.subscriptionId)?.url).toContain(RELAY_OLD);
+
+    // Later the user switches to B: its own resync must replace the RELAY_OLD subscription with RELAY_NEW.
+    selectAccount('bob@stalwart.example', 'https://mail.stalwart.example', 'u-stalwart');
+    (jmapClient.request as ReturnType<typeof vi.fn>).mockImplementation(stalwartB.handleRequest);
+    const resynced = await resyncPushNotifications({ relayBaseUrl: RELAY_NEW });
+
+    expect(resynced?.verified).toBe(true);
+    expect(resynced?.subscriptionId).not.toBe(subB1.subscriptionId);
+    expect(stalwartB.subs.has(subB1.subscriptionId)).toBe(false);
+    expect(stalwartB.subs.get(resynced!.subscriptionId)?.url).toContain(RELAY_NEW);
   });
 });

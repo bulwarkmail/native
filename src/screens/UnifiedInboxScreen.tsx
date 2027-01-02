@@ -30,7 +30,7 @@ import { RowHoverActions, useRowHoverList } from '../components/RowHoverActions'
 import { rowHoverActions, type RowHoverAction } from '../lib/row-hover-actions';
 import {
   fetchUnifiedInbox, patchUnifiedKeywords, moveUnifiedEmails, deleteUnifiedEmails, unifiedPermanentDeleteCount, emptyUnifiedRole,
-  unifiedCanArchive, UnifiedActionError,
+  unifiedCanArchive, unifiedPerAccountLimit, UnifiedActionError,
   unifiedSnippetStamp, shiftPositions, positionsAfterPage, keepUnreachableAccounts, putBackRows, type UnifiedEmail, type UnifiedRole, type CrossView, type UnifiedInboxResult,
 } from '../api/unified-inbox';
 import { withSearchSnippets } from '../lib/search-snippet';
@@ -153,6 +153,7 @@ export default function UnifiedInboxScreen({ navigation, role = 'inbox', view, w
   const [query, setQuery] = React.useState('');
   const [selected, setSelected] = React.useState<Set<string>>(new Set());
   const positionsRef = React.useRef<Record<string, number>>({});
+  const exhaustedRef = React.useRef<Record<string, true>>({});
   const hasMoreRef = React.useRef(false);
   // The view the rows on screen were read for.
   const shownOptsRef = React.useRef<object | null>(null);
@@ -206,15 +207,17 @@ export default function UnifiedInboxScreen({ navigation, role = 'inbox', view, w
     const active = useAuthStore.getState().activeAccountId;
     reloadTracker.loaded([accountIds, fetchOpts], active, accountIds.some((id) => id !== active));
     if (!opts?.quiet) setLoading(true);
-    const limit = opts?.quiet ? Math.max(PAGE_SIZE, ...Object.values(positionsRef.current)) : PAGE_SIZE;
+    const limit = unifiedPerAccountLimit(accountIds.length, PAGE_SIZE);
+    const perTargetLimits = opts?.quiet ? positionsRef.current : undefined;
     try {
-      const read = await fetchUnifiedInbox(accountIds, limit, { ...fetchOpts, positions: {} });
+      const read = await fetchUnifiedInbox(accountIds, limit, { ...fetchOpts, positions: {}, perTargetLimits });
       if (seq !== loadSeq.current) return;
       const result = shownOptsRef.current === fetchOpts
         ? keepUnreachableAccounts({ emails: emailsRef.current, positions: positionsRef.current }, read)
         : read;
       shownOptsRef.current = fetchOpts;
       positionsRef.current = result.positions;
+      exhaustedRef.current = result.exhausted ?? {};
       hasMoreRef.current = result.hasMore || (result !== read && hasMoreRef.current);
       setMoreFailed(false);
       setEmails(result.emails);
@@ -232,14 +235,26 @@ export default function UnifiedInboxScreen({ navigation, role = 'inbox', view, w
     if (loading || loadingMore || !hasMoreRef.current || (moreFailed && !retry)) return;
     const seq = loadSeq.current;
     const asked = positionsRef.current;
+    const askedExhausted = exhaustedRef.current;
+    const exhaustedAccounts = new Set(Object.keys(askedExhausted).map((k) => k.split('|')[0]));
+    const activeAccounts = fetchOpts.includeGroup
+      ? accountIds.length
+      : Math.max(1, accountIds.filter((id) => !exhaustedAccounts.has(id)).length);
+    const limit = unifiedPerAccountLimit(activeAccounts, PAGE_SIZE);
     setLoadingMore(true);
     try {
-      const result = await fetchUnifiedInbox(accountIds, PAGE_SIZE, { ...fetchOpts, positions: asked });
+      const result = await fetchUnifiedInbox(accountIds, limit, { ...fetchOpts, positions: asked, exhausted: askedExhausted });
       if (seq !== loadSeq.current) return;
       const failed = Object.keys(result.errors).length > 0;
       setMoreFailed(failed && !result.hasMore);
       hasMoreRef.current = result.hasMore || failed || positionsRef.current !== asked;
-      positionsRef.current = positionsAfterPage(asked, positionsRef.current, result.positions);
+      const nextPositions = positionsAfterPage(asked, positionsRef.current, result.positions);
+      const nextExhausted: Record<string, true> = { ...(result.exhausted ?? {}) };
+      for (const key of Object.keys(positionsRef.current)) {
+        if (positionsRef.current[key] !== asked[key]) delete nextExhausted[key];
+      }
+      positionsRef.current = nextPositions;
+      exhaustedRef.current = nextExhausted;
       setEmails((prev) => {
         const seen = new Set(prev.map(rowKey));
         const merged = [...prev];
