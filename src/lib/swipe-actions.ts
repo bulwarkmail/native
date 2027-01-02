@@ -1,4 +1,5 @@
-import { normalizeBottomQuickActions, type QuickAction, type SwipeAction } from '../stores/settings-store';
+import type { SwipeAction } from '../stores/settings-store';
+import { normalizeReaderBar, type ReaderBarSlot } from './reader-bar';
 
 // The organisation's archiveActionEnabled gate (webmail
 // message-list-settings.tsx): with it off, Archive is no swipe action, no
@@ -14,11 +15,7 @@ export function withoutArchive<T extends { value: string }>(options: readonly T[
   return archiveEnabled ? [...options] : options.filter((option) => option.value !== 'archive');
 }
 
-/**
- * The reader's three quick actions: a stored Archive slot gives way to a
- * reply action while archiving is off, so the bar keeps three buttons.
- */
-export function bottomQuickActionsFor(value: unknown, archiveEnabled: boolean): QuickAction[] {
-  const actions = normalizeBottomQuickActions(value);
-  return archiveEnabled ? actions : normalizeBottomQuickActions(actions.filter((action) => action !== 'archive'));
+export function bottomQuickActionsFor(value: unknown, archiveEnabled: boolean): ReaderBarSlot[] {
+  const slots = normalizeReaderBar(value);
+  return archiveEnabled ? slots : slots.map((slot) => (slot === 'archive' ? 'none' : slot));
 }

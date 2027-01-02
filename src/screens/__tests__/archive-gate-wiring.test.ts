@@ -35,7 +35,7 @@ describe('archive gate wiring', () => {
   it('drops the reader Archive button, quick action and menu entry', () => {
     const src = read('screens/EmailThreadScreen.tsx');
     expect(src).toMatch(/bottomQuickActionsFor\(bottomQuickActionsRaw, archiveEnabled\)/);
-    expect(src).not.toMatch(/normalizeBottomQuickActions\(bottomQuickActionsRaw\)/);
+    expect(src).not.toMatch(/normalizeReaderBar\(bottomQuickActionsRaw\)/);
     // canArchive feeds the toolbar button, the quick action, the more menu
     // and the after-export move.
     // Without an Archive folder it is still offered: the store makes one (#1176).

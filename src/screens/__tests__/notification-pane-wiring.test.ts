@@ -31,8 +31,7 @@ describe('the viewer on a wide window', () => {
   const viewer = read('src/screens/EmailThreadScreen.tsx');
 
   it('drops Prev and Next when there is nothing to page to', () => {
-    expect(viewer).toContain("{paged && (\n                <BottomBarButton\n                  icon={<ChevronLeft");
-    expect(viewer).toContain("{paged && (\n                <BottomBarButton\n                  icon={<ChevronRight");
+    expect(viewer).toContain('readerBarShown(bottomActions, paged)');
   });
 
   it('keeps one star, the toolbar\'s', () => {
