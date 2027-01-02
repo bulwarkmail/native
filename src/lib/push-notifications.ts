@@ -2854,6 +2854,14 @@ async function renewPushAccountInner(
   const pendingDestroys = await readPendingDestroyIds(accountId);
 
   const normalizedRelay = relayBaseUrl ? relayBaseUrl.replace(/\/+$/, '') : null;
+  // Backfill the subscription's relay before anything can overwrite storedReg,
+  // so upgraded inactive accounts still detect a later relay URL move on switch.
+  if ((await AsyncStorage.getItem(subscriptionRelayKey(accountId))) === null) {
+    const knownSubRelay = storedReg?.relay ?? normalizedRelay;
+    if (knownSubRelay && (await canCommitRenewal(accountId, subscriptionId))) {
+      await AsyncStorage.setItem(subscriptionRelayKey(accountId), knownSubRelay);
+    }
+  }
   const now = Date.now();
   const expiryDue = pushSubscriptionNeedsExtension(storedExpires);
   const relayTargetChanged = Boolean(
