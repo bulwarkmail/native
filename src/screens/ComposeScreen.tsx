@@ -3390,8 +3390,10 @@ export default function ComposeScreen({ route, navigation }: Props) {
     // loudly rather than send possibly-stale content.
     let liveBodyHtml = bodyHtml;
     if (!plainTextMode) {
+      // A slow phone may need seconds while the keyboard closes.
+      const showWaiting = setTimeout(() => setSending(true), SEND_WAIT_SHOWN_AFTER_MS);
       try {
-        liveBodyHtml = (await editorRef.current?.getHtml()) ?? bodyHtml;
+        liveBodyHtml = (await editorRef.current?.getHtml(SEND_READ_TIMEOUT_MS)) ?? bodyHtml;
       } catch {
         Alert.alert(
           t('email_composer.send_failed', 'Send failed'),
@@ -3401,7 +3403,11 @@ export default function ComposeScreen({ route, navigation }: Props) {
           ),
         );
         return;
+      } finally {
+        clearTimeout(showWaiting);
+        setSending(false);
       }
+      if (discardedRef.current) return;
       if (liveBodyHtml !== bodyHtml) setBodyHtml(liveBodyHtml);
     }
 
@@ -4853,6 +4859,10 @@ export default function ComposeScreen({ route, navigation }: Props) {
 }
 
 const SELECTION_START = { start: 0, end: 0 };
+/** How long sending waits for the editor's text. After that the page counts as dead. */
+const SEND_READ_TIMEOUT_MS = 15000;
+/** The Send button shows that it waits only when the editor is slow. */
+const SEND_WAIT_SHOWN_AFTER_MS = 500;
 
 /** Gap between the tablet composer panel and the screen edges. */
 const PANEL_MARGIN = 24;
