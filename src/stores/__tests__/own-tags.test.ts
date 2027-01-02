@@ -986,6 +986,24 @@ describe('hydration barrier and cached-session gate', () => {
     }
   });
 
+  it('tells a change apart from one of the start before, also when the clock says the same', async () => {
+    vi.spyOn(Date, 'now').mockReturnValue(1_798_850_000_000);
+    anna.namespace = { tags: { a: { label: 'A', color: 'red', position: 1000 } }, deleted: {} };
+    await start(ANNA);
+    useKeywordsStore.getState().add(CLIENTS);
+    await settled();
+    stopSync();
+    await flushOwnTagsStorage();
+    resetKeywordsStoreForTests();
+    setOwnTagsClientProvider(async (id) => (id === ANNA ? anna.client : null));
+    beginSync();
+    // Before the disk is read: what it has of the start before joins this one.
+    useKeywordsStore.getState().add(INVOICES);
+    await settled();
+    expect(serverNames(anna)).toEqual(['A', 'Clients', 'Invoices']);
+    expect(names(ANNA)).toEqual(['A', 'Clients', 'Invoices']);
+  });
+
   it('applies cold-start forgetOwnTagsServerState before hydrate so old tags never upload to a replaced server', async () => {
     anna.namespace = { tags: { old: { label: 'OldTag', color: 'red', position: 1000 } }, deleted: {} };
     await start(ANNA);

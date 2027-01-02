@@ -37,6 +37,7 @@ import {
   type OwnTagsEntry,
 } from '../lib/own-tags-records';
 import { getTagPolicy, type TagPolicy } from '../lib/tag-policy-provider';
+import { generateUUID } from '../lib/uuid';
 import { useAccountStore } from './account-store';
 
 export const doneKeys = new Map<string, string[]>();
@@ -108,13 +109,11 @@ export function persistDeviceList(keywords: KeywordDef[], moved?: Record<string,
 }
 
 let lastKeyAt = 0;
-let keySeq = 0;
 
-/** A key that sorts behind every one made before it on this device. */
+/** A key that sorts behind every one made before it since the app started, and is like none of an earlier start. */
 export function newKey(): string {
   lastKeyAt = Math.max(Date.now(), lastKeyAt + 1);
-  keySeq = (keySeq + 1) % 0x10000;
-  return `${lastKeyAt.toString(36).padStart(9, '0')}-${keySeq.toString(36).padStart(4, '0')}`;
+  return `${lastKeyAt.toString(36).padStart(9, '0')}-${generateUUID().slice(0, 8)}`;
 }
 
 export const nowInSeconds = () => Math.floor(Date.now() / 1000);
@@ -432,7 +431,6 @@ export function resetKeywordsStateForTests(): void {
   refusedListeners.clear();
   policyDefault = null;
   lastKeyAt = 0;
-  keySeq = 0;
   resetOwnTagsStorageForTests();
   useKeywordsStore.setState({
     keywords: DEFAULT_KEYWORDS,
