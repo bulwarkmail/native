@@ -21,6 +21,11 @@ vi.mock('react-native', () => ({
 vi.mock('react-native-android-widget', () => ({
   getWidgetInfo: vi.fn(async (name: string) => (PLACED.has(name) ? [{ widgetId: 1, widgetName: name, width: 300, height: 200 }] : [])),
   requestWidgetUpdate: vi.fn(async () => undefined),
+  FlexWidget: () => null,
+  ImageWidget: () => null,
+  OverlapWidget: () => null,
+  SvgWidget: () => null,
+  TextWidget: () => null,
 }));
 
 vi.mock('../avatar-images', () => ({
@@ -88,6 +93,8 @@ vi.mock('../jmap', async (importOriginal) => {
 import { jmapClient } from '../../api/jmap-client';
 import { refreshSnapshot } from '../build';
 import { invalidatePlacedCache } from '../render';
+import { loadSnapshot } from '../snapshot';
+import { widgetTaskHandler } from '../task-handler';
 import { markUiStarted } from '../ui-presence';
 
 const ACCOUNTS = Array.from({ length: 50 }, (_, i) => ({
@@ -147,5 +154,50 @@ describe('widget refresh with 50 accounts', () => {
     expect(snapshot.accounts).toHaveLength(50);
     expect(snapshot.accounts[1].unread).toBe(2);
     expect(snapshot.mail.unified.length).toBeGreaterThan(0);
+  });
+
+  it('re-runs refresh when AllAccountsWidget is added while a single-account refresh is already in flight', async () => {
+    PLACED.add('InboxWidget');
+
+    let inFlightReached!: () => void;
+    const reached = new Promise<void>((r) => { inFlightReached = r; });
+    let releaseFirst!: () => void;
+    const gate = new Promise<void>((r) => { releaseFirst = r; });
+    const getItem = AsyncStorage.getItem as unknown as ReturnType<typeof vi.fn>;
+    const origGetItem = getItem.getMockImplementation() as ((key: string) => Promise<string | null>) | undefined;
+    let gatedOnce = false;
+    getItem.mockImplementation(async (key: string) => {
+      if (!gatedOnce && key.startsWith('webmail:outbox:v1:')) {
+        gatedOnce = true;
+        inFlightReached();
+        await gate;
+      }
+      return origGetItem ? origGetItem(key) : null;
+    });
+
+    try {
+      // Single-account refresh starts while only InboxWidget is placed.
+      const first = refreshSnapshot();
+      await reached;
+
+      // User places AllAccountsWidget while that refresh is still in flight.
+      PLACED.add('AllAccountsWidget');
+      const added = widgetTaskHandler({
+        widgetInfo: { widgetId: 2, widgetName: 'AllAccountsWidget', width: 300, height: 200, screenInfo: { screenHeightDp: 800, screenWidthDp: 400, density: 2, densityDpi: 320 } },
+        widgetAction: 'WIDGET_ADDED',
+        renderWidget: vi.fn(),
+      });
+
+      releaseFirst();
+      await Promise.all([first, added]);
+
+      const stored = await loadSnapshot();
+      expect(COUNTS.openClient).toBe(49);
+      expect(COUNTS.fetchInboxPreview).toBe(49);
+      expect(stored?.accounts[1].unread).toBe(2);
+      expect((stored?.mail.unified.length ?? 0)).toBeGreaterThan(0);
+    } finally {
+      if (origGetItem) getItem.mockImplementation(origGetItem);
+    }
   });
 });

@@ -198,6 +198,7 @@ export function drawOne(name: string, info: Pick<WidgetInfo, 'width' | 'height' 
 
 let placedCache: { at: number; value: boolean } | null = null;
 let multiAccountPlacedCache: { at: number; value: boolean } | null = null;
+let placedGeneration = 0;
 
 /** Widgets that show mail or unread counts from accounts other than the active one. */
 export const MULTI_ACCOUNT_WIDGETS: readonly string[] = ['AllAccountsWidget'];
@@ -206,10 +207,11 @@ export const MULTI_ACCOUNT_WIDGETS: readonly string[] = ['AllAccountsWidget'];
 export async function hasPlacedWidgets(maxAgeMs = 60_000): Promise<boolean> {
   if (Platform.OS !== 'android' && Platform.OS !== 'ios') return false;
   if (placedCache && Date.now() - placedCache.at < maxAgeMs) return placedCache.value;
+  const gen = placedGeneration;
   const value = Platform.OS === 'ios'
     ? await iosWidgetPlaced()
     : (await Promise.all(WIDGET_NAMES.map((n) => getWidgetInfo(n).then((l) => l.length).catch(() => 0)))).some((c) => c > 0);
-  placedCache = { at: Date.now(), value };
+  if (gen === placedGeneration) placedCache = { at: Date.now(), value };
   return value;
 }
 
@@ -219,14 +221,16 @@ export async function hasPlacedMultiAccountWidgets(maxAgeMs = 60_000): Promise<b
   if (multiAccountPlacedCache && Date.now() - multiAccountPlacedCache.at < maxAgeMs) {
     return multiAccountPlacedCache.value;
   }
+  const gen = placedGeneration;
   const value = (await Promise.all(
     MULTI_ACCOUNT_WIDGETS.map((n) => getWidgetInfo(n).then((l) => l.length).catch(() => 0)),
   )).some((c) => c > 0);
-  multiAccountPlacedCache = { at: Date.now(), value };
+  if (gen === placedGeneration) multiAccountPlacedCache = { at: Date.now(), value };
   return value;
 }
 
 export function invalidatePlacedCache(): void {
+  placedGeneration += 1;
   placedCache = null;
   multiAccountPlacedCache = null;
 }
