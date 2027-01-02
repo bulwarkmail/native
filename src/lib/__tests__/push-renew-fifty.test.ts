@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
-const { TOKEN, UP_ENDPOINT, COUNTS, SERVER_EXPIRES, LOAD_HOOK } = vi.hoisted(() => ({
+const { TOKEN, UP_ENDPOINT, COUNTS, SERVER_EXPIRES, LOAD_HOOK, FETCH_HOOK, REQUEST_HOOK } = vi.hoisted(() => ({
   TOKEN: { value: 'fcm-token-initial' },
   UP_ENDPOINT: { url: 'https://ntfy.sh/up-initial', p256dh: 'B'.repeat(87), auth: 'a'.repeat(22) },
   COUNTS: {
@@ -10,9 +10,12 @@ const { TOKEN, UP_ENDPOINT, COUNTS, SERVER_EXPIRES, LOAD_HOOK } = vi.hoisted(() 
     maxInFlight: 0,
     relayPosts: 0,
     loadsByHost: new Map<string, number>(),
+    registeredTokens: [] as string[],
   },
   SERVER_EXPIRES: new Map<string, string>(),
   LOAD_HOOK: { fn: null as ((id: string) => Promise<boolean | undefined>) | null },
+  FETCH_HOOK: { fn: null as ((url: string, init?: RequestInit) => Promise<void>) | null },
+  REQUEST_HOOK: { fn: null as ((id: string, calls: Array<[string, Record<string, any>, string]>) => Promise<void>) | null },
 }));
 
 vi.mock('react-native', () => ({
@@ -78,6 +81,7 @@ vi.mock('../../api/jmap-client', () => ({
       COUNTS.jmapRequests += 1;
       COUNTS.inFlight += 1;
       COUNTS.maxInFlight = Math.max(COUNTS.maxInFlight, COUNTS.inFlight);
+      if (REQUEST_HOOK.fn) await REQUEST_HOOK.fn(this.id, calls);
       await new Promise((r) => setTimeout(r, 2));
       COUNTS.inFlight -= 1;
       const dcid = `dcid-${this.id}`.padEnd(32, '0');
@@ -112,6 +116,7 @@ vi.mock('../../api/jmap-client', () => ({
 }));
 
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { NativeModules } from 'react-native';
 import {
   deviceClientIdKey,
   renewOtherPushAccounts,
@@ -131,6 +136,7 @@ function resetCounts() {
   COUNTS.maxInFlight = 0;
   COUNTS.relayPosts = 0;
   COUNTS.loadsByHost.clear();
+  COUNTS.registeredTokens = [];
 }
 
 async function seedFiftyAccounts(expires: string | null) {
@@ -151,12 +157,21 @@ beforeEach(async () => {
   await AsyncStorage.clear();
   SERVER_EXPIRES.clear();
   LOAD_HOOK.fn = null;
+  FETCH_HOOK.fn = null;
+  REQUEST_HOOK.fn = null;
   TOKEN.value = 'fcm-token-initial';
   UP_ENDPOINT.url = 'https://ntfy.sh/up-initial';
   resetCounts();
   vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
+    if (FETCH_HOOK.fn) await FETCH_HOOK.fn(String(url), init);
     if (String(url).includes('/api/push/register') && init?.method === 'POST') {
       COUNTS.relayPosts += 1;
+      try {
+        const body = JSON.parse(String(init.body ?? '{}')) as { fcmToken?: string };
+        if (body.fcmToken) COUNTS.registeredTokens.push(body.fcmToken);
+      } catch {
+        // ignore
+      }
       COUNTS.inFlight += 1;
       COUNTS.maxInFlight = Math.max(COUNTS.maxInFlight, COUNTS.inFlight);
       await new Promise((r) => setTimeout(r, 2));
@@ -325,5 +340,130 @@ describe('renewOtherPushAccounts with 50 accounts', () => {
     expect(goodFinishedBeforeDead).toBe(true);
     expect(COUNTS.loadsByHost.get('good.example.org')).toBe(5);
     expect(COUNTS.loadsByHost.get('dead.example.org')).toBeLessThanOrEqual(4);
+  });
+
+  it('treats a future registeredAt timestamp as due after a clock rollback', async () => {
+    await seedFiftyAccounts(inDays(7));
+    await renewOtherPushAccounts();
+
+    // Simulate the phone clock moving back 10 days so registeredAt is in the future.
+    const future = Date.now() + 10 * 86400_000;
+    for (const acc of ACCOUNTS) {
+      const raw = await AsyncStorage.getItem(`push:relayRegistration:v1:${acc}`);
+      if (!raw) continue;
+      await AsyncStorage.setItem(`push:relayRegistration:v1:${acc}`, JSON.stringify({ ...JSON.parse(raw), registeredAt: future }));
+    }
+
+    resetCounts();
+    await renewOtherPushAccounts();
+    expect(COUNTS.relayPosts).toBe(49);
+    expect(COUNTS.loads).toBe(0);
+  });
+
+  it('writes nothing back when an account signs out or disables push mid-renewal', async () => {
+    const acc = 'user1@example.org@mail.example.org';
+    await AsyncStorage.setItem('push:relayBaseUrl:v1', RELAY);
+    await AsyncStorage.setItem('push:accountIds:v1', JSON.stringify([ACCOUNTS[0], acc]));
+    await AsyncStorage.setItem(`push:subscriptionId:v2:${acc}`, 'sub-1');
+    await AsyncStorage.setItem(deviceClientIdKey(acc), `dcid-${acc}`.padEnd(32, '0'));
+    await AsyncStorage.setItem(`push:subscriptionExpires:v1:${acc}`, inDays(2));
+    SERVER_EXPIRES.set(acc, inDays(2));
+
+    let inFlight!: () => void;
+    const reached = new Promise<void>((r) => { inFlight = r; });
+    let release!: () => void;
+    const gate = new Promise<void>((r) => { release = r; });
+    REQUEST_HOOK.fn = async (_id, calls) => {
+      if (calls[0]?.[0] === 'PushSubscription/get') {
+        inFlight();
+        await gate;
+      }
+    };
+
+    const renewing = renewOtherPushAccounts();
+    await reached;
+
+    // Account signs out / disables push while PushSubscription/get is in flight.
+    await AsyncStorage.multiRemove([
+      `push:subscriptionId:v2:${acc}`,
+      `push:subscriptionExpires:v1:${acc}`,
+      `push:relayRegistration:v1:${acc}`,
+    ]);
+    await AsyncStorage.setItem(`push:optedOut:v1:${acc}`, String(Date.now()));
+    await AsyncStorage.setItem('push:accountIds:v1', JSON.stringify([ACCOUNTS[0]]));
+
+    release();
+    await renewing;
+
+    expect(await AsyncStorage.getItem(`push:subscriptionExpires:v1:${acc}`)).toBeNull();
+    expect(await AsyncStorage.getItem(`push:relayRegistration:v1:${acc}`)).toBeNull();
+    expect(await AsyncStorage.getItem(`push:subscriptionId:v2:${acc}`)).toBeNull();
+  });
+
+  it('runs a second overlapping renewal with a new token after the first instead of dropping it', async () => {
+    const acc = 'user1@example.org@mail.example.org';
+    await AsyncStorage.setItem('push:relayBaseUrl:v1', RELAY);
+    await AsyncStorage.setItem('push:accountIds:v1', JSON.stringify([ACCOUNTS[0], acc]));
+    await AsyncStorage.setItem(`push:subscriptionId:v2:${acc}`, 'sub-1');
+    await AsyncStorage.setItem(deviceClientIdKey(acc), `dcid-${acc}`.padEnd(32, '0'));
+    await AsyncStorage.setItem(`push:subscriptionExpires:v1:${acc}`, inDays(7));
+    await AsyncStorage.setItem(`push:relayRegistration:v1:${acc}`, JSON.stringify({
+      relay: RELAY,
+      targetHash: 'old-hash',
+      registeredAt: Date.now(),
+      accountLabel: 'user1@example.org',
+    }));
+
+    let postStarted!: () => void;
+    const started = new Promise<void>((r) => { postStarted = r; });
+    let releaseFirst!: () => void;
+    const gate = new Promise<void>((r) => { releaseFirst = r; });
+    let gatedOnce = false;
+    FETCH_HOOK.fn = async (url, init) => {
+      if (!gatedOnce && url.includes('/api/push/register') && init?.method === 'POST') {
+        gatedOnce = true;
+        postStarted();
+        await gate;
+      }
+    };
+
+    TOKEN.value = 'fcm-token-1';
+    const first = renewOtherPushAccounts();
+    await started;
+
+    TOKEN.value = 'fcm-token-2';
+    const second = renewOtherPushAccounts();
+
+    releaseFirst();
+    await Promise.all([first, second]);
+
+    expect(COUNTS.registeredTokens).toEqual(['fcm-token-1', 'fcm-token-2']);
+
+    // Next start with fcm-token-2 makes 0 requests because fcm-token-2 was recorded.
+    resetCounts();
+    await renewOtherPushAccounts();
+    expect(COUNTS.relayPosts).toBe(0);
+  });
+
+  it('records relay registration when the device token only becomes known per account', async () => {
+    const acc = 'user1@example.org@mail.example.org';
+    await AsyncStorage.setItem('push:relayBaseUrl:v1', RELAY);
+    await AsyncStorage.setItem('push:accountIds:v1', JSON.stringify([ACCOUNTS[0], acc]));
+    await AsyncStorage.setItem(`push:subscriptionId:v2:${acc}`, 'sub-1');
+    await AsyncStorage.setItem(deviceClientIdKey(acc), `dcid-${acc}`.padEnd(32, '0'));
+    await AsyncStorage.setItem(`push:subscriptionExpires:v1:${acc}`, inDays(7));
+
+    // Initial readCurrentDevicePushTarget() fails once, then succeeds inside registerDeviceWithRelayTarget.
+    vi.mocked(NativeModules.BulwarkFcm.getToken).mockRejectedValueOnce(new Error('transient'));
+
+    resetCounts();
+    await renewOtherPushAccounts();
+    expect(COUNTS.relayPosts).toBe(1);
+    expect(await AsyncStorage.getItem(`push:relayRegistration:v1:${acc}`)).not.toBeNull();
+
+    // Next run skips because the fallback token's registration was recorded.
+    resetCounts();
+    await renewOtherPushAccounts();
+    expect(COUNTS.relayPosts).toBe(0);
   });
 });
