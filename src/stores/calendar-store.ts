@@ -1399,7 +1399,11 @@ export const useCalendarStore = create<CalendarState>()(
     // 'series' an occurrence answers for its whole series: the stored event
     // is updated.
     const write = writeScope();
-    const target = resolveMutationTarget(get().events, eventId, scope);
+    const candidates = scope === 'occurrence' && event ? [event, ...get().events] : get().events;
+    const target = resolveMutationTarget(candidates, eventId, scope);
+    if (scope === 'occurrence' && !target.isOccurrence && !target.isBrowserOccurrence) {
+      throw new Error('No matching occurrence');
+    }
     const storeEvent = target.storeEvent ?? event;
     const realId = target.storeEvent || !event ? target.realId : seriesIdOf(event);
     const accountId = target.storeEvent ? target.accountId : event?.accountId ?? target.accountId;

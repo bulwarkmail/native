@@ -91,7 +91,9 @@
       "trust_authentication_missing": "Der Absender konnte nicht verifiziert werden.",
       "trust_sender_mismatch": "Der Absender weicht vom Organisator des Termins ab.",
       "trust_sender_mismatch_unverified": "Der Absender stimmt nicht mit dem Organisator überein, und die Nachricht ist nicht authentifiziert.",
-      "trust_verified": "Absender verifiziert"
+      "trust_verified": "Absender verifiziert",
+      "cancel_not_organizer": "Diese Absage wurde von {sender} gesendet, aber der Organisator dieses Termins in Ihrem Kalender ist {organizer}. Nur der Organisator kann ihn absagen.",
+      "cancel_unverified": "Es konnte nicht bestätigt werden, dass diese Absage vom Organisator kommt."
     },
     "management": {
       "clear_confirm": "Alle entfernen",
@@ -612,7 +614,10 @@
       "share": "Link teilen",
       "copy_text": "Text kopieren"
     },
-    "print_failed": "Diese Nachricht konnte nicht gedruckt werden."
+    "print_failed": "Diese Nachricht konnte nicht gedruckt werden.",
+    "verification_code": {
+      "copy_short": "Code kopieren"
+    }
   },
   "encryption": {
     "armored_key": "Schlüssel im ASCII-Format",
@@ -759,7 +764,8 @@
     "upload": "Hochladen",
     "upload_failed": "{count, plural, one {# Datei konnte nicht hochgeladen werden} other {# Dateien konnten nicht hochgeladen werden}}",
     "upload_unavailable": "Die Dateiauswahl ist in diesem Build nicht installiert. Erstellen Sie die App neu, um Uploads zu aktivieren.",
-    "uploading_progress": "Hochladen {current}/{total} · {name}"
+    "uploading_progress": "Hochladen {current}/{total} · {name}",
+    "saved": "{name} gespeichert"
   },
   "identities": {
     "badge": {
@@ -966,6 +972,7 @@
     "status_failed_reason": "Nicht gesendet: {reason}",
     "status_offline": "Wartet auf eine Verbindung",
     "status_retrying": "Wartet auf das Senden",
+    "storage_failed": "Kein Zugriff auf den Postausgang. Prüfen Sie den freien Speicherplatz und versuchen Sie es erneut.",
     "status_sending": "Wird gesendet…",
     "title": "Postausgang",
     "waiting": "{count, plural, one {# Nachricht} other {# Nachrichten}} im Postausgang"
@@ -1010,7 +1017,8 @@
     "rate_limited": "{host} begrenzt die Anfragen. Neue E-Mails können sich verzögern.",
     "server_error": "{host} hat Probleme. Neue E-Mails kommen eventuell nicht an.",
     "sign_in_failing": "Ihre Anmeldung bei {host} kann nicht erneuert werden. Neue E-Mails kommen erst wieder an, wenn das gelingt.",
-    "unreachable": "{host} ist nicht erreichbar. Neue E-Mails kommen eventuell nicht an."
+    "unreachable": "{host} ist nicht erreichbar. Neue E-Mails kommen eventuell nicht an.",
+    "reconnecting": "Verbindung wird wiederhergestellt…"
   },
   "settings": {
     "about": {
@@ -1063,7 +1071,8 @@
         "description_mobile": "Schaltet gleitende Bereiche und Übergänge aus. Die App tut das auch, wenn in den Einstellungen Ihres Geräts „Bewegung reduzieren“ aktiviert ist."
       },
       "text_size": {
-        "description_mobile": "Skaliert den Text der App zusätzlich zur Schriftgröße Ihres Geräts. 100 % entspricht der Größe Ihres Geräts."
+        "description_mobile": "Skaliert den Text der App zusätzlich zur Schriftgröße Ihres Geräts. 100 % entspricht der Größe Ihres Geräts.",
+        "follow_account": "Standard ({size})"
       },
       "toast_duration": {
         "automatic": "Automatisch (länger mit Screenreader)"
@@ -1114,6 +1123,12 @@
       },
       "toolbar_labels": {
         "description_mobile": "Textbeschriftungen neben den Symbolleisten- und Navigationssymbolen anzeigen."
+      },
+      "list_density": {
+        "regular_no_avatars": "Normal ohne Avatare"
+      },
+      "widget_opacity": {
+        "default": "Standard"
       }
     },
     "backup": {
@@ -1329,6 +1344,13 @@
         "sync_remove_failed": "Entfernen aus dem Adressbuch fehlgeschlagen",
         "synced_badge": "Über Adressbuch synchronisiert",
         "undo_other_account": "Dieser Absender stand im Adressbuch eines anderen Kontos. Wechseln Sie zurück zu diesem Konto, um ihn wieder hinzuzufügen."
+      },
+      "request_dsn": {
+        "description": "Schaltet die Zustellbenachrichtigung für jede Nachricht ein, die Sie schreiben, sofern Ihr Mailserver sie anbietet.",
+        "label": "Zustellbenachrichtigung standardmäßig anfordern"
+      },
+      "message_zoom": {
+        "default": "100 % (Standard)"
       }
     },
     "experimental": {
@@ -1345,7 +1367,8 @@
         "line_count": "{count, plural, one {# Zeile} other {# Zeilen}}",
         "save_warning": "Das Speichern überschreibt alle visuellen Regeln. Dies kann nicht rückgängig gemacht werden. Tippen Sie zur Bestätigung erneut auf Speichern."
       },
-      "validation_header_name": "Geben Sie einen Header-Namen ein, der nur die Buchstaben A–Z, Ziffern, Bindestriche und Unterstriche enthält, zum Beispiel X-Spam-Flag."
+      "validation_header_name": "Geben Sie einen Header-Namen ein, der nur die Buchstaben A–Z, Ziffern, Bindestriche und Unterstriche enthält, zum Beispiel X-Spam-Flag.",
+      "server_rules": "Serverregeln"
     },
     "folders": {
       "account": "Konto",
@@ -1434,7 +1457,13 @@
         "reveal": "Einblenden (wischen, dann tippen)"
       },
       "unified_cross_account": "Vereinheitlichte Ansichten über alle Konten",
-      "unified_cross_account_description": "Alle angemeldeten Konten in \"Gemeinsamer Posteingang\" zusammenführen. Wenn deaktiviert, bleiben die vereinheitlichten Ansichten auf das aktive Konto und seine freigegebenen Ordner beschränkt."
+      "unified_cross_account_description": "Alle angemeldeten Konten in \"Gemeinsamer Posteingang\" zusammenführen. Wenn deaktiviert, bleiben die vereinheitlichten Ansichten auf das aktive Konto und seine freigegebenen Ordner beschränkt.",
+      "open_at_start": {
+        "label": "Beim Start öffnen"
+      },
+      "visible_tabs": {
+        "title": "Navigation"
+      }
     },
     "licences": {
       "app_desc": "Die App ist freie Software unter der {licence}. Sie dürfen sie nutzen, untersuchen, weitergeben und ändern.",
@@ -1468,7 +1497,11 @@
         "app_icon_badge_desc": "Die Anzahl ungelesener Nachrichten im Posteingang als Badge auf dem App-Symbol anzeigen.",
         "mute_account": "Dieses Konto stummschalten",
         "mute_account_desc": "Keine Benachrichtigungen über neue E-Mails in diesem Konto. Tippen Sie in der Seitenleiste lange auf einen Ordner, um nur ihn stummzuschalten oder wieder einzuschalten.",
-        "sound_channel_hint": "Ton und Vibration für E-Mail-Benachrichtigungen werden über den Android-Benachrichtigungskanal gesteuert: Tippen Sie lange auf eine Benachrichtigung oder öffnen Sie die App-Einstellungen des Systems."
+        "sound_channel_hint": "Ton und Vibration für E-Mail-Benachrichtigungen werden über den Android-Benachrichtigungskanal gesteuert: Tippen Sie lange auf eine Benachrichtigung oder öffnen Sie die App-Einstellungen des Systems.",
+        "do_not_disturb": "Benachrichtigungen pausieren",
+        "quiet_hours": "Ruhezeiten",
+        "quiet_hours_end": "Ende",
+        "quiet_hours_start": "Beginn"
       },
       "push": {
         "accounts_desc_mobile": "Hintergrundbenachrichtigungen für jedes angemeldete Konto auf diesem Gerät. Wechseln Sie zu einem Konto, um sie dafür ein- oder auszuschalten.",
@@ -1546,6 +1579,7 @@
       "nothing_cached": "Noch nichts zwischengespeichert",
       "queued_changes": "{count, plural, one {# Änderung wartet} other {# Änderungen warten}} auf Synchronisierung",
       "scanning": "Aktuelle E-Mails werden durchsucht…",
+      "show_banner": "Banner für Offline-Synchronisierung anzeigen",
       "sync_now": "Jetzt synchronisieren",
       "synced": "Synchronisiert {when}",
       "syncing": "Wird synchronisiert…",
@@ -1668,6 +1702,14 @@
         "open_app": "Zur Authenticator-App hinzufügen",
         "password_required": "Geben Sie Ihr aktuelles Passwort ein.",
         "section_title": "Zwei-Faktor-Authentifizierung"
+      },
+      "app_lock": {
+        "grace_label": "Sperren nach",
+        "unlock": "Entsperren",
+        "grace_15m": "15 Minuten",
+        "grace_1m": "1 Minute",
+        "grace_30s": "30 Sekunden",
+        "grace_5m": "5 Minuten"
       }
     },
     "sidebar_apps": {
@@ -2060,5 +2102,11 @@
       "unsupported": "Abwesenheitsnotizen sind nicht verfügbar",
       "until": "Bis {date}"
     }
+  },
+  "classification": {
+    "encryption_required": "Diese Einstufung erfordert Verschlüsselung. Aktivieren Sie beim Verfassen die Verschlüsselung mit S/MIME oder OpenPGP."
+  },
+  "account": {
+    "not_connected": "Dieses Konto ist nicht verbunden"
   }
 }

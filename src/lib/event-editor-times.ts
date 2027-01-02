@@ -161,7 +161,9 @@ export function eventTimeFieldsToSave(times: EditorTimes, event?: CalendarEvent 
     };
   }
 
-  const showWithoutTime = event ? false : undefined;
+  // Stalwart 1.4 takes a `false` where there was none for a change, on a meeting
+  // made with 1.3, and mails every guest.
+  const showWithoutTime = event?.showWithoutTime ? false : undefined;
   if (event && startSame && endSame) {
     return { start: event.start, duration: event.duration, timeZone: event.timeZone, showWithoutTime };
   }

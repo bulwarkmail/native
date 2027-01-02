@@ -4,9 +4,10 @@ import {
   createFolder, deleteFileNodes, destroyEmptyFolders, filesAccountId, getAllFileNodes, getFileNameRules,
   isCrossAccountId, isFolder, updateFileNodes,
 } from './files';
-import { JMAPSetError } from './jmap-result';
+import { JMAPSetError, jmapErrorType } from './jmap-result';
 import { t } from '../stores/locale-store';
 import { getUniqueName } from '../lib/filenode-name';
+import { aboutItem } from '../lib/file-errors';
 import { acceptedFileName } from '../lib/file-name-rules';
 import {
   TRASH_FOLDER_NAME, findTrashFolder, restoreTarget, trashBatchName, trashPlaces, trashSubtreeIds, trashedItems,
@@ -333,14 +334,38 @@ export async function purgeFromTrash(items: TrashedItem[]): Promise<number> {
 }
 
 /**
+ * Deletes `node`, and where the server refuses that, what is up to `levels`
+ * below it one by one. Stalwart 1.4 refuses a folder as long as anything in it
+ * has a role, which another program may have given it. Returns the first error
+ * about an item that stayed, with its name.
+ */
+async function deleteWhatGoes(drive: TrashDrive, nodes: FileNode[], node: FileNode, levels: number): Promise<unknown> {
+  assertDrive(drive);
+  try {
+    await deleteFileNodes([node.id]);
+    return null;
+  } catch (error) {
+    if (jmapErrorType(error) !== 'forbidden') throw error;
+    if (levels === 0) return aboutItem(error, node.name);
+    let kept: unknown = null;
+    for (const child of nodes.filter((n) => n.parentId === node.id)) kept = await deleteWhatGoes(drive, nodes, child, levels - 1) ?? kept;
+    return kept ?? error;
+  }
+}
+
+/**
  * Delete everything in the trash for good. The next delete makes a new trash
- * folder. Throws TrashDriveChangedError as purgeFromTrash does.
+ * folder. What the server keeps stays (deleteWhatGoes), and the error names it
+ * (failedItem). Throws TrashDriveChangedError as purgeFromTrash does.
  */
 export async function emptyTrash(): Promise<void> {
   const drive = currentTrashDrive();
   // Read again rather than trust the listing on screen: another client may
   // have made the trash since, or put another folder in its place.
-  const trash = findTrashFolder(await getAllFileNodes());
+  const nodes = await getAllFileNodes();
   assertDrive(drive);
-  if (trash) await deleteFileNodes([trash.id]);
+  const trash = findTrashFolder(nodes);
+  // The trash holds a folder per delete, and those the items.
+  const kept = trash ? await deleteWhatGoes(drive, nodes, trash, 2) : null;
+  if (kept) throw kept;
 }

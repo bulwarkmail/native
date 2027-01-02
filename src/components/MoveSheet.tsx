@@ -2,13 +2,15 @@ import React from 'react';
 import {
   View, Text, StyleSheet, ScrollView, Pressable, Modal, Animated, Easing, TextInput,
 } from 'react-native';
-import { X, Check } from './icons';
+import { X, Check, type AppIcon } from './icons';
 import { spacing, radius, typography, type ThemePalette } from '../theme/tokens';
 import { useColors } from '../theme/colors';
 import { buildMailboxTree, flattenVisible, type MailboxNode } from '../lib/mailbox-tree';
 import { useSheetDrag } from '../lib/use-sheet-drag';
 import { useLocaleStore } from '../stores/locale-store';
 import { localizeMailboxName } from '../lib/mailbox-label';
+import { useGrowingList } from '../lib/use-growing-list';
+import { useStableHandler } from '../lib/use-stable-handler';
 import { mailboxIcon } from './mailbox-icons';
 import type { Mailbox } from '../api/types';
 import { MODAL_ORIENTATIONS } from '../lib/modal-orientations';
@@ -19,6 +21,11 @@ import {
 } from '../lib/move-recent';
 import { useAuthStore } from '../stores/auth-store';
 
+// More rows than the sheet shows, and how many follow at a time.
+const FIRST_ROWS = 20;
+const MORE_ROWS = 30;
+const INDENT_STEP = 16;
+
 interface MoveSheetProps {
   visible: boolean;
   onClose: () => void;
@@ -28,7 +35,48 @@ interface MoveSheetProps {
   onPick: (id: string) => void;
 }
 
-export function MoveSheet({
+interface MoveRowProps {
+  id: string;
+  Icon: AppIcon;
+  label: string;
+  depth: number;
+  isCurrent: boolean;
+  /** Undefined for a folder that can't take the message. */
+  onPick?: (id: string) => void;
+  styles: ReturnType<typeof makeStyles>;
+  c: ThemePalette;
+  testID?: string;
+}
+
+const MoveRow = React.memo(function MoveRow({ id, Icon, label, depth, isCurrent, onPick, styles, c, testID }: MoveRowProps) {
+  return (
+    <Pressable
+      onPress={onPick && (() => onPick(id))}
+      disabled={!onPick}
+      style={({ pressed }) => [
+        styles.moveRow,
+        pressed && styles.moveRowPressed,
+        { paddingLeft: spacing.lg + depth * INDENT_STEP },
+      ]}
+      testID={testID}
+    >
+      <Icon size={16} color={onPick ? c.textSecondary : c.textMuted} />
+      <Text style={[styles.moveRowLabel, !onPick && styles.moveRowLabelDisabled]} numberOfLines={1}>{label}</Text>
+      {isCurrent && <Check size={14} color={c.textMuted} />}
+    </Pressable>
+  );
+});
+
+export function MoveSheet(props: MoveSheetProps) {
+  return (
+    <Modal supportedOrientations={MODAL_ORIENTATIONS} visible={props.visible} transparent animationType="none" onRequestClose={props.onClose} statusBarTranslucent>
+      <MoveSheetBody {...props} />
+    </Modal>
+  );
+}
+
+/** Mounted by the Modal, so a closed sheet costs its screen nothing. */
+function MoveSheetBody({
   visible, onClose, mailboxes, currentMailboxId, onPick,
 }: MoveSheetProps) {
   const c = useColors();
@@ -86,10 +134,10 @@ export function MoveSheet({
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [recentIds, mailboxes, currentMailboxId],
   );
-  const pick = (id: string) => {
+  const pick = useStableHandler((id: string) => {
     noteMoveTarget(accountKey, id);
     onPick(id);
-  };
+  });
 
   const visibleNodes = React.useMemo(() => {
     const tree = filterTree(
@@ -109,9 +157,10 @@ export function MoveSheet({
     collect(tree);
     return flattenVisible(tree, expanded);
   }, [mailboxes, query, t]);
+  const shownNodes = useGrowingList(visibleNodes, FIRST_ROWS, MORE_ROWS);
 
   return (
-    <Modal supportedOrientations={MODAL_ORIENTATIONS} visible={visible} transparent animationType="none" onRequestClose={onClose} statusBarTranslucent>
+    <>
       <Animated.View style={[styles.sheetOverlay, { opacity: overlayOpacity }]}>
         <Pressable style={styles.sheetOverlayPress} onPress={onClose} />
       </Animated.View>
@@ -152,55 +201,42 @@ export function MoveSheet({
           {!filtering && recent.length > 0 && (
             <>
               <Text style={styles.sectionLabel}>{t('menuMove.recent', 'Recent')}</Text>
-              {recent.map((m) => {
-                const Icon = mailboxIcon(m.role);
-                return (
-                  <Pressable
-                    key={`recent-${m.id}`}
-                    onPress={() => pick(m.id)}
-                    style={({ pressed }) => [styles.moveRow, pressed && styles.moveRowPressed, { paddingLeft: spacing.lg }]}
-                    testID={`move-recent:${m.id}`}
-                  >
-                    <Icon size={16} color={c.textSecondary} />
-                    <Text style={styles.moveRowLabel} numberOfLines={1}>{localizeMailboxName(m.role, m.name, t)}</Text>
-                  </Pressable>
-                );
-              })}
+              {recent.map((m) => (
+                <MoveRow
+                  key={`recent-${m.id}`}
+                  id={m.id}
+                  Icon={mailboxIcon(m.role)}
+                  label={localizeMailboxName(m.role, m.name, t)}
+                  depth={0}
+                  isCurrent={false}
+                  onPick={pick}
+                  styles={styles}
+                  c={c}
+                  testID={`move-recent:${m.id}`}
+                />
+              ))}
               <View style={styles.sectionDivider} />
             </>
           )}
           {filtering && visibleNodes.length === 0 && (
             <Text style={styles.sectionLabel}>{t('menuMove.no_match', 'No folder matches')}</Text>
           )}
-          {visibleNodes.map((node) => {
-            const Icon = mailboxIcon(node.role);
-            const isCurrent = node.id === currentMailboxId;
-            const targetable = canTarget(node);
-            return (
-              <Pressable
-                key={node.id}
-                onPress={targetable ? () => pick(node.id) : undefined}
-                disabled={!targetable}
-                style={({ pressed }) => [
-                  styles.moveRow,
-                  pressed && targetable && styles.moveRowPressed,
-                  { paddingLeft: spacing.lg + node.depth * 16 },
-                ]}
-              >
-                <Icon size={16} color={targetable ? c.textSecondary : c.textMuted} />
-                <Text
-                  style={[styles.moveRowLabel, !targetable && styles.moveRowLabelDisabled]}
-                  numberOfLines={1}
-                >
-                  {node.isAccountNode ? node.name : localizeMailboxName(node.role, node.name, t)}
-                </Text>
-                {isCurrent && <Check size={14} color={c.textMuted} />}
-              </Pressable>
-            );
-          })}
+          {shownNodes.map((node) => (
+            <MoveRow
+              key={node.id}
+              id={node.id}
+              Icon={mailboxIcon(node.role)}
+              label={node.isAccountNode ? node.name : localizeMailboxName(node.role, node.name, t)}
+              depth={node.depth}
+              isCurrent={node.id === currentMailboxId}
+              onPick={canTarget(node) ? pick : undefined}
+              styles={styles}
+              c={c}
+            />
+          ))}
         </ScrollView>
       </Animated.View>
-    </Modal>
+    </>
   );
 }
 

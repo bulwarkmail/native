@@ -113,18 +113,8 @@ export function getNthDay(rule: RecurrenceRule): { day: string; nth: number } | 
  * dropdown presets produce, i.e. it needs no custom editor to represent.
  */
 export function isSimpleRecurrenceRule(rule: RecurrenceRule): boolean {
-  return (
-    (EDITOR_FREQUENCIES as string[]).includes(rule.frequency) &&
-    (!rule.interval || rule.interval === 1) &&
-    !rule.byDay?.length &&
-    !rule.byMonthDay?.length &&
-    !rule.byMonth?.length &&
-    !rule.byYearDay?.length &&
-    !rule.byWeekNo?.length &&
-    !rule.bySetPosition?.length &&
-    !rule.count &&
-    !rule.until
-  );
+  return (EDITOR_FREQUENCIES as string[]).includes(rule.frequency)
+    && ruleKey(rule) === ruleKey({ frequency: rule.frequency });
 }
 
 // A rule as the occurrences it makes: JSCalendar defaults filled in, empty

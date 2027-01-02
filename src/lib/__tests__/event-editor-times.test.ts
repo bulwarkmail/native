@@ -100,7 +100,8 @@ describe('event editor round trip', () => {
         start: event.start,
         duration: event.duration,
         timeZone: event.showWithoutTime ? null : event.timeZone,
-        showWithoutTime: !!event.showWithoutTime,
+        // Stalwart 1.4 mails every guest about a `false` on a meeting made with 1.3.
+        showWithoutTime: event.showWithoutTime,
       });
     }
   });
@@ -117,8 +118,14 @@ describe('event editor round trip', () => {
       start: '2026-01-15T10:00:00',
       duration: 'PT1H',
       timeZone: 'America/Los_Angeles',
-      showWithoutTime: false,
+      showWithoutTime: undefined,
     });
+  });
+
+  it('says so when an all-day event gets a time', () => {
+    const event = ev({ start: '2026-01-15T00:00:00', showWithoutTime: true, timeZone: null, duration: 'P1D' });
+    const start = new Date(2026, 0, 15, 9);
+    expect(eventTimeFieldsToSave({ allDay: false, start, end: new Date(2026, 0, 15, 10) }, event)).toMatchObject({ duration: 'PT1H', showWithoutTime: false });
   });
 
   it('keeps a floating start floating unless the start itself changes', () => {
@@ -130,11 +137,11 @@ describe('event editor round trip', () => {
     expect(times.start.getHours()).toBe(9);
 
     expect(eventTimeFieldsToSave(shift(times, 'end', 30), event)).toEqual({
-      start: '2026-01-15T09:00:00', duration: 'PT1H30M', timeZone: null, showWithoutTime: false,
+      start: '2026-01-15T09:00:00', duration: 'PT1H30M', timeZone: null, showWithoutTime: undefined,
     });
     // A moved start is labelled with the zone it was entered in.
     expect(eventTimeFieldsToSave(shift(times, 'both', 60), event)).toEqual({
-      start: '2026-01-15T10:00:00', duration: 'PT1H', timeZone: 'Europe/Berlin', showWithoutTime: false,
+      start: '2026-01-15T10:00:00', duration: 'PT1H', timeZone: 'Europe/Berlin', showWithoutTime: undefined,
     });
   });
 
@@ -179,7 +186,7 @@ describe('event editor round trip', () => {
     expect(eventTimeFieldsToSave(times, event).duration).toBe('PT1H');
     // Starting half an hour earlier keeps the end where it was.
     expect(eventTimeFieldsToSave(shift(times, 'start', -30), event)).toEqual({
-      start: '2026-03-29T01:00:00', duration: 'PT1H30M', timeZone: 'Europe/Berlin', showWithoutTime: false,
+      start: '2026-03-29T01:00:00', duration: 'PT1H30M', timeZone: 'Europe/Berlin', showWithoutTime: undefined,
     });
   });
 
@@ -196,7 +203,7 @@ describe('event editor round trip', () => {
     expect(eventTimeFieldsToSave(times, event)).toMatchObject({ start: '2026-03-08T02:30:00', duration: 'PT1H' });
     // Only the end moved: the start stays as stored, the length is exact.
     expect(eventTimeFieldsToSave(shift(times, 'end', 60), event)).toEqual({
-      start: '2026-03-08T02:30:00', duration: 'PT2H', timeZone: 'Europe/Berlin', showWithoutTime: false,
+      start: '2026-03-08T02:30:00', duration: 'PT2H', timeZone: 'Europe/Berlin', showWithoutTime: undefined,
     });
   });
 

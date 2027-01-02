@@ -1,7 +1,7 @@
 import React from 'react';
 import {
   View, Text, StyleSheet, Pressable, ScrollView, Modal, TextInput, Alert,
-  Animated, Dimensions, Easing, ActivityIndicator,
+  ActivityIndicator,
 } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import {
@@ -17,8 +17,10 @@ import {
 } from './icons';
 import { moveSharedMailAccountBy, sharedMailOrderIds, sortSharedMailAccounts } from '../lib/shared-mail-order';
 import { spacing, radius, typography, type ThemePalette } from '../theme/tokens';
+import { themedStyles } from '../theme/themed-styles';
 import { useColors, tintWithAlpha } from '../theme/colors';
-import { useAnimDuration } from '../theme/dynamic';
+import { useGrowingList } from '../lib/use-growing-list';
+import { useStableHandler } from '../lib/use-stable-handler';
 import { useEmailStore, spannedAccounts, trashAndJunkIds } from '../stores/email-store';
 import { useAuthStore } from '../stores/auth-store';
 import { useAccountStore } from '../stores/account-store';
@@ -34,6 +36,7 @@ import {
 } from '../lib/mailbox-tree';
 import { emptyFolderMovesToTrash, emptyFolderPrompt } from '../lib/empty-folder-text';
 import { localizeMailboxName } from '../lib/mailbox-label';
+import type { CrossView } from '../api/unified-inbox';
 import { showUnifiedSection, unifiedViewOffered, visibleCrossViews } from '../lib/unified-section';
 import { getAccountInitials } from '../lib/avatar-utils';
 import SenderAvatar from './SenderAvatar';
@@ -55,9 +58,10 @@ import type { Mailbox } from '../api/types';
 import { MODAL_ORIENTATIONS } from '../lib/modal-orientations';
 import { confirmSignOut, withUnsentWarning } from '../lib/sign-out-confirm';
 import { unsentWorkOf } from '../lib/unsent-work';
-import { SafeAreaModal } from './SafeAreaModal';
+import { DrawerOverlay } from './DrawerOverlay';
 import { VacationDrawerBanner } from './VacationDrawerBanner';
 import { DrawerPanel } from './DrawerPanel';
+import { setAccountMenuOpen, useDrawerStore } from '../stores/drawer-store';
 import { setPendingSettingsTab } from '../navigation/pending-settings-tab';
 import {
   isUnifiedViewShown, showMailFolders, showUnifiedView, useUnifiedView, type UnifiedViewTarget,
@@ -80,6 +84,9 @@ import { openSidebarApp, useMobileSidebarApps } from '../lib/sidebar-apps';
 const CHEVRON_SLOT = 20;
 const INDENT_STEP = 12;
 const ROW_PX_BASE = 8;
+// More rows than a tall screen shows, and how many follow at a time.
+const FIRST_ROWS = 30;
+const MORE_ROWS = 30;
 
 const STORAGE_KEYS = {
   expanded: 'sidebar:expandedMailboxes',
@@ -149,7 +156,10 @@ function RowCounts({ unread, total, showTotal, onPressUnread }: {
 }
 
 interface SidebarRowProps {
-  icon: React.ReactElement;
+  id: string;
+  Icon: AppIcon;
+  iconColor: string;
+  iconFill?: string;
   label: string;
   depth: number;
   isSelected: boolean;
@@ -162,14 +172,14 @@ interface SidebarRowProps {
   isExpanded: boolean;
   /** New mail here does not notify (#78). */
   muted?: boolean;
-  onPress: () => void;
-  onLongPress?: () => void;
-  onToggleExpand: () => void;
-  onPressUnread?: () => void;
+  onPress: (id: string) => void;
+  onLongPress?: (id: string) => void;
+  onToggleExpand?: (id: string) => void;
+  onPressUnread?: (id: string) => void;
 }
 
-function SidebarRow({
-  icon, label, depth, isSelected, isAccountHeader, unread, total, showTotal,
+const SidebarRow = React.memo(function SidebarRow({
+  id, Icon, iconColor: iconTint, iconFill, label, depth, isSelected, isAccountHeader, unread, total, showTotal,
   hasChildren, isExpanded, muted, onPress, onLongPress, onToggleExpand, onPressUnread,
 }: SidebarRowProps) {
   const c = useColors();
@@ -181,8 +191,8 @@ function SidebarRow({
   const accessibleName = isAccountHeader ? label : unreadRowLabel(label, unread, t);
   return (
     <Pressable
-      onPress={onPress}
-      onLongPress={onLongPress}
+      onPress={() => onPress(id)}
+      onLongPress={onLongPress && (() => onLongPress(id))}
       delayLongPress={350}
       accessibilityRole={isAccountHeader ? 'header' : 'button'}
       accessibilityLabel={accessibleName}
@@ -196,7 +206,7 @@ function SidebarRow({
       <View style={[styles.rowIndent, { paddingLeft: leftPad }]}>
         {hasChildren ? (
           <Pressable
-            onPress={onToggleExpand}
+            onPress={() => onToggleExpand?.(id)}
             // The 20 dp slot keeps the tree indent; the touch area reaches
             // 44 dp so a near miss doesn't open the folder instead.
             hitSlop={12}
@@ -215,7 +225,7 @@ function SidebarRow({
           <View style={styles.chevron} />
         )}
       </View>
-      <View style={styles.rowIcon}>{icon}</View>
+      <View style={styles.rowIcon}><Icon size={16} color={iconTint} fill={iconFill} /></View>
       <Text
         style={[
           styles.rowLabel,
@@ -231,10 +241,10 @@ function SidebarRow({
           <BellOff size={12} color={c.textMuted} />
         </View>
       )}
-      <RowCounts unread={unread} total={total} showTotal={showTotal} onPressUnread={onPressUnread} />
+      <RowCounts unread={unread} total={total} showTotal={showTotal} onPressUnread={onPressUnread && (() => onPressUnread(id))} />
       {onLongPress && !isAccountHeader && (
         <Pressable
-          onPress={onLongPress}
+          onPress={() => onLongPress(id)}
           hitSlop={8}
           style={styles.rowMore}
           accessibilityRole="button"
@@ -245,7 +255,7 @@ function SidebarRow({
       )}
     </Pressable>
   );
-}
+});
 
 // A long-press action sheet for a folder (the webmail's folder context menu).
 interface SheetAction {
@@ -343,15 +353,12 @@ function NamePrompt({ title, message, initial, confirmLabel, onSubmit, onClose }
 }
 
 interface SidebarDrawerProps {
-  visible: boolean;
   onClose: () => void;
   /** Render as a permanent sidebar (wide screens) instead of a modal drawer. */
   docked?: boolean;
-  /** Open with the account switcher expanded (e.g. from the header avatar). */
-  openAccountMenu?: boolean;
 }
 
-export default function SidebarDrawer({ visible, onClose, docked = false, openAccountMenu = false }: SidebarDrawerProps) {
+export default React.memo(function SidebarDrawer({ onClose, docked = false }: SidebarDrawerProps) {
   const c = useColors();
   const styles = React.useMemo(() => makeStyles(c), [c]);
   const t = useLocaleStore((s) => s.t);
@@ -399,7 +406,9 @@ export default function SidebarDrawer({ visible, onClose, docked = false, openAc
   const [collapsedTags, setCollapsedTags] = React.useState<Set<string>>(() => new Set());
   // "Show all (N)": the tags the visibility settings hide, for now.
   const [showAllTags, setShowAllTags] = React.useState(false);
-  const [accountMenuOpen, setAccountMenuOpen] = React.useState(false);
+  const accountMenuOpen = useDrawerStore((s) => s.accountMenu);
+  // Open and done sliding: work that can wait would make the slide stutter.
+  const [settled, setSettled] = React.useState(docked);
   const [sheet, setSheet] = React.useState<{ title: string; note?: string; actions: SheetAction[] } | null>(null);
   // Folder actions greyed out offline, under this note (webmail f92b7d942).
   const offlineNote = () => (useNetworkStore.getState().online
@@ -498,6 +507,7 @@ export default function SidebarDrawer({ visible, onClose, docked = false, openAc
     () => flattenVisible(tree, expandedFolders),
     [tree, expandedFolders],
   );
+  const shownNodes = useGrowingList(visibleNodes, FIRST_ROWS, MORE_ROWS);
 
   const persistExpanded = React.useCallback(async (next: Set<string>) => {
     try {
@@ -569,12 +579,12 @@ export default function SidebarDrawer({ visible, onClose, docked = false, openAc
   // while it is open a change refreshes them.
   const tagAccountsKey = React.useMemo(() => spannedAccounts(mailboxes).join('|'), [mailboxes]);
   React.useEffect(() => {
-    if (!visible || !tagsExpanded || keywordDefs.length === 0 || !activeAccountId || !jmapClient.isConnected) return;
+    if (!settled || !tagsExpanded || keywordDefs.length === 0 || !activeAccountId || !jmapClient.isConnected) return;
     const accounts = tagAccountsKey.split('|').map((id) => id || undefined);
     // Trash and Junk stay out of the counts as they do of the tag view (#1156).
     const excluded = Object.fromEntries(accounts.map((id) => [id ?? '', trashAndJunkIds(mailboxes, id)]));
     void ensureTagCounts(activeAccountId, keywordDefs.map((k) => k.id), accounts, excluded);
-  }, [visible, tagsExpanded, keywordDefs, tagAccountsKey, mailboxes, activeAccountId, tagCountsGeneration, ensureTagCounts]);
+  }, [settled, tagsExpanded, keywordDefs, tagAccountsKey, mailboxes, activeAccountId, tagCountsGeneration, ensureTagCounts]);
 
   // The tag rows: nested under their parents with "Nested tags" on, and
   // without the tags whose visibility hides them (webmail sidebar).
@@ -967,35 +977,13 @@ export default function SidebarDrawer({ visible, onClose, docked = false, openAc
 
   const unifiedIcon = (role: UnifiedRole): AppIcon => mailboxIcon(role, false, false);
 
-  const slideX = React.useRef(new Animated.Value(-Dimensions.get('window').width)).current;
-  const overlayOpacity = React.useRef(new Animated.Value(0)).current;
-  const openDuration = useAnimDuration(240);
-  const closeDuration = useAnimDuration(200);
-
-  // Runs the slide-in. Kicked from both the visible effect and the Modal's
-  // onShow: on the very first open the modal's native view is not attached yet
-  // when the effect fires, so that first animation is dropped and the drawer
-  // stays parked off-screen. Re-running it once the modal is on screen commits
-  // the final offset (a no-op on every subsequent open).
-  const runOpen = React.useCallback(() => {
-    Animated.parallel([
-      Animated.timing(slideX, { toValue: 0, duration: openDuration, easing: Easing.out(Easing.cubic), useNativeDriver: true }),
-      Animated.timing(overlayOpacity, { toValue: 1, duration: openDuration, useNativeDriver: true }),
-    ]).start();
-  }, [slideX, overlayOpacity, openDuration]);
-
-  React.useEffect(() => {
-    if (visible) {
-      if (openAccountMenu) setAccountMenuOpen(true);
-      runOpen();
-    } else {
-      setAccountMenuOpen(false);
-      Animated.parallel([
-        Animated.timing(slideX, { toValue: -Dimensions.get('window').width, duration: closeDuration, easing: Easing.in(Easing.cubic), useNativeDriver: true }),
-        Animated.timing(overlayOpacity, { toValue: 0, duration: closeDuration, useNativeDriver: true }),
-      ]).start();
-    }
-  }, [visible, openAccountMenu, runOpen, slideX, overlayOpacity, closeDuration]);
+  const scrollRef = React.useRef<ScrollView>(null);
+  const closeButtonRef = React.useRef<View>(null);
+  const onOpened = React.useCallback(() => setSettled(true), []);
+  const onClosed = React.useCallback(() => {
+    setSettled(false);
+    setAccountMenuOpen(false);
+  }, []);
 
   const hostname = React.useMemo(() => {
     if (!serverUrl) return '';
@@ -1044,12 +1032,33 @@ export default function SidebarDrawer({ visible, onClose, docked = false, openAc
 
   const tagViewActive = !!filters.keyword;
 
+  // The rows are memoized: handlers of their own on every render would undo it.
+  const selectFolder = useStableHandler(handleSelect);
+  const selectUnreadFolder = useStableHandler(handleSelectUnread);
+  const openTag = useStableHandler(selectTag);
+  const openCrossView = useStableHandler((view: string) => openUnified({ view: view as CrossView }));
+  const openUnifiedRole = useStableHandler((role: string) => openUnified({ role: role as UnifiedRole }));
+  const toggleShowAllTags = useStableHandler(() => setShowAllTags((prev) => !prev));
+  const openNodeSheet = useStableHandler((id: string) => {
+    const node = visibleNodes.find((n) => n.id === id);
+    if (!node) return;
+    if (node.isAccountNode) openSharedAccountSheet(node);
+    else openFolderSheet(node);
+  });
+  const openApp = useStableHandler((id: string) => {
+    const app = sidebarApps.find((a) => a.id === id);
+    if (!app) return;
+    onClose();
+    void openSidebarApp(app);
+  });
+
   const panel = (
       <DrawerPanel style={styles.drawerSafe}>
         {/* Header: close + account switcher */}
         <View style={styles.header}>
           {!docked && (
             <Pressable
+              ref={closeButtonRef}
               onPress={onClose}
               style={styles.headerClose}
               hitSlop={8}
@@ -1060,7 +1069,7 @@ export default function SidebarDrawer({ visible, onClose, docked = false, openAc
             </Pressable>
           )}
           <Pressable
-            onPress={() => setAccountMenuOpen((v) => !v)}
+            onPress={() => setAccountMenuOpen(!accountMenuOpen)}
             style={({ pressed }) => [styles.account, pressed && styles.accountPressed]}
           >
             <SenderAvatar name={accountDisplayName} email={accountEmailFull} size={36} disableImages />
@@ -1282,7 +1291,7 @@ export default function SidebarDrawer({ visible, onClose, docked = false, openAc
         <VacationDrawerBanner
           onOpenSettings={() => { onClose(); setPendingSettingsTab('vacation'); navigation.navigate('MainTabs', { screen: 'Settings' } as never); }}
         />
-        <ScrollView style={styles.scroll} contentContainerStyle={styles.scrollContent}>
+        <ScrollView ref={scrollRef} style={styles.scroll} contentContainerStyle={styles.scrollContent}>
           {/* Quick views */}
           {showUnified && (
             <Pressable
@@ -1332,7 +1341,9 @@ export default function SidebarDrawer({ visible, onClose, docked = false, openAc
                   ]).filter((row) => crossViews.includes(row.view)).map((row) => (
                     <SidebarRow
                       key={row.view}
-                      icon={<row.Icon size={16} color={c.textSecondary} />}
+                      id={row.view}
+                      Icon={row.Icon}
+                      iconColor={c.textSecondary}
                       label={row.label}
                       depth={0}
                       isSelected={isUnifiedViewShown(unifiedShown, { view: row.view })}
@@ -1341,16 +1352,16 @@ export default function SidebarDrawer({ visible, onClose, docked = false, openAc
                       showTotal={false}
                       hasChildren={false}
                       isExpanded={false}
-                      onPress={() => openUnified({ view: row.view })}
-                      onToggleExpand={() => {}}
+                      onPress={openCrossView}
                     />
                   ))}
                   {showUnified && unifiedCounts.roles.map((r) => {
-                    const Icon = unifiedIcon(r.role);
                     return (
                       <SidebarRow
                         key={r.role}
-                        icon={<Icon size={16} color={iconColor(c, r.role, false)} />}
+                        id={r.role}
+                        Icon={unifiedIcon(r.role)}
+                        iconColor={iconColor(c, r.role, false)}
                         label={t(`sidebar.unified_${r.role}`, `All ${r.role}`)}
                         depth={0}
                         isSelected={isUnifiedViewShown(unifiedShown, { role: r.role })}
@@ -1359,8 +1370,7 @@ export default function SidebarDrawer({ visible, onClose, docked = false, openAc
                         showTotal={showFolderTotalCount}
                         hasChildren={false}
                         isExpanded={false}
-                        onPress={() => openUnified({ role: r.role })}
-                        onToggleExpand={() => {}}
+                        onPress={openUnifiedRole}
                       />
                     );
                   })}
@@ -1406,7 +1416,7 @@ export default function SidebarDrawer({ visible, onClose, docked = false, openAc
             mailboxes.length === 0 ? (
               <Text style={styles.empty}>{t('sidebar.loading_mailboxes', 'Loading mailboxes...')}</Text>
             ) : (
-              visibleNodes.map((node) => {
+              shownNodes.map((node) => {
                 const hasChildren = node.children.length > 0;
                 const isExpanded = expandedFolders.has(node.id);
                 // A shared/group account's header has no mailbox behind it —
@@ -1418,12 +1428,9 @@ export default function SidebarDrawer({ visible, onClose, docked = false, openAc
                 return (
                   <SidebarRow
                     key={node.id}
-                    icon={
-                      <Icon
-                        size={16}
-                        color={node.isAccountNode ? c.textMuted : iconColor(c, node.role, isSelected)}
-                      />
-                    }
+                    id={node.id}
+                    Icon={Icon}
+                    iconColor={node.isAccountNode ? c.textMuted : iconColor(c, node.role, isSelected)}
                     label={node.isAccountNode ? node.name : (node as CompactMailboxNode).compactAccountName ?? localizeMailboxName(node.role, node.name, t)}
                     depth={node.depth}
                     isSelected={isSelected}
@@ -1436,18 +1443,10 @@ export default function SidebarDrawer({ visible, onClose, docked = false, openAc
                       : isMailboxMuted(notificationMutes, muteAccountOf(node.accountId), node.originalId ?? node.id))}
                     hasChildren={hasChildren}
                     isExpanded={isExpanded}
-                    onPress={
-                      node.isAccountNode
-                        ? () => toggleExpand(node.id)
-                        : () => handleSelect(node.id)
-                    }
-                    onLongPress={
-                      node.isAccountNode
-                        ? () => openSharedAccountSheet(node)
-                        : () => openFolderSheet(node)
-                    }
-                    onToggleExpand={() => toggleExpand(node.id)}
-                    onPressUnread={node.isAccountNode ? undefined : () => handleSelectUnread(node.id)}
+                    onPress={node.isAccountNode ? toggleExpand : selectFolder}
+                    onLongPress={openNodeSheet}
+                    onToggleExpand={toggleExpand}
+                    onPressUnread={node.isAccountNode ? undefined : selectUnreadFolder}
                   />
                 );
               })
@@ -1472,7 +1471,10 @@ export default function SidebarDrawer({ visible, onClose, docked = false, openAc
                 return (
                   <SidebarRow
                     key={node.id}
-                    icon={<Tag size={16} color={dot} fill={dot} />}
+                    id={node.id}
+                    Icon={Tag}
+                    iconColor={dot}
+                    iconFill={dot}
                     label={label}
                     depth={node.depth}
                     isSelected={isSelected}
@@ -1481,14 +1483,16 @@ export default function SidebarDrawer({ visible, onClose, docked = false, openAc
                     showTotal={showFolderTotalCount}
                     hasChildren={hasChildren}
                     isExpanded={expanded}
-                    onPress={() => selectTag(node.id)}
-                    onToggleExpand={() => toggleTagExpand(node.id)}
+                    onPress={openTag}
+                    onToggleExpand={toggleTagExpand}
                   />
                 );
               })}
               {tagsExpanded && (tagRows.hiddenCount > 0 || showAllTags) && (
                 <SidebarRow
-                  icon={showAllTags ? <ChevronUp size={16} color={c.textMuted} /> : <ChevronDown size={16} color={c.textMuted} />}
+                  id="show-all-tags"
+                  Icon={showAllTags ? ChevronUp : ChevronDown}
+                  iconColor={c.textMuted}
                   label={showAllTags
                     ? t('sidebar.show_fewer_tags', 'Show less')
                     : t('sidebar.show_all_tags', 'Show all ({count})', { count: tagRows.hiddenCount })}
@@ -1499,8 +1503,7 @@ export default function SidebarDrawer({ visible, onClose, docked = false, openAc
                   showTotal={false}
                   hasChildren={false}
                   isExpanded={false}
-                  onPress={() => setShowAllTags((prev) => !prev)}
-                  onToggleExpand={() => {}}
+                  onPress={toggleShowAllTags}
                 />
               )}
             </>
@@ -1520,7 +1523,9 @@ export default function SidebarDrawer({ visible, onClose, docked = false, openAc
               {appsExpanded && sidebarApps.map((app) => (
                 <SidebarRow
                   key={app.id}
-                  icon={<Globe size={16} color={c.textSecondary} />}
+                  id={app.id}
+                  Icon={Globe}
+                  iconColor={c.textSecondary}
                   label={app.name}
                   depth={0}
                   isSelected={false}
@@ -1529,8 +1534,7 @@ export default function SidebarDrawer({ visible, onClose, docked = false, openAc
                   showTotal={false}
                   hasChildren={false}
                   isExpanded={false}
-                  onPress={() => { onClose(); void openSidebarApp(app); }}
-                  onToggleExpand={() => {}}
+                  onPress={openApp}
                 />
               ))}
             </>
@@ -1560,24 +1564,20 @@ export default function SidebarDrawer({ visible, onClose, docked = false, openAc
     );
   }
 
-  // The Modal is its own window, with its own safe-area provider; the panel
-  // (DrawerPanel) pads itself from that provider's insets.
   return (
-    <SafeAreaModal supportedOrientations={MODAL_ORIENTATIONS}
-      visible={visible}
-      transparent
-      animationType="none"
-      statusBarTranslucent
-      onRequestClose={onClose}
-      onShow={runOpen}
-    >
-      <Animated.View style={[styles.overlay, { opacity: overlayOpacity }]}>
-        <Pressable style={styles.overlayPress} onPress={onClose} />
-      </Animated.View>
-
-      <Animated.View style={[styles.drawer, { transform: [{ translateX: slideX }] }]}>
+    <>
+      <DrawerOverlay
+        name="mail"
+        backgroundColor={c.sidebar}
+        borderColor={c.sidebarBorder}
+        closeButtonRef={closeButtonRef}
+        scrollRef={scrollRef}
+        onClose={onClose}
+        onOpened={onOpened}
+        onClosed={onClosed}
+      >
         {panel}
-      </Animated.View>
+      </DrawerOverlay>
 
       {sheet && <ActionSheet title={sheet.title} note={sheet.note} actions={sheet.actions} onClose={() => setSheet(null)} />}
       {prompt && (
@@ -1591,26 +1591,12 @@ export default function SidebarDrawer({ visible, onClose, docked = false, openAc
         />
       )}
       <MailboxShareSheet mailbox={sharing?.mailbox ?? null} name={sharing?.name} onClose={() => setSharing(null)} />
-    </SafeAreaModal>
+    </>
   );
-}
+});
 
-function makeStyles(c: ThemePalette) {
+const makeStyles = themedStyles((c: ThemePalette) => {
   return StyleSheet.create({
-  overlay: {
-    ...StyleSheet.absoluteFillObject,
-    backgroundColor: 'rgba(0,0,0,0.5)',
-  },
-  overlayPress: { flex: 1 },
-  drawer: {
-    position: 'absolute',
-    top: 0, bottom: 0, left: 0,
-    width: '85%',
-    maxWidth: 340,
-    backgroundColor: c.sidebar,
-    borderRightWidth: 1,
-    borderRightColor: c.sidebarBorder,
-  },
   drawerSafe: { flex: 1 },
   docked: {
     width: DOCKED_WIDTH,
@@ -1951,4 +1937,4 @@ function makeStyles(c: ThemePalette) {
   promptButton: { paddingHorizontal: spacing.md, paddingVertical: spacing.sm },
   promptButtonText: { ...typography.bodyMedium, color: c.text },
   });
-}
+});

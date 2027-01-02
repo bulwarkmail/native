@@ -5,6 +5,20 @@ import { JMAPMethodError, jmapErrorProperties } from '../api/jmap-result';
 import { isTransientNetworkError } from './network-error';
 import type { TranslateFn } from '../stores/locale-store';
 
+// Which of several items an error is about (see aboutItem).
+const itemOf = new WeakMap<object, string>();
+
+/** `error`, noted to be about the item called `name`, one of several an action took. */
+export function aboutItem(error: unknown, name: string): unknown {
+  if (typeof error === 'object' && error !== null) itemOf.set(error, name);
+  return error;
+}
+
+/** The item a failed action on several stopped at, if that is known (see aboutItem). */
+export function failedItem(error: unknown): string | undefined {
+  return typeof error === 'object' && error !== null ? itemOf.get(error) : undefined;
+}
+
 export type FileErrorKind = 'overQuota' | 'tooDeep' | 'invalidName' | 'forbidden' | 'tooLarge';
 
 export function fileErrorKind(error: unknown): FileErrorKind | null {

@@ -1,5 +1,5 @@
 import React from 'react';
-import { Modal, View, Text, Pressable, StyleSheet } from 'react-native';
+import { Modal, View, ScrollView, Text, Pressable, StyleSheet } from 'react-native';
 import { Repeat, Trash2 } from '../icons';
 import { radius, spacing, typography, type ThemePalette } from '../../theme/tokens';
 import { useColors } from '../../theme/colors';
@@ -11,6 +11,7 @@ export type RecurrenceEditScope = 'this' | 'this_and_future' | 'all';
 
 interface RecurrenceScopeDialogProps {
   visible: boolean;
+  seriesOnly?: boolean;
   actionType: 'edit' | 'delete' | 'rsvp';
   onSelect: (scope: RecurrenceEditScope) => void;
   onClose: () => void;
@@ -24,6 +25,7 @@ const OPTIONS: { value: RecurrenceEditScope; key: string; fallback: string }[] =
 
 export function RecurrenceScopeDialog({
   visible,
+  seriesOnly = false,
   actionType,
   onSelect,
   onClose,
@@ -36,7 +38,11 @@ export function RecurrenceScopeDialog({
   const isRsvp = actionType === 'rsvp';
   // An attendee cannot split the organizer's series, so an answer covers
   // one occurrence or all of them (webmail #1086).
-  const options = isRsvp ? OPTIONS.filter((opt) => opt.value !== 'this_and_future') : OPTIONS;
+  // A move or a changed rule cannot be saved on one date. Leave the
+  // default invalid until the user explicitly chooses a wider scope.
+  const options = OPTIONS.filter((opt) => !(isRsvp && opt.value === 'this_and_future')
+    && !(seriesOnly && opt.value === 'this'));
+  const valid = options.some((opt) => opt.value === selected);
 
   React.useEffect(() => {
     if (visible) setSelected('this');
@@ -45,7 +51,7 @@ export function RecurrenceScopeDialog({
   return (
     <Modal supportedOrientations={MODAL_ORIENTATIONS} visible={visible} transparent animationType="fade" onRequestClose={onClose}>
       <View style={styles.backdrop}>
-        <View style={styles.dialog}>
+        <ScrollView style={styles.dialog} contentContainerStyle={styles.content} bounces={false} keyboardShouldPersistTaps="handled">
           <View style={styles.header}>
             <View style={[styles.iconBadge, isDelete ? styles.iconBadgeDanger : styles.iconBadgePrimary]}>
               {isDelete ? (
@@ -101,7 +107,8 @@ export function RecurrenceScopeDialog({
             <Button
               variant={isDelete ? 'destructive' : 'default'}
               size="sm"
-              onPress={() => onSelect(selected)}
+              disabled={!valid}
+              onPress={() => valid && onSelect(selected)}
             >
               {isDelete
                 ? t('calendar.recurrence_scope.delete', 'Delete')
@@ -110,7 +117,7 @@ export function RecurrenceScopeDialog({
                   : t('calendar.recurrence_scope.save', 'Save')}
             </Button>
           </View>
-        </View>
+        </ScrollView>
       </View>
     </Modal>
   );
@@ -128,10 +135,14 @@ function makeStyles(c: ThemePalette) {
   dialog: {
     width: '100%',
     maxWidth: 400,
+    maxHeight: '100%',
+    flexGrow: 0,
     backgroundColor: c.background,
     borderWidth: 1,
     borderColor: c.border,
     borderRadius: radius.lg,
+  },
+  content: {
     padding: spacing.xxl,
     gap: spacing.lg,
   },
@@ -179,6 +190,7 @@ function makeStyles(c: ThemePalette) {
   optionLabel: { ...typography.body, color: c.text, flex: 1 },
   footer: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     justifyContent: 'flex-end',
     gap: spacing.md,
   },

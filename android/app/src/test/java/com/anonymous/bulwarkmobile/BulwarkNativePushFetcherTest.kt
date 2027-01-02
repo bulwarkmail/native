@@ -352,6 +352,16 @@ class BulwarkNativePushFetcherTest {
     }
 
     @Test
+    fun `mail notification tags separate matching message ids across logins and group accounts`() {
+        val own = BulwarkNativePushFetcher.mailNotificationTag("user@mail.example.org:8443", "a", "m1")
+        val other = BulwarkNativePushFetcher.mailNotificationTag("user@other.example.org", "a", "m1")
+        val group = BulwarkNativePushFetcher.mailNotificationTag("user@mail.example.org:8443", "team", "m1")
+        assertEquals("mail:26:user@mail.example.org:8443:a:m1", own)
+        assertEquals("mail:22:user@other.example.org:a:m1", other)
+        assertEquals("mail:26:user@mail.example.org:8443:team:m1", group)
+    }
+
+    @Test
     fun `the native clients carry the system cookie jar`() {
         // Wiring only: the JVM has no CookieManager, so which cookies go out is not tested here.
         val (jmap, token) = BulwarkNativePushFetcher.clientsFor(null) { error("no certificate here") }

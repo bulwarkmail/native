@@ -21,8 +21,10 @@
  */
 
 import type { CalendarEvent, Participant } from '../api/types';
+import { shiftInstant } from './zoned-time';
 import { jmapErrorType } from '../api/jmap-result';
 import { pointerTokenValue } from '../api/patch-pointer';
+import { readParticipantRoles } from './calendar-participant-roles';
 import { RECURRENCE_OVERRIDE_IMMUTABLE_KEYS } from './recurrence-overrides';
 
 /**
@@ -197,10 +199,12 @@ export function applyOverridePatch<T extends Partial<CalendarEvent>>(event: T, p
         value as CalendarEvent['participants'],
       );
     } else {
-      result = patchedAt(result, pointerPath(key), value);
+      // Stalwart 1.4 says "required again" as a removed `role`.
+      const again = value === null && /^participants\/[^/]+\/role$/.test(key) && !!valueAt(result, key.slice(0, -'/role'.length));
+      result = patchedAt(result, pointerPath(key), again ? 'required' : value);
     }
   }
-  return result as T;
+  return (keys.some((key) => key.startsWith('participants')) ? readParticipantRoles(result) : result) as T;
 }
 
 /**
@@ -330,11 +334,11 @@ function fillReplyStub(
   if (!occurrence.description && base.description) occurrence.description = base.description;
 }
 
-function shiftIso(from: string | null | undefined, seconds: number): string | null {
+function shiftIso(from: string | null | undefined, parts: { days: number; seconds: number }, zone?: string | null): string | null {
   if (!from) return null;
   const ms = Date.parse(from);
   if (Number.isNaN(ms)) return null;
-  return new Date(ms + seconds * 1000).toISOString();
+  return shiftInstant(new Date(ms), parts.days, parts.seconds, zone ?? 'UTC').toISOString();
 }
 
 /**
@@ -382,9 +386,9 @@ export function hydrateRecurrenceInstances(
     fillReplyStub(hydrated, base, override);
     if (override && override.duration == null && base.duration && hydrated.duration !== base.duration) {
       hydrated.duration = base.duration;
-      const seconds = parseDurationSeconds(base.duration);
-      if (seconds !== null && !hydrated.showWithoutTime) {
-        hydrated.utcEnd = shiftIso(hydrated.utcStart, seconds) ?? hydrated.utcEnd;
+      const parts = parseDurationParts(base.duration);
+      if (parts && !hydrated.showWithoutTime) {
+        hydrated.utcEnd = shiftIso(hydrated.utcStart, parts, hydrated.timeZone ?? base.timeZone) ?? hydrated.utcEnd;
       }
     }
     return hydrated;

@@ -8,7 +8,7 @@ import { join } from 'node:path';
 
 vi.mock('expo-localization', () => ({ getLocales: () => [] }));
 
-import { SUPPORTED_LOCALES } from '../index';
+import { SUPPORTED_LOCALES, translate, type LocaleCode } from '../index';
 
 const RN_DIR = join(__dirname, '..', '..', '..', 'locales', 'rn');
 
@@ -72,4 +72,25 @@ describe('RN overlay translations', () => {
       expect(problems).toEqual([]);
     });
   }
+
+  it('translates folder save, reply warning, cancellation and shared settings keys in every non-English locale', () => {
+    const keys = [
+      'files.saved',
+      'settings.appearance.list_density.regular_no_avatars',
+      'email_composer.different_account_title',
+      'calendar.invitation.cancel_not_organizer',
+      'classification.encryption_required',
+      'account.not_connected',
+    ];
+    const missing: string[] = [];
+    for (const { code } of SUPPORTED_LOCALES) {
+      if (code === 'en') continue;
+      for (const key of keys) {
+        const localized = translate(code as LocaleCode, key);
+        const english = translate('en', key);
+        if (!localized || localized === english) missing.push(`${code}:${key}`);
+      }
+    }
+    expect(missing).toEqual([]);
+  });
 });

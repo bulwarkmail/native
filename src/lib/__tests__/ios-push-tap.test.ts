@@ -119,6 +119,20 @@ describe('iosTapPayload', () => {
     expect((await iosTapPayload({ ...push, accountLabel: 'ada' }))?.accountId).toBe('ada@mail.example.org');
   });
 
+  it('opens a group under its subscribed login and refuses unknown or ambiguous owners', async () => {
+    const push = { kind: 'jmap-email-push', accountId: 'team', emailIds: ['e1'] };
+    await AsyncStorage.setItem('push:jmapAccountIds:v1', JSON.stringify({
+      'ada@mail.example.org': 'c',
+      'bea@other.example.net': 'b',
+    }));
+    expect(await iosTapPayload(push)).toBeNull();
+    await AsyncStorage.setItem('push:mailAccounts:v1:bea@other.example.net', JSON.stringify(['team']));
+    expect(await iosTapPayload(push)).toMatchObject({ accountId: 'bea@other.example.net', jmapAccountId: 'team' });
+    await AsyncStorage.setItem('push:mailAccounts:v1:ada@mail.example.org', JSON.stringify(['team']));
+    expect(await iosTapPayload(push)).toBeNull();
+    expect((await iosTapPayload({ ...push, accountLabel: 'bea' }))?.accountId).toBe('bea@other.example.net');
+  });
+
   it('does nothing for a push without a message id', async () => {
     expect(await iosTapPayload({ kind: 'jmap-state-change', accountId: 'c', emailIds: [] })).toBeNull();
   });

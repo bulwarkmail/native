@@ -15,7 +15,7 @@ import { htmlToPlainText } from '../../lib/compose-html';
 import { attendeeRows, hasMailtoParticipants, organizerAddress } from './attendees';
 import { truncateUtf8 } from './columns';
 import { formatExdate } from './exdate';
-import { instanceOf, isExcluded, keyToInstanceTime, overridesOf } from './exceptions';
+import { instanceOf, isExcluded, keyToInstanceTime, overridesOf, shownInstance } from './exceptions';
 import { effectiveAlerts, reminderRows } from './reminders';
 import { isRuleRepresentable, ruleToRRule } from './rrule';
 import { eventZone, timingCells } from './timing';
@@ -146,7 +146,7 @@ export function eventImage(
       ctx.deviceZone,
     );
     if (!instanceTiming) continue;
-    const image = rowImage(instance, instanceTiming, calendarRowId, calendarId, ctx);
+    const image = rowImage(shownInstance(instance, override), instanceTiming, calendarRowId, calendarId, ctx);
     image.cells[Events.ORIGINAL_INSTANCE_TIME] = originalInstanceTime;
     image.cells[Events.ORIGINAL_ALL_DAY] = allDay ? 1 : 0;
     exceptions.set(key, { ...image, key });
@@ -188,7 +188,7 @@ export function plainInstanceImage(
   );
   const originalInstanceTime = keyToInstanceTime(key, allDay, zone);
   if (!timing || originalInstanceTime === null) return null;
-  const image = rowImage(instance, timing, calendarRowId, calendarId, ctx);
+  const image = rowImage(shownInstance(instance, override), timing, calendarRowId, calendarId, ctx);
   image.cells[Events.ORIGINAL_INSTANCE_TIME] = originalInstanceTime;
   image.cells[Events.ORIGINAL_ALL_DAY] = allDay ? 1 : 0;
   return { ...image, key };

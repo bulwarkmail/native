@@ -17,6 +17,7 @@ import type { Row } from '../types';
 import type { CalendarEventWire } from '../wire';
 import { collectionKey, parseCollectionKey, parseObjectRef, pendingRef, pendingUidOf } from '../common/ids';
 import type { PatchObject } from '../common/patch';
+import { writeParticipantRoles } from '../../lib/calendar-participant-roles';
 import { isSelfAddress } from './attendees';
 import { applyAttendeeEdits, attendeeEdits, descriptionValue, locationChanges, reminderChanges, titleValue } from './edits';
 import { exdateEntryKey } from './exdate';
@@ -102,6 +103,7 @@ export function computeCreate(local: LocalEvent, uid: string, calendarId: string
     }
     if (Object.keys(overrides).length) object.recurrenceOverrides = overrides;
   }
+  writeParticipantRoles(object);
   return {
     object: object as Partial<CalendarEventWire>,
     sendSchedulingMessages: sendsSchedulingMessages(object as CalendarEventWire, { kind: 'create' }, ctx),
@@ -137,7 +139,7 @@ function createOverride(x: LocalException, master: CalendarEventWire, key: strin
   if (differs(Events.EVENT_COLOR)) values.color = argbToCss(cells[Events.EVENT_COLOR]);
   if (x.attendees.length) {
     const edits = attendeeEdits(x.attendees.map((a) => a.cells), local.attendees.map((a) => a.cells), ctx, false);
-    if (edits.length) values.participants = applyAttendeeEdits(master.participants, edits, ctx, ctx.mintKey, false).participants;
+    if (edits.length) values.participants = applyAttendeeEdits(master, edits, ctx, ctx.mintKey, false).participants;
   }
   // No reminder rows: its app did not copy them, and the series' apply.
   if (ctx.reminderOwner === 'device' && x.reminders.length && remindersDiffer(sideOfRow(x), sideOfRow(local))) {

@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import { BUILTIN_THEMES } from '../theme/builtin-themes';
+import { appThemeId, BUILTIN_THEMES } from '../theme/builtin-themes';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import type { Identity } from '../api/types';
 import { getIdentities as fetchIdentities } from '../api/identity';
@@ -408,6 +408,7 @@ export interface PersistedSettings {
   // caching is intentionally not implemented yet — bodies-only is much
   // smaller and covers the "open recent mail offline" UX on its own.
   offlineCacheEnabled: boolean;
+  showOfflineCacheBanner: boolean;
   offlineCacheDays: number;
   // Hard cap on the on-disk body cache, in megabytes. When a sync pushes the
   // cache past this, the oldest messages are evicted to fit.
@@ -637,6 +638,7 @@ export const DEFAULT_PERSISTED: PersistedSettings = {
   exportStripDiacritics: false,
 
   offlineCacheEnabled: false,
+  showOfflineCacheBanner: true,
   offlineCacheDays: 7,
   offlineCacheMaxMB: 50,
 
@@ -928,6 +930,7 @@ export const DEVICE_LOCAL_KEYS: ReadonlySet<keyof PersistedSettings> = new Set<k
   'readingPane',
   'bottomQuickActions',
   'offlineCacheEnabled',
+  'showOfflineCacheBanner',
   'offlineCacheDays',
   'offlineCacheMaxMB',
   'mailSortAscending',
@@ -1018,6 +1021,7 @@ export function toWebmailValue(key: string, value: unknown): unknown {
 
 /** The app's value for one the webmail, or the app itself, stored. */
 function fromWebmailValue(key: string, value: unknown): unknown {
+  if (key === 'activeThemeId') return appThemeId(value);
   return isSwipeKey(key) && value === 'markRead' ? 'read' : value;
 }
 

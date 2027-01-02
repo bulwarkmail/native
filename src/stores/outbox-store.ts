@@ -29,6 +29,8 @@
 
 import { create } from 'zustand';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { makeKeyedLane } from '../lib/lane';
+import { clearSends, readSends, writeSends } from './outbox-sends';
 import { generateUUID } from '../lib/uuid';
 import { generateAccountId } from '../lib/account-utils';
 import { LoginMovedError, stayInLogin } from '../lib/login-guard';
@@ -45,7 +47,7 @@ import type { KeywordPatch } from '../lib/keyword-patch';
 import { useSettingsStore, type ArchiveMode } from './settings-store';
 import { replyKeywordPatch } from '../lib/reply-mark-read';
 import {
-  afterFailure, canCancel, checkRegisteredOutboxPolicy, classifySendFailure, newQueuedSend, restoreAfterRestart, startAttempt, withoutServerIds,
+  afterFailure, canCancel, checkRegisteredOutboxPolicy, classifySendFailure, newQueuedSend, startAttempt, withoutServerIds,
   type QueuedSend, type QueuedSendPayload,
 } from '../lib/send-queue';
 
@@ -145,10 +147,10 @@ interface OutboxState {
   retryFailed: () => Promise<void>;
   /**
    * Queue a message to send once online. `maybeSent`: an attempt already
-   * went out without an answer. Returns the entry id, or null with no
-   * account attached.
+   * went out without an answer. Returns the id after storage succeeds,
+   * or null if the message could not be queued.
    */
-  enqueueSend: (payload: QueuedSendPayload, opts?: { maybeSent?: boolean }) => string | null;
+  enqueueSend: (payload: QueuedSendPayload, opts?: { maybeSent?: boolean }) => Promise<string | null>;
   /** Try a failed message again. */
   retrySend: (id: string) => Promise<void>;
   /**
@@ -176,19 +178,20 @@ function persist(accountId: string, entries: OutboxEntry[]): void {
   });
 }
 
-function persistSends(accountId: string, sends: QueuedSend[]): void {
-  void AsyncStorage.setItem(storageKey(accountId) + SENDS_SUFFIX, JSON.stringify(sends)).catch((err) => {
-    console.warn('[outbox] persist sends failed', err);
-  });
+const sendLane = makeKeyedLane();
+const sendsKey = (accountId: string) => storageKey(accountId) + SENDS_SUFFIX;
+
+async function reportStorageFailure(err: unknown): Promise<void> {
+  console.warn('[outbox] storage failed', err);
+  const [{ toast }, { useLocaleStore }] = await Promise.all([import('./toast-store'), import('./locale-store')]);
+  toast.error(useLocaleStore.getState().t('outbox.storage_failed', 'Could not access the Outbox. Check free space and try again.'));
 }
 
 async function loadSends(accountId: string): Promise<QueuedSend[]> {
   try {
-    const raw = await AsyncStorage.getItem(storageKey(accountId) + SENDS_SUFFIX);
-    const parsed = raw ? JSON.parse(raw) : [];
-    return Array.isArray(parsed) ? restoreAfterRestart(parsed as QueuedSend[]) : [];
+    return await readSends(sendsKey(accountId));
   } catch (err) {
-    console.warn('[outbox] hydrate sends failed', err);
+    void reportStorageFailure(err);
     return [];
   }
 }
@@ -408,22 +411,60 @@ function onceHydrated(change: () => void, again: () => unknown): void {
  * end after the app went to another account, and the message has to leave its
  * queue all the same. `change` gives the list back as it is to change nothing.
  */
-function changeSends(accountId: string, change: (sends: QueuedSend[]) => QueuedSend[]): Promise<void> {
-  return changeQueueOf(
-    accountId,
-    () => loadSends(accountId),
-    () => onceHydrated(() => {
-      const before = useOutboxStore.getState().sends;
-      const sends = change(before);
-      if (sends === before) return;
-      useOutboxStore.setState({ sends });
-      persistSends(accountId, sends);
-    }, () => changeSends(accountId, change)),
-    async (queue) => {
-      const sends = change(queue);
-      if (sends !== queue) await AsyncStorage.setItem(storageKey(accountId) + SENDS_SUFFIX, JSON.stringify(sends));
-    },
-  );
+function changeSends(
+  accountId: string,
+  change: (sends: QueuedSend[]) => QueuedSend[],
+  onError: (err: unknown) => void = reportStorageFailure,
+): Promise<boolean> {
+  const generation = dropsOf(accountId);
+  let releaseBusy: ((err: unknown) => void) | null = null;
+  return sendLane(accountId, async () => {
+    const store = useOutboxStore.getState();
+    const attached = store.activeAccountId === accountId && store.hydrated;
+    // An empty view may mean hydration failed. Never replace an unreadable queue.
+    const before = attached && store.sends.length ? store.sends : await readSends(sendsKey(accountId));
+    if (dropsOf(accountId) !== generation) return false;
+    const sends = change(before);
+    if (sends === before) return false;
+    // If a busy entry (sending / takingBack) is leaving that state and disk
+    // rejects the update, release it in memory so controls aren't wedged until restart.
+    const stuckIds = new Set(
+      before
+        .filter((s) => (s.status === 'sending' || s.takingBack) && !sends.some((n) => n === s))
+        .map((s) => s.id),
+    );
+    if (attached && stuckIds.size > 0) {
+      releaseBusy = (err: unknown) => {
+        if (dropsOf(accountId) !== generation) return;
+        const current = useOutboxStore.getState();
+        if (current.activeAccountId !== accountId) return;
+        const reason = err instanceof Error ? err.message : String(err);
+        useOutboxStore.setState({
+          sends: current.sends.map((s) => {
+            if (!stuckIds.has(s.id) || (s.status !== 'sending' && !s.takingBack)) return s;
+            const next = sends.find((n) => n.id === s.id);
+            if (next && next.status !== 'sending' && !next.takingBack) return next;
+            return {
+              ...s,
+              status: 'failed' as const,
+              takingBack: undefined,
+              maybeSent: s.maybeSent || s.status === 'sending',
+              lastError: reason,
+            };
+          }),
+        });
+      };
+    }
+    await writeSends(sendsKey(accountId), sends);
+    releaseBusy = null;
+    if (dropsOf(accountId) !== generation) return false;
+    if (attached && useOutboxStore.getState().activeAccountId === accountId) useOutboxStore.setState({ sends });
+    return true;
+  }).catch((err) => {
+    releaseBusy?.(err);
+    onError(err);
+    return false;
+  });
 }
 
 // Revert the optimistic edit the dropped op stood for: re-read the list.
@@ -443,10 +484,10 @@ function loadBucket(accountId: string): Promise<void> {
     return bucketLoad.promise;
   }
   const epoch = ++loadEpoch;
-  const promise = (async () => {
-    const [entries, failed, sends] = await Promise.all([
-      load(accountId), load(accountId, FAILED_SUFFIX), loadSends(accountId),
-    ]);
+  // Start the mutation reads immediately, before any early enqueue can persist.
+  const ops = Promise.all([load(accountId), load(accountId, FAILED_SUFFIX)]);
+  const promise = sendLane(accountId, async () => {
+    const [[entries, failed], sends] = await Promise.all([ops, loadSends(accountId)]);
     const store = useOutboxStore.getState();
     if (epoch !== loadEpoch || store.activeAccountId !== accountId) return;
     // Ops the user made while the bucket was loading go after the stored
@@ -454,12 +495,9 @@ function loadBucket(accountId: string): Promise<void> {
     // replaced it with only the new ops.
     const early = store.entries;
     const merged = early.length > 0 ? [...entries, ...early] : entries;
-    const earlySends = store.sends;
-    const mergedSends = earlySends.length > 0 ? [...sends, ...earlySends] : sends;
-    useOutboxStore.setState({ entries: merged, failed, sends: mergedSends, hydrated: true });
+    useOutboxStore.setState({ entries: merged, failed, sends, hydrated: true });
     if (early.length > 0) persist(accountId, merged);
-    if (earlySends.length > 0) persistSends(accountId, mergedSends);
-  })().finally(() => {
+  }).finally(() => {
     if (bucketLoad?.promise === promise) bucketLoad = null;
   });
   bucketLoad = { accountId, epoch, promise };
@@ -655,16 +693,18 @@ export const useOutboxStore = create<OutboxState>((set, get) => ({
     await get().flush();
   },
 
-  enqueueSend: (payload, opts) => {
+  enqueueSend: async (payload, opts) => {
     const accountId = get().activeAccountId;
     if (!accountId) {
       console.warn('[outbox] enqueueSend with no active account');
       return null;
     }
     const send = newQueuedSend(generateUUID(), payload, Date.now(), !!opts?.maybeSent);
-    const sends = [...get().sends, send];
-    set({ sends });
-    persistSends(accountId, sends);
+    const generation = dropsOf(accountId);
+    await get().hydrate();
+    if (get().activeAccountId !== accountId || !get().hydrated || generation !== dropsOf(accountId)) return null;
+    // The composer reports a failed write and keeps its draft.
+    if (!await changeSends(accountId, (sends) => [...sends, send], () => undefined)) return null;
     void get().flush();
     return send.id;
   },
@@ -675,7 +715,8 @@ export const useOutboxStore = create<OutboxState>((set, get) => ({
     if (!accountId || !send || send.status !== 'failed' || send.takingBack) return;
     // The attempts start over; an unconfirmed one keeps its mark, so the
     // message is looked for first.
-    updateSend(accountId, { ...send, status: 'queued', attempts: 0, lastError: undefined });
+    if (!await updateSend(accountId, { ...send, status: 'queued', attempts: 0, lastError: undefined }, send)) return;
+    if (get().activeAccountId !== accountId) return;
     set({ paused: false });
     await get().flush();
   },
@@ -684,15 +725,12 @@ export const useOutboxStore = create<OutboxState>((set, get) => ({
     const accountId = get().activeAccountId;
     const send = get().sends.find((s) => s.id === id);
     if (!accountId || !send || !canCancel(send)) return false;
-    const gone = () => {
-      removeSend(accountId, id);
-      return true;
-    };
+    const gone = () => removeSend(accountId, id);
     // Nothing reached the server: a discard needs no lookup.
-    if (!opts?.keepAsDraft && !send.maybeSent) return gone();
+    if (!opts?.keepAsDraft && !send.maybeSent) return removeSend(accountId, id, send);
     // It leaves the queue only once it is taken back. Until then no flush
     // sends it, and an app killed meanwhile still has it.
-    updateSend(accountId, { ...send, status: 'failed', takingBack: true, lastError: undefined });
+    if (!await updateSend(accountId, { ...send, status: 'failed', takingBack: true, lastError: undefined }, send)) return false;
     const p = send.payload;
     // Each step only in the login whose Outbox the message is in, and only
     // while its ids still count (forgetServer).
@@ -703,6 +741,7 @@ export const useOutboxStore = create<OutboxState>((set, get) => ({
       if (dropsOf(accountId) !== before) throw new Error('The mail server changed');
     };
     try {
+      let unconfirmedTakeBack = false;
       // An attempt that may have reached the server is looked for first, as
       // before a resend: a message that went out must not come back as a
       // draft. One the server still holds for later (a "send later") is
@@ -716,6 +755,7 @@ export const useOutboxStore = create<OutboxState>((set, get) => ({
         stay();
         const found = await takeBackQueuedSend(send, mailboxes);
         let released = found.kind === 'released';
+        if (found.kind === 'notSent' && found.unconfirmed) unconfirmedTakeBack = true;
         if (found.kind === 'held') {
           const [{ cancelScheduledToDrafts }, { cancelScheduledSend }, { JMAPSetError }] = await Promise.all([
             import('../lib/compose-scheduled'),
@@ -744,11 +784,15 @@ export const useOutboxStore = create<OutboxState>((set, get) => ({
           return gone();
         }
       }
-      if (!opts?.keepAsDraft) return gone();
+      if (!opts?.keepAsDraft) {
+        if (unconfirmedTakeBack) void notifyMaybeSent(send);
+        return gone();
+      }
       const draftsMailboxId = p.draftsMailboxId ?? await ownDraftsFolder();
       const { saveDraftVersion } = await import('../api/email');
       stay();
       await saveDraftVersion(p.outgoing, draftsMailboxId, p.draftId, undefined, p.draftAccountId);
+      if (unconfirmedTakeBack) void notifyMaybeSent(send);
       return gone();
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
@@ -775,7 +819,7 @@ export const useOutboxStore = create<OutboxState>((set, get) => ({
       noteDrop(accountId);
       await AsyncStorage.removeItem(storageKey(accountId)).catch(() => undefined);
       await AsyncStorage.removeItem(storageKey(accountId) + FAILED_SUFFIX).catch(() => undefined);
-      await AsyncStorage.removeItem(storageKey(accountId) + SENDS_SUFFIX).catch(() => undefined);
+      await sendLane(accountId, () => clearSends(sendsKey(accountId))).catch(reportStorageFailure);
     }
   },
 
@@ -798,7 +842,7 @@ export const useOutboxStore = create<OutboxState>((set, get) => ({
     }
     await AsyncStorage.removeItem(storageKey(accountId)).catch(() => undefined);
     await AsyncStorage.removeItem(storageKey(accountId) + FAILED_SUFFIX).catch(() => undefined);
-    await AsyncStorage.removeItem(storageKey(accountId) + SENDS_SUFFIX).catch(() => undefined);
+    await sendLane(accountId, () => clearSends(sendsKey(accountId))).catch(reportStorageFailure);
     return dropped;
   },
 
@@ -817,13 +861,8 @@ export const useOutboxStore = create<OutboxState>((set, get) => ({
     await AsyncStorage.removeItem(storageKey(accountId));
     await AsyncStorage.removeItem(storageKey(accountId) + FAILED_SUFFIX);
     if (attached()) await get().hydrate();
-    await changeSends(accountId, (sends) => (sends.length > 0 ? sends.map(withoutServerIds) : sends));
     // On the device before the new server is recorded.
-    if (attached()) {
-      if (get().sends.length > 0) await AsyncStorage.setItem(storageKey(accountId) + SENDS_SUFFIX, JSON.stringify(get().sends));
-    } else if ((await loadSends(accountId)).some((s) => !s.payload.lookUpIds)) {
-      throw new Error('The queued messages could not be stored');
-    }
+    await changeSends(accountId, (sends) => (sends.length ? sends.map(withoutServerIds) : sends), (err) => { throw err; });
     return entries.length + failed.length;
   },
 }));
@@ -873,19 +912,19 @@ function hasWaitingSends(): boolean {
   return useOutboxStore.getState().sends.some((s) => s.status === 'queued');
 }
 
-function updateSend(accountId: string, next: QueuedSend): void {
-  void changeSends(accountId, (sends) => (
+function updateSend(accountId: string, next: QueuedSend, expected?: QueuedSend): Promise<boolean> {
+  return changeSends(accountId, (sends) => (
     // The message itself as the queue has it: its ids can have been dropped
     // during the attempt (forgetServer).
-    sends.some((s) => s.id === next.id)
+    sends.some((s) => s.id === next.id && (!expected || s === expected))
       ? sends.map((s) => (s.id === next.id ? { ...next, payload: s.payload } : s))
       : sends
   ));
 }
 
-function removeSend(accountId: string, id: string): void {
-  void changeSends(accountId, (sends) => (
-    sends.some((s) => s.id === id) ? sends.filter((s) => s.id !== id) : sends
+function removeSend(accountId: string, id: string, expected?: QueuedSend): Promise<boolean> {
+  return changeSends(accountId, (sends) => (
+    sends.some((s) => s.id === id && (!expected || s === expected)) ? sends.filter((s) => s.id !== id) : sends
   ));
 }
 
@@ -921,18 +960,23 @@ async function flushSends(accountId: string): Promise<'done' | 'transient'> {
     if (blockedReason) {
       // Nothing was asked now: an earlier attempt can still have gone out.
       const next = { ...afterFailure(current, 'refused', blockedReason), maybeSent: current.maybeSent };
-      updateSend(accountId, next);
+      await updateSend(accountId, next);
       void notifyQueuedSendFailed(next, blockedReason);
       continue;
     }
 
     // Marked before the request leaves: from here on it may reach the server.
     const started = startAttempt(current);
-    updateSend(accountId, started);
     const before = dropsOf(accountId);
+    if (!await updateSend(accountId, started, current)) return 'transient';
+    const active = useOutboxStore.getState();
+    if (dropsOf(accountId) !== before || active.activeAccountId !== accountId || !active.resumed || !clientServes(accountId)) {
+      if (dropsOf(accountId) === before) await updateSend(accountId, current);
+      break;
+    }
     try {
-      const outcome = await runQueuedSend(started, useEmailStore.getState().mailboxes);
-      removeSend(accountId, current.id);
+      const outcome = await runQueuedSend(current, useEmailStore.getState().mailboxes);
+      await removeSend(accountId, current.id);
       retryAttempt = 0;
       void afterQueuedSend(accountId, dropsOf(accountId) === before ? started : withoutServerIds(started), outcome);
     } catch (err) {
@@ -943,7 +987,7 @@ async function flushSends(accountId: string): Promise<'done' | 'transient'> {
       if (kind === 'auth' && current.maybeSent) next.maybeSent = true;
       // Another server can't be asked whether this one took it (withoutServerIds).
       if (next.maybeSent && dropsOf(accountId) !== before) next.status = 'failed';
-      updateSend(accountId, next);
+      await updateSend(accountId, next);
       // Refused, or unconfirmed too often: it waits for the user now, and
       // nothing retries it, so say so whatever the reason.
       if (next.status === 'failed') void notifyQueuedSendFailed(started, message);
@@ -1031,16 +1075,19 @@ async function saveRescuedDrafts(accountId: string): Promise<void> {
         if (dropsOf(accountId) !== before) throw new Error('The mail server changed');
         const outgoing = draft.encrypt ? await sealKeptDraft(accountId, draft.outgoing, draft.encrypt, draft.jmapAccountId) : draft.outgoing;
         if (!clientServes(accountId)) throw new Error('Account switched');
+        // An implicit draft owner is the login, even when From moved to a group.
+        const previousAccountId = draft.previousDraftAccountId
+          ?? (draft.previousDraftId && draft.jmapAccountId ? jmapClient.accountId : undefined);
         const saved = await saveDraftVersion(
           outgoing,
           draftsMailboxId,
           draft.previousDraftId,
           draft.jmapAccountId,
-          draft.previousDraftAccountId,
+          previousAccountId,
         );
         if (draft.encrypt && saved.previousLeft && clientServes(accountId)) {
           const { removeReadableDraft } = await import('../lib/readable-draft');
-          await removeReadableDraft(saved, draft.previousDraftId, draft.previousDraftAccountId);
+          await removeReadableDraft(saved, draft.previousDraftId, previousAccountId);
         }
         return saved;
       },
@@ -1114,6 +1161,23 @@ async function notifyAlreadySent(send: QueuedSend): Promise<void> {
     });
   } catch (err) {
     console.warn('[outbox] could not report an already sent message', err);
+  }
+}
+
+/** Taking back a message whose earlier attempt left an unsubmitted draft: a pruned submission can't be ruled out. */
+async function notifyMaybeSent(send: QueuedSend): Promise<void> {
+  try {
+    const [{ toast }, { useLocaleStore }] = await Promise.all([import('./toast-store'), import('./locale-store')]);
+    const t = useLocaleStore.getState().t;
+    toast.warning(t('email_composer.send_timeout_title', 'No answer from the server'), {
+      message: [
+        send.payload.outgoing.subject,
+        t('email_composer.send_timeout_body', 'The message may already have gone out. Check your Sent folder before sending it again.'),
+      ].filter(Boolean).join(': '),
+      duration: 10_000,
+    });
+  } catch (err) {
+    console.warn('[outbox] could not warn about an unclear send', err);
   }
 }
 
