@@ -203,6 +203,27 @@ async function loadIndex(accountId: string): Promise<CacheIndex> {
   return { entries: {} };
 }
 
+/** Total cached bytes recorded in the offline indexes of accounts other than `excludeAccountId`. */
+export async function otherAccountsCachedBytes(excludeAccountId: string): Promise<number> {
+  let keys: readonly string[];
+  try {
+    keys = await AsyncStorage.getAllKeys();
+  } catch {
+    return 0;
+  }
+  const otherIds = keys
+    .filter((k) => k.startsWith(INDEX_KEY_PREFIX))
+    .map((k) => k.slice(INDEX_KEY_PREFIX.length))
+    .filter((id) => id !== excludeAccountId);
+  if (otherIds.length === 0) return 0;
+  const indexes = await Promise.all(otherIds.map((id) => loadIndex(id)));
+  let total = 0;
+  for (const idx of indexes) {
+    for (const e of Object.values(idx.entries)) total += e.size;
+  }
+  return total;
+}
+
 function sameSet(a: Record<string, boolean> | undefined, b: Record<string, boolean> | undefined): boolean {
   const ak = Object.keys(a ?? {}).filter((k) => a![k]);
   const bk = Object.keys(b ?? {}).filter((k) => b![k]);

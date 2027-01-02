@@ -6,12 +6,12 @@
 
 import { jmapClient } from '../api/jmap-client';
 import { queryEmailsByFilter, getFullEmails, getEmailFlags } from '../api/email';
-import { useOfflineCacheStore, cacheKey } from '../stores/offline-cache-store';
+import { useOfflineCacheStore, cacheKey, otherAccountsCachedBytes } from '../stores/offline-cache-store';
 import { t } from '../stores/locale-store';
 import { isAccountAccessDenial, jmapErrorType } from '../api/jmap-result';
 import type { Email } from '../api/types';
 import { generateAccountId } from './account-utils';
-import { offlineAccountShareMB, offlineEnabledAccountCount, offlineScopeFor } from './offline-scope';
+import { offlineAccountBudgetMB, offlineEnabledAccountCount, offlineScopeFor } from './offline-scope';
 
 // The sync reads through the JMAP client and writes into the cache's loaded
 // bucket. During an account switch the two name different accounts for a
@@ -105,10 +105,16 @@ async function syncOnce(defaults: RunOptions): Promise<void> {
   // The account's own window and total, under the organisation's caps;
   // `defaults` are the device-wide settings (lib/offline-scope).
   if (!cache.choicesHydrated) await cache.hydrateChoices();
-  const scope = offlineScopeFor(account, { enabled: true, days: defaults.days, maxMB: defaults.maxMB ?? 0 });
+  const offlineDefaults = { enabled: true, days: defaults.days, maxMB: defaults.maxMB ?? 0 };
+  const scope = offlineScopeFor(account, offlineDefaults);
   if (!scope.enabled) return;
-  const shareMB = offlineAccountShareMB(offlineEnabledAccountCount(account));
-  const maxMB = scope.maxMB > 0 ? Math.min(scope.maxMB, shareMB) : shareMB;
+  const otherBytes = await otherAccountsCachedBytes(account);
+  if (!onAccount(account)) return;
+  const maxMB = offlineAccountBudgetMB(
+    scope.maxMB,
+    otherBytes,
+    offlineEnabledAccountCount(account, offlineDefaults),
+  );
   const opts: RunOptions = { days: scope.days, maxMB };
   cache.resetSync();
 

@@ -6,6 +6,7 @@ const { client } = vi.hoisted(() => ({
     served: 'u0@mail.example.org' as string | null,
     ids: ['m1', 'm2'] as string[],
     bodyChars: 0,
+    maxObjectsInGet: 500,
   },
 }));
 
@@ -15,7 +16,7 @@ vi.mock('../../api/jmap-client', () => ({
     get username() { return client.served ? client.served.split('@')[0] : null; },
     get serverUrl() { return client.served ? 'https://mail.example.org' : null; },
     getSharedMailAccounts: () => [],
-    getMaxObjectsInGet: () => 500,
+    getMaxObjectsInGet: () => client.maxObjectsInGet,
   },
 }));
 
@@ -69,28 +70,50 @@ beforeEach(async () => {
   client.served = 'u0@mail.example.org';
   client.ids = ['m1', 'm2'];
   client.bodyChars = 0;
+  client.maxObjectsInGet = 500;
   seedAccounts(1);
   await useOfflineCacheStore.getState().setAccount(null);
   await useOfflineCacheStore.getState().setAccount('u0@mail.example.org');
 });
 
-describe('per-account share of the device offline budget and storage-full reporting', () => {
-  it('caps each account at 900 MB divided by accounts with offline mail without touching other accounts', async () => {
-    seedAccounts(50);
-    // Another account already holds 15 MB of cached mail; syncing u0 must not take anything from it.
+describe('device offline budget and storage-full reporting', () => {
+  it('lets one active account use unused device budget instead of shrinking to 900 MB / N', async () => {
+    // 10 accounts signed in, user picked 500 MB, other 9 accounts have nothing cached ->
+    // 900 - 0 = 900 MB available, so u0 keeps its full choice (well above the 90 MB share).
+    seedAccounts(10);
     const MB = 1024 * 1024;
+    client.ids = ['m1', 'm2', 'm3', 'm4', 'm5'];
+    client.bodyChars = 25 * MB;
+
+    await runOfflineSync({ days: 30, maxMB: 500 });
+
+    expect(useOfflineCacheStore.getState().totalCount()).toBe(5);
+    expect(useOfflineCacheStore.getState().totalSize()).toBeGreaterThan(90 * MB);
+  });
+
+  it('caps an account at max(900 - others stored, 900 / enabled accounts), reads other sizes once, and never touches other accounts', async () => {
+    seedAccounts(50);
+    const MB = 1024 * 1024;
+    // Other 49 accounts hold 890 MB total (leaving 10 MB < 900 / 50 = 18 MB fair share).
     await AsyncStorage.setItem(entryKey('u1@mail.example.org', 'other'), JSON.stringify({ id: 'other', receivedAt: '2026-01-01T00:00:00Z' }));
     await AsyncStorage.setItem(indexKey('u1@mail.example.org'), JSON.stringify({
-      entries: { other: { id: 'other', receivedAt: '2026-01-01T00:00:00Z', size: 15 * MB, cachedAt: 1 } },
+      entries: { other: { id: 'other', receivedAt: '2026-01-01T00:00:00Z', size: 890 * MB, cachedAt: 1 } },
     }));
 
-    // Six 5 MB messages (30 MB) with user choice 50 MB across 50 accounts -> share is 900 / 50 = 18 MB (fits 3 messages = 15 MB).
+    // Six 5 MB messages fetched across multiple chunks (2 per chunk) with user choice 50 MB ->
+    // allowed = max(900 - 890, 900 / 50) = 18 MB (fits 3 messages = 15 MB).
     client.ids = ['m1', 'm2', 'm3', 'm4', 'm5', 'm6'];
     client.bodyChars = 5 * MB;
+    client.maxObjectsInGet = 2;
 
-    await runOfflineSync({ days: 30, maxMB: 50 });
+    const getAllKeys = vi.spyOn(AsyncStorage, 'getAllKeys');
+    try {
+      await runOfflineSync({ days: 30, maxMB: 50 });
+      expect(getAllKeys).toHaveBeenCalledTimes(1);
+    } finally {
+      getAllKeys.mockRestore();
+    }
 
-    // u0 is capped at its 18 MB share (3 of 6 messages = ~15 MB), not its 50 MB choice.
     expect(useOfflineCacheStore.getState().totalCount()).toBe(3);
     expect(useOfflineCacheStore.getState().totalSize()).toBeLessThanOrEqual(18 * MB);
     // u1's cached mail was never touched.
