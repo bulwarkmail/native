@@ -1,7 +1,7 @@
 // Core Zustand state for keyword/tag definitions, hydration barrier,
 // device-list persistence, and shared per-login own-tags state helpers.
 
-import { create } from 'zustand';
+import { create, type StoreApi, type UseBoundStore } from 'zustand';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import {
   DEFAULT_KEYWORDS,
@@ -119,7 +119,7 @@ export function newKey(): string {
 export const nowInSeconds = () => Math.floor(Date.now() / 1000);
 
 export function timeAfter(loginId: string, now = Date.now()): number {
-  return Math.max(now, (useKeywordsStore.getState().ownEntries[loginId]?.knownAt ?? 0) + 1);
+  return Math.max(now, (keywordsState.getState().ownEntries[loginId]?.knownAt ?? 0) + 1);
 }
 
 export function recordOf(loginId: string, entry: OwnTagsEntry): OwnTagsRecord {
@@ -137,12 +137,12 @@ export function recordOf(loginId: string, entry: OwnTagsEntry): OwnTagsRecord {
 }
 
 export function entryOf(loginId: string): OwnTagsEntry | undefined {
-  return useKeywordsStore.getState().ownEntries[loginId];
+  return keywordsState.getState().ownEntries[loginId];
 }
 
 export function setOwnEntry(loginId: string, patch: Partial<OwnTagsEntry>, options?: { persist?: boolean }): Promise<void> {
   let savedEntry: OwnTagsEntry | null = null;
-  useKeywordsStore.setState((state) => {
+  keywordsState.setState((state) => {
     const previous = state.ownEntries[loginId] ?? NEW_OWN_ENTRY;
     const owner = ownerFor(loginId, previous);
     const next: OwnTagsEntry = {
@@ -204,7 +204,7 @@ export function joinPreConnectEntryWithDisk(loginId: string, owner: OwnTagsOwner
   if (records.length === 0) return;
   const disk = combineRecordsForOwner(records, owner, owner);
   if (!disk) return;
-  const state = useKeywordsStore.getState();
+  const state = keywordsState.getState();
   const joined = joinRecordWithMemory(
     loginId,
     ownerFor(loginId, mem),
@@ -227,7 +227,7 @@ export function tellNoRoom(loginId: string, keys: string[]): void {
   noteOwnTagsRefused(loginId);
 }
 
-export interface KeywordsState {
+export interface KeywordsStateData {
   keywords: KeywordDef[];
   policyVersion: number;
   deviceKeywords: KeywordDef[];
@@ -239,22 +239,11 @@ export interface KeywordsState {
   nested: boolean;
   setNested: (nested: boolean) => void;
   sharedTags: Record<string, SharedTagsEntry>;
-  loadSharedTags: (accountId: string, options?: { force?: boolean }) => Promise<void>;
   hydrate: () => Promise<void>;
   ownTagsFor: (loginId?: string | null, serverUrl?: string | null) => KeywordDef[];
-  add: (kw: KeywordDef, loginId?: string | null) => boolean;
-  update: (id: string, patch: Partial<Omit<KeywordDef, 'id'>>, loginId?: string | null, options?: { colorPicked?: boolean }) => boolean;
-  remove: (id: string, loginId?: string | null) => boolean;
-  insert: (kw: KeywordDef, index: number, loginId?: string | null) => boolean;
-  move: (id: string, delta: -1 | 1, loginId?: string | null) => boolean;
-  reorder: (next: KeywordDef[], loginId?: string | null) => boolean;
-  sortAlphabetically: (loginId?: string | null) => boolean;
-  resetDefaults: (loginId?: string | null) => boolean;
 }
 
-const unboundAction = (): boolean => false;
-
-export const useKeywordsStore = create<KeywordsState>((set, get) => ({
+export const keywordsState = create<KeywordsStateData>((set, get) => ({
   keywords: DEFAULT_KEYWORDS,
   policyVersion: 0,
   deviceKeywords: DEFAULT_KEYWORDS,
@@ -283,8 +272,6 @@ export const useKeywordsStore = create<KeywordsState>((set, get) => ({
       console.warn('[keywords-store] persist nested failed', err);
     });
   },
-
-  loadSharedTags: () => Promise.resolve(),
 
   hydrate: () => {
     if (get().hydrated) return Promise.resolve();
@@ -410,16 +397,14 @@ export const useKeywordsStore = create<KeywordsState>((set, get) => ({
     }
     return resolveOwnTagsFrom(tagPolicy(login), entry, state.deviceKeywords, state.chosen);
   },
-
-  add: unboundAction,
-  update: unboundAction,
-  remove: unboundAction,
-  insert: unboundAction,
-  move: unboundAction,
-  reorder: unboundAction,
-  sortAlphabetically: unboundAction,
-  resetDefaults: unboundAction,
 }));
+
+/** Attaches the public actions to the shared store once so no caller can obtain `useKeywordsStore` without them. */
+export function bindKeywordsStore<A extends object>(actions: A): UseBoundStore<StoreApi<KeywordsStateData & A>> {
+  const store = keywordsState as unknown as UseBoundStore<StoreApi<KeywordsStateData & A>>;
+  store.setState(actions);
+  return store;
+}
 
 export function resetKeywordsStateForTests(): void {
   storeEpoch++;
@@ -432,7 +417,7 @@ export function resetKeywordsStateForTests(): void {
   policyDefault = null;
   lastKeyAt = 0;
   resetOwnTagsStorageForTests();
-  useKeywordsStore.setState({
+  keywordsState.setState({
     keywords: DEFAULT_KEYWORDS,
     deviceKeywords: DEFAULT_KEYWORDS,
     moved: {},

@@ -43,13 +43,13 @@ import {
   startingTags,
   tagPolicy,
   tellNoRoom,
-  useKeywordsStore,
+  keywordsState,
 } from './keywords-state';
 import { changeOwnEntry, dropUnsentOwnTags } from './shared-tags-store';
 
 /** Changes this device's list, marking any newly added tag with `login` so it won't leak into another account. */
 function changeDeviceList(tags: KeywordDef[], login: string | null): void {
-  const { deviceKeywords, moved } = useKeywordsStore.getState();
+  const { deviceKeywords, moved } = keywordsState.getState();
   let nextMoved = moved;
   const had = new Set(deviceKeywords.map((tag) => tag.id.toLowerCase()));
   for (const tag of tags) {
@@ -58,7 +58,7 @@ function changeDeviceList(tags: KeywordDef[], login: string | null): void {
       nextMoved = { ...nextMoved, [id]: login };
     }
   }
-  useKeywordsStore.setState((state) => {
+  keywordsState.setState((state) => {
     const active = activeTagsLogin();
     const keywords = !active
       ? tags
@@ -90,7 +90,7 @@ function planOwnChange(
   options?: TagsChangeOptions,
 ): { changes: SharedTagChange[]; first?: { stored: StoredSharedTags } } | null {
   if (!login || !keepsTagsInAccount(login)) return null;
-  const state = useKeywordsStore.getState();
+  const state = keywordsState.getState();
   const entry = state.ownEntries[login];
   const pending = entry?.pending ?? [];
   const copy = copyOf(entry);
@@ -138,7 +138,7 @@ export function changeOwnTags(change: TagsChange, loginId?: string | null, optio
     if (plan.changes.length > 0) changeOwnEntry(login!, plan.changes, plan.first);
     return true;
   }
-  const state = useKeywordsStore.getState();
+  const state = keywordsState.getState();
   const before = login ? state.ownTagsFor(login) : state.keywords;
   const after = change(before);
   if (after !== before) changeDeviceList(after, login);
@@ -213,7 +213,7 @@ function thatFit(
 export function moveDeviceList(): void {
   const login = activeTagsLogin();
   if (!login) return;
-  const state = useKeywordsStore.getState();
+  const state = keywordsState.getState();
   if (!state.hydrated || !isSessionConfirmed(login)) return;
   const { allowed, settled, adminTags } = tagPolicy(login);
   if (!allowed || !settled) return;
@@ -255,7 +255,7 @@ export function moveDeviceList(): void {
     // Mark only after the server has taken everything.
     if (entry.unsaved || entry.pending.length > 0) return;
     const nextMoved = { ...state.moved, ...Object.fromEntries(waiting.map((tag) => [tag.id.toLowerCase(), true as const])) };
-    useKeywordsStore.setState({ moved: nextMoved });
+    keywordsState.setState({ moved: nextMoved });
     persistMoved(nextMoved);
     return;
   }
@@ -266,11 +266,11 @@ export function moveDeviceList(): void {
 
 /** Resets the device list back to defaults on last sign-out if every tag moved into an account. */
 export async function forgetMovedDeviceList(): Promise<void> {
-  if (!useKeywordsStore.getState().hydrated) await useKeywordsStore.getState().hydrate();
-  const { chosen, deviceKeywords, moved } = useKeywordsStore.getState();
+  if (!keywordsState.getState().hydrated) await keywordsState.getState().hydrate();
+  const { chosen, deviceKeywords, moved } = keywordsState.getState();
   if (!chosen || deviceKeywords.some((tag) => moved[tag.id.toLowerCase()] !== true)) return;
   const reset = startingTags();
-  useKeywordsStore.setState({
+  keywordsState.setState({
     deviceKeywords: reset,
     keywords: reset,
     chosen: false,
@@ -282,8 +282,8 @@ export async function forgetMovedDeviceList(): Promise<void> {
 /** Recompute the active login's visible `keywords` after an account or policy change. */
 export function refreshVisibleOwnTags(): void {
   const active = activeTagsLogin();
-  if (useKeywordsStore.getState().hydrated && active && !entryOf(active)) loadOwnTagsRecordFromStorage(active);
-  useKeywordsStore.setState((state) => {
+  if (keywordsState.getState().hydrated && active && !entryOf(active)) loadOwnTagsRecordFromStorage(active);
+  keywordsState.setState((state) => {
     const next = resolveOwnTagsFrom(tagPolicy(active), active ? state.ownEntries[active] : undefined, state.deviceKeywords, state.chosen);
     return {
       policyVersion: state.policyVersion + 1,

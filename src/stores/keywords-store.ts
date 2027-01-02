@@ -32,13 +32,13 @@ import {
 } from './own-tags-client';
 import {
   activeTagsLogin,
+  bindKeywordsStore,
   entryOf,
   onOwnTagsRefused,
   resetKeywordsStateForTests,
   resolveOwnTagsFrom,
   startingTags,
   tagPolicy,
-  useKeywordsStore,
 } from './keywords-state';
 import {
   flushOwnTags,
@@ -99,7 +99,6 @@ export {
   moveDeviceList,
   forgetMovedDeviceList,
   refreshVisibleOwnTags,
-  useKeywordsStore,
   type KeywordColor,
   type KeywordDef,
   type KeywordVisibility,
@@ -110,8 +109,8 @@ export {
   type OwnTagsClient,
 };
 
-useKeywordsStore.setState({
-  loadSharedTags: (accountId, options) => {
+export const useKeywordsStore = bindKeywordsStore({
+  loadSharedTags: (accountId: string, options?: { force?: boolean }): Promise<void> => {
     const login = currentTagsLogin();
     if (!login || !accountId || accountId === jmapClient.connectedAccountId) return Promise.resolve();
     const key = sharedTagsKey(login, accountId);
@@ -141,9 +140,15 @@ useKeywordsStore.setState({
     return run;
   },
 
-  add: (kw, loginId) => changeOwnTags((tags) => (tags.some((known) => known.id === kw.id) ? tags : [...tags, kw]), loginId),
+  add: (kw: KeywordDef, loginId?: string | null): boolean =>
+    changeOwnTags((tags) => (tags.some((known) => known.id === kw.id) ? tags : [...tags, kw]), loginId),
 
-  update: (id, patch, loginId, options) => {
+  update: (
+    id: string,
+    patch: Partial<Omit<KeywordDef, 'id'>>,
+    loginId?: string | null,
+    options?: { colorPicked?: boolean },
+  ): boolean => {
     const picked = options?.colorPicked ?? (patch.color !== undefined);
     return changeOwnTags(
       (tags) => (tags.some((k) => k.id === id) ? tags.map((k) => (k.id === id ? { ...k, ...patch } : k)) : tags),
@@ -152,19 +157,19 @@ useKeywordsStore.setState({
     );
   },
 
-  remove: (id, loginId) => changeOwnTags(
+  remove: (id: string, loginId?: string | null): boolean => changeOwnTags(
     (tags) => (tags.some((k) => k.id === id) ? tags.filter((k) => k.id !== id) : tags),
     loginId,
   ),
 
-  insert: (kw, index, loginId) => changeOwnTags((tags) => {
+  insert: (kw: KeywordDef, index: number, loginId?: string | null): boolean => changeOwnTags((tags) => {
     if (tags.some((k) => k.id === kw.id)) return tags;
     const next = [...tags];
     next.splice(Math.min(Math.max(index, 0), next.length), 0, kw);
     return next;
   }, loginId),
 
-  move: (id, delta, loginId) => changeOwnTags((tags) => {
+  move: (id: string, delta: -1 | 1, loginId?: string | null): boolean => changeOwnTags((tags) => {
     const index = tags.findIndex((k) => k.id === id);
     const target = index + delta;
     if (index < 0 || target < 0 || target >= tags.length) return tags;
@@ -174,14 +179,14 @@ useKeywordsStore.setState({
     return next;
   }, loginId),
 
-  reorder: (next, loginId) => changeOwnTags(() => next, loginId),
+  reorder: (next: KeywordDef[], loginId?: string | null): boolean => changeOwnTags(() => next, loginId),
 
-  sortAlphabetically: (loginId) => changeOwnTags((tags) => {
+  sortAlphabetically: (loginId?: string | null): boolean => changeOwnTags((tags) => {
     const next = [...tags].sort((a, b) => a.label.localeCompare(b.label) || a.id.localeCompare(b.id));
     return next.every((t, i) => t.id === tags[i].id) ? tags : next;
   }, loginId),
 
-  resetDefaults: (loginId) => {
+  resetDefaults: (loginId?: string | null): boolean => {
     const login = loginId === undefined ? activeTagsLogin() : loginId;
     const policy = tagPolicy(login);
     if (!policy.allowed) return false;

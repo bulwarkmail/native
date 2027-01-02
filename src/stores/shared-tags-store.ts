@@ -72,7 +72,7 @@ import {
   tellNoRoom,
   timeAfter,
   toldKeys,
-  useKeywordsStore,
+  keywordsState,
 } from './keywords-state';
 
 const UNSENT_RETRY_MS = 60_000;
@@ -279,7 +279,7 @@ async function prepareClientForOwnTags(
   epoch: number,
   options?: { openSide?: boolean; requireUnsent?: boolean },
 ): Promise<OwnTagsClient | null> {
-  await useKeywordsStore.getState().hydrate();
+  await keywordsState.getState().hydrate();
   if (!isAlive(loginId, gen, epoch)) return null;
   if (options?.requireUnsent && !isUnsent(entryOf(loginId))) return null;
   if (!useNetworkStore.getState().online || !isSessionConfirmed(loginId)) return null;
@@ -378,7 +378,7 @@ export async function flushOwnTags(loginId: string, options?: { openSide?: boole
 }
 
 export function loginsWithUnsentOwnTags(): string[] {
-  return Object.entries(useKeywordsStore.getState().ownEntries)
+  return Object.entries(keywordsState.getState().ownEntries)
     .filter(([, entry]) => isUnsent(entry))
     .map(([login]) => login);
 }
@@ -417,7 +417,7 @@ export function clearMemoryForLogin(loginId: string, { bumpGen = true } = {}): v
     map.delete(loginId);
   }
   clearOwnTagsClientForLogin(loginId);
-  useKeywordsStore.setState((state) => {
+  keywordsState.setState((state) => {
     if (!(loginId in state.ownEntries)) return state;
     const { [loginId]: _gone, ...ownEntries } = state.ownEntries;
     void _gone;
@@ -456,7 +456,7 @@ export async function forgetOwnTagsServerState(loginId: string, previousJmapAcco
 }
 
 export function dropUnsentOwnTags(loginId: string): void {
-  if (!useKeywordsStore.getState().hydrated) return;
+  if (!keywordsState.getState().hydrated) return;
   const entry = entryOf(loginId);
   if (!entry) return;
   void finish(loginId, entry.pending, entry.unsaved ? { stored: null, unsaved: false, knownAt: timeAfter(loginId) } : {});
@@ -469,14 +469,14 @@ export function changeOwnEntry(
 ): void {
   const action = newKey();
   const stamped = changes.map((change, i) => ({ ...change, key: `${action}.${String(i).padStart(3, '0')}` }));
-  const isHydrated = useKeywordsStore.getState().hydrated;
+  const isHydrated = keywordsState.getState().hydrated;
   if (!isHydrated) preHydrationLogins.add(loginId);
   void setOwnEntry(loginId, {
     pending: [...(entryOf(loginId)?.pending ?? []), ...stamped],
     ...(first ? { stored: first.stored, unsaved: true, knownAt: timeAfter(loginId) } : {}),
   }, { persist: isHydrated });
   if (!isHydrated) {
-    void useKeywordsStore.getState().hydrate().then(() => flushOwnTags(loginId));
+    void keywordsState.getState().hydrate().then(() => flushOwnTags(loginId));
   } else {
     void flushOwnTags(loginId);
   }
