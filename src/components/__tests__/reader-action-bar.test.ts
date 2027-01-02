@@ -33,7 +33,7 @@ function renderBar(available: number, required: number, measured: { row?: number
   const bar = ReaderActionBar({ children: 'actions', style: {} });
   const row = bar.props.children;
   const [visible, probe] = row.props.children;
-  return { mode: visible.props.value, row, probe, updateWidth, updateRequired };
+  return { mode: visible.props.value, identity: visible.key, row, probe, updateWidth, updateRequired };
 }
 
 describe('reader action captions', () => {
@@ -43,6 +43,14 @@ describe('reader action captions', () => {
     expect(renderBar(400, 390).mode).toBe('labels');
     expect(renderBar(420, 420).mode).toBe('labels');
     expect(renderBar(420, 421).mode).toBe('overflow');
+  });
+
+  it('lays the buttons out afresh when late buttons make the captions stop fitting, so none covers the back arrow', () => {
+    const fitting = renderBar(324, 323);
+    const overflowing = renderBar(324, 387);
+    expect(fitting.identity).toBeTruthy();
+    expect(overflowing.identity).not.toBe(fitting.identity);
+    expect(renderBar(324, 322).identity).toBe(fitting.identity);
   });
 
   it('keeps measuring while icons are visible without adding touch or screen reader targets', () => {

@@ -32,7 +32,7 @@ export function ReaderActionBar({ children, style }: {
   return (
     <View style={style}>
       <View ref={rowRef} style={styles.row} onLayout={(e) => setAvailable(e.nativeEvent.layout.width)}>
-        <ReaderLabelMode.Provider value={mode}>
+        <ReaderLabelMode.Provider key={mode} value={mode}>
           {children}
         </ReaderLabelMode.Provider>
         {measure && (
