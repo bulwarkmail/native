@@ -1,7 +1,7 @@
-// Registry cap. Raised from 5: the per-account cost is one stored credential
-// set and one cached snapshot; the SSE socket budget is bounded separately
-// (MAX_SSE_STREAMS), so nothing scales with this number at runtime.
-export const MAX_ACCOUNTS = 10;
+// Registry cap. Only the active account holds a live SSE connection;
+// background push renewal, widgets and the unified inbox fan out a few
+// accounts at a time, and persisted caches are bounded across accounts.
+export const MAX_ACCOUNTS = 50;
 
 /** A new account would take the registry past MAX_ACCOUNTS. */
 export class AccountLimitError extends Error {
