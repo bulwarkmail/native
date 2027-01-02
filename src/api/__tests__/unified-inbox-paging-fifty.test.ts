@@ -125,17 +125,21 @@ beforeEach(() => {
 });
 
 describe('unified inbox scaling and paging up to 50 accounts', () => {
-  it('loads the full 25 messages per account for up to 10 accounts', async () => {
+  it('loads the full 25 messages per account for up to 10 accounts without extra rounds', async () => {
     const accounts = Array.from({ length: 10 }, (_, i) => `u${i}@u${i}.example.org`);
     const data = new Map<string, FakeMessage[]>();
-    for (let i = 0; i < 10; i++) data.set(`u${i}`, makeMessages(`u${i}`, 30, 1_700_000_000_000 - i * 1000));
-    installFiftyServer(data);
+    const todayBase = Date.UTC(2026, 11, 28, 12, 0, 0);
+    const oldBase = Date.UTC(2026, 10, 1, 12, 0, 0);
+    data.set('u0', makeMessages('u0', 100, todayBase));
+    for (let i = 1; i < 10; i++) data.set(`u${i}`, makeMessages(`u${i}`, 30, oldBase - i * 1000));
+    const stats = installFiftyServer(data);
 
     const page1 = await fetchUnifiedInbox(accounts);
 
     expect(page1.errors).toEqual({});
     expect(page1.emails).toHaveLength(250);
     expect(page1.hasMore).toBe(true);
+    expect(stats.askedLimitByAccount.get('u0')).toEqual([25]);
   });
 
   it('bounds concurrency and shrinks per-account page size for 50 accounts without skipping or repeating any message', async () => {
@@ -184,6 +188,40 @@ describe('unified inbox scaling and paging up to 50 accounts', () => {
     // Exhausted accounts were not queried on later pages (u0 had 35 msgs across ~7 pages,
     // while empty accounts were queried only once).
     expect(stats.askedLimitByAccount.get('u5')).toHaveLength(1);
+  });
+
+  it('fills page 1 with the true newest 50 messages when one busy account dominates 49 quiet ones', async () => {
+    const accounts = Array.from({ length: 50 }, (_, i) => `u${i}@u${i}.example.org`);
+    const data = new Map<string, FakeMessage[]>();
+    const todayBase = Date.UTC(2026, 11, 28, 12, 0, 0);
+    const oldBase = Date.UTC(2026, 10, 1, 12, 0, 0);
+    // 1 busy account with 200 messages from today; 49 quiet accounts with 1 weeks-old message each.
+    data.set('u0', makeMessages('u0', 200, todayBase));
+    for (let i = 1; i < 50; i++) {
+      data.set(`u${i}`, makeMessages(`u${i}`, 1, oldBase - i * 3600_000));
+    }
+    const stats = installFiftyServer(data);
+
+    const page1 = await fetchUnifiedInbox(accounts);
+
+    expect(page1.errors).toEqual({});
+    expect(page1.hasMore).toBe(true);
+    // Top 50 rows must be u0's 50 newest messages from today, not 5 today + 45 old.
+    const top50 = page1.emails.slice(0, 50);
+    expect(top50).toHaveLength(50);
+    expect(top50.map((e) => e.id)).toEqual(Array.from({ length: 50 }, (_, i) => `u0-m${i}`));
+    // Quiet accounts were queried once; busy account needed only 1 follow-up round (2 queries total).
+    expect(stats.askedLimitByAccount.get('u1')).toEqual([5]);
+    expect(stats.askedLimitByAccount.get('u0')).toEqual([5, 45]);
+
+    // Next page starts cleanly at u0-m50 with no skips and no duplicates.
+    const page2 = await fetchUnifiedInbox(accounts, undefined, {
+      positions: page1.positions,
+      exhausted: page1.exhausted,
+    });
+    expect(page2.emails[0]?.id).toBe('u0-m50');
+    const ids1 = new Set(page1.emails.map((e) => e.id));
+    expect(page2.emails.every((e) => !ids1.has(e.id))).toBe(true);
   });
 
   it('refreshes each account up to its own loaded count when perTargetLimits is given', async () => {

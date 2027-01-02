@@ -75,6 +75,8 @@ export interface UnifiedEmail extends Email {
 export const UNIFIED_ACCOUNT_CONCURRENCY = 4;
 export const UNIFIED_SCALING_ACCOUNTS = 10;
 export const UNIFIED_MIN_PER_ACCOUNT = 5;
+export const UNIFIED_TOP_GUARANTEE = 50;
+const UNIFIED_MAX_TOP_UP_ROUNDS = 5;
 
 /**
  * Messages asked per account on one page. Up to 10 accounts keep the full
@@ -691,11 +693,31 @@ export async function fetchUnifiedInbox(
   const errors: Record<string, string> = {};
   const positions: Record<string, number> = { ...(opts.positions ?? {}) };
   const exhausted: Record<string, true> = { ...(opts.exhausted ?? {}) };
-  if (Object.values(positions).some((position) => position > 0)) await Promise.allSettled([...actionsUnderWay]);
-  let hasMore = false;
+  const isLoadMore = Object.values(positions).some((position) => position > 0);
+  if (isLoadMore) await Promise.allSettled([...actionsUnderWay]);
+  const hasMoreTargets = new Set<string>();
   const snippetBatches: Array<Promise<SnippetBatch | null>> = [];
+  const allEmails: UnifiedEmail[] = [];
+  const seenKeys = new Set<string>();
+  const topUpTargets = new Map<
+    string,
+    { entry: AccountEntry; target: { jmapId: string; isShared: boolean; label?: string }; oldestTs: number }
+  >();
 
-  const settled = await mapWithConcurrency(
+  const collectEmails = (rows: UnifiedEmail[]): number => {
+    let oldest = Infinity;
+    for (const e of rows) {
+      const ts = Date.parse(e.receivedAt) || 0;
+      if (ts < oldest) oldest = ts;
+      const k = `${e.sourceAccountId}|${e.jmapAccountId}|${e.id}`;
+      if (seenKeys.has(k)) continue;
+      seenKeys.add(k);
+      allEmails.push(e);
+    }
+    return oldest;
+  };
+
+  await mapWithConcurrency(
     accountIds,
     UNIFIED_ACCOUNT_CONCURRENCY,
     async (accountId) => {
@@ -703,7 +725,7 @@ export async function fetchUnifiedInbox(
         if (!includeGroup) {
           const cached = entries.get(accountId);
           if (cached && exhausted[targetKey(accountId, cached.primaryJmapId)]) {
-            return [] as UnifiedEmail[];
+            return;
           }
         }
         const entry = await entryFor(accountId);
@@ -713,24 +735,26 @@ export async function fetchUnifiedInbox(
         if (includeGroup) {
           for (const acc of entry.shared) targets.push({ jmapId: acc.id, isShared: true, label: acc.name });
         }
-        const perTarget = await mapWithConcurrency(targets, UNIFIED_ACCOUNT_CONCURRENCY, async (target) => {
+        await mapWithConcurrency(targets, UNIFIED_ACCOUNT_CONCURRENCY, async (target) => {
           const key = targetKey(accountId, target.jmapId);
-          if (exhausted[key]) return [] as UnifiedEmail[];
+          if (exhausted[key]) return;
           const position = positions[key] ?? 0;
           const targetLimit = Math.max(baseLimit, opts.perTargetLimits?.[key] ?? 0);
           try {
             const page = await fetchTarget(entry, target, opts, position, targetLimit);
             positions[key] = position + page.emails.length;
-            if (page.hasMore) {
-              hasMore = true;
+            const oldestTs = collectEmails(page.emails);
+            if (page.hasMore && page.emails.length > 0) {
+              hasMoreTargets.add(key);
               delete exhausted[key];
+              topUpTargets.set(key, { entry, target, oldestTs });
             } else {
+              hasMoreTargets.delete(key);
               exhausted[key] = true;
             }
             if (page.snippets) {
               snippetBatches.push(page.snippets.then((list) => (list ? { accountId: key, list } : null)));
             }
-            return page.emails;
           } catch (err) {
             // A single inaccessible shared account shouldn't sink the whole
             // account's view; keep the others and say it is missing, unless it
@@ -740,17 +764,63 @@ export async function fetchUnifiedInbox(
             const message = err instanceof Error ? err.message : 'Failed to load';
             if (!target.isShared) errors[accountId] = message;
             else if (!isAccountAccessDenial(jmapErrorType(err))) errors[key] = `${target.label}: ${message}`;
-            return [] as UnifiedEmail[];
           }
         });
-        return perTarget.flat();
       } catch (err) {
         errors[accountId] = err instanceof Error ? err.message : 'Failed to load';
-        return [] as UnifiedEmail[];
       }
     },
   );
-  const emails = settled.flat().sort(newestFirst);
+
+  // With more than 10 accounts, the first round fetches fewer than 25 messages
+  // per account. Top up any account whose oldest loaded message is still newer
+  // than the 50th newest overall so the first 50 rows are the true top 50.
+  if (accountIds.length > UNIFIED_SCALING_ACCOUNTS && !isLoadMore && topUpTargets.size > 0) {
+    for (let round = 0; round < UNIFIED_MAX_TOP_UP_ROUNDS; round++) {
+      allEmails.sort(newestFirst);
+      const cutoff = allEmails.length >= UNIFIED_TOP_GUARANTEE
+        ? Date.parse(allEmails[UNIFIED_TOP_GUARANTEE - 1].receivedAt) || 0
+        : -Infinity;
+      const due = [...topUpTargets.entries()].filter(
+        ([key, info]) =>
+          !exhausted[key]
+          && (positions[key] ?? 0) < UNIFIED_TOP_GUARANTEE
+          && info.oldestTs > cutoff,
+      );
+      if (due.length === 0) break;
+      const perDue = Math.max(baseLimit, Math.ceil(UNIFIED_TOP_GUARANTEE / due.length));
+      await mapWithConcurrency(due, UNIFIED_ACCOUNT_CONCURRENCY, async ([key, info]) => {
+        const position = positions[key] ?? 0;
+        const limit = Math.min(UNIFIED_TOP_GUARANTEE - position, perDue);
+        if (limit <= 0) return;
+        try {
+          const page = await fetchTarget(info.entry, info.target, opts, position, limit);
+          positions[key] = position + page.emails.length;
+          const oldestTs = collectEmails(page.emails);
+          if (oldestTs < info.oldestTs) info.oldestTs = oldestTs;
+          if (page.hasMore && page.emails.length > 0) {
+            hasMoreTargets.add(key);
+            delete exhausted[key];
+          } else {
+            hasMoreTargets.delete(key);
+            exhausted[key] = true;
+            topUpTargets.delete(key);
+          }
+          if (page.snippets) {
+            snippetBatches.push(page.snippets.then((list) => (list ? { accountId: key, list } : null)));
+          }
+        } catch (err) {
+          topUpTargets.delete(key);
+          const message = err instanceof Error ? err.message : 'Failed to load';
+          if (!info.target.isShared) errors[info.entry.accountId] = message;
+          else if (!isAccountAccessDenial(jmapErrorType(err))) errors[key] = `${info.target.label}: ${message}`;
+        }
+      });
+    }
+  }
+
+  const emails = allEmails.sort(newestFirst);
+  const hasMore = hasMoreTargets.size > 0;
   const result: UnifiedInboxResult = { emails, errors, positions, exhausted, hasMore };
   if (snippetBatches.length > 0) {
     result.snippets = Promise.all(snippetBatches)
