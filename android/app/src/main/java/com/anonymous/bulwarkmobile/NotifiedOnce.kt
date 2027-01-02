@@ -24,14 +24,36 @@ internal interface NotifiedIdsStore {
 internal class NotifiedOnce {
     private val locks = ConcurrentHashMap<String, Any>()
 
+    /** How often each account's notifications were cleared ([clear]). */
+    private val clears = ConcurrentHashMap<String, Int>()
+
     private fun lockFor(accountId: String): Any = locks.computeIfAbsent(accountId) { Any() }
 
     /**
-     * Runs [post] unless every one of [ids] is in the account's ring, then
-     * puts them at its front. Returns whether it posted.
+     * Where the account stands now. A push takes this before it looks anything
+     * up and hands it to [post], which posts nothing once the account's
+     * notifications were cleared in between.
      */
-    fun post(store: NotifiedIdsStore, accountId: String, ids: List<String>, post: () -> Unit): Boolean =
+    fun mark(accountId: String): Int = clears[accountId] ?: 0
+
+    /**
+     * Runs [post] unless every one of [ids] is in the account's ring, then
+     * puts them at its front. Without [ids] (a notification for no message)
+     * the ring plays no part. Returns whether it posted.
+     */
+    fun post(
+        store: NotifiedIdsStore,
+        accountId: String,
+        ids: List<String>,
+        takenMark: Int = mark(accountId),
+        post: () -> Unit,
+    ): Boolean =
         synchronized(lockFor(accountId)) {
+            if (takenMark != mark(accountId)) return false
+            if (ids.isEmpty()) {
+                post()
+                return true
+            }
             val ring = store.read(accountId)
             if (ring.containsAll(ids)) return false
             post()
@@ -46,6 +68,19 @@ internal class NotifiedOnce {
      */
     fun cancel(accountId: String, cancel: () -> Unit) {
         synchronized(lockFor(accountId)) { cancel() }
+    }
+
+    /**
+     * Runs [cancel], which takes down every notification of an account that is
+     * signed out or whose data is deleted, and keeps the pushes already being
+     * handled for it from posting one afterwards. A push that starts later
+     * takes a new [mark]: the account may be signed in to again.
+     */
+    fun clear(accountId: String, cancel: () -> Unit) {
+        synchronized(lockFor(accountId)) {
+            clears.merge(accountId, 1, Int::plus)
+            cancel()
+        }
     }
 
     /** Forgets the account's ring, after any post already reading it has written. */

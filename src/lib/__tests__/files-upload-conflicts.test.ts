@@ -17,6 +17,13 @@ describe('upload conflicts', () => {
     expect(plan).toEqual({ replace: new Map(), skip: new Set() });
   });
 
+  // An iPhone or a Mac hands "\u00fc" over as u and the two dots; the server has it as one character, or a WebDAV client stored it the other way.
+  it.each([['M\u00fcller.txt', 'Mu\u0308ller.txt'], ['Mu\u0308ller.txt', 'M\u00fcller.txt']])('replaces a name with an umlaut in the other form', async (there, picked) => {
+    const ask = vi.fn(async (): Promise<ConflictAnswer> => ({ choice: 'replace', applyToAll: false }));
+    const plan = await uploadChoices([picked], [{ id: 'u1', name: there, isDirectory: false }], ask);
+    expect(plan?.replace).toEqual(new Map([[picked, 'u1']]));
+  });
+
   it('replaces and skips as answered, one name at a time', async () => {
     const answers: ConflictAnswer[] = [{ choice: 'replace', applyToAll: false }, { choice: 'skip', applyToAll: false }];
     const plan = await uploadChoices(['report.pdf', 'notes.txt'], folder, async () => answers.shift()!);

@@ -274,6 +274,9 @@ object BulwarkNativePushFetcher {
     fun optedOutKeyFor(accountId: String): String =
         OPTED_OUT_PREFIX + accountId
 
+    fun mailNotificationTag(localAccountId: String, jmapAccountId: String, emailId: String): String =
+        "mail:${localAccountId.length}:$localAccountId:$jmapAccountId:$emailId"
+
     fun parseNotifiedIds(notifiedIdsJson: String?, legacyLastNotifiedId: String?): List<String> {
         if (!notifiedIdsJson.isNullOrBlank()) {
             try {
@@ -1173,8 +1176,15 @@ object BulwarkNativePushFetcher {
      * account before, and records them once posted (see [NotifiedOnce]).
      * Every message notification goes through here, from either runtime.
      */
-    fun postOnce(context: Context, localAccountId: String, ids: List<String>, post: () -> Unit): Boolean =
-        notifiedOnce.post(notifiedIdsStore(context), localAccountId, ids, post)
+    fun postOnce(context: Context, localAccountId: String, ids: List<String>, mark: Int, post: () -> Unit): Boolean =
+        notifiedOnce.post(notifiedIdsStore(context), localAccountId, ids, mark, post)
+
+    /** What a push takes before its lookup and gives to [postOnce] (see [NotifiedOnce.mark]). */
+    fun notificationMark(localAccountId: String): Int = notifiedOnce.mark(localAccountId)
+
+    /** Runs [cancel] for an account whose notifications all go (see [NotifiedOnce.clear]). */
+    fun clearOnce(localAccountId: String, cancel: () -> Unit) =
+        notifiedOnce.clear(localAccountId, cancel)
 
     /** Runs [cancel] under the same lock as [postOnce] (see [NotifiedOnce.cancel]). */
     fun cancelOnce(localAccountId: String, cancel: () -> Unit) =
@@ -1417,6 +1427,9 @@ object BulwarkNativePushFetcher {
             val apiUrl = account.optString("apiUrl").takeIf { it.isNotBlank() } ?: return false
             val localAccountId = account.optString("accountId").takeIf { it.isNotBlank() } ?: return false
             val label = if (account.isNull("label")) null else account.optString("label").takeIf { it.isNotBlank() }
+            // Before the credentials are read: a sign-out from here on keeps
+            // what this push finds from being posted.
+            val mark = notificationMark(localAccountId)
             val credentialsKey = account.optString("credentialsKey")
                 .takeIf { it.isNotBlank() }
                 ?: credentialsKeyFor(localAccountId)
@@ -1554,7 +1567,8 @@ object BulwarkNativePushFetcher {
 
                         val shown = BulwarkFcmModule.postNotificationNatively(
                             context = context,
-                            notificationId = "mail:${email.id}",
+                            mark = mark,
+                            notificationId = mailNotificationTag(localAccountId, jmapAccountId, email.id),
                             title = title,
                             body = displaySubject,
                             preview = email.preview.ifBlank { null },

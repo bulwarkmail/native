@@ -65,6 +65,9 @@ import {
   type RecurrenceEditScope,
 } from '../components/calendar/RecurrenceScopeDialog';
 import { CalendarSidebarDrawer, type DrawerViewOption } from '../components/calendar/CalendarSidebarDrawer';
+import { ScreenDrawer } from '../components/Drawers';
+import { closeDrawer, openDrawer } from '../stores/drawer-store';
+import { useStableHandler } from '../lib/use-stable-handler';
 import { CalendarFab } from '../components/calendar/CalendarFab';
 import { MonthDropdown } from '../components/calendar/MonthDropdown';
 import { TasksSheet } from '../components/calendar/TasksSheet';
@@ -270,7 +273,6 @@ export default function CalendarScreen() {
     React.useCallback(() => () => setSlotDraftReset((n) => n + 1), []),
   );
   const [pendingAction, setPendingAction] = React.useState<PendingAction>(null);
-  const [sidebarVisible, setSidebarVisible] = React.useState(false);
   const [tasksVisible, setTasksVisible] = React.useState(false);
   const [importVisible, setImportVisible] = React.useState(false);
   const [subscriptionsVisible, setSubscriptionsVisible] = React.useState(false);
@@ -1130,6 +1132,33 @@ export default function CalendarScreen() {
     [t, removeCalendar, reportError],
   );
 
+  const selectDrawerView = useStableHandler((key: string) => {
+    closeDrawer();
+    setMonthPanelOpen(false);
+    changeViewMode(key as ViewMode);
+  });
+  const refreshFromDrawer = useStableHandler(() => {
+    closeDrawer();
+    void onRefresh();
+  });
+  const openImport = useStableHandler(() => { closeDrawer(); setImportVisible(true); });
+  const openSubscriptions = useStableHandler(() => { closeDrawer(); setSubscriptionsVisible(true); });
+  const openCalendarCreate = useStableHandler(() => { closeDrawer(); setCalendarEditTarget({ mode: 'create' }); });
+  const openCalendarEdit = useStableHandler((cal: Calendar) => {
+    closeDrawer();
+    setCalendarEditTarget({ mode: 'edit', calendar: cal });
+  });
+  const openCalendarShare = useStableHandler((cal: Calendar) => { closeDrawer(); setShareTarget(cal); });
+  const handleSetDefaultCalendar = useStableHandler((cal: Calendar) => {
+    rememberSharedDefault('calendar', cal, useAuthStore.getState().activeAccountId);
+    if (!cal.isShared) setDefaultCalendar(cal.id).catch(reportError);
+  });
+  // Drop the local override; the auto-assign effect picks a fresh
+  // unused color (so it never reverts to a collision).
+  const handleResetCalendarColor = useStableHandler((cal: Calendar) => {
+    removeSharedCalendarColor(sharedCalendarColorKey(cal));
+  });
+
   const titleDate = (monthPanelOpen && panelMonth) || visibleDate || focus.date;
   const isStripEventHollow = React.useCallback(
     (event: CalendarEvent) =>
@@ -1156,7 +1185,7 @@ export default function CalendarScreen() {
           </Pressable>
         ) : (
           <HeaderMenuButton
-            onPress={() => setSidebarVisible(true)}
+            onPress={() => openDrawer('calendar')}
             hitSlop={8}
             accessibilityLabel={t('calendar.nav_open_menu', 'Open menu')}
           />
@@ -1442,50 +1471,39 @@ export default function CalendarScreen() {
 
       <RecurrenceScopeDialog
         visible={!!pendingAction && pendingAction.kind !== 'rsvp'}
+        seriesOnly={pendingAction?.kind === 'edit' &&
+          (!!pendingAction.updates.calendarIds || !!pendingAction.edit?.ruleChanged)}
         actionType={pendingAction?.kind ?? 'edit'}
         onSelect={handleScopeSelect}
         onClose={cancelScope}
       />
 
-      <CalendarSidebarDrawer
-        visible={sidebarVisible}
-        views={viewOptions}
-        activeView={viewMode}
-        onSelectView={(key) => {
-          setSidebarVisible(false);
-          setMonthPanelOpen(false);
-          changeViewMode(key as ViewMode);
-        }}
-        onRefresh={() => {
-          setSidebarVisible(false);
-          void onRefresh();
-        }}
-        calendars={eventCalendars}
-        taskLists={drawerTaskLists}
-        hiddenCalendarIds={hiddenCalendarIds}
-        chosenDefaultId={chosenDefaultId}
-        onToggle={toggleCalendarVisibility}
-        onClose={() => setSidebarVisible(false)}
-        onImport={() => { setSidebarVisible(false); setImportVisible(true); }}
-        onManageSubscriptions={() => { setSidebarVisible(false); setSubscriptionsVisible(true); }}
-        onCreate={() => { setSidebarVisible(false); setCalendarEditTarget({ mode: 'create' }); }}
-        onSetDefault={(cal) => {
-          rememberSharedDefault('calendar', cal, useAuthStore.getState().activeAccountId);
-          if (!cal.isShared) setDefaultCalendar(cal.id).catch(reportError);
-        }}
-        onSetColor={handleSetCalendarColor}
-        onResetColor={(cal) => {
-          // Drop the local override; the auto-assign effect picks a fresh
-          // unused color (so it never reverts to a collision).
-          removeSharedCalendarColor(sharedCalendarColorKey(cal));
-        }}
-        onRename={(cal) => { setSidebarVisible(false); setCalendarEditTarget({ mode: 'edit', calendar: cal }); }}
-        onShare={(cal) => { setSidebarVisible(false); setShareTarget(cal); }}
-        onClear={handleClearCalendar}
-        onDelete={handleDeleteCalendar}
-        onMove={handleMoveCalendar}
-        isSubscriptionCalendar={isSubscriptionCalendar}
-      />
+      <ScreenDrawer name="calendar">
+        <CalendarSidebarDrawer
+          views={viewOptions}
+          activeView={viewMode}
+          onSelectView={selectDrawerView}
+          onRefresh={refreshFromDrawer}
+          calendars={eventCalendars}
+          taskLists={drawerTaskLists}
+          hiddenCalendarIds={hiddenCalendarIds}
+          chosenDefaultId={chosenDefaultId}
+          onToggle={toggleCalendarVisibility}
+          onClose={closeDrawer}
+          onImport={openImport}
+          onManageSubscriptions={openSubscriptions}
+          onCreate={openCalendarCreate}
+          onSetDefault={handleSetDefaultCalendar}
+          onSetColor={handleSetCalendarColor}
+          onResetColor={handleResetCalendarColor}
+          onRename={openCalendarEdit}
+          onShare={openCalendarShare}
+          onClear={handleClearCalendar}
+          onDelete={handleDeleteCalendar}
+          onMove={handleMoveCalendar}
+          isSubscriptionCalendar={isSubscriptionCalendar}
+        />
+      </ScreenDrawer>
 
       <TasksSheet
         visible={tasksVisible}

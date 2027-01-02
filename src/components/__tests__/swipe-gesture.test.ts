@@ -28,6 +28,17 @@ const g = (dx: number, opts: { dy?: number; vx?: number } = {}) => ({
 });
 
 describe('decidePanActivation', () => {
+  it('yields early to iOS scrolling in both directions while preserving deliberate swipes', () => {
+    for (const sign of [-1, 1]) {
+      const config = { ...instant(), preferScroll: true };
+      expect(decidePanActivation(2, sign * 6, config, null)).toBe('fail');
+      expect(decidePanActivation(sign * 8, 6, config, null)).toBe('fail');
+      expect(decidePanActivation(sign * 9, 2, config, null)).toBe('wait');
+      expect(decidePanActivation(sign * 12, 4, config, null)).toBe('activate');
+      expect(decidePanActivation(sign * 8, 6, instant(), null)).toBe('activate');
+    }
+  });
+
   it('waits on drags too short to be intentional', () => {
     expect(decidePanActivation(4, 0, instant(), null)).toBe('wait');
     expect(decidePanActivation(-4, 0, instant(), null)).toBe('wait');

@@ -1168,6 +1168,21 @@ describe('calendar-store', () => {
       expect(mockRsvpEvent).toHaveBeenCalledWith('base', 'me', 'accepted', undefined, 'acc-1');
     });
 
+    it('answers the date supplied by an email outside the loaded window, never its series', async () => {
+      const occurrence = {
+        id: 'outside', baseEventId: 'base', recurrenceId: '2026-03-02T09:00:00', recurrenceRules: weekly,
+        participants: { me: { participationStatus: 'accepted' } },
+      } as any;
+      mockUpdateEvent.mockResolvedValue(undefined);
+      const { rsvpEvent } = useCalendarStore.getState();
+      await rsvpEvent(occurrence.id, 'me', 'declined', null, occurrence, 'occurrence');
+      expect(mockUpdateEvent).toHaveBeenCalledWith('outside', expect.objectContaining({
+        participants: { me: { participationStatus: 'declined' } },
+      }), true, 'acc-1');
+      await expect(rsvpEvent('base', 'me', 'declined', null, undefined, 'occurrence')).rejects.toThrow();
+      expect(mockRsvpEvent).not.toHaveBeenCalled();
+    });
+
     it('answers just one server occurrence through its synthetic id', async () => {
       const participants = {
         org: { calendarAddress: 'mailto:org@x', roles: { owner: true }, participationStatus: 'accepted' },

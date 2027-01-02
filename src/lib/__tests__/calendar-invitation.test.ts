@@ -1,4 +1,5 @@
 import { describe, it, expect, afterEach } from 'vitest';
+import { invitationOccurrence, loadInvitationOccurrence } from '../invitation-occurrence';
 import { format } from 'date-fns';
 import type { CalendarEvent, Email } from '../../api/types';
 import { useSettingsStore } from '../../stores/settings-store';
@@ -13,6 +14,7 @@ import {
   getInvitationDisplayRange,
   getInvitationMethod,
   getInvitationTrustAssessment,
+  getOrganizerName,
   invitationZoneLabel,
   isResponseOnly,
   parseAuthenticationResults,
@@ -324,6 +326,33 @@ describe('what a method asks for', () => {
   });
 });
 
+describe('a single-date request', () => {
+  const request = { uid: 'meeting', start: '2026-03-26T14:00:00', recurrenceId: '2026-03-02T08:00:00', timeZone: 'UTC' };
+  const date = { id: 'one', uid: request.uid, recurrenceId: '2026-03-02T09:00:00', timeZone: 'Europe/Berlin' } as CalendarEvent;
+
+  it('finds only the requested date in our calendar, even before the move lands', async () => {
+    const others = [
+      { ...date, recurrenceId: '2026-03-09T09:00:00' }, { ...date, isShared: true },
+      { ...date, uid: 'other' }, { ...date, recurrenceId: undefined },
+    ];
+    const found = await loadInvitationOccurrence(request, async (after) =>
+      after.startsWith('2026-03-01') ? [...others, date] : others);
+    expect(found).toBe(date);
+  });
+
+  it('skips duplicate window lookups when start equals recurrenceId', async () => {
+    let calls = 0;
+    const sameDate = { uid: 'meeting', start: '2026-03-02T08:00:00', recurrenceId: '2026-03-02T08:00:00', timeZone: 'UTC' };
+    expect(await loadInvitationOccurrence(sameDate, async () => { calls++; return []; })).toBeNull();
+    expect(calls).toBe(1);
+  });
+
+  it('refuses ambiguous matches and never substitutes the master', () => {
+    expect(invitationOccurrence([date, { ...date, id: 'two' }], request)).toBeNull();
+    expect(invitationOccurrence([{ ...date, recurrenceId: undefined }], request)).toBeUndefined();
+  });
+});
+
 describe('findOwnEventByUid', () => {
   it("passes over a shared calendar's copy of the same meeting", () => {
     const shared = { id: 'team:e1', uid: 'u1', isShared: true } as CalendarEvent;
@@ -352,5 +381,23 @@ describe('calendarInvitationKey', () => {
     expect(calendarInvitationKey(invite, findCalendarAttachment(invite))).toBe('|e1|b1');
     expect(calendarInvitationKey(other, findCalendarAttachment(other))).toBe('|e1|b2');
     expect(calendarInvitationKey({ id: 'e2' }, null)).toBeNull();
+  });
+});
+
+// A guest who leads the meeting (ROLE=CHAIR) can be listed before its organizer.
+describe('a chair who does not organize', () => {
+  const chair = { calendarAddress: 'mailto:chair@example.org', name: 'Carla Chair', roles: { chair: true } };
+  const boss = { calendarAddress: 'mailto:boss@example.com', name: 'Bea Boss' };
+
+  it('is not shown as the organizer, nor compared with the sender', () => {
+    const event = { organizerCalendarAddress: 'mailto:Boss@example.com', participants: { chair, boss } };
+    expect(getOrganizerName(event)).toBe('Bea Boss');
+    expect(getInvitationTrustAssessment(event, { from: [{ email: 'boss@example.com' }] } as never, 'request').organizerEmail).toBe('boss@example.com');
+  });
+
+  it('stands in only where nobody is named or marked', () => {
+    expect(getOrganizerName({ participants: { chair, boss: { ...boss, roles: { owner: true } } } })).toBe('Bea Boss');
+    expect(getOrganizerName({ participants: { boss, chair } })).toBe('Carla Chair');
+    expect(getOrganizerName({ organizerCalendarAddress: 'mailto:gone@example.com', participants: { chair } })).toBe('gone@example.com');
   });
 });

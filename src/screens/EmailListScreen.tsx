@@ -22,7 +22,7 @@ import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { spacing, radius, typography, componentSizes, mix, type ThemePalette } from '../theme/tokens';
 import { useColors, useResolvedTheme } from '../theme/colors';
 import { useTypography, useDensity } from '../theme/dynamic';
-import SidebarDrawer from '../components/SidebarDrawer';
+import { openMailDrawer } from '../stores/drawer-store';
 import { MailListSubheader, MailPhoneHeader, MailSearchPill } from '../components/MailListHeader';
 import SenderAvatar from '../components/SenderAvatar';
 import { SwipeableRow } from '../components/SwipeableRow';
@@ -96,7 +96,7 @@ import { patchUnloadedThreadMembers } from '../lib/complete-thread-selection';
 import { stayInLogin } from '../lib/login-guard';
 import { emptyFolderPrompt } from '../lib/empty-folder-text';
 import { moveSheetCurrentId } from '../lib/move-targets';
-import { askedInView } from '../lib/asked-in-view';
+import { askedInView, ViewMovedError } from '../lib/asked-in-view';
 import { listViewKey } from '../lib/list-view-key';
 import { dayStart, localDay } from '../lib/calendar-day';
 import { searchScopeFolders } from '../lib/search-scope-folders';
@@ -105,6 +105,7 @@ import {
 } from '../lib/search-utils';
 import { useKeyboardObstruction } from '../lib/use-keyboard-obstruction';
 import { draftContextFromEmail, isDraftEmail } from '../lib/draft-context';
+import { useMessagePrefetch } from '../lib/use-message-prefetch';
 import { getFullEmail, emptyMailbox as apiEmptyMailbox } from '../api/email';
 import { assertSignedIn, signedInLogin } from '../api/signed-in-login';
 import { jmapClient } from '../api/jmap-client';
@@ -598,8 +599,6 @@ export default function EmailListScreen({
     return () => setPromptListColumn(null);
   }, [reportListColumn]);
   const selectionCountOnly = isSplit || widthClass === 'compact';
-  const [drawerOpen, setDrawerOpen] = React.useState(false);
-  const [drawerOpenAccountMenu, setDrawerOpenAccountMenu] = React.useState(false);
   const [headerMoreOpen, setHeaderMoreOpen] = React.useState(false);
   const [filterMenuOpen, setFilterMenuOpen] = React.useState(false);
   const authAccountId = useAuthStore((s) => s.activeAccountId);
@@ -754,6 +753,9 @@ export default function EmailListScreen({
     [departures, departureTick, lastRestored],
   );
   const rowHoverListProps = useRowHoverList(visibleEmails);
+  const prefetchListProps = useMessagePrefetch<Email>((email) => (
+    isDraftEmail(email, currentRole) ? null : { id: email.id, accountId: accountIdOfRow(email) }
+  ), !covered);
   // Performance harness (off unless launched with -perfMarks YES).
   const scrollMonitor = React.useMemo(() => createFrameMonitor('list-scroll'), []);
   React.useEffect(() => { perfOnce('list-mounted'); }, []);
@@ -911,7 +913,7 @@ export default function EmailListScreen({
   const selectionModeRef = React.useRef(selectionMode);
   React.useEffect(() => { selectionModeRef.current = selectionMode; }, [selectionMode]);
   const emailsRef = React.useRef(emails);
-  React.useEffect(() => { emailsRef.current = emails; }, [emails]);
+  React.useLayoutEffect(() => { emailsRef.current = emails; }, [emails]);
 
   const dragSelection = useDragSelection(
     listRef, visibleEmails, emailKeyExtractor, selectedIds, setSelectedIds, viewKey,
@@ -978,7 +980,7 @@ export default function EmailListScreen({
     };
   }, [mailboxes, rowScope, currentMailboxId]);
   const rowWhereRef = React.useRef(rowWhere);
-  React.useEffect(() => { rowWhereRef.current = rowWhere; }, [rowWhere]);
+  React.useLayoutEffect(() => { rowWhereRef.current = rowWhere; }, [rowWhere]);
   const idsForRow = React.useCallback(
     (id: string, action?: RowAction) => {
       const keys = expandThreadSelection([id], emailsRef.current, disableThreading);
@@ -1137,14 +1139,19 @@ export default function EmailListScreen({
     serverThreadCounts, disableThreading,
   ]);
 
-  // Rows keep one swipe callback for their whole life. It reads the current
-  // handler, so a rebuilt handler (say, once the folder ids load) neither
-  // goes stale in a row nor re-renders every row.
+  // FlatList can reuse a cell when two accounts share a message id. Remount
+  // its swipe state per view and reject callbacks queued by the previous view.
   const handleSwipeActionRef = React.useRef(handleSwipeAction);
-  React.useEffect(() => { handleSwipeActionRef.current = handleSwipeAction; }, [handleSwipeAction]);
+  React.useLayoutEffect(() => { handleSwipeActionRef.current = handleSwipeAction; }, [handleSwipeAction]);
   const handleRowSwipe = React.useCallback(
-    (id: string, action: SwipeAction) => handleSwipeActionRef.current(id, action),
-    [],
+    (id: string, action: SwipeAction) => {
+      if (!viewStillShown()) {
+        if (action !== 'none') toast.info(new ViewMovedError().message);
+        return;
+      }
+      handleSwipeActionRef.current(id, action);
+    },
+    [viewStillShown],
   );
 
   const renderEmailRow = React.useCallback(
@@ -1153,6 +1160,7 @@ export default function EmailListScreen({
       const flags = rowFlags.get(key);
       return (
         <EmailListItem
+          key={viewKey}
           swipeLeftAction={selectionMode ? 'none' : swipeLeftAction}
           swipeRightAction={selectionMode ? 'none' : swipeRightAction}
           swipeMode={swipeMode}
@@ -1183,14 +1191,14 @@ export default function EmailListScreen({
     },
     [
       selectedIds, activeRowKey, selectionMode, handleRowPress, toggleSelect, swipeLeftAction, swipeRightAction,
-      swipeMode, handleRowSwipe, hoverActions, disableThreading, rowFlags, rowTagIds, threadCountFor,
+      viewKey, swipeMode, handleRowSwipe, hoverActions, disableThreading, rowFlags, rowTagIds, threadCountFor,
       showPreview, showRecipientFor, formatAddress, keywordDefsByAccount, folderKeywordDefs, inJunk, showAvatarsInJunk,
       loadAttachments, openAttachment, showAttachmentChips, isAppearing, archiveOpen,
     ],
   );
   const handleEndReached = React.useCallback(() => { void loadMoreEmails(); }, [loadMoreEmails]);
   // A pull also brings a session that failed to come up back (#172).
-  const pullRefresh = usePullRefresh(() => refreshWithSession(() => refreshEmails()));
+  const pullRefresh = usePullRefresh(() => refreshWithSession(() => (currentMailboxId ? refreshEmails() : fetchMailboxes())));
 
   const clearSelection = React.useCallback(() => {
     setSelectedIds(new Set());
@@ -1703,11 +1711,12 @@ export default function EmailListScreen({
 
   // Load mailboxes and select inbox on mount (joining the load sign-in
   // started rather than queueing another)
+  const ownCount = ownMailboxes(mailboxes).length;
   React.useEffect(() => {
-    if (mailboxes.length === 0) {
+    if (ownCount === 0) {
       void ensureMailboxes();
     }
-  }, [ensureMailboxes, mailboxes.length]);
+  }, [ensureMailboxes, ownCount]);
 
   // A `mail/folder/<ref>` link opens its folder once the folders are here;
   // one that names no folder of this account leaves the list as it is.
@@ -1978,10 +1987,7 @@ export default function EmailListScreen({
         <MailPhoneHeader
           key="phone-header"
           sidebarDocked={sidebarDocked}
-          onOpenDrawer={(accountMenu) => {
-            setDrawerOpenAccountMenu(accountMenu);
-            setDrawerOpen(true);
-          }}
+          onOpenDrawer={openMailDrawer}
           action={{
             icon: importing
               ? <ActivityIndicator size="small" color={c.textMuted} />
@@ -1996,10 +2002,7 @@ export default function EmailListScreen({
         <View key="header" style={besideControls([styles.header, sidebarDocked && styles.headerWithoutMenu])}>
           {!sidebarDocked && (
             <HeaderMenuButton
-              onPress={() => {
-                setDrawerOpenAccountMenu(false);
-                setDrawerOpen(true);
-              }}
+              onPress={() => openMailDrawer(false)}
               accessibilityLabel={t('sidebar.mobile.toggle_menu', 'Toggle menu')}
             />
           )}
@@ -2292,7 +2295,7 @@ export default function EmailListScreen({
           loading,
           error,
           networkOnline,
-          mailboxCount: mailboxes.length,
+          mailboxCount: currentMailboxId ? mailboxes.length : ownCount,
           emailCount: emails.length,
         });
         if (viewState === 'refused' && refusedAccountId) {
@@ -2385,22 +2388,13 @@ export default function EmailListScreen({
           onRefresh={pullRefresh.onRefresh}
           {...rowHoverListProps}
           {...dragSelection}
+          {...prefetchListProps}
         />
         );
       })()}
 
       <ComposeFab onPress={() => onComposePress?.()} split={isSplit} />
 
-      {!sidebarDocked && (
-        <SidebarDrawer
-          visible={drawerOpen}
-          openAccountMenu={drawerOpenAccountMenu}
-          onClose={() => {
-            setDrawerOpen(false);
-            setDrawerOpenAccountMenu(false);
-          }}
-        />
-      )}
       <GlobalSearchSheet
         visible={globalSearchOpen}
         initialQuery={searchInput}

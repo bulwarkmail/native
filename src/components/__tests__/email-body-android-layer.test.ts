@@ -25,7 +25,7 @@ describe('Android WebView surface and pager width (#225)', () => {
     expect(src).toMatch(/onRenderProcessGone=\{handleRenderProcessGone\}/);
     expect(src).toMatch(/onContentProcessDidTerminate=\{handleRenderProcessGone\}/);
     expect(src).toMatch(/retriedRenderRef\.current === renderKey/);
-    expect(src).toMatch(/key=\{webviewGen\}/);
+    expect(src).toMatch(/key=\{prepared\.isHtml \? `\$\{webviewGen\}:\$\{textFactor\}` : webviewGen\}/);
     expect(src).toMatch(/let androidWebViewWarmed = false;/);
     expect(src).toMatch(/NativeModules\.BulwarkWebView\?\.isWarmedUp\?\.\(\)/);
     expect(src).toMatch(/overScrollMode="never"/);
@@ -39,6 +39,6 @@ describe('Android WebView surface and pager width (#225)', () => {
     expect(match).not.toBeNull();
     expect(match![0]).not.toMatch(/Math\.round/);
     expect(match![0]).toMatch(/Math\.abs\(prev - width\) < 0\.01/);
-    expect(src).toMatch(/deferBody=\{!full \|\| !bodyEnabled \|\| \(Platform\.OS === 'android' && !active\)\}/);
+    expect(src).toMatch(/deferBody=\{!full \|\| \(Platform\.OS === 'android' && !active\)\}/);
   });
 });

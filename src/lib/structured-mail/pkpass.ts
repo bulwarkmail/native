@@ -14,6 +14,7 @@
  * Plain TypeScript, no React; jszip is imported only when a pass is opened.
  */
 import type JSZip from 'jszip';
+import { unpackZipEntry } from '../zip-entry';
 import { cardKey } from './normalize';
 import { isValidTimeZone, wallClockAt, zoneOffsetAt } from './time-zones';
 import type { EventBooking, Moment, Place, Seat, StructuredCard, TransportBooking, TransportKind, TransportLeg } from './types';
@@ -58,60 +59,25 @@ async function defaultLoadZip(): Promise<typeof JSZip> {
   return JSZipClass;
 }
 
-interface ZipStream {
-  on(event: 'data', cb: (chunk: Uint8Array) => void): ZipStream;
-  on(event: 'error', cb: (err: Error) => void): ZipStream;
-  on(event: 'end', cb: () => void): ZipStream;
-  pause(): ZipStream;
-  resume(): ZipStream;
-}
-
-/**
- * Inflate one entry, giving up as soon as it passes `maxBytes`. The sizes in
- * the ZIP headers are whatever the sender wrote; counting inflated bytes is
- * what stops a ZIP bomb.
- */
-function readCapped(entry: JSZip.JSZipObject, maxBytes: number): Promise<Uint8Array | undefined> {
-  return new Promise((resolve) => {
-    const chunks: Uint8Array[] = [];
-    let total = 0;
-    let done = false;
-    const finish = (value: Uint8Array | undefined) => {
-      if (done) return;
-      done = true;
-      resolve(value);
-    };
-    let stream: ZipStream;
-    try {
-      // internalStream is part of jszip's API but missing from its typings.
-      stream = (entry as unknown as { internalStream(type: 'uint8array'): ZipStream }).internalStream('uint8array');
-    } catch {
-      finish(undefined);
-      return;
-    }
-    stream
-      .on('data', (chunk) => {
-        if (done) return;
-        total += chunk.byteLength;
-        if (total > maxBytes) {
-          stream.pause();
-          finish(undefined);
-          return;
-        }
-        chunks.push(chunk);
-      })
-      .on('error', () => finish(undefined))
-      .on('end', () => {
-        const out = new Uint8Array(total);
-        let offset = 0;
-        for (const chunk of chunks) {
-          out.set(chunk, offset);
-          offset += chunk.byteLength;
-        }
-        finish(out);
-      })
-      .resume();
-  });
+/** One entry's bytes, or undefined when it unpacks to more than `maxBytes` or can't be read. */
+async function readCapped(entry: JSZip.JSZipObject, maxBytes: number): Promise<Uint8Array | undefined> {
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  try {
+    await unpackZipEntry(entry, maxBytes, (chunk) => {
+      chunks.push(chunk);
+      total += chunk.byteLength;
+    });
+  } catch {
+    return undefined;
+  }
+  const out = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) {
+    out.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return out;
 }
 
 /**

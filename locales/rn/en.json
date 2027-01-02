@@ -906,7 +906,8 @@
     "upload": "Upload",
     "upload_failed": "{count, plural, one {# file could not be uploaded} other {# files could not be uploaded}}",
     "upload_unavailable": "The file picker is not installed in this build. Rebuild the app to enable uploads.",
-    "uploading_progress": "Uploading {current}/{total} · {name}"
+    "uploading_progress": "Uploading {current}/{total} · {name}",
+    "saved": "Saved {name}"
   },
   "identities": {
     "badge": {
@@ -1117,6 +1118,7 @@
     "status_failed_reason": "Not sent: {reason}",
     "status_offline": "Waiting for a connection",
     "status_retrying": "Waiting to send",
+    "storage_failed": "Could not access the Outbox. Check free space and try again.",
     "status_sending": "Sending…",
     "title": "Outbox",
     "waiting": "{count, plural, one {# message} other {# messages}} in the Outbox"
@@ -1278,6 +1280,9 @@
         "per_widget_description": "Set a different opacity for individual widgets.",
         "title": "Home screen widgets",
         "transparent": "0% (Transparent)"
+      },
+      "list_density": {
+        "regular_no_avatars": "Regular without avatars"
       }
     },
     "backup": {
@@ -1737,6 +1742,7 @@
       "nothing_cached": "Nothing cached yet",
       "queued_changes": "{count, plural, one {# change} other {# changes}} waiting to sync",
       "scanning": "Scanning recent mail…",
+      "show_banner": "Show offline sync banner",
       "sync_now": "Sync now",
       "synced": "Synced {when}",
       "syncing": "Syncing…",

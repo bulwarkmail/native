@@ -11,24 +11,52 @@ tags:
     direction: DOWN
     centerElement: true
     timeout: 20000
-# Swipe the row itself: the avatar checkbox's label has the subject too, and
-# a swipe that starts on it only selects the row (#91).
-- swipe:
-    from:
-      id: email-row
-      text: ".*Grüße aus München.*"
-    direction: LEFT
-    duration: 400
-# The undo bar shows for 5 s; when it goes, the Compose button slides into
-# its place, and a late tap on UNDO opens the composer. So tap at once and
-# check the rest afterwards: on the CI simulator, waiting for the bar to
-# settle first took longer than those 5 s (each command reads the screen).
-- tapOn:
-    text: "UNDO"
-    waitToSettleTimeoutMs: 500
-- extendedWaitUntil:
-    visible: ".*Grüße aus München.*"
-    timeout: 15000
+# The undo bar shows for 5 s; when it goes, the Compose button slides into its
+# place, and a late tap on UNDO opens the composer. So tap at once and check
+# afterwards. A slow CI simulator still takes up to 16 s for that tap: then the
+# helper puts the message back, and the swipe gets another try. An undo that
+# doesn't work fails all three.
+- evalScript: ${output.undone = false}
+- repeat:
+    times: 3
+    while:
+      true: ${!output.undone}
+    commands:
+      # Swipe the row itself: the avatar checkbox's label has the subject too,
+      # and a swipe that starts on it only selects the row (#91).
+      - swipe:
+          from:
+            id: email-row
+            text: ".*Grüße aus München.*"
+          direction: LEFT
+          duration: 400
+      - tapOn:
+          text: "UNDO"
+          waitToSettleTimeoutMs: 500
+          optional: true
+      - extendedWaitUntil:
+          visible: ".*Grüße aus München.*"
+          timeout: 15000
+          optional: true
+      - runFlow:
+          when:
+            visible: ".*Grüße aus München.*"
+          commands:
+            - evalScript: ${output.undone = true}
+      - runFlow:
+          when:
+            true: ${!output.undone}
+          commands:
+            - runScript:
+                file: ../scripts/helper.js
+                env:
+                  CALL: /tidy?user=${ACCOUNT}
+            - extendedWaitUntil:
+                visible: ".*Grüße aus München.*"
+                timeout: 30000
+- assertTrue:
+    condition: ${output.undone}
+    label: "UNDO brought the message back"
 - takeScreenshot: swipe-02-undone
 
 - swipe:

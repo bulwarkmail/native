@@ -74,7 +74,9 @@ function SwipeLockedFlatListInner<T>({ rangeGesture, ...props }: ListProps<T>, r
     if (typeof ref === 'function') ref(node);
     else if (ref) ref.current = node;
   }, [ref]);
-  const lock = useMemo(() => createScrollLock((locked) => {
+  // On iOS blocksExternalGesture already arbitrates each touch natively.
+  // A queued JS scrollEnabled toggle can otherwise disable the next drag.
+  const lock = useMemo(() => Platform.OS === 'ios' ? NO_SCROLL_LOCK : createScrollLock((locked) => {
     listRef.current?.setNativeProps({ scrollEnabled: !locked && scrollEnabledRef.current });
   }), []);
   const hasRefresh = props.refreshControl != null || props.onRefresh != null;

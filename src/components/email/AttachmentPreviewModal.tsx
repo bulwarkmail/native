@@ -18,10 +18,11 @@ import {
 } from '../../lib/file-preview';
 import { pdfPageFileName, renderPdfPage } from '../../lib/pdf-pages';
 import type { ZipArchive } from '../../lib/zip-preview';
+import { getAttachmentDisplayName } from '../../lib/attachment-display';
 import { formatFullDateTime } from '../../lib/email-date';
 import { subjectLine } from '../../lib/single-line';
 import type { EmlPreview } from './use-body-override';
-import { useFilePreview } from './use-file-preview';
+import { useNestedFilePreview } from './use-file-preview';
 import { ArchiveSummary, PreviewPartList, type PreviewPart } from './PreviewPartList';
 import { SafeAreaModal } from '../SafeAreaModal';
 import { MODAL_ORIENTATIONS } from '../../lib/modal-orientations';
@@ -180,17 +181,17 @@ export function AttachmentPreviewModal({
   const timeFormat = useSettingsStore((s) => s.timeFormat);
   const { width } = useWindowDimensions();
   // Files inside this one (archive entries, an .eml's attachments).
-  const nested = useFilePreview();
+  const nested = useNestedFilePreview(item);
   const { open: openNested } = nested;
   const openPart = React.useCallback(async (part: PreviewPart) => {
     try {
-      const bytes = await part.read();
       await openNested({
-        from: 'bytes',
-        bytes,
+        ...('bytes' in part.content
+          ? { from: 'bytes', bytes: part.content.bytes }
+          : { from: 'archive', unpack: part.content.unpack }),
         name: part.name,
         type: part.type || handoffMimeType(part.name, ''),
-        size: bytes.byteLength,
+        size: part.size,
       });
     } catch (e) {
       Alert.alert(t('email_viewer.attachment_failed', 'Could not open attachment'), e instanceof Error ? e.message : String(e));
@@ -204,16 +205,16 @@ export function AttachmentPreviewModal({
       name: entry.name,
       folder: entry.folder,
       size: entry.size,
-      read: () => archive.read(entry.path),
+      content: { unpack: (maxBytes, write) => archive.unpack(entry.path, maxBytes, write) },
     }));
   }, [archive]);
   const emlAttachments = item?.kind === 'eml' ? item.eml?.attachments : undefined;
   const emlParts = React.useMemo<PreviewPart[]>(() => (emlAttachments ?? []).map((att, i) => ({
     key: `${i}-${att.name}`,
-    name: att.name,
+    name: getAttachmentDisplayName(att.name, att.type),
     type: att.type,
-    size: att.size,
-    read: async () => att.bytes,
+    size: att.bytes.byteLength,
+    content: { bytes: att.bytes },
   })), [emlAttachments]);
   // Which viewers failed for the open file, keyed by its URI so the next one
   // starts clean: React Native's Image falls back to the WebView viewer, and

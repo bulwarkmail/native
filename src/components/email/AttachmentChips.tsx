@@ -23,6 +23,7 @@ import type { ExtractedAttachment } from './use-body-override';
 import { previewKindOf, useFilePreview, type PreviewSource } from './use-file-preview';
 import { supportsFiles } from '../../api/files';
 import { saveAttachmentToFiles } from '../../lib/compose-files';
+import { safeAttachmentName } from '../../lib/file-name-rules';
 import { toast } from '../../stores/toast-store';
 import { FilesPickerSheet } from '../compose/FilesPickerSheet';
 
@@ -193,7 +194,7 @@ export function AttachmentChips({ email, jmapAccountId, bannerPart, tnefUnpacked
     const zip = new JSZip();
     const uniquePath = createUniqueZipPath();
     for (const item of items) {
-      const name = uniquePath(item.name);
+      const name = uniquePath(safeAttachmentName(item.name, item.type));
       const bytes = item.kind === 'blob'
         ? await fetchBlobBytes(item.att.blobId, item.att.name, item.att.type, jmapAccountId)
         : item.part.bytes;

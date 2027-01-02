@@ -6,6 +6,7 @@ import { JMAPSetError, assertSetResult, batched, jmapErrorType, requireMethodRes
 import { formatWallClock, getEffectiveTimeZone, getTimeZoneOffsetMs } from '../lib/calendar-timezone';
 import { servedLoginOf } from '../lib/draft-login';
 import { SCAN_PROPERTIES, isTaskLikeObject, type ScannedCalendarObject } from '../lib/calendar-component-detection';
+import { readParticipantRoles, writeParticipantRoles } from '../lib/calendar-participant-roles';
 import {
   RECURRENCE_BASE_PROPERTIES,
   SYNTHETIC_ID_PROBE,
@@ -1012,7 +1013,7 @@ export async function getEvents(
     { withOverrides: !options?.expanded, timeZone },
   ));
   return (list as unknown as CalendarEvent[]).map((e) =>
-    withZeroDurationEnd(normalizeTaskProgress(normalizeRecurrenceProperties(e))));
+    withZeroDurationEnd(normalizeTaskProgress(normalizeRecurrenceProperties(readParticipantRoles(e, 'server')))));
 }
 
 export type EventIdentityFields = Pick<CalendarEvent, 'id' | 'uid' | 'calendarIds'>;
@@ -1088,6 +1089,7 @@ export async function createEvent(
   const payload: Record<string, unknown> = { ...event, calendarIds: { [calendarId]: true } };
   stripClientOnlyFields(payload);
   cleanRecurrenceRules(payload);
+  writeParticipantRoles(payload);
   const res = await jmapClient.request(
     [['CalendarEvent/set', setArgs(accountId, {
       create: { 'new-event': payload },
@@ -1106,7 +1108,7 @@ export async function createEvent(
   }
   // The /set response echoes only server-set properties; merge them over the
   // submitted payload so the store's optimistic insert keeps recurrence data.
-  return normalizeRecurrenceProperties({ ...payload, ...created } as CalendarEvent);
+  return normalizeRecurrenceProperties(readParticipantRoles({ ...payload, ...created } as CalendarEvent, 'server'));
 }
 
 /** A JMAP /set error as one line: its description, else its type and the properties it names. */
@@ -1139,6 +1141,7 @@ export async function batchCreateEvents(
     const payload: Record<string, unknown> = { ...e, calendarIds: { [calendarId]: true } };
     stripClientOnlyFields(payload);
     cleanRecurrenceRules(payload);
+    writeParticipantRoles(payload);
     create[`evt-${i}`] = payload as Partial<CalendarEvent>;
   });
   const res = await jmapClient.request(
@@ -1167,6 +1170,7 @@ export async function updateEvent(
   const patch: Record<string, unknown> = { ...changes };
   stripClientOnlyFields(patch);
   cleanRecurrenceRules(patch);
+  writeParticipantRoles(patch, true);
   const res = await jmapClient.request(
     [['CalendarEvent/set', setArgs(accountId, { update: { [id]: patch } }, sendSchedulingMessages), '0']],
     USING,
@@ -1193,6 +1197,7 @@ export async function updateEventInSteps(
     const patch: Record<string, unknown> = { ...changes };
     stripClientOnlyFields(patch);
     cleanRecurrenceRules(patch);
+    writeParticipantRoles(patch, true);
     return ['CalendarEvent/set', setArgs(accountId, { update: { [id]: patch } }, sendSchedulingMessages), `step${i}`];
   });
   const res = await jmapClient.request(calls, USING);
@@ -1285,7 +1290,7 @@ export async function parseCalendarBlob(
   const parsed = result.parsed?.[blobId];
   if (!parsed) return [];
   const list = Array.isArray(parsed) ? parsed : [parsed];
-  return list.map(normalizeRecurrenceProperties);
+  return list.map((event) => normalizeRecurrenceProperties(readParticipantRoles(event, 'file')));
 }
 
 // Download the raw text of a calendar blob (the .ics itself) so the iTIP
