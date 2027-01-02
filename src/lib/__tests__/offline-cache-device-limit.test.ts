@@ -91,17 +91,15 @@ describe('device offline budget and storage-full reporting', () => {
     expect(useOfflineCacheStore.getState().totalSize()).toBeGreaterThan(90 * MB);
   });
 
-  it('caps an account at max(900 - others stored, 900 / enabled accounts), reads other sizes once, and never touches other accounts', async () => {
+  it('caps an account at 900 MB minus other accounts, reads other sizes once, and stops with storage-full when under 5 MB remain', async () => {
     seedAccounts(50);
     const MB = 1024 * 1024;
-    // Other 49 accounts hold 890 MB total (leaving 10 MB < 900 / 50 = 18 MB fair share).
+    // Other accounts hold 880 MB total -> 20 MB remain (fits 3 x 5 MB + envelope, under 20 MB).
     await AsyncStorage.setItem(entryKey('u1@mail.example.org', 'other'), JSON.stringify({ id: 'other', receivedAt: '2026-01-01T00:00:00Z' }));
     await AsyncStorage.setItem(indexKey('u1@mail.example.org'), JSON.stringify({
-      entries: { other: { id: 'other', receivedAt: '2026-01-01T00:00:00Z', size: 890 * MB, cachedAt: 1 } },
+      entries: { other: { id: 'other', receivedAt: '2026-01-01T00:00:00Z', size: 880 * MB, cachedAt: 1 } },
     }));
 
-    // Six 5 MB messages fetched across multiple chunks (2 per chunk) with user choice 50 MB ->
-    // allowed = max(900 - 890, 900 / 50) = 18 MB (fits 3 messages = 15 MB).
     client.ids = ['m1', 'm2', 'm3', 'm4', 'm5', 'm6'];
     client.bodyChars = 5 * MB;
     client.maxObjectsInGet = 2;
@@ -115,25 +113,55 @@ describe('device offline budget and storage-full reporting', () => {
     }
 
     expect(useOfflineCacheStore.getState().totalCount()).toBe(3);
-    expect(useOfflineCacheStore.getState().totalSize()).toBeLessThanOrEqual(18 * MB);
+    expect(useOfflineCacheStore.getState().totalSize()).toBeLessThanOrEqual(20 * MB);
     // u1's cached mail was never touched.
     expect(await AsyncStorage.getItem(entryKey('u1@mail.example.org', 'other'))).not.toBeNull();
+
+    // Now other accounts hold 896 MB (< 5 MB left): sync must stop immediately with
+    // storage_full_text and make 0 JMAP requests, rather than claiming a 900 / 50 share.
+    await useOfflineCacheStore.getState().clearAll();
+    await AsyncStorage.setItem(indexKey('u1@mail.example.org'), JSON.stringify({
+      entries: { other: { id: 'other', receivedAt: '2026-01-01T00:00:00Z', size: 896 * MB, cachedAt: 1 } },
+    }));
+    queryEmailsByFilter.mockClear();
+    getFullEmails.mockClear();
+
+    await runOfflineSync({ days: 30, maxMB: 50 });
+
+    expect(queryEmailsByFilter).not.toHaveBeenCalled();
+    expect(getFullEmails).not.toHaveBeenCalled();
+    expect(useOfflineCacheStore.getState().totalCount()).toBe(0);
+    const sync = useOfflineCacheStore.getState().sync;
+    expect(sync.phase).toBe('error');
+    expect(sync.message).toMatch(/stopped saving mail|storage|room/i);
   });
 
-  it('stops syncing and surfaces a clear storage-full message when AsyncStorage refuses a write', async () => {
+  it('evicts back under the cap and surfaces a storage-full message when AsyncStorage refuses a write mid-chunk', async () => {
+    const MB = 1024 * 1024;
+    // Cap is 10 MB; one 4-message chunk of 4 MB each writes 3 messages (12 MB > 10 MB)
+    // before the 4th write is refused with SQLITE_FULL.
+    client.ids = ['m1', 'm2', 'm3', 'm4'];
+    client.bodyChars = 4 * MB;
+    client.maxObjectsInGet = 4;
+
     const setItem = AsyncStorage.setItem as unknown as ReturnType<typeof vi.fn>;
     const orig = setItem.getMockImplementation() as ((key: string, value: string) => Promise<void>) | undefined;
+    let entryWrites = 0;
     setItem.mockImplementation(async (key: string, value: string) => {
       if (key.startsWith('webmail:offline-cache:entry:v2:')) {
-        throw new Error('SQLITE_FULL: database or disk is full');
+        entryWrites += 1;
+        if (entryWrites === 4) throw new Error('SQLITE_FULL: database or disk is full');
       }
       return orig ? orig(key, value) : undefined;
     });
     try {
-      await runOfflineSync({ days: 30, maxMB: 50 });
+      await runOfflineSync({ days: 30, maxMB: 10 });
       const sync = useOfflineCacheStore.getState().sync;
       expect(sync.phase).toBe('error');
       expect(sync.message).toMatch(/stopped saving mail|storage|room/i);
+      // Cleanup ran evictToFit(10 MB) before stopping, dropping the oldest written message.
+      expect(useOfflineCacheStore.getState().totalSize()).toBeLessThanOrEqual(10 * MB);
+      expect(useOfflineCacheStore.getState().totalCount()).toBe(2);
     } finally {
       if (orig) setItem.mockImplementation(orig);
     }

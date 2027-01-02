@@ -11,7 +11,7 @@ import { t } from '../stores/locale-store';
 import { isAccountAccessDenial, jmapErrorType } from '../api/jmap-result';
 import type { Email } from '../api/types';
 import { generateAccountId } from './account-utils';
-import { offlineAccountBudgetMB, offlineEnabledAccountCount, offlineScopeFor } from './offline-scope';
+import { offlineAccountBudgetMB, offlineScopeFor } from './offline-scope';
 
 // The sync reads through the JMAP client and writes into the cache's loaded
 // bucket. During an account switch the two name different accounts for a
@@ -110,13 +110,20 @@ async function syncOnce(defaults: RunOptions): Promise<void> {
   if (!scope.enabled) return;
   const otherBytes = await otherAccountsCachedBytes(account);
   if (!onAccount(account)) return;
-  const maxMB = offlineAccountBudgetMB(
-    scope.maxMB,
-    otherBytes,
-    offlineEnabledAccountCount(account, offlineDefaults),
-  );
-  const opts: RunOptions = { days: scope.days, maxMB };
+  const maxMB = offlineAccountBudgetMB(scope.maxMB, otherBytes);
   cache.resetSync();
+  if (maxMB <= 0) {
+    cache.setSyncState({
+      phase: 'error',
+      message: t(
+        'offlineStorage.storage_full_text',
+        'Bulwark has stopped saving mail here. Keep less mail or clear this account to make room.',
+      ),
+      finishedAt: Date.now(),
+    });
+    return;
+  }
+  const opts: RunOptions = { days: scope.days, maxMB };
 
   const startedAt = Date.now();
   cache.setSyncState({ phase: 'scanning', startedAt });
@@ -261,6 +268,9 @@ async function syncOnce(defaults: RunOptions): Promise<void> {
         const size = approxSize(email);
         const stored = await cache.put(email, size, tgt.accountId, account);
         if (!stored) {
+          if (opts.maxMB) {
+            await cache.evictToFit(opts.maxMB * 1024 * 1024);
+          }
           if (!onAccount(account)) return;
           cache.setSyncState({
             phase: 'error',

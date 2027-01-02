@@ -1,4 +1,3 @@
-import { useAccountStore } from '../stores/account-store';
 import { useOfflineCacheStore, type OfflineChoice } from '../stores/offline-cache-store';
 import { deviceRulesFor } from './device-rules';
 import type { OrgDevices } from './org-organisation';
@@ -9,6 +8,8 @@ import type { OrgDevices } from './org-organisation';
  * mail away from another.
  */
 export const OFFLINE_CACHE_DEVICE_BUDGET_MB = 900;
+/** Stop syncing instead of writing next to nothing when less than this remains. */
+export const OFFLINE_CACHE_MIN_BUDGET_MB = 5;
 
 // What an account keeps on this device (webmail lib/offline/scope.ts), from
 // three sources in this order: the organisation's device policy, the
@@ -69,28 +70,19 @@ export function offlineScopeFor(accountId: string, defaults: OfflineDefaults): O
   return effectiveOfflineScope(useOfflineCacheStore.getState().choices[accountId], defaults, deviceRulesFor(accountId));
 }
 
-/** Number of signed-in accounts with offline mail enabled (counting at least `activeAccountId`). */
-export function offlineEnabledAccountCount(activeAccountId: string, defaults: OfflineDefaults): number {
-  const accounts = useAccountStore.getState().accounts;
-  const enabled = accounts.filter((a) => offlineScopeFor(a.id, defaults).enabled);
-  const includesActive = enabled.some((a) => a.id === activeAccountId);
-  return Math.max(1, includesActive ? enabled.length : enabled.length + 1);
-}
-
 /**
  * Effective size limit for one account, in MB: the smaller of the user's
- * choice (under org policy) and the larger of (900 MB minus what other
- * accounts have stored) and (900 MB divided by accounts with offline mail on).
+ * choice (under org policy) and 900 MB minus what other accounts have stored.
+ * Returns 0 when less than {@link OFFLINE_CACHE_MIN_BUDGET_MB} remain so the
+ * sync stops instead of filling the shared database.
  */
 export function offlineAccountBudgetMB(
   choiceMaxMB: number,
   otherAccountsBytes: number,
-  enabledAccountCount: number,
 ): number {
   const remainingMB = Math.max(0, OFFLINE_CACHE_DEVICE_BUDGET_MB - otherAccountsBytes / (1024 * 1024));
-  const shareMB = OFFLINE_CACHE_DEVICE_BUDGET_MB / Math.max(1, enabledAccountCount);
-  const allowedMB = Math.max(remainingMB, shareMB);
-  return choiceMaxMB > 0 ? Math.min(choiceMaxMB, allowedMB) : allowedMB;
+  if (remainingMB < OFFLINE_CACHE_MIN_BUDGET_MB) return 0;
+  return choiceMaxMB > 0 ? Math.min(choiceMaxMB, remainingMB) : remainingMB;
 }
 
 /** The choices on offer under a cap: the ones below it, and the cap itself when it falls between them. */
