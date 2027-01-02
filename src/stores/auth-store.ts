@@ -211,19 +211,10 @@ function clearAllFeatureStores(): void {
 // the accounts' mail is about, and calendar feed URLs are often secret.
 // Templates and tag names stay, as in the webmail: they are the user's own
 // work on this device, not a copy of an account's data.
-// Best-effort upload of unsent own-tag changes before credentials are cleared.
-async function flushOwnTagsBeforeSignOut(loginId: string): Promise<void> {
-  if (!loginsWithUnsentOwnTags().includes(loginId)) return;
-  await Promise.race([
-    flushOwnTags(loginId, { openSide: true }).catch(() => undefined),
-    new Promise<void>((resolve) => setTimeout(resolve, 2500)),
-  ]);
-}
-
 function clearDeviceWideAccountData(): void {
   useSearchHistoryStore.getState().clearRecentSearches();
   useCalendarSubscriptionsStore.getState().clearAll();
-  forgetMovedDeviceList();
+  void forgetMovedDeviceList();
   // The next sign-in's idle time counts from that sign-in, not from the
   // activity before this sign-out (lib/session-limits).
   void import('../lib/session-limits').then((m) => m.forgetActivity()).catch(() => undefined);
@@ -244,6 +235,15 @@ async function forgetOfflineMail(accountId: string): Promise<void> {
   } catch (err) {
     console.warn('[auth-store] could not drop the offline mail of a removed account:', err);
   }
+}
+
+// Best-effort upload of unsent own-tag changes before credentials are cleared.
+async function flushOwnTagsBeforeSignOut(loginId: string): Promise<void> {
+  if (!loginsWithUnsentOwnTags().includes(loginId)) return;
+  await Promise.race([
+    flushOwnTags(loginId, { openSide: true }).catch(() => undefined),
+    new Promise<void>((resolve) => setTimeout(resolve, 2500)),
+  ]);
 }
 
 // What was kept for one login alone. `keepUnsent`: see logoutAll.
