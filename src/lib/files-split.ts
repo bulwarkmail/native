@@ -23,6 +23,16 @@ export function filesListWidth(contentWidth: number): number {
   return Math.max(FILES_LIST_MIN, Math.min(listPaneWidth(contentWidth), contentWidth - previewMin));
 }
 
+/**
+ * Whether the measured Files content area has enough room to dock the file
+ * preview beside the list without overflowing its header buttons or title
+ * (list minimum + 1 dp divider + preview chrome + title minimum + preview's
+ * right safe-area inset). When false, the preview opens as a modal instead.
+ */
+export function canDockFilePreview(contentWidth: number, rightInset = 0): boolean {
+  return contentWidth >= FILES_LIST_MIN + 1 + PREVIEW_HEADER_CHROME + PREVIEW_TITLE_MIN + Math.max(0, rightInset);
+}
+
 /** Room the folder name keeps beside the Files header buttons before it moves to a line of its own. */
 export const FILES_TITLE_MIN = 120;
 const HEADER_PADDING = 12; // spacing.md, each side

@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { resolveMailListViewState, type MailListViewStateInput } from '../mail-list-empty-state';
 
@@ -49,5 +51,15 @@ describe('resolveMailListViewState (#228)', () => {
     expect(resolveMailListViewState({ ...base, mailboxCount: 3, loading: true })).toBe('loading');
     expect(resolveMailListViewState({ ...base, mailboxCount: 3, error: 'fail' })).toBe('error');
     expect(resolveMailListViewState({ ...base, mailboxCount: 3 })).toBe('empty_folder');
+  });
+
+  it('uses personal folders when no folder is selected and excludes shared inbox from the mail tab badge', () => {
+    const listSrc = readFileSync(resolve(__dirname, '../../screens/EmailListScreen.tsx'), 'utf8');
+    const appSrc = readFileSync(resolve(__dirname, '../../../App.tsx'), 'utf8');
+
+    expect(listSrc).toContain('const ownCount = ownMailboxes(mailboxes).length;');
+    expect(listSrc).toContain('mailboxCount: currentMailboxId ? mailboxes.length : ownCount,');
+    expect(listSrc).toContain('currentMailboxId ? refreshEmails() : fetchMailboxes()');
+    expect(appSrc).toMatch(/!mailbox\.isShared\s*&&\s*mailbox\.role === 'inbox'/);
   });
 });

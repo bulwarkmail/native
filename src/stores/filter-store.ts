@@ -450,8 +450,26 @@ async function loadManagedScript(accountId: string) {
  * script itself is not the active one.
  */
 export async function isVacationIncludedInFilters(accountId?: string): Promise<boolean> {
-  const { vacationScript, target, parsed } = await loadManagedScript(accountId ?? getSieveAccountId());
-  return !!(vacationScript && target?.isActive && parsed?.includeVacation);
+  const { scripts, target, parsed } = await loadManagedScript(accountId ?? getSieveAccountId());
+  return runsVacationFromFilters(scripts, target, parsed);
+}
+
+/**
+ * The active filters script includes the legacy "vacation" script, so the
+ * auto-reply is on although VacationResponse reads off. Stalwart 1.2's
+ * "managed" script is included whether the auto-reply is on or off (it also
+ * holds the server's own rules), so its include says nothing about the
+ * reply: there VacationResponse.isEnabled alone tells (#307). The include is
+ * optional, so one of a script the server doesn't have runs nothing.
+ */
+function runsVacationFromFilters(
+  scripts: readonly { name: string }[],
+  target: { isActive: boolean } | undefined,
+  parsed: { includeVacation?: boolean; vacationScriptName?: string } | undefined,
+): boolean {
+  if (!target?.isActive || !parsed?.includeVacation) return false;
+  const included = parsed.vacationScriptName ?? VACATION_SCRIPT_NAME;
+  return !isManagedScriptName(included) && scripts.some((s) => s.name === included);
 }
 
 /** What the vacation card needs from the account's filters script (webmail readVacationFilters). */
@@ -518,12 +536,12 @@ function canForward(capabilities: SieveCapabilities | null | undefined): boolean
 export async function readVacationFilters(accountId?: string): Promise<VacationFilters> {
   const sieveAccountId = accountId ?? getSieveAccountId();
   const capabilities = getSieveCapabilities(sieveAccountId);
-  const { vacationScript, target, parsed } = await loadManagedScript(sieveAccountId);
+  const { scripts, vacationScript, target, parsed } = await loadManagedScript(sieveAccountId);
   const filtersUsable = supportsInclude(capabilities) && !(target && !parsed);
   const forward = parsed?.vacationForward ?? null;
   const audience = parsed?.vacationAudience ?? null;
   return {
-    includesVacation: !!(vacationScript && target?.isActive && parsed?.includeVacation),
+    includesVacation: runsVacationFromFilters(scripts, target, parsed),
     forward,
     forwardAvailable: filtersUsable && (canForward(capabilities) || !!forward?.enabled),
     audience,

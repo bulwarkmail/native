@@ -274,6 +274,9 @@ object BulwarkNativePushFetcher {
     fun optedOutKeyFor(accountId: String): String =
         OPTED_OUT_PREFIX + accountId
 
+    fun mailNotificationTag(localAccountId: String, jmapAccountId: String, emailId: String): String =
+        "mail:${localAccountId.length}:$localAccountId:$jmapAccountId:$emailId"
+
     fun parseNotifiedIds(notifiedIdsJson: String?, legacyLastNotifiedId: String?): List<String> {
         if (!notifiedIdsJson.isNullOrBlank()) {
             try {
@@ -1565,7 +1568,7 @@ object BulwarkNativePushFetcher {
                         val shown = BulwarkFcmModule.postNotificationNatively(
                             context = context,
                             mark = mark,
-                            notificationId = "mail:${email.id}",
+                            notificationId = mailNotificationTag(localAccountId, jmapAccountId, email.id),
                             title = title,
                             body = displaySubject,
                             preview = email.preview.ifBlank { null },

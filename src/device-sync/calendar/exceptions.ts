@@ -69,6 +69,21 @@ export function instanceOf(master: CalendarEventWire, key: string, override?: Ov
   return instance as CalendarEventWire;
 }
 
+const REMOVED_ROLE = /^participants\/([^/]+)\/role$/;
+
+/**
+ * `instance`, made with `override`, as it is shown. Stalwart 1.4 says "required
+ * again" as a removed `role`, next to the `roles` it keeps for the app.
+ */
+export function shownInstance(instance: CalendarEventWire, override?: Override | null): CalendarEventWire {
+  const participants = { ...instance.participants };
+  for (const [pointer, value] of Object.entries(override ?? {})) {
+    const [id] = ptrSegments(REMOVED_ROLE.exec(pointer)?.[1] ?? '');
+    if (value === null && id && participants[id]) participants[id] = { ...participants[id], role: 'required' };
+  }
+  return instance.participants ? { ...instance, participants } : instance;
+}
+
 /** ORIGINAL_INSTANCE_TIME of a recurrence id: its instant in the master's zone, UTC midnight for all-day series. */
 export function keyToInstanceTime(key: string, allDay: boolean, zone: string): number | null {
   return allDay ? dateToUtcMidnight(key) : localToUtc(key, zone);

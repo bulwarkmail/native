@@ -7,7 +7,7 @@ import { createElement } from 'react';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('react-native', async () => (await import('./render-native')).reactNativeMock());
-vi.mock('react-native-svg', () => ({ default: 'Svg', Path: 'Path' }));
+vi.mock('react-native-svg', () => ({ RNSVGPath: 'Path', RNSVGSvgAndroid: 'Svg', RNSVGSvgIOS: 'Svg' }));
 const setStringAsync = vi.fn(async (_value: string) => true);
 vi.mock('expo-clipboard', () => ({ setStringAsync: (value: string) => setStringAsync(value) }));
 const toastSuccess = vi.fn();

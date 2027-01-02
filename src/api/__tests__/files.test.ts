@@ -49,6 +49,7 @@ import {
   resolveFileNodeId,
   setFileNodeShare,
   supportsSharing,
+  updateFileNodes,
   uploadFileBatch,
 } from '../files';
 import { directoryNotice } from '../../lib/principal-directory';
@@ -978,6 +979,32 @@ describe('file names', () => {
     mockRequest.mockResolvedValue({ methodResponses: [['FileNode/set', { created: { 'new-dir': { id: 'd1' } } }, '0']] });
     await createFolder('con', null);
     expect(mockRequest.mock.calls[0][0][0][1].create['new-dir'].name).toBe('con');
+  });
+});
+
+// 1.4.0: "Name is not in Unicode Normalization Form C." An iPhone or a Mac writes "\u00fc" as u and the two dots.
+describe('names with their accents in two parts', () => {
+  const sent = () => mockRequest.mock.calls.map(([calls]) => calls[0][1]);
+
+  it('go out in one form from a new folder, a rename and a move', async () => {
+    mockRequest.mockImplementation(async ([[method, args, id]]: [[string, { update?: object }, string]]) => ({
+      methodResponses: [[method, args.update ? { updated: Object.fromEntries(Object.keys(args.update).map((key) => [key, null])) } : { created: { 'new-dir': { id: 'd1' } } }, id]],
+    }));
+    await createFolder('Bu\u0308cher', null);
+    await renameFileNode('n1', 'Mu\u0308ller.txt');
+    await updateFileNodes({ n1: { name: 'Mu\u0308ller.txt' }, n2: { parentId: null } });
+    expect(sent()).toEqual([
+      expect.objectContaining({ create: { 'new-dir': { name: 'B\u00fccher' } } }),
+      expect.objectContaining({ update: { n1: { name: 'M\u00fcller.txt' } } }),
+      expect.objectContaining({ update: { n1: { name: 'M\u00fcller.txt' }, n2: { parentId: null } } }),
+    ]);
+  });
+
+  it('are taken when the folder has the name in the other form', async () => {
+    (uploadBlob as ReturnType<typeof vi.fn>).mockResolvedValue({ blobId: 'blob', size: 1, type: 'text/plain' });
+    mockRequest.mockResolvedValue({ methodResponses: [['FileNode/set', { created: { 'new-file': { id: 'n' } } }, '0']] });
+    await uploadFileBatch([{ uri: 'file:///1', name: 'Mu\u0308ller.txt' }, { uri: 'file:///2', name: 'K\u00f6ln.txt' }], null, ['M\u00fcller.txt', 'Ko\u0308ln.txt']);
+    expect(sent().map((args) => args.create['new-file'].name)).toEqual(['M\u00fcller (1).txt', 'K\u00f6ln (1).txt']);
   });
 });
 

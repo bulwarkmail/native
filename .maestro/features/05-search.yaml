@@ -11,7 +11,10 @@ tags:
 - extendedWaitUntil:
     visible: ".*Your verification code.*"
     timeout: 30000
-- assertNotVisible: ".*Weekly digest.*"
+# The hit is in the list before the search too, so wait for the other mail to go.
+- extendedWaitUntil:
+    notVisible: ".*Weekly digest.*"
+    timeout: 30000
 - takeScreenshot: search-01-hit
 - tapOn: "Clear search"
 - tapOn: "Search mail..."

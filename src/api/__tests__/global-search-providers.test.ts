@@ -1,12 +1,13 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
-const { client, detached, mailStore } = vi.hoisted(() => ({
+const { client, detached, mailStore, calendarStore } = vi.hoisted(() => ({
   // Another login: its session, and how its server answers a call.
   detached: {
     session: null as unknown,
     answer: (_call: [string, Record<string, any>, string]): unknown => undefined,
   },
   mailStore: { emails: [] as unknown[], mailboxes: [] as unknown[] },
+  calendarStore: { events: [] as unknown[], calendars: [] as unknown[] },
   client: {
     isConnected: true,
     username: 'me@example.org',
@@ -35,10 +36,11 @@ vi.mock('../../stores/auth-store', () => ({ useAuthStore: { getState: () => ({ a
 vi.mock('../../stores/account-store', () => ({ useAccountStore: { getState: () => ({ accounts: [] }) } }));
 vi.mock('../../stores/email-store', () => ({ useEmailStore: { getState: () => mailStore } }));
 vi.mock('../../stores/contacts-store', () => ({ useContactsStore: { getState: () => ({ contacts: [], addressBooks: [] }) } }));
-vi.mock('../../stores/calendar-store', () => ({ useCalendarStore: { getState: () => ({ events: [], calendars: [] }) } }));
+vi.mock('../../stores/calendar-store', () => ({ useCalendarStore: { getState: () => calendarStore } }));
 
 import { accountsFor, mailProvider, contactsProvider, calendarProvider, filesProvider, resetGlobalSearchCache } from '../global-search';
 import { parseSearchQuery } from '../../lib/global-search/query-parser';
+import type { CalendarHit } from '../../lib/global-search/types';
 import { generateAccountId } from '../../lib/account-utils';
 import { useSettingsStore } from '../../stores/settings-store';
 import type { JMAPSession } from '../types';
@@ -270,6 +272,27 @@ describe('a shared account that refuses the search', () => {
     expect(hits.map((h) => [h.id, h.jmapAccountId])).toEqual([['e1', 'own']]);
   });
 
+  // Stalwart 1.4 gives `role` and `isOwner`; the mark on a guest came with an outside invitation.
+  it('reads the people of an event from Stalwart 1.4', async () => {
+    client.request.mockImplementation(async (calls: unknown[][]) => {
+      const { accountId } = calls[0][1] as { accountId: string };
+      if (accountId === 'gone') return { methodResponses: refused(accountId, ['q', 'g', 'c']) };
+      const event: Record<string, unknown> = {
+        id: 'e1', calendarIds: {}, title: 'Anna lunch', start: '2027-06-01T12:00:00', organizerCalendarAddress: 'mailto:anna@example.org',
+        participants: {
+          o: { calendarAddress: 'mailto:anna@example.org', isOwner: true },
+          g: { calendarAddress: 'mailto:guest@example.org', role: 'optional', isOwner: true },
+        },
+      };
+      const { properties } = calls[1][1] as { properties: string[] };
+      const asked = Object.fromEntries(Object.entries(event).filter(([name]) => properties.includes(name)));
+      return { methodResponses: [['CalendarEvent/query', { ids: ['e1'] }, 'q'], ['CalendarEvent/get', { list: [asked] }, 'g'], ['Calendar/get', { list: [] }, 'c']] };
+    });
+    const { hits } = await calendarProvider.remote(parseSearchQuery('anna'), live, options());
+    const { participants } = (hits[0] as CalendarHit).event;
+    expect([participants?.o.roles, participants?.g.roles]).toEqual([{ owner: true }, { optional: true }]);
+  });
+
   it('dates an event by the day the calendar shows it on', async () => {
     useSettingsStore.setState({ calendarTimeZone: 'Europe/Berlin' });
     client.request.mockImplementation(async (calls: unknown[][]) => {
@@ -294,5 +317,24 @@ describe('a shared account that refuses the search', () => {
   it('still fails when the own account refuses', async () => {
     client.request.mockResolvedValue({ methodResponses: refused('own', ['q', 'g', 'b']) });
     await expect(contactsProvider.remote(parseSearchQuery('anna'), live, options())).rejects.toThrow('You do not have access to account own');
+  });
+
+  it('matches in-range local calendar events on date-only queries and skips undated ones', () => {
+    calendarStore.calendars = [{ id: 'k1', name: 'Home' }];
+    calendarStore.events = [
+      { id: 'e-before', uid: 'u-before', calendarIds: { k1: true }, title: 'May sync', start: '2026-05-31T10:00:00' },
+      { id: 'e-in', uid: 'u-in', calendarIds: { k1: true }, title: 'June sync', start: '2026-06-15T10:00:00' },
+      { id: 'e-after', uid: 'u-after', calendarIds: { k1: true }, title: 'July sync', start: '2026-07-01T10:00:00' },
+      { id: 'e-undated', uid: 'u-undated', calendarIds: { k1: true }, title: 'Undated', start: '' },
+    ];
+    try {
+      const parsed = parseSearchQuery('in:events after:2026-06-01 before:2026-06-30');
+      const hits = calendarProvider.local(parsed, [live], 10);
+      expect(hits.map((h) => h.id)).toEqual(['e-in']);
+      expect(calendarProvider.local(parseSearchQuery('in:events'), [live], 10)).toEqual([]);
+    } finally {
+      calendarStore.calendars = [];
+      calendarStore.events = [];
+    }
   });
 });

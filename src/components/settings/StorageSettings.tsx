@@ -47,6 +47,7 @@ export function StorageSettings({ onOpenTroubleshooting }: StorageSettingsProps)
   const settingsHeld = useSettingsSyncStore((s) => s.accountId !== null && s.status !== 'unsupported' && s.status !== 'signed-out');
   const resetEverywhere = settingsSyncEnabled && settingsHeld;
 
+  const showBanner = useSettingsStore((s) => s.showOfflineCacheBanner);
   const offlineEnabledSetting = useSettingsStore((s) => s.offlineCacheEnabled);
   const defaultDays = useSettingsStore((s) => s.offlineCacheDays);
   const defaultMaxMB = useSettingsStore((s) => s.offlineCacheMaxMB);
@@ -254,6 +255,12 @@ export function StorageSettings({ onOpenTroubleshooting }: StorageSettingsProps)
           <ToggleSwitch
             checked={offlineEnabled}
             onChange={(v) => updateSetting('offlineCacheEnabled', v)}
+          />
+        </SettingItem>
+        <SettingItem label={t('settings.offline.show_banner', 'Show offline sync banner')}>
+          <ToggleSwitch
+            checked={showBanner}
+            onChange={(v) => updateSetting('showOfflineCacheBanner', v)}
           />
         </SettingItem>
         <SettingItem

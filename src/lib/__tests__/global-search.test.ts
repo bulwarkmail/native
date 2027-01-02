@@ -57,10 +57,16 @@ describe('parseSearchQuery', () => {
     expect(scopedQuery('in:contacts x', 'files').scope).toBe('contacts');
   });
 
-  it('asks the server for mail on operators alone, for the other kinds only with text', () => {
+  it('asks the server for mail on operators alone, for calendar on dates, and for the other kinds only with text', () => {
     const parsed = parseSearchQuery('is:unread');
     expect(hasRemoteQuery(parsed, 'mail')).toBe(true);
+    expect(hasRemoteQuery(parsed, 'calendar')).toBe(false);
     expect(hasRemoteQuery(parsed, 'contacts')).toBe(false);
+
+    const dated = scopedQuery('after:2026-06-01 before:2026-06-30', 'calendar');
+    expect(hasRemoteQuery(dated, 'calendar')).toBe(true);
+    expect(hasRemoteQuery(dated, 'contacts')).toBe(false);
+    expect(hasRemoteQuery(dated, 'files')).toBe(false);
   });
 });
 
@@ -250,5 +256,20 @@ describe('runGlobalSearch', () => {
     const outcome = localOutcome(parseSearchQuery('is:unread'), ACCOUNTS, [provider({ local })], 10);
     expect(local).not.toHaveBeenCalled();
     expect(outcome.status.mail.status).toBe('loading');
+  });
+
+  it('runs the local calendar pass for a date-only query without words', () => {
+    const calLocal = vi.fn(() => [hit({ id: 'ev-1', kind: 'calendar', event: { id: 'ev-1', uid: 'u1' } as never })]);
+    const mailLocal = vi.fn(() => [hit({ id: 'm-1' })]);
+    const outcome = localOutcome(
+      scopedQuery('after:2026-06-01 before:2026-06-30', 'calendar'),
+      ACCOUNTS,
+      [provider({ kind: 'calendar', local: calLocal }), provider({ kind: 'mail', local: mailLocal })],
+      10,
+    );
+    expect(calLocal).toHaveBeenCalledTimes(1);
+    expect(mailLocal).not.toHaveBeenCalled();
+    expect(outcome.hits.calendar.map((h) => h.id)).toEqual(['ev-1']);
+    expect(outcome.status.calendar.status).toBe('loading');
   });
 });

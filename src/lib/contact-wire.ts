@@ -173,7 +173,11 @@ export function contactToWire(card: Partial<ContactCard>, mode: Mode): Record<st
  * copy of the card and replaces the server's, so an entry another client
  * added since the last fetch does not survive an edit of that map here.
  */
-export function linksToPatch(existing: ContactCard | undefined, links: Required<LinkFields>): Partial<ContactCard> {
+export function linksToPatch(
+  existing: ContactCard | undefined,
+  links: Required<LinkFields>,
+  initial?: Required<LinkFields>,
+): Partial<ContactCard> {
   const patch: Record<string, unknown> = {};
   const flat = (field: keyof LinkFields, uri: string | undefined) => {
     if (uri) patch[field] = uri;
@@ -186,6 +190,7 @@ export function linksToPatch(existing: ContactCard | undefined, links: Required<
   let changed = false;
   for (const [field, kind, key] of CALENDAR_LINKS) {
     const uri = links[field];
+    if (initial && uri === initial[field]) continue;
     if (uri === (calendarLink(calendars, kind) ?? '').trim()) continue;
     changed = true;
     const stored = calendarKey(calendars, kind);
@@ -201,7 +206,7 @@ export function linksToPatch(existing: ContactCard | undefined, links: Required<
   const scheduling = { ...(existing?.schedulingAddresses ?? schedulingFromLinks(existing ?? {})) };
   const first = Object.keys(scheduling)[0] as string | undefined;
   const address = links.schedulingUri;
-  if (address !== ((first && scheduling[first]?.uri) || '').trim()) {
+  if (!(initial && address === initial.schedulingUri) && address !== ((first && scheduling[first]?.uri) || '').trim()) {
     if (!first) scheduling.sched = { '@type': 'SchedulingAddress', uri: address };
     else if (address) scheduling[first] = { ...scheduling[first], uri: address };
     else delete scheduling[first];

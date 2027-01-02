@@ -178,6 +178,23 @@ describe('resolveColorSchemeMedia', () => {
   it('leaves text outside <style> alone', () => {
     expect(resolveColorSchemeMedia(html, true)).toContain('<p>(prefers-color-scheme: dark)</p>');
   });
+
+  it('pins prefers-color-scheme inside <style media="..."> while keeping other clauses and attributes', () => {
+    const styled = '<style media="screen and (max-width: 600px) and (prefers-color-scheme: dark)" data-note="(prefers-color-scheme: dark)">.a { color: #fff; }</style>'
+      + "<style media='(prefers-color-scheme: light)'>.b { color: #000; }</style>"
+      + '<style media=(prefers-color-scheme:dark)>.c { color: #eee; }</style>';
+
+    const dark = resolveColorSchemeMedia(styled, true);
+    expect(dark).toContain('media="screen and (max-width: 600px) and (min-width: 0px)"');
+    expect(dark).toContain('data-note="(prefers-color-scheme: dark)"');
+    expect(dark).toContain("media='(max-width: 0.001px)'");
+    expect(dark).toContain('media="(min-width: 0px)"');
+
+    const light = resolveColorSchemeMedia(styled, false);
+    expect(light).toContain('media="screen and (max-width: 600px) and (max-width: 0.001px)"');
+    expect(light).toContain("media='(min-width: 0px)'");
+    expect(light).toContain('media="(max-width: 0.001px)"');
+  });
 });
 
 describe('emailColorScheme', () => {

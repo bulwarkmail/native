@@ -7,7 +7,7 @@ vi.mock('react-native-safe-area-context', () => ({ useSafeAreaInsets: () => ({ t
 
 import {
   FILES_LIST_MIN, FILES_TITLE_MIN, PREVIEW_HEADER_CHROME, PREVIEW_TITLE_MIN,
-  filesHeaderTitleRoom, filesListWidth, filesTitleOnOwnRow,
+  canDockFilePreview, filesHeaderTitleRoom, filesListWidth, filesTitleOnOwnRow,
 } from '../files-split';
 
 // In the tablet split view the docked file preview had a fixed 45 % of the
@@ -48,16 +48,31 @@ describe('the folder name in the Files header next to the docked preview', () =>
 
   it('is how the header lays out its title', () => {
     const source = fs.readFileSync(path.resolve(__dirname, '../../screens/FilesScreen.tsx'), 'utf8');
-    expect(source).toMatch(/const titleOwnRow = isSplit && previewTarget != null && filesTitleOnOwnRow\(headerWidth, headerButtons, canBack\);/);
+    expect(source).toMatch(/const titleOwnRow = previewDocked && filesTitleOnOwnRow\(headerWidth, headerButtons, canBack\);/);
     expect(source).toMatch(/onLayout=\{\(e\) => setHeaderWidth\(e\.nativeEvent\.layout\.width\)\}/);
     expect(source).toMatch(/\{titleOwnRow \? \(\s*<Text style=\{styles\.title\} numberOfLines=\{2\}>/);
   });
 });
 
+describe('canDockFilePreview', () => {
+  it('requires room for the list minimum, divider, preview chrome, title minimum and right inset', () => {
+    const min = FILES_LIST_MIN + 1 + PREVIEW_HEADER_CHROME + PREVIEW_TITLE_MIN;
+    expect(canDockFilePreview(0)).toBe(false);
+    expect(canDockFilePreview(528)).toBe(false);
+    expect(canDockFilePreview(min - 1)).toBe(false);
+    expect(canDockFilePreview(min)).toBe(true);
+    expect(canDockFilePreview(min + 15, 16)).toBe(false);
+    expect(canDockFilePreview(min + 16, 16)).toBe(true);
+  });
+});
+
 describe('the Files split view', () => {
-  it('sizes the list column with filesListWidth and lets the preview take the rest', () => {
+  it('sizes the list column with filesListWidth and falls back to the modal when docking does not fit', () => {
     const source = fs.readFileSync(path.resolve(__dirname, '../../screens/FilesScreen.tsx'), 'utf8');
     expect(source).toContain('width: filesListWidth(contentWidth)');
+    expect(source).toContain('const previewDocked = isSplit && previewTarget != null && canDockFilePreview(contentWidth, insets.right);');
+    expect(source).toContain('{!previewDocked && (');
+    expect(source).not.toMatch(/\{!isSplit && \(\s*<FilePreviewModal/);
     expect(source).not.toMatch(/previewPane: \{[^}]*width: '45%'/);
   });
 });

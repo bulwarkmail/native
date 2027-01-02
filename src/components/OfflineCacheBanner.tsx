@@ -9,17 +9,22 @@ import { useOfflineCacheStore } from '../stores/offline-cache-store';
 import { useUpdatesStore } from '../stores/updates-store';
 import { formatBytes } from '../lib/offline-sync';
 import { spacing, radius, typography, type ThemePalette } from '../theme/tokens';
-import { useColors } from '../theme/colors';
+import { useSettingsStore } from '../stores/settings-store';
+import { useColors, useResolvedTheme } from '../theme/colors';
 import { useLocaleStore } from '../stores/locale-store';
 
 export function OfflineCacheBanner(): React.ReactElement | null {
   const c = useColors();
-  const styles = React.useMemo(() => makeStyles(c), [c]);
+  const dark = useResolvedTheme() === 'dark';
+  const showBanner = useSettingsStore((s) => s.showOfflineCacheBanner);
   const insets = useSafeAreaInsets();
   const t = useLocaleStore((s) => s.t);
   const sync = useOfflineCacheStore((s) => s.sync);
   const requestAbort = useOfflineCacheStore((s) => s.requestAbort);
   const resetSync = useOfflineCacheStore((s) => s.resetSync);
+  const isError = sync.phase === 'error';
+  const foreground = isError ? c.errorForeground : dark ? c.cardForeground : c.primaryForeground;
+  const styles = React.useMemo(() => makeStyles(c, dark, foreground), [c, dark, foreground]);
   // When UpdateBanner is stacked above us it already absorbs the status-bar
   // inset, so we only add it when we're the topmost banner.
   const cachedLatest = useUpdatesStore((s) => s.cachedLatest);
@@ -43,7 +48,7 @@ export function OfflineCacheBanner(): React.ReactElement | null {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sync.phase, resetSync]);
 
-  if (sync.phase === 'idle') return null;
+  if (!showBanner || sync.phase === 'idle') return null;
 
   const pct =
     sync.total > 0
@@ -85,11 +90,10 @@ export function OfflineCacheBanner(): React.ReactElement | null {
 
   const showCancel = sync.phase === 'scanning' || sync.phase === 'fetching';
   const showDismiss = sync.phase === 'done' || sync.phase === 'cancelled' || sync.phase === 'error';
-  const isError = sync.phase === 'error';
 
   return (
     <View style={[styles.banner, isError && styles.bannerError, { paddingTop: spacing.sm + topInset }]}>
-      <CloudDownload size={16} color={c.primaryForeground} />
+      <CloudDownload size={16} color={foreground} />
       <View style={{ flex: 1 }}>
         <Text style={styles.title}>{title}</Text>
         {!!subtitle && <Text style={styles.subtitle}>{subtitle}</Text>}
@@ -112,14 +116,14 @@ export function OfflineCacheBanner(): React.ReactElement | null {
           accessibilityRole="button"
           accessibilityLabel={t('common.dismiss', 'Dismiss')}
         >
-          <X size={14} color={c.primaryForeground} />
+          <X size={14} color={foreground} />
         </Pressable>
       )}
     </View>
   );
 }
 
-function makeStyles(c: ThemePalette) {
+function makeStyles(c: ThemePalette, dark: boolean, foreground: string) {
   return StyleSheet.create({
     banner: {
       flexDirection: 'row',
@@ -127,11 +131,11 @@ function makeStyles(c: ThemePalette) {
       gap: spacing.md,
       paddingHorizontal: spacing.lg,
       paddingVertical: spacing.sm,
-      backgroundColor: c.primary,
+      backgroundColor: dark ? c.card : c.primary,
     },
     bannerError: { backgroundColor: c.error },
-    title: { ...typography.bodyMedium, color: c.primaryForeground },
-    subtitle: { ...typography.caption, color: c.primaryForeground, opacity: 0.85, marginTop: 2 },
+    title: { ...typography.bodyMedium, color: foreground },
+    subtitle: { ...typography.caption, color: foreground, opacity: 0.85, marginTop: 2 },
     progressTrack: {
       marginTop: 6,
       height: 3,
@@ -141,7 +145,7 @@ function makeStyles(c: ThemePalette) {
     },
     progressFill: {
       height: '100%',
-      backgroundColor: c.primaryForeground,
+      backgroundColor: foreground,
     },
     cancelButton: {
       paddingHorizontal: spacing.md,
@@ -149,7 +153,7 @@ function makeStyles(c: ThemePalette) {
       borderRadius: radius.sm,
       backgroundColor: 'rgba(255,255,255,0.2)',
     },
-    cancelText: { ...typography.captionMedium, color: c.primaryForeground },
+    cancelText: { ...typography.captionMedium, color: foreground },
     dismiss: { padding: 4 },
   });
 }

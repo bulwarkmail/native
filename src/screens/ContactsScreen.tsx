@@ -54,6 +54,8 @@ import ActionListSheet, { type ActionListItem } from '../components/contacts/Act
 import { selectionRecipients } from '../lib/contact-bulk';
 import { toast } from '../stores/toast-store';
 import ContactsSidebarDrawer from '../components/contacts/ContactsSidebarDrawer';
+import { ScreenDrawer } from '../components/Drawers';
+import { closeDrawer, openDrawer } from '../stores/drawer-store';
 import { DirectoryBrowser } from '../components/contacts/DirectoryBrowser';
 import { supportsSharing } from '../api/files';
 import { useEmailStore } from '../stores/email-store';
@@ -130,6 +132,8 @@ interface ContactsScreenProps {
   activeContactId?: string | null;
 }
 
+const CONTACTS_DRAWER = <ContactsSidebarDrawer onClose={closeDrawer} />;
+
 export default function ContactsScreen({ onOpenContact, activeContactId = null }: ContactsScreenProps = {}) {
   const besideControls = useHeaderBesideWindowControls();
   const c = useColors();
@@ -173,7 +177,6 @@ export default function ContactsScreen({ onOpenContact, activeContactId = null }
   const [searchActive, setSearchActive] = React.useState(false);
   const [headerMenuOpen, setHeaderMenuOpen] = React.useState(false);
   const insets = useSafeAreaInsets();
-  const [drawerOpen, setDrawerOpen] = React.useState(false);
   const [selection, setSelection] = React.useState<Set<string>>(new Set());
   const [confirmBulkDelete, setConfirmBulkDelete] = React.useState(false);
   const [groupSheetOpen, setGroupSheetOpen] = React.useState(false);
@@ -458,11 +461,11 @@ export default function ContactsScreen({ onOpenContact, activeContactId = null }
 
   return (
     <SafeAreaView style={styles.container} edges={['top', 'left', 'right']}>
-      <ContactsSidebarDrawer visible={drawerOpen} onClose={() => setDrawerOpen(false)} />
+      <ScreenDrawer name="contacts">{CONTACTS_DRAWER}</ScreenDrawer>
 
       <View style={besideControls(styles.header)}>
         <HeaderMenuButton
-          onPress={() => setDrawerOpen(true)}
+          onPress={() => openDrawer('contacts')}
           hitSlop={8}
           accessibilityLabel={t('contacts.open_categories', 'Open categories')}
         />

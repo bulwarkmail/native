@@ -40,7 +40,7 @@ export function localOutcome(
   const matching = accounts.filter((a) => accountMatches(parsed.account, a));
   for (const provider of providers) {
     if (parsed.scope !== 'all' && provider.kind !== parsed.scope) continue;
-    if (parsed.terms.length > 0) {
+    if (parsed.terms.length > 0 || (provider.kind === 'calendar' && (parsed.after || parsed.before))) {
       try {
         outcome.hits[provider.kind] = rankHits(mergeHits([], provider.local(parsed, matching, limit)), parsed);
       } catch {

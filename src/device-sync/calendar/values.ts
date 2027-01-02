@@ -118,7 +118,7 @@ export function participationFromDevice(value: unknown): string | null {
   }
 }
 
-/** ATTENDEE_TYPE: the `optional` role → OPTIONAL, kind resource/location → RESOURCE, else REQUIRED. */
+/** ATTENDEE_TYPE, of a participant as readParticipantRoles gives it: the `optional` role → OPTIONAL, kind resource/location → RESOURCE, else REQUIRED. */
 export function attendeeTypeToDevice(participant: { roles?: Record<string, boolean> | null; kind?: string | null }): number {
   const kind = String(participant.kind ?? '').toLowerCase();
   if (kind === 'resource' || kind === 'location') return AttendeeType.RESOURCE;

@@ -488,6 +488,9 @@ async function release(
     cancelDeviceSyncRequests(registryId);
     for (const authority of AUTHORITIES) {
       await setSyncEnabled(accountName, authority, false).catch(noop);
+      // Never turned on and not permitted: there are no rows, and the provider's
+      // refusal would read as changes that didn't reach the server.
+      if (!accountDeviceSync(registryId).enabled?.[authority] && !(await hasSyncPermissions(authority))) continue;
       const result = await teardownAll(registryId, accountName, authority, false);
       if (result.failed || result.pending > 0) {
         leftovers.push({ registryId, accountName, authority });

@@ -969,7 +969,7 @@ export default function EmailBodyView({
 
       <View style={[styles.webContainer, containerSize, darkSurface]}>
         <WebView
-          key={webviewGen}
+          key={prepared.isHtml ? `${webviewGen}:${textFactor}` : webviewGen}
           ref={webviewRef}
           originWhitelist={WEBVIEW_ORIGIN_WHITELIST}
           source={source}
