@@ -8,10 +8,10 @@
 // snapshot; the time-dependent views are still recomputed when a widget draws.
 
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { jmapClient } from '../api/jmap-client';
+import { jmapClient, NetworkError, RefreshUnavailableError, RequestTimeoutError } from '../api/jmap-client';
 import { CAPABILITIES, type CalendarEvent, type ContactCard, type FileNode } from '../api/types';
-import { generateAccountId } from '../lib/account-utils';
-import { mapWithConcurrency } from '../lib/concurrency';
+import { accountServerKey, generateAccountId } from '../lib/account-utils';
+import { mapByGroupWithConcurrency } from '../lib/concurrency';
 import { generateEmailAvatarColor, getEmailInitials } from '../lib/avatar-utils';
 import { getEventEndDate, getEventStartDate, getTaskDueDisplayDate, isDateOnlyDue, ownEventColor } from '../lib/calendar-utils';
 import { displayNow, fromDisplayDate, getDeviceTimeZone, getEffectiveTimeZone, toDisplayDate } from '../lib/calendar-timezone';
@@ -45,6 +45,7 @@ import {
 
 interface RegistryAccount {
   id: string;
+  serverUrl?: string;
   email?: string;
   displayName?: string;
   username?: string;
@@ -459,15 +460,30 @@ async function buildSnapshot(previous: WidgetSnapshot): Promise<WidgetSnapshot> 
   const others = accounts.filter((a) => a.id !== activeAccountId);
   const fetchOthers = others.length > 0
     && (await import('./render').then((m) => m.hasPlacedMultiAccountWidgets()).catch(() => false));
+  const deadServers = new Set<string>();
   const previews = fetchOthers
-    ? await mapWithConcurrency(others, WIDGET_ACCOUNT_CONCURRENCY, async (a) => {
-        try {
-          const c = await openClient(a.id);
-          return c ? { account: a, ...(await fetchInboxPreview(c, a.id)) } : null;
-        } catch {
-          return null;
-        }
-      })
+    ? await mapByGroupWithConcurrency(
+        others,
+        (a) => accountServerKey(a.id, a.serverUrl),
+        WIDGET_ACCOUNT_CONCURRENCY,
+        async (a) => {
+          const serverKey = accountServerKey(a.id, a.serverUrl);
+          if (deadServers.has(serverKey)) return null;
+          try {
+            const c = await openClient(a.id, { throwOnNetwork: true });
+            if (!c || deadServers.has(serverKey)) return null;
+            return { account: a, ...(await fetchInboxPreview(c, a.id)) };
+          } catch (err) {
+            if (
+              (err instanceof NetworkError && !(err instanceof RefreshUnavailableError))
+              || err instanceof RequestTimeoutError
+            ) {
+              deadServers.add(serverKey);
+            }
+            return null;
+          }
+        },
+      )
     : [];
   const inboxUnread = section.folders.find((f) => f.role === 'inbox')?.unread ?? 0;
   const summaries: AccountSummary[] = accounts.map((a) => {

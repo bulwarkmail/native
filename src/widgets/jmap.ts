@@ -5,7 +5,7 @@
 // helpers are all bound to the singleton, so the few calls the widgets need
 // are written out here.
 
-import { AuthenticationError, JMAPClient, NetworkError } from '../api/jmap-client';
+import { AuthenticationError, JMAPClient, NetworkError, RequestTimeoutError } from '../api/jmap-client';
 import { CAPABILITIES, type Attachment, type CalendarEvent, type Email, type Mailbox } from '../api/types';
 import { seriesCompletionUpdates } from '../lib/calendar-tasks';
 import { normalizeRecurrenceProperties, normalizeTaskProgress } from '../api/calendar';
@@ -27,14 +27,22 @@ const MAILBOX_PROPERTIES = ['id', 'name', 'role', 'parentId', 'unreadEmails', 't
 const NEWEST_FIRST = [{ property: 'receivedAt', isAscending: false }];
 
 /** A client for one signed-in account, or null when it has no stored credentials. */
-export async function openClient(registryAccountId: string): Promise<JMAPClient | null> {
+export async function openClient(
+  registryAccountId: string,
+  opts?: { throwOnNetwork?: boolean },
+): Promise<JMAPClient | null> {
   const client = new JMAPClient();
   try {
     return (await client.loadAccount(registryAccountId)) ? client : null;
   } catch (err) {
     // A revoked password must not log the user out from a widget: the app
-    // handles that when it next opens. Offline is expected; skip quietly.
-    if (err instanceof AuthenticationError || err instanceof NetworkError) return null;
+    // handles that when it next opens. Offline is expected; skip quietly unless
+    // the caller wants to notice an unreachable server and skip its peers.
+    if (err instanceof AuthenticationError) return null;
+    if (err instanceof NetworkError || err instanceof RequestTimeoutError) {
+      if (opts?.throwOnNetwork) throw err;
+      return null;
+    }
     throw err;
   }
 }

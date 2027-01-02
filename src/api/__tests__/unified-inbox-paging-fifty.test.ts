@@ -14,15 +14,21 @@ vi.mock('../jmap-client', async (importOriginal) => {
     ...actual,
     jmapClient: {
       isConnected: false,
-      getStoredCredentials: vi.fn(async (id: string) => ({
-        serverUrl: `https://${id.split('@')[0]}.example.org`,
-        username: id.split('@')[0],
-        password: 'pw',
-      })),
+      getStoredCredentials: vi.fn(async (id: string) => {
+        const at = id.lastIndexOf('@');
+        const username = at >= 0 ? id.slice(0, at) : id;
+        const host = at >= 0 ? id.slice(at + 1) : 'mail.example.org';
+        return {
+          serverUrl: `https://${host}`,
+          username,
+          password: 'pw',
+        };
+      }),
     },
   };
 });
 
+import { REQUEST_TIMEOUT_MS } from '../jmap-client';
 import { fetchUnifiedInbox, resetUnifiedCache } from '../unified-inbox';
 
 interface FakeMessage {
@@ -40,22 +46,50 @@ function json(status: number, body: unknown): Response {
   } as unknown as Response;
 }
 
+function userFromAuth(init?: RequestInit): string {
+  const headers = (init?.headers ?? {}) as Record<string, string>;
+  const auth = headers.Authorization ?? headers.authorization ?? '';
+  if (auth.startsWith('Basic ')) {
+    const decoded = Buffer.from(auth.slice(6), 'base64').toString('utf8');
+    return decoded.split(':')[0];
+  }
+  return '';
+}
+
 function installFiftyServer(
   mailboxesByAccount: Map<string, FakeMessage[]>,
-  opts: { failOnceFor?: Set<string>; delayMs?: number } = {},
+  opts: { failOnceFor?: Set<string>; delayMs?: number; hangHosts?: Set<string> } = {},
 ) {
   let inFlight = 0;
   let maxInFlight = 0;
+  const inFlightByHost = new Map<string, number>();
+  const maxInFlightByHost = new Map<string, number>();
+  const requestsByHost = new Map<string, number>();
   let queryCalls = 0;
   const askedLimitByAccount = new Map<string, number[]>();
 
   server.fetch.mockImplementation(async (url, init) => {
     const host = new URL(url).hostname;
-    const user = host.split('.')[0];
+    const user = userFromAuth(init) || host.split('.')[0];
+    requestsByHost.set(host, (requestsByHost.get(host) ?? 0) + 1);
     inFlight += 1;
     maxInFlight = Math.max(maxInFlight, inFlight);
-    if (opts.delayMs) await new Promise((r) => setTimeout(r, opts.delayMs));
+    const hostNow = (inFlightByHost.get(host) ?? 0) + 1;
+    inFlightByHost.set(host, hostNow);
+    maxInFlightByHost.set(host, Math.max(maxInFlightByHost.get(host) ?? 0, hostNow));
     try {
+      if (opts.hangHosts?.has(host)) {
+        return await new Promise<Response>((_resolve, reject) => {
+          const onAbort = () => {
+            const err = new Error('The operation was aborted');
+            err.name = 'AbortError';
+            reject(err);
+          };
+          if (init?.signal?.aborted) onAbort();
+          else init?.signal?.addEventListener('abort', onAbort, { once: true });
+        });
+      }
+      if (opts.delayMs) await new Promise((r) => setTimeout(r, opts.delayMs));
       if (url.endsWith('/jmap/session')) {
         return json(200, {
           apiUrl: `https://${host}/jmap/`,
@@ -101,6 +135,7 @@ function installFiftyServer(
       });
     } finally {
       inFlight -= 1;
+      inFlightByHost.set(host, (inFlightByHost.get(host) ?? 1) - 1);
     }
   });
 
@@ -109,6 +144,8 @@ function installFiftyServer(
     get queryCalls() { return queryCalls; },
     resetQueryCalls() { queryCalls = 0; },
     askedLimitByAccount,
+    maxInFlightByHost,
+    requestsByHost,
   };
 }
 
@@ -143,15 +180,15 @@ describe('unified inbox scaling and paging up to 50 accounts', () => {
   });
 
   it('bounds concurrency and shrinks per-account page size for 50 accounts without skipping or repeating any message', async () => {
-    const accounts = Array.from({ length: 50 }, (_, i) => `u${i}@u${i}.example.org`);
+    const accounts = Array.from({ length: 50 }, (_, i) => `u${i}@mail.example.org`);
     const data = new Map<string, FakeMessage[]>();
     const expectedIds = new Set<string>();
-    // Mix of empty, small, medium and busy accounts across all 50.
+    // Mix of empty, small, medium and busy accounts across all 50 on one server.
     for (let i = 0; i < 50; i++) {
       const count = i === 0 ? 35 : i === 1 ? 17 : i % 5 === 0 ? 0 : i % 3 === 0 ? 3 : 8;
       const msgs = makeMessages(`u${i}`, count, 1_700_000_000_000 - i * 13_000);
       data.set(`u${i}`, msgs);
-      for (const m of msgs) expectedIds.add(`u${i}@u${i}.example.org:${m.id}`);
+      for (const m of msgs) expectedIds.add(`u${i}@mail.example.org:${m.id}`);
     }
     const failOnceFor = new Set(['u2']);
     const stats = installFiftyServer(data, { failOnceFor, delayMs: 2 });
@@ -222,6 +259,40 @@ describe('unified inbox scaling and paging up to 50 accounts', () => {
     expect(page2.emails[0]?.id).toBe('u0-m50');
     const ids1 = new Set(page1.emails.map((e) => e.id));
     expect(page2.emails.every((e) => !ids1.has(e.id))).toBe(true);
+  });
+
+  it('isolates concurrency per mail server and skips remaining accounts on a server that never answers after one timeout', async () => {
+    vi.useFakeTimers();
+    try {
+      const deadAccounts = Array.from({ length: 20 }, (_, i) => `d${i}@dead.example.org`);
+      const goodAccounts = Array.from({ length: 10 }, (_, i) => `g${i}@good.example.org`);
+      const data = new Map<string, FakeMessage[]>();
+      for (let i = 0; i < 10; i++) data.set(`g${i}`, makeMessages(`g${i}`, 3, 1_700_000_000_000 - i * 1000));
+      const stats = installFiftyServer(data, { hangHosts: new Set(['dead.example.org']) });
+
+      // Put all 20 dead accounts first: healthy accounts on good.example.org must not wait behind them.
+      const pending = fetchUnifiedInbox([...deadAccounts, ...goodAccounts]);
+
+      // Before the 30s timeout fires, good.example.org has already been queried (up to 4 at a time).
+      await vi.advanceTimersByTimeAsync(100);
+      expect(stats.requestsByHost.get('good.example.org')).toBeGreaterThan(0);
+      expect(stats.maxInFlightByHost.get('good.example.org')).toBeLessThanOrEqual(4);
+      expect(stats.requestsByHost.get('dead.example.org')).toBeLessThanOrEqual(4);
+
+      // One single timeout finishes all 20 dead accounts; the remaining 16 are skipped with the same error.
+      await vi.advanceTimersByTimeAsync(REQUEST_TIMEOUT_MS);
+      const res = await pending;
+
+      expect(res.emails).toHaveLength(30);
+      for (const id of goodAccounts) expect(res.errors[id]).toBeUndefined();
+      const firstDeadErr = res.errors[deadAccounts[0]];
+      expect(firstDeadErr).toMatch(/timed out/i);
+      for (const id of deadAccounts) expect(res.errors[id]).toBe(firstDeadErr);
+      // At most the initial wave of 4 hit dead.example.org; the other 16 accounts never asked it.
+      expect(stats.requestsByHost.get('dead.example.org')).toBeLessThanOrEqual(4);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('refreshes each account up to its own loaded count when perTargetLimits is given', async () => {

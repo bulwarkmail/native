@@ -39,6 +39,14 @@ export function serverHostLabel(serverUrl: string): string {
   return port ? `${host}:${port}` : host;
 }
 
+/** Mail server key (host, plus non-default port) for grouping accounts by server. */
+export function accountServerKey(accountId: string, serverUrl?: string): string {
+  const url = serverUrl ?? knownAccounts.find((a) => a.id === accountId)?.serverUrl;
+  if (url) return serverHostLabel(url).toLowerCase();
+  const at = accountId.lastIndexOf('@');
+  return (at >= 0 ? accountId.slice(at + 1) : accountId).toLowerCase();
+}
+
 /** The id an account got before ports were part of it: username@host. */
 function hostOnlyAccountId(username: string, serverUrl: string): string {
   let host = serverUrl;

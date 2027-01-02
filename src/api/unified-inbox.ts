@@ -17,8 +17,8 @@ import {
 } from '../lib/search-snippet';
 import { LIST_AUTH_RESULTS_PROPERTY, LIST_RECEIVED_PROPERTY } from '../lib/email-headers';
 import { deletePolicyFor, destroysOnDelete, mailboxesWithout, partitionDelete } from '../lib/delete-messages';
-import { generateAccountId } from '../lib/account-utils';
-import { mapWithConcurrency } from '../lib/concurrency';
+import { accountServerKey, generateAccountId } from '../lib/account-utils';
+import { mapByGroupWithConcurrency, mapWithConcurrency } from '../lib/concurrency';
 
 // Aggregated views across accounts ("All inboxes", "All Sent", All mail /
 // Unread / Starred). Because the JMAP client is a single-account singleton
@@ -143,6 +143,21 @@ export class UnifiedRateLimitError extends Error {
   }
 }
 
+/** Thrown when a detached account's server did not answer (timeout or transport failure). */
+export class UnreachableServerError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'UnreachableServerError';
+  }
+}
+
+function isUnreachableError(err: unknown): boolean {
+  if (err instanceof UnreachableServerError) return true;
+  if (!(err instanceof Error)) return false;
+  if (err.constructor?.name === 'RefreshUnavailableError') return false;
+  return err.name === 'NetworkError' || /^Request timed out after \d+s$/.test(err.message);
+}
+
 /**
  * `fetch` with the same deadline the live client applies
  * (`jmapClient.authenticatedFetch`): an AbortController-backed timeout, 401
@@ -155,12 +170,30 @@ export async function fetchWithDeadline(
   url: string,
   init: RequestInit,
   timeoutMs = REQUEST_TIMEOUT_MS,
+  signal?: AbortSignal,
 ): Promise<Response> {
+  if (signal?.aborted) throw new UnreachableServerError('Server unreachable');
   for (let attempt = 0; ; attempt++) {
     const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
-    const timer = setTimeout(() => controller?.abort(), timeoutMs);
+    const onExternalAbort = () => controller?.abort();
+    signal?.addEventListener('abort', onExternalAbort, { once: true });
+    let timedOut = false;
+    const timer = setTimeout(() => {
+      timedOut = true;
+      controller?.abort();
+    }, timeoutMs);
     try {
-      const response = await secureFetch(url, { ...init, signal: controller?.signal });
+      let response: Response;
+      try {
+        response = await secureFetch(url, { ...init, signal: controller?.signal });
+      } catch (err) {
+        if (timedOut) throw new UnreachableServerError(`Request timed out after ${Math.round(timeoutMs / 1000)}s`);
+        if (signal?.aborted) throw new UnreachableServerError('Server unreachable');
+        if ((err as Error)?.name === 'AbortError') {
+          throw new UnreachableServerError(`Request timed out after ${Math.round(timeoutMs / 1000)}s`);
+        }
+        throw new UnreachableServerError(err instanceof Error ? err.message : 'Server unreachable');
+      }
       if (response.status === 401) throw new Error('Session expired');
       if (response.status === 429) {
         const retryAfter = response.headers?.get?.('Retry-After') ?? null;
@@ -172,16 +205,15 @@ export async function fetchWithDeadline(
         isConcurrentRequestRefusal(400, await response.text().catch(() => ''))
       ) {
         clearTimeout(timer);
+        signal?.removeEventListener('abort', onExternalAbort);
         await concurrentRequestBackOff(attempt);
         continue;
       }
       if (!response.ok) throw new Error(`JMAP request failed: ${response.status}`);
       return response;
-    } catch (err) {
-      if ((err as Error)?.name === 'AbortError') throw new Error(`Request timed out after ${Math.round(timeoutMs / 1000)}s`);
-      throw err;
     } finally {
       clearTimeout(timer);
+      signal?.removeEventListener('abort', onExternalAbort);
     }
   }
 }
@@ -202,14 +234,18 @@ export function detachedRequestSlots(session: JMAPSession): RequestSlots {
  * so the answer was an empty session ("No mail account in session", #39).
  * Servers without /jmap/session get the well-known path.
  */
-export async function fetchDetachedSession(baseUrl: string, authHeader: string): Promise<JMAPSession> {
+export async function fetchDetachedSession(
+  baseUrl: string,
+  authHeader: string,
+  signal?: AbortSignal,
+): Promise<JMAPSession> {
   const init: RequestInit = { headers: { Authorization: authHeader, Accept: 'application/json' } };
   let response: Response;
   try {
-    response = await fetchWithDeadline(`${baseUrl}/jmap/session`, init);
+    response = await fetchWithDeadline(`${baseUrl}/jmap/session`, init, REQUEST_TIMEOUT_MS, signal);
   } catch (err) {
     if (!(err instanceof Error && err.message === 'JMAP request failed: 404')) throw err;
-    response = await fetchWithDeadline(`${baseUrl}/.well-known/jmap`, init);
+    response = await fetchWithDeadline(`${baseUrl}/.well-known/jmap`, init, REQUEST_TIMEOUT_MS, signal);
   }
   return (await response.json()) as JMAPSession;
 }
@@ -217,7 +253,7 @@ export async function fetchDetachedSession(baseUrl: string, authHeader: string):
 type MethodResponses = Array<[string, Record<string, any>, string]>;
 
 interface Transport {
-  post: (methodCalls: JMAPMethodCall[]) => Promise<MethodResponses>;
+  post: (methodCalls: JMAPMethodCall[], signal?: AbortSignal) => Promise<MethodResponses>;
 }
 
 // An error answer keeps its type: an account that refuses access is no failure.
@@ -229,12 +265,13 @@ async function jmapPost(
   apiUrl: string,
   authHeader: string,
   methodCalls: JMAPMethodCall[],
+  signal?: AbortSignal,
 ): Promise<MethodResponses> {
   const response = await fetchWithDeadline(apiUrl, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Authorization: authHeader },
     body: JSON.stringify({ using: [CAPABILITIES.CORE, CAPABILITIES.MAIL], methodCalls }),
-  });
+  }, REQUEST_TIMEOUT_MS, signal);
   const body = await response.json();
   return (body.methodResponses ?? []) as MethodResponses;
 }
@@ -301,7 +338,7 @@ function isLiveAccount(accountId: string): boolean {
   return generateAccountId(username, serverUrl) === accountId;
 }
 
-async function entryFor(accountId: string): Promise<AccountEntry> {
+async function entryFor(accountId: string, signal?: AbortSignal): Promise<AccountEntry> {
   const live = isLiveAccount(accountId);
   const cached = entries.get(accountId);
   if (cached && cached.live === live && Date.now() - cached.discoveredAt < SESSION_CACHE_TTL_MS) {
@@ -313,11 +350,11 @@ async function entryFor(accountId: string): Promise<AccountEntry> {
       accountId,
       live: true,
       transport: {
-        post: async (calls) => {
+        post: async (calls, postSignal) => {
           // The client can go to another account while a list loads or a folder
           // is emptied, and the ids in `calls` are this one's: from then on it
           // is read like every other account of the view.
-          if (!isLiveAccount(accountId)) return (await entryFor(accountId)).transport.post(calls);
+          if (!isLiveAccount(accountId)) return (await entryFor(accountId, postSignal)).transport.post(calls, postSignal);
           try {
             return (await jmapClient.request(calls)).methodResponses as MethodResponses;
           } catch (err) {
@@ -325,7 +362,7 @@ async function entryFor(accountId: string): Promise<AccountEntry> {
             // to be made.
             const overtaken = err instanceof Error && err.name === 'SessionSupersededError';
             if (!overtaken || isLiveAccount(accountId)) throw err;
-            return (await entryFor(accountId)).transport.post(calls);
+            return (await entryFor(accountId, postSignal)).transport.post(calls, postSignal);
           }
         },
       },
@@ -347,7 +384,7 @@ async function entryFor(accountId: string): Promise<AccountEntry> {
   const authHeader = authHeaderFor(creds);
   const renewable = !!creds.accessToken;
 
-  const session = await fetchDetachedSession(baseUrl, authHeader);
+  const session = await fetchDetachedSession(baseUrl, authHeader, signal);
   // Point the advertised apiUrl at the origin we actually connected to
   // (servers often self-report unreachable container-internal hosts) and
   // resolve relative URLs — same as the live client does.
@@ -362,9 +399,9 @@ async function entryFor(accountId: string): Promise<AccountEntry> {
     live: false,
     authHeader,
     transport: {
-      post: async (calls) => {
+      post: async (calls, postSignal) => {
         try {
-          return await slots.run(() => jmapPost(apiUrl, authHeader, calls));
+          return await slots.run(() => jmapPost(apiUrl, authHeader, calls, postSignal));
         } catch (err) {
           if (!(err instanceof Error && err.message === 'Session expired')) throw err;
           // A dead session must not be reused for the next refresh.
@@ -372,9 +409,9 @@ async function entryFor(accountId: string): Promise<AccountEntry> {
           if (!renewable) throw err;
           // The access token ran out while the entry was kept. The refused
           // request ran nothing, so it goes out again with a fresh one.
-          const renewed = await entryFor(accountId);
+          const renewed = await entryFor(accountId, postSignal);
           if (renewed.authHeader === authHeader) throw err;
-          return renewed.transport.post(calls);
+          return renewed.transport.post(calls, postSignal);
         }
       },
     },
@@ -393,7 +430,7 @@ async function entryFor(accountId: string): Promise<AccountEntry> {
 // same account share one request.
 const mailboxReads = new WeakMap<AccountEntry, Map<string, Promise<Mailbox[]>>>();
 
-function readMailboxes(entry: AccountEntry, jmapAccountId: string): Promise<Mailbox[]> {
+function readMailboxes(entry: AccountEntry, jmapAccountId: string, signal?: AbortSignal): Promise<Mailbox[]> {
   let reads = mailboxReads.get(entry);
   if (!reads) mailboxReads.set(entry, (reads = new Map()));
   const running = reads.get(jmapAccountId);
@@ -404,7 +441,7 @@ function readMailboxes(entry: AccountEntry, jmapAccountId: string): Promise<Mail
         accountId: jmapAccountId,
         properties: ['id', 'role', 'name', 'parentId', 'unreadEmails', 'totalEmails', 'myRights'],
       }, '0'],
-    ]);
+    ], signal);
     const [name, body] = res[0] ?? [];
     if (name !== 'Mailbox/get') throw methodError(body, 'Mailbox/get failed');
     const list = ((body.list as Mailbox[]) ?? []).map((m) => ({ ...m, accountId: jmapAccountId }));
@@ -427,6 +464,7 @@ async function mailboxesFor(
   jmapAccountId: string,
   force = false,
   stale = false,
+  signal?: AbortSignal,
 ): Promise<Mailbox[]> {
   const cached = entry.mailboxes.get(jmapAccountId);
   if (cached && !force) {
@@ -436,7 +474,7 @@ async function mailboxesFor(
       return cached.list;
     }
   }
-  return readMailboxes(entry, jmapAccountId);
+  return readMailboxes(entry, jmapAccountId, signal);
 }
 
 /** Cached mailbox lists per JMAP account of one registry account (for counts). */
@@ -529,8 +567,9 @@ async function fetchTarget(
   opts: UnifiedFetchOptions,
   position: number,
   limit: number,
+  signal?: AbortSignal,
 ): Promise<{ emails: UnifiedEmail[]; hasMore: boolean; snippets?: Promise<SearchSnippetResult[] | undefined> }> {
-  const mailboxes = await mailboxesFor(entry, target.jmapId, false, true);
+  const mailboxes = await mailboxesFor(entry, target.jmapId, false, true, signal);
   const filter = buildFilter(mailboxes, opts);
   if (!filter) return { emails: [], hasMore: false };
 
@@ -555,7 +594,7 @@ async function fetchTarget(
         '#ids': { resultOf: '0', name: 'Email/query', path: '/ids' },
         properties: EMAIL_LIST_PROPERTIES,
       }, '1'],
-    ]);
+    ], signal);
     const [qName, qBody] = res[0] ?? [];
     if (qName !== 'Email/query') throw methodError(qBody, 'Email/query failed');
     const [gName, gBody] = res[1] ?? [];
@@ -717,10 +756,40 @@ export async function fetchUnifiedInbox(
     return oldest;
   };
 
-  await mapWithConcurrency(
+  const deadServers = new Map<string, string>();
+  const serverControllers = new Map<string, AbortController>();
+  const controllerFor = (serverKey: string): AbortController | undefined => {
+    if (typeof AbortController === 'undefined') return undefined;
+    let c = serverControllers.get(serverKey);
+    if (!c) {
+      c = new AbortController();
+      serverControllers.set(serverKey, c);
+    }
+    return c;
+  };
+  const recordServerFailure = (serverKey: string, err: unknown): string => {
+    const existing = deadServers.get(serverKey);
+    if (existing) return existing;
+    const message = err instanceof Error ? err.message : 'Failed to load';
+    if (isUnreachableError(err)) {
+      deadServers.set(serverKey, message);
+      serverControllers.get(serverKey)?.abort();
+    }
+    return message;
+  };
+
+  await mapByGroupWithConcurrency(
     accountIds,
+    (accountId) => accountServerKey(accountId),
     UNIFIED_ACCOUNT_CONCURRENCY,
     async (accountId) => {
+      const serverKey = accountServerKey(accountId);
+      const deadErr = deadServers.get(serverKey);
+      if (deadErr) {
+        errors[accountId] = deadErr;
+        return;
+      }
+      const serverSignal = controllerFor(serverKey)?.signal;
       try {
         if (!includeGroup) {
           const cached = entries.get(accountId);
@@ -728,7 +797,7 @@ export async function fetchUnifiedInbox(
             return;
           }
         }
-        const entry = await entryFor(accountId);
+        const entry = await entryFor(accountId, serverSignal);
         const targets: { jmapId: string; isShared: boolean; label?: string }[] = [
           { jmapId: entry.primaryJmapId, isShared: false },
         ];
@@ -738,10 +807,16 @@ export async function fetchUnifiedInbox(
         await mapWithConcurrency(targets, UNIFIED_ACCOUNT_CONCURRENCY, async (target) => {
           const key = targetKey(accountId, target.jmapId);
           if (exhausted[key]) return;
+          const deadNow = deadServers.get(serverKey);
+          if (deadNow) {
+            if (!target.isShared) errors[accountId] = deadNow;
+            else errors[key] = `${target.label}: ${deadNow}`;
+            return;
+          }
           const position = positions[key] ?? 0;
           const targetLimit = Math.max(baseLimit, opts.perTargetLimits?.[key] ?? 0);
           try {
-            const page = await fetchTarget(entry, target, opts, position, targetLimit);
+            const page = await fetchTarget(entry, target, opts, position, targetLimit, serverSignal);
             positions[key] = position + page.emails.length;
             const oldestTs = collectEmails(page.emails);
             if (page.hasMore && page.emails.length > 0) {
@@ -761,13 +836,13 @@ export async function fetchUnifiedInbox(
             // keeps its mail from this user. Own-mail failures are the
             // account's failure, but its group mail still shows: the cursors
             // of those pages have moved on.
-            const message = err instanceof Error ? err.message : 'Failed to load';
+            const message = recordServerFailure(serverKey, err);
             if (!target.isShared) errors[accountId] = message;
             else if (!isAccountAccessDenial(jmapErrorType(err))) errors[key] = `${target.label}: ${message}`;
           }
         });
       } catch (err) {
-        errors[accountId] = err instanceof Error ? err.message : 'Failed to load';
+        errors[accountId] = recordServerFailure(serverKey, err);
       }
     },
   );
@@ -784,38 +859,52 @@ export async function fetchUnifiedInbox(
       const due = [...topUpTargets.entries()].filter(
         ([key, info]) =>
           !exhausted[key]
+          && !deadServers.has(accountServerKey(info.entry.accountId))
           && (positions[key] ?? 0) < UNIFIED_TOP_GUARANTEE
           && info.oldestTs > cutoff,
       );
       if (due.length === 0) break;
       const perDue = Math.max(baseLimit, Math.ceil(UNIFIED_TOP_GUARANTEE / due.length));
-      await mapWithConcurrency(due, UNIFIED_ACCOUNT_CONCURRENCY, async ([key, info]) => {
-        const position = positions[key] ?? 0;
-        const limit = Math.min(UNIFIED_TOP_GUARANTEE - position, perDue);
-        if (limit <= 0) return;
-        try {
-          const page = await fetchTarget(info.entry, info.target, opts, position, limit);
-          positions[key] = position + page.emails.length;
-          const oldestTs = collectEmails(page.emails);
-          if (oldestTs < info.oldestTs) info.oldestTs = oldestTs;
-          if (page.hasMore && page.emails.length > 0) {
-            hasMoreTargets.add(key);
-            delete exhausted[key];
-          } else {
-            hasMoreTargets.delete(key);
-            exhausted[key] = true;
+      await mapByGroupWithConcurrency(
+        due,
+        ([, info]) => accountServerKey(info.entry.accountId),
+        UNIFIED_ACCOUNT_CONCURRENCY,
+        async ([key, info]) => {
+          const serverKey = accountServerKey(info.entry.accountId);
+          const deadNow = deadServers.get(serverKey);
+          if (deadNow) {
             topUpTargets.delete(key);
+            if (!info.target.isShared) errors[info.entry.accountId] = deadNow;
+            else errors[key] = `${info.target.label}: ${deadNow}`;
+            return;
           }
-          if (page.snippets) {
-            snippetBatches.push(page.snippets.then((list) => (list ? { accountId: key, list } : null)));
+          const position = positions[key] ?? 0;
+          const limit = Math.min(UNIFIED_TOP_GUARANTEE - position, perDue);
+          if (limit <= 0) return;
+          try {
+            const page = await fetchTarget(info.entry, info.target, opts, position, limit, controllerFor(serverKey)?.signal);
+            positions[key] = position + page.emails.length;
+            const oldestTs = collectEmails(page.emails);
+            if (oldestTs < info.oldestTs) info.oldestTs = oldestTs;
+            if (page.hasMore && page.emails.length > 0) {
+              hasMoreTargets.add(key);
+              delete exhausted[key];
+            } else {
+              hasMoreTargets.delete(key);
+              exhausted[key] = true;
+              topUpTargets.delete(key);
+            }
+            if (page.snippets) {
+              snippetBatches.push(page.snippets.then((list) => (list ? { accountId: key, list } : null)));
+            }
+          } catch (err) {
+            topUpTargets.delete(key);
+            const message = recordServerFailure(serverKey, err);
+            if (!info.target.isShared) errors[info.entry.accountId] = message;
+            else if (!isAccountAccessDenial(jmapErrorType(err))) errors[key] = `${info.target.label}: ${message}`;
           }
-        } catch (err) {
-          topUpTargets.delete(key);
-          const message = err instanceof Error ? err.message : 'Failed to load';
-          if (!info.target.isShared) errors[info.entry.accountId] = message;
-          else if (!isAccountAccessDenial(jmapErrorType(err))) errors[key] = `${info.target.label}: ${message}`;
-        }
-      });
+        },
+      );
     }
   }
 
