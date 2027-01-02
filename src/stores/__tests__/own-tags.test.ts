@@ -195,6 +195,7 @@ function beginSync() {
 }
 
 async function start(login = ANNA) {
+  setActive(login);
   beginSync();
   await useKeywordsStore.getState().hydrate();
   await loadOwnTags(login, { force: true });

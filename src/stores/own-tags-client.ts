@@ -67,14 +67,14 @@ type ClientProvider = (loginId: string, options?: { openSide?: boolean }) => Pro
 type SessionConfirmedProvider = (loginId: string) => boolean;
 type ClientResult = { client: OwnTagsClient | null; retryable: boolean };
 
-const sideClients = new Map<string, JMAPClient>();
+const sideClients = new Map<string, OwnTagsClient>();
 const sideSessions = new Map<string, JMAPSession>();
 const sideClientOpening = new Map<string, Promise<ClientResult>>();
 const sideAuthRefused = new Set<string>();
 let customClientProvider: ClientProvider | null = null;
 let sessionConfirmedProvider: SessionConfirmedProvider | null = null;
 
-setLoginSessionProvider((loginId) => sideSessions.get(loginId) ?? sideClients.get(loginId)?.currentSession ?? null);
+setLoginSessionProvider((loginId) => sideSessions.get(loginId) ?? sideClients.get(loginId)?.session ?? null);
 
 export function setOwnTagsClientProvider(provider: ClientProvider | null): void {
   customClientProvider = provider;
@@ -114,31 +114,15 @@ async function sideServerFingerprintMatches(loginId: string, session: JMAPSessio
   }
 }
 
-/** Deduplicates concurrent side-client opens per login and maps auth vs transient failures. */
-function runClientOpen(
-  loginId: string,
-  dedupe: boolean,
-  recordAuthRefusal: boolean,
-  task: (isCurrent: () => boolean) => Promise<ClientResult>,
-): Promise<ClientResult> {
-  if (dedupe) {
-    const inflight = sideClientOpening.get(loginId);
-    if (inflight) return inflight;
+async function openSideClient(loginId: string, options?: { openSide?: boolean }): Promise<ClientResult> {
+  if (customClientProvider) {
+    const client = await customClientProvider(loginId, options);
+    return { client, retryable: !client };
   }
-  const open: Promise<ClientResult> = task(() => sideClientOpening.get(loginId) === open).catch((err): ClientResult => {
-    if (err instanceof AuthenticationError) {
-      if (recordAuthRefusal) sideAuthRefused.add(loginId);
-      return { client: null, retryable: false };
-    }
-    return { client: null, retryable: true };
-  });
-  if (dedupe) {
-    sideClientOpening.set(loginId, open);
-    void open.finally(() => {
-      if (sideClientOpening.get(loginId) === open) sideClientOpening.delete(loginId);
-    });
-  }
-  return open;
+  const client = new JMAPClient();
+  if (!(await client.loadAccount(loginId))) return { client: null, retryable: false };
+  if (!client.connectedAccountId || !client.currentSession) return { client: null, retryable: true };
+  return { client: wrapJmapClientForOwnTags(client), retryable: false };
 }
 
 export async function resolveOwnTagsClient(
@@ -146,46 +130,58 @@ export async function resolveOwnTagsClient(
   options?: { openSide?: boolean },
 ): Promise<ClientResult> {
   if (!isSessionConfirmed(loginId)) return { client: null, retryable: false };
-  const isInactive = loginId !== useAccountStore.getState().activeAccountId;
-  if (customClientProvider) {
-    const openingSide = isInactive && !!options?.openSide;
-    if (openingSide && sideAuthRefused.has(loginId)) return { client: null, retryable: false };
-    return runClientOpen(loginId, openingSide, isInactive, async () => {
-      const client = await customClientProvider!(loginId, options);
+  const isActive = customClientProvider
+    ? loginId === useAccountStore.getState().activeAccountId
+    : servedLoginOf(jmapClient) === loginId && jmapClient.isConnected && !!jmapClient.connectedAccountId;
+  if (isActive) {
+    try {
+      const client = customClientProvider
+        ? await customClientProvider(loginId, options)
+        : wrapJmapClientForOwnTags(jmapClient, loginId);
       if (!client) return { client: null, retryable: !!options?.openSide };
-      if (isInactive && client.session && !(await sideServerFingerprintMatches(loginId, client.session))) {
-        return { client: null, retryable: false };
-      }
+      sideAuthRefused.delete(loginId);
       if (client.session) sideSessions.set(loginId, client.session);
       return { client, retryable: false };
-    });
-  }
-  if (servedLoginOf(jmapClient) === loginId && jmapClient.isConnected && jmapClient.connectedAccountId) {
-    sideAuthRefused.delete(loginId);
-    return { client: wrapJmapClientForOwnTags(jmapClient, loginId), retryable: false };
+    } catch (err) {
+      return { client: null, retryable: !(err instanceof AuthenticationError) };
+    }
   }
   if (!options?.openSide || sideAuthRefused.has(loginId)) return { client: null, retryable: false };
   const account = useAccountStore.getState().getAccountById(loginId);
   if (!account || account.needsSignIn) return { client: null, retryable: false };
   const existing = sideClients.get(loginId);
-  if (existing?.isConnected && existing.connectedAccountId) {
-    if (existing.currentSession) sideSessions.set(loginId, existing.currentSession);
-    return { client: wrapJmapClientForOwnTags(existing), retryable: false };
+  if (existing?.isConnected && existing.accountId) {
+    if (existing.session) sideSessions.set(loginId, existing.session);
+    return { client: existing, retryable: false };
   }
-  if (!sideClientOpening.has(loginId)) sideClients.delete(loginId);
-  return runClientOpen(loginId, true, true, async (isCurrent) => {
-    const client = new JMAPClient();
-    if (!(await client.loadAccount(loginId))) return { client: null, retryable: false };
-    if (!client.connectedAccountId || !client.currentSession) return { client: null, retryable: true };
-    if (!(await sideServerFingerprintMatches(loginId, client.currentSession))) {
+  const inflight = sideClientOpening.get(loginId);
+  if (inflight) return inflight;
+  sideClients.delete(loginId);
+
+  let open!: Promise<ClientResult>;
+  open = (async (): Promise<ClientResult> => {
+    const opened = await openSideClient(loginId, options);
+    if (!opened.client) return opened;
+    if (opened.client.session && !(await sideServerFingerprintMatches(loginId, opened.client.session))) {
       return { client: null, retryable: false };
     }
     // Signed out, or in again, meanwhile.
-    if (!isCurrent()) return { client: null, retryable: true };
-    sideClients.set(loginId, client);
-    sideSessions.set(loginId, client.currentSession);
-    return { client: wrapJmapClientForOwnTags(client), retryable: false };
+    if (sideClientOpening.get(loginId) !== open) return { client: null, retryable: true };
+    sideClients.set(loginId, opened.client);
+    if (opened.client.session) sideSessions.set(loginId, opened.client.session);
+    return { client: opened.client, retryable: false };
+  })().catch((err): ClientResult => {
+    if (err instanceof AuthenticationError) {
+      sideAuthRefused.add(loginId);
+      return { client: null, retryable: false };
+    }
+    return { client: null, retryable: true };
   });
+  sideClientOpening.set(loginId, open);
+  void open.finally(() => {
+    if (sideClientOpening.get(loginId) === open) sideClientOpening.delete(loginId);
+  });
+  return open;
 }
 
 export function syncMetadataSupport(loginId: string): boolean | null {
@@ -194,10 +190,7 @@ export function syncMetadataSupport(loginId: string): boolean | null {
     return advertisesBulwarkMetadata(jmapClient.connectedAccountId, jmapClient, 'shared');
   }
   const side = sideClients.get(loginId);
-  if (side?.isConnected && side.connectedAccountId) {
-    return advertisesBulwarkMetadata(side.connectedAccountId, side, 'shared');
-  }
-  return null;
+  return side?.isConnected && side.accountId ? side.advertisesMetadata(side.accountId) : null;
 }
 
 export function clearOwnTagsClientForLogin(loginId: string): void {
