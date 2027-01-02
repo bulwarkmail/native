@@ -373,6 +373,79 @@ describe('unified inbox scaling and paging up to 50 accounts', () => {
     }
   });
 
+  it('keeps waiting accounts on a healthy server when one account in the first wave fails fast', async () => {
+    const accounts = Array.from({ length: 10 }, (_, i) => `u${i}@one.example.org`);
+    const data = new Map<string, FakeMessage[]>();
+    for (let i = 0; i < 10; i++) data.set(`u${i}`, makeMessages(`u${i}`, 2, 1_700_000_000_000 - i * 1000));
+
+    server.fetch.mockImplementation(async (url, init) => {
+      const host = new URL(url).hostname;
+      const user = userFromAuth(init);
+      if (user === 'u0') throw new Error('ECONNRESET');
+      await new Promise((r) => setTimeout(r, 40));
+      if (url.endsWith('/jmap/session')) {
+        return json(200, {
+          apiUrl: `https://${host}/jmap/`,
+          primaryAccounts: { 'urn:ietf:params:jmap:mail': `acc-${user}` },
+          accounts: { [`acc-${user}`]: { name: user, isPersonal: true, isReadOnly: false, accountCapabilities: { 'urn:ietf:params:jmap:mail': {} } } },
+          capabilities: { 'urn:ietf:params:jmap:core': { maxConcurrentRequests: 4, maxObjectsInGet: 500 } },
+        });
+      }
+      const calls = JSON.parse(String(init?.body)).methodCalls as Array<[string, Record<string, any>, string]>;
+      if (calls[0][0] === 'Mailbox/get') {
+        return json(200, { methodResponses: [['Mailbox/get', { list: [{ id: 'in', role: 'inbox', name: 'Inbox' }] }, calls[0][2]]] });
+      }
+      const msgs = data.get(user) ?? [];
+      return json(200, {
+        methodResponses: [
+          ['Email/query', { ids: msgs.map((m) => m.id), total: msgs.length }, '0'],
+          ['Email/get', {
+            list: msgs.map((m) => ({
+              id: m.id, threadId: `t-${m.id}`, receivedAt: m.receivedAt,
+              mailboxIds: { in: true }, keywords: {}, size: 100, hasAttachment: false,
+            })),
+          }, '1'],
+        ],
+      });
+    });
+
+    const res = await fetchUnifiedInbox(accounts);
+
+    expect(res.errors['u0@one.example.org']).toMatch(/ECONNRESET/);
+    for (let i = 1; i < 10; i++) {
+      expect(res.errors[`u${i}@one.example.org`]).toBeUndefined();
+    }
+    expect(res.emails).toHaveLength(18);
+  });
+
+  it('does not let a missing-credentials account mark a dead server as answered', async () => {
+    vi.useFakeTimers();
+    const { jmapClient } = await import('../jmap-client');
+    const origImpl = vi.mocked(jmapClient.getStoredCredentials).getMockImplementation();
+    vi.mocked(jmapClient.getStoredCredentials).mockImplementation(async (id: string) => {
+      if (id === 'd0@dead.example.org') return null;
+      return origImpl ? origImpl(id) : null;
+    });
+    try {
+      const deadAccounts = Array.from({ length: 10 }, (_, i) => `d${i}@dead.example.org`);
+      const stats = installFiftyServer(new Map(), { hangHosts: new Set(['dead.example.org']) });
+
+      const pending = fetchUnifiedInbox(deadAccounts);
+      await vi.advanceTimersByTimeAsync(REQUEST_TIMEOUT_MS * 4);
+      const res = await pending;
+
+      expect(res.errors['d0@dead.example.org']).toBe('No stored credentials');
+      for (let i = 1; i < 10; i++) {
+        expect(res.errors[`d${i}@dead.example.org`]).toMatch(/timed out/i);
+      }
+      // At most 4 network attempts hit dead.example.org; d0 did not mark it alive.
+      expect(stats.requestsByHost.get('dead.example.org')).toBeLessThanOrEqual(4);
+    } finally {
+      if (origImpl) vi.mocked(jmapClient.getStoredCredentials).mockImplementation(origImpl);
+      vi.useRealTimers();
+    }
+  });
+
   it('refreshes each account up to its own loaded count when perTargetLimits is given', async () => {
     const accounts = Array.from({ length: 20 }, (_, i) => `u${i}@u${i}.example.org`);
     const data = new Map<string, FakeMessage[]>();

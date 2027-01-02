@@ -11,7 +11,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { jmapClient, NetworkError, RefreshUnavailableError, RequestTimeoutError } from '../api/jmap-client';
 import { CAPABILITIES, type CalendarEvent, type ContactCard, type FileNode } from '../api/types';
 import { accountServerKey, generateAccountId } from '../lib/account-utils';
-import { mapByGroupWithConcurrency } from '../lib/concurrency';
+import { createServerProbe, mapByGroupWithConcurrency, type ServerOutcome } from '../lib/concurrency';
 import { generateEmailAvatarColor, getEmailInitials } from '../lib/avatar-utils';
 import { getEventEndDate, getEventStartDate, getTaskDueDisplayDate, isDateOnlyDue, ownEventColor } from '../lib/calendar-utils';
 import { displayNow, fromDisplayDate, getDeviceTimeZone, getEffectiveTimeZone, toDisplayDate } from '../lib/calendar-timezone';
@@ -461,38 +461,39 @@ async function buildSnapshot(previous: WidgetSnapshot): Promise<WidgetSnapshot> 
   const fetchOthers = others.length > 0
     && (await import('./render').then((m) => m.hasPlacedMultiAccountWidgets()).catch(() => false));
   const activeAccount = accounts.find((a) => a.id === activeAccountId);
-  // A server counts as not answering only when nothing on it has answered in
-  // this run; the active account's server just answered fetchMailSection.
-  const answeredServers = new Set<string>([accountServerKey(activeAccountId, activeAccount?.serverUrl)]);
-  const deadServers = new Set<string>();
+  // A server counts as not answering only once every in-flight attempt on it
+  // failed unreachable without any answer; the active account's server just
+  // answered fetchMailSection.
+  const probe = createServerProbe<true>();
+  probe.markAnswered(accountServerKey(activeAccountId, activeAccount?.serverUrl));
   const previews = fetchOthers
     ? await mapByGroupWithConcurrency(
         others,
         (a) => accountServerKey(a.id, a.serverUrl),
         WIDGET_ACCOUNT_CONCURRENCY,
-        async (a) => {
-          const serverKey = accountServerKey(a.id, a.serverUrl);
-          if (deadServers.has(serverKey)) return null;
-          try {
-            const c = await openClient(a.id, { throwOnNetwork: true });
-            if (!c) return null;
-            const preview = await fetchInboxPreview(c, a.id);
-            answeredServers.add(serverKey);
-            deadServers.delete(serverKey);
-            return { account: a, ...preview };
-          } catch (err) {
-            if (
-              (err instanceof NetworkError && !(err instanceof RefreshUnavailableError))
-              || err instanceof RequestTimeoutError
-            ) {
-              if (!answeredServers.has(serverKey)) deadServers.add(serverKey);
-            } else {
-              answeredServers.add(serverKey);
-              deadServers.delete(serverKey);
-            }
-            return null;
-          }
-        },
+        async (a, _index, serverKey) =>
+          probe.run(
+            serverKey,
+            async () => {
+              try {
+                const c = await openClient(a.id, { throwOnNetwork: true });
+                if (!c) return { outcome: { status: 'neutral' as const }, value: null };
+                const preview = await fetchInboxPreview(c, a.id);
+                return { outcome: { status: 'answered' as const }, value: { account: a, ...preview } };
+              } catch (err) {
+                const outcome: ServerOutcome<true> =
+                  (err instanceof NetworkError && !(err instanceof RefreshUnavailableError))
+                  || err instanceof RequestTimeoutError
+                    ? { status: 'unreachable', error: true }
+                    : err instanceof RefreshUnavailableError
+                      || (err instanceof Error && (err.name === 'SessionSupersededError' || err.message === 'Account signed out'))
+                      ? { status: 'neutral' }
+                      : { status: 'answered' };
+                return { outcome, value: null };
+              }
+            },
+            () => null,
+          ),
       )
     : [];
   const inboxUnread = section.folders.find((f) => f.role === 'inbox')?.unread ?? 0;

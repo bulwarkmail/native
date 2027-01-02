@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
-const { TOKEN, UP_ENDPOINT, COUNTS, SERVER_EXPIRES } = vi.hoisted(() => ({
+const { TOKEN, UP_ENDPOINT, COUNTS, SERVER_EXPIRES, LOAD_HOOK } = vi.hoisted(() => ({
   TOKEN: { value: 'fcm-token-initial' },
   UP_ENDPOINT: { url: 'https://ntfy.sh/up-initial', p256dh: 'B'.repeat(87), auth: 'a'.repeat(22) },
   COUNTS: {
@@ -9,8 +9,10 @@ const { TOKEN, UP_ENDPOINT, COUNTS, SERVER_EXPIRES } = vi.hoisted(() => ({
     inFlight: 0,
     maxInFlight: 0,
     relayPosts: 0,
+    loadsByHost: new Map<string, number>(),
   },
   SERVER_EXPIRES: new Map<string, string>(),
+  LOAD_HOOK: { fn: null as ((id: string) => Promise<boolean | undefined>) | null },
 }));
 
 vi.mock('react-native', () => ({
@@ -56,11 +58,20 @@ vi.mock('../../api/jmap-client', () => ({
     async loadAccount(id: string) {
       this.id = id;
       COUNTS.loads += 1;
+      const host = id.slice(id.lastIndexOf('@') + 1);
+      COUNTS.loadsByHost.set(host, (COUNTS.loadsByHost.get(host) ?? 0) + 1);
       COUNTS.inFlight += 1;
       COUNTS.maxInFlight = Math.max(COUNTS.maxInFlight, COUNTS.inFlight);
-      await new Promise((r) => setTimeout(r, 2));
-      COUNTS.inFlight -= 1;
-      return true;
+      try {
+        if (LOAD_HOOK.fn) {
+          const override = await LOAD_HOOK.fn(id);
+          if (override !== undefined) return override;
+        }
+        await new Promise((r) => setTimeout(r, 2));
+        return true;
+      } finally {
+        COUNTS.inFlight -= 1;
+      }
     }
     reset() {}
     async request(calls: Array<[string, Record<string, any>, string]>) {
@@ -119,6 +130,7 @@ function resetCounts() {
   COUNTS.inFlight = 0;
   COUNTS.maxInFlight = 0;
   COUNTS.relayPosts = 0;
+  COUNTS.loadsByHost.clear();
 }
 
 async function seedFiftyAccounts(expires: string | null) {
@@ -138,6 +150,7 @@ beforeEach(async () => {
   vi.clearAllMocks();
   await AsyncStorage.clear();
   SERVER_EXPIRES.clear();
+  LOAD_HOOK.fn = null;
   TOKEN.value = 'fcm-token-initial';
   UP_ENDPOINT.url = 'https://ntfy.sh/up-initial';
   resetCounts();
@@ -268,5 +281,49 @@ describe('renewOtherPushAccounts with 50 accounts', () => {
     expect(COUNTS.relayPosts).toBe(49);
     expect(COUNTS.loads).toBe(0);
     expect(COUNTS.jmapRequests).toBe(0);
+  });
+
+  it('isolates push renewal per mail server and skips remaining accounts on a dead mail server', async () => {
+    const dead = Array.from({ length: 10 }, (_, i) => `d${i}@example.org@dead.example.org`);
+    const good = Array.from({ length: 5 }, (_, i) => `g${i}@example.org@good.example.org`);
+    const twoDaysLeft = inDays(2);
+    await AsyncStorage.setItem('push:relayBaseUrl:v1', RELAY);
+    await AsyncStorage.setItem('push:accountIds:v1', JSON.stringify([...dead, ...good]));
+    for (const acc of [...dead, ...good]) {
+      await AsyncStorage.setItem(`push:subscriptionId:v2:${acc}`, 'sub-1');
+      await AsyncStorage.setItem(deviceClientIdKey(acc), `dcid-${acc}`.padEnd(32, '0'));
+      await AsyncStorage.setItem(`push:subscriptionExpires:v1:${acc}`, twoDaysLeft);
+      await AsyncStorage.setItem(`push:relayRegistration:v1:${acc}`, JSON.stringify({
+        relay: RELAY,
+        targetHash: 'placeholder',
+        registeredAt: Date.now(),
+        accountLabel: acc,
+      }));
+      SERVER_EXPIRES.set(acc, twoDaysLeft);
+    }
+
+    let goodFinishedBeforeDead = false;
+    let deadResolved = false;
+    let goodCompleted = 0;
+    LOAD_HOOK.fn = async (id: string) => {
+      if (id.endsWith('@dead.example.org')) {
+        await new Promise((r) => setTimeout(r, 80));
+        deadResolved = true;
+        const err = new Error('Server unreachable');
+        err.name = 'NetworkError';
+        throw err;
+      }
+      await new Promise((r) => setTimeout(r, 2));
+      goodCompleted += 1;
+      if (goodCompleted === good.length && !deadResolved) goodFinishedBeforeDead = true;
+      return true;
+    };
+
+    resetCounts();
+    await renewOtherPushAccounts();
+
+    expect(goodFinishedBeforeDead).toBe(true);
+    expect(COUNTS.loadsByHost.get('good.example.org')).toBe(5);
+    expect(COUNTS.loadsByHost.get('dead.example.org')).toBeLessThanOrEqual(4);
   });
 });

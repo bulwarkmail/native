@@ -18,7 +18,7 @@ import {
 import { LIST_AUTH_RESULTS_PROPERTY, LIST_RECEIVED_PROPERTY } from '../lib/email-headers';
 import { deletePolicyFor, destroysOnDelete, mailboxesWithout, partitionDelete } from '../lib/delete-messages';
 import { accountServerKey, generateAccountId } from '../lib/account-utils';
-import { mapByGroupWithConcurrency, mapWithConcurrency } from '../lib/concurrency';
+import { createServerProbe, mapByGroupWithConcurrency, mapWithConcurrency, type ServerOutcome } from '../lib/concurrency';
 
 // Aggregated views across accounts ("All inboxes", "All Sent", All mail /
 // Unread / Starred). Because the JMAP client is a single-account singleton
@@ -154,8 +154,15 @@ export class UnreachableServerError extends Error {
 function isUnreachableError(err: unknown): boolean {
   if (err instanceof UnreachableServerError) return true;
   if (!(err instanceof Error)) return false;
-  if (err.constructor?.name === 'RefreshUnavailableError') return false;
-  return err.name === 'NetworkError' || /^Request timed out after \d+s$/.test(err.message);
+  if (err.constructor?.name === 'RefreshUnavailableError' || err.name === 'RefreshUnavailableError') return false;
+  return err.name === 'NetworkError' || err.name === 'RequestTimeoutError' || /^Request timed out after \d+s$/.test(err.message);
+}
+
+function isNeutralError(err: unknown): boolean {
+  if (!(err instanceof Error)) return false;
+  if (err.constructor?.name === 'RefreshUnavailableError' || err.name === 'RefreshUnavailableError') return true;
+  if (err.name === 'SessionSupersededError') return true;
+  return err.message === 'No stored credentials' || err.message === 'Account signed out';
 }
 
 /**
@@ -737,88 +744,91 @@ export async function fetchUnifiedInbox(
     return oldest;
   };
 
-  // A server counts as not answering only when nothing on it has answered in
-  // this run. Nothing in flight is cancelled: the four concurrent accounts on
-  // a dead server run into their 30s timeout together, and remaining queued
-  // accounts on that server are skipped with the same error.
-  const answeredServers = new Set<string>();
-  const deadServers = new Map<string, string>();
-  const recordServerAnswer = (serverKey: string) => {
-    answeredServers.add(serverKey);
-    deadServers.delete(serverKey);
-  };
-  const recordServerFailure = (serverKey: string, err: unknown): string => {
-    const message = err instanceof Error ? err.message : 'Failed to load';
-    if (isUnreachableError(err)) {
-      if (!answeredServers.has(serverKey) && !deadServers.has(serverKey)) {
-        deadServers.set(serverKey, message);
-      }
-    } else {
-      recordServerAnswer(serverKey);
-    }
-    return message;
-  };
+  // A server counts as not answering only once every in-flight attempt on it
+  // failed unreachable without any peer answering. Errors that say nothing
+  // about the server (no stored credentials, signed out, refresh unavailable)
+  // count as neither.
+  const probe = createServerProbe<string>();
 
   await mapByGroupWithConcurrency(
     accountIds,
     (accountId) => accountServerKey(accountId),
     UNIFIED_ACCOUNT_CONCURRENCY,
-    async (accountId) => {
-      const serverKey = accountServerKey(accountId);
-      const deadErr = deadServers.get(serverKey);
-      if (deadErr) {
-        errors[accountId] = deadErr;
-        return;
-      }
-      try {
-        if (!includeGroup) {
-          const cached = entries.get(accountId);
-          if (cached && exhausted[targetKey(accountId, cached.primaryJmapId)]) {
-            return;
-          }
-        }
-        const entry = await entryFor(accountId);
-        const targets: { jmapId: string; isShared: boolean; label?: string }[] = [
-          { jmapId: entry.primaryJmapId, isShared: false },
-        ];
-        if (includeGroup) {
-          for (const acc of entry.shared) targets.push({ jmapId: acc.id, isShared: true, label: acc.name });
-        }
-        await mapWithConcurrency(targets, UNIFIED_ACCOUNT_CONCURRENCY, async (target) => {
-          const key = targetKey(accountId, target.jmapId);
-          if (exhausted[key]) return;
-          const position = positions[key] ?? 0;
-          const targetLimit = Math.max(baseLimit, opts.perTargetLimits?.[key] ?? 0);
+    async (accountId, _index, serverKey) => {
+      await probe.run(
+        serverKey,
+        async () => {
+          let answered = false;
+          let unreachable: string | undefined;
+          const recordFailure = (err: unknown): string => {
+            const message = err instanceof Error ? err.message : 'Failed to load';
+            if (isUnreachableError(err)) {
+              if (unreachable === undefined) unreachable = message;
+            } else if (!isNeutralError(err)) {
+              answered = true;
+            }
+            return message;
+          };
           try {
-            const page = await fetchTarget(entry, target, opts, position, targetLimit);
-            recordServerAnswer(serverKey);
-            positions[key] = position + page.emails.length;
-            const oldestTs = collectEmails(page.emails);
-            if (page.hasMore && page.emails.length > 0) {
-              hasMoreTargets.add(key);
-              delete exhausted[key];
-              topUpTargets.set(key, { entry, target, oldestTs });
-            } else {
-              hasMoreTargets.delete(key);
-              exhausted[key] = true;
+            if (!includeGroup) {
+              const cached = entries.get(accountId);
+              if (cached && exhausted[targetKey(accountId, cached.primaryJmapId)]) {
+                return { outcome: { status: 'neutral' as const }, value: undefined };
+              }
             }
-            if (page.snippets) {
-              snippetBatches.push(page.snippets.then((list) => (list ? { accountId: key, list } : null)));
+            const entry = await entryFor(accountId);
+            const targets: { jmapId: string; isShared: boolean; label?: string }[] = [
+              { jmapId: entry.primaryJmapId, isShared: false },
+            ];
+            if (includeGroup) {
+              for (const acc of entry.shared) targets.push({ jmapId: acc.id, isShared: true, label: acc.name });
             }
+            await mapWithConcurrency(targets, UNIFIED_ACCOUNT_CONCURRENCY, async (target) => {
+              const key = targetKey(accountId, target.jmapId);
+              if (exhausted[key]) return;
+              const position = positions[key] ?? 0;
+              const targetLimit = Math.max(baseLimit, opts.perTargetLimits?.[key] ?? 0);
+              try {
+                const page = await fetchTarget(entry, target, opts, position, targetLimit);
+                answered = true;
+                positions[key] = position + page.emails.length;
+                const oldestTs = collectEmails(page.emails);
+                if (page.hasMore && page.emails.length > 0) {
+                  hasMoreTargets.add(key);
+                  delete exhausted[key];
+                  topUpTargets.set(key, { entry, target, oldestTs });
+                } else {
+                  hasMoreTargets.delete(key);
+                  exhausted[key] = true;
+                }
+                if (page.snippets) {
+                  snippetBatches.push(page.snippets.then((list) => (list ? { accountId: key, list } : null)));
+                }
+              } catch (err) {
+                // A single inaccessible shared account shouldn't sink the whole
+                // account's view; keep the others and say it is missing, unless it
+                // keeps its mail from this user. Own-mail failures are the
+                // account's failure, but its group mail still shows: the cursors
+                // of those pages have moved on.
+                const message = recordFailure(err);
+                if (!target.isShared) errors[accountId] = message;
+                else if (!isAccountAccessDenial(jmapErrorType(err))) errors[key] = `${target.label}: ${message}`;
+              }
+            });
           } catch (err) {
-            // A single inaccessible shared account shouldn't sink the whole
-            // account's view; keep the others and say it is missing, unless it
-            // keeps its mail from this user. Own-mail failures are the
-            // account's failure, but its group mail still shows: the cursors
-            // of those pages have moved on.
-            const message = recordServerFailure(serverKey, err);
-            if (!target.isShared) errors[accountId] = message;
-            else if (!isAccountAccessDenial(jmapErrorType(err))) errors[key] = `${target.label}: ${message}`;
+            errors[accountId] = recordFailure(err);
           }
-        });
-      } catch (err) {
-        errors[accountId] = recordServerFailure(serverKey, err);
-      }
+          const outcome: ServerOutcome<string> = answered
+            ? { status: 'answered' }
+            : unreachable !== undefined
+              ? { status: 'unreachable', error: unreachable }
+              : { status: 'neutral' };
+          return { outcome, value: undefined };
+        },
+        (deadErr) => {
+          errors[accountId] = deadErr;
+        },
+      );
     },
   );
 
@@ -834,7 +844,7 @@ export async function fetchUnifiedInbox(
       const due = [...topUpTargets.entries()].filter(
         ([key, info]) =>
           !exhausted[key]
-          && !deadServers.has(accountServerKey(info.entry.accountId))
+          && !probe.isDead(accountServerKey(info.entry.accountId))
           && (positions[key] ?? 0) < UNIFIED_TOP_GUARANTEE
           && info.oldestTs > cutoff,
       );
@@ -844,41 +854,49 @@ export async function fetchUnifiedInbox(
         due,
         ([, info]) => accountServerKey(info.entry.accountId),
         UNIFIED_ACCOUNT_CONCURRENCY,
-        async ([key, info]) => {
-          const serverKey = accountServerKey(info.entry.accountId);
-          const deadNow = deadServers.get(serverKey);
-          if (deadNow) {
-            topUpTargets.delete(key);
-            if (!info.target.isShared) errors[info.entry.accountId] = deadNow;
-            else errors[key] = `${info.target.label}: ${deadNow}`;
-            return;
-          }
-          const position = positions[key] ?? 0;
-          const limit = Math.min(UNIFIED_TOP_GUARANTEE - position, perDue);
-          if (limit <= 0) return;
-          try {
-            const page = await fetchTarget(info.entry, info.target, opts, position, limit);
-            recordServerAnswer(serverKey);
-            positions[key] = position + page.emails.length;
-            const oldestTs = collectEmails(page.emails);
-            if (oldestTs < info.oldestTs) info.oldestTs = oldestTs;
-            if (page.hasMore && page.emails.length > 0) {
-              hasMoreTargets.add(key);
-              delete exhausted[key];
-            } else {
-              hasMoreTargets.delete(key);
-              exhausted[key] = true;
+        async ([key, info], _index, serverKey) => {
+          await probe.run(
+            serverKey,
+            async () => {
+              const position = positions[key] ?? 0;
+              const limit = Math.min(UNIFIED_TOP_GUARANTEE - position, perDue);
+              if (limit <= 0) return { outcome: { status: 'neutral' as const }, value: undefined };
+              try {
+                const page = await fetchTarget(info.entry, info.target, opts, position, limit);
+                positions[key] = position + page.emails.length;
+                const oldestTs = collectEmails(page.emails);
+                if (oldestTs < info.oldestTs) info.oldestTs = oldestTs;
+                if (page.hasMore && page.emails.length > 0) {
+                  hasMoreTargets.add(key);
+                  delete exhausted[key];
+                } else {
+                  hasMoreTargets.delete(key);
+                  exhausted[key] = true;
+                  topUpTargets.delete(key);
+                }
+                if (page.snippets) {
+                  snippetBatches.push(page.snippets.then((list) => (list ? { accountId: key, list } : null)));
+                }
+                return { outcome: { status: 'answered' as const }, value: undefined };
+              } catch (err) {
+                topUpTargets.delete(key);
+                const message = err instanceof Error ? err.message : 'Failed to load';
+                if (!info.target.isShared) errors[info.entry.accountId] = message;
+                else if (!isAccountAccessDenial(jmapErrorType(err))) errors[key] = `${info.target.label}: ${message}`;
+                const outcome: ServerOutcome<string> = isUnreachableError(err)
+                  ? { status: 'unreachable', error: message }
+                  : isNeutralError(err)
+                    ? { status: 'neutral' }
+                    : { status: 'answered' };
+                return { outcome, value: undefined };
+              }
+            },
+            (deadNow) => {
               topUpTargets.delete(key);
-            }
-            if (page.snippets) {
-              snippetBatches.push(page.snippets.then((list) => (list ? { accountId: key, list } : null)));
-            }
-          } catch (err) {
-            topUpTargets.delete(key);
-            const message = recordServerFailure(serverKey, err);
-            if (!info.target.isShared) errors[info.entry.accountId] = message;
-            else if (!isAccountAccessDenial(jmapErrorType(err))) errors[key] = `${info.target.label}: ${message}`;
-          }
+              if (!info.target.isShared) errors[info.entry.accountId] = deadNow;
+              else errors[key] = `${info.target.label}: ${deadNow}`;
+            },
+          );
         },
       );
     }

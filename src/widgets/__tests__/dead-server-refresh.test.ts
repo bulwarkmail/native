@@ -287,4 +287,77 @@ describe('widget refresh when one mail server never answers', () => {
     expect(snap.mail.unified.some((m) => m.id === 'm-late')).toBe(true);
     expect(snap.mail.unified.some((m) => m.id === 'm-after')).toBe(true);
   });
+
+  it('keeps waiting accounts on a healthy server when one account in the first wave fails fast', async () => {
+    vi.useFakeTimers();
+    const active = { id: 'me@active.example.org', email: 'me@active.example.org', username: 'me', serverUrl: 'https://active.example.org', displayName: 'Me', avatarColor: '#112233' };
+    const peers = Array.from({ length: 10 }, (_, i) => ({
+      id: `b${i}@one.example.org`,
+      email: `b${i}@one.example.org`,
+      username: `b${i}`,
+      serverUrl: 'https://one.example.org',
+      displayName: `Peer ${i}`,
+      avatarColor: '#336699',
+    }));
+    const all = [active, ...peers];
+    await AsyncStorage.setItem('account-registry', JSON.stringify({
+      state: { accounts: all, activeAccountId: active.id },
+    }));
+    for (const acc of all) {
+      const key = await storedCredentialsKey(acc.id);
+      SECURE_STORE.set(key, JSON.stringify({ serverUrl: acc.serverUrl, username: acc.username, password: 'pw' }));
+    }
+
+    SERVER.fetch.mockImplementation(async (url, init) => {
+      const host = new URL(url).hostname;
+      const user = userFromAuth(init);
+      if (user === 'b0') throw new Error('ECONNRESET');
+      if (host === 'one.example.org') {
+        // Slower than b0's fast network error (including any fallback URL), well under timeout.
+        await new Promise((r) => setTimeout(r, 5_000));
+      }
+      if (url.endsWith('/jmap/session')) {
+        return json(200, {
+          apiUrl: `https://${host}/jmap/`,
+          primaryAccounts: { 'urn:ietf:params:jmap:mail': `acc-${user}` },
+          accounts: { [`acc-${user}`]: { name: user, isPersonal: true, isReadOnly: false, accountCapabilities: { 'urn:ietf:params:jmap:mail': {} } } },
+          capabilities: { 'urn:ietf:params:jmap:core': { maxConcurrentRequests: 4 } },
+        });
+      }
+      const calls = JSON.parse(String(init?.body)).methodCalls as Array<[string, Record<string, unknown>, string]>;
+      const methodResponses = calls.map(([name, , cid]) => {
+        if (name === 'Mailbox/query') return [name, { ids: ['in'] }, cid];
+        if (name === 'Mailbox/get') return [name, { list: [{ id: 'in', role: 'inbox', name: 'Inbox', unreadEmails: 4, totalEmails: 5 }] }, cid];
+        if (name === 'Identity/get') return [name, { list: [{ email: `${user}@${host}` }] }, cid];
+        if (name === 'Email/query') return [name, { ids: [`m-${user}`], total: 1 }, cid];
+        if (name === 'Email/get') {
+          return [name, {
+            list: [{
+              id: `m-${user}`,
+              threadId: `t-${user}`,
+              mailboxIds: { in: true },
+              keywords: {},
+              receivedAt: '2026-12-20T10:00:00Z',
+              from: [{ name: 'Sender', email: 's@example.org' }],
+              subject: `Hello ${user}`,
+              preview: 'Hi',
+              hasAttachment: false,
+            }],
+          }, cid];
+        }
+        if (name === 'Thread/get') return [name, { list: [{ id: `t-${user}`, emailIds: [`m-${user}`] }] }, cid];
+        return [name, { list: [] }, cid];
+      });
+      return json(200, { methodResponses });
+    });
+
+    const pending = refreshSnapshot();
+    await vi.advanceTimersByTimeAsync(60_000);
+    const snap = await pending;
+
+    expect(snap.accounts.find((a) => a.id === 'b0@one.example.org')?.unread).toBe(0);
+    for (let i = 1; i < 10; i++) {
+      expect(snap.accounts.find((a) => a.id === `b${i}@one.example.org`)?.unread).toBe(4);
+    }
+  });
 });
