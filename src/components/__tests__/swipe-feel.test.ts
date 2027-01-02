@@ -34,6 +34,11 @@ const reveal = (over: Partial<SwipeConfig> = {}): SwipeConfig => instant({ mode:
 const g = (dx: number, vx = 0) => ({ dx, dy: 0, vx });
 
 describe('the row starts where the finger claimed it', () => {
+  it.each([-1, 1])('uses the 12 point iOS threshold without absolute coordinates (%i)', (sign) => {
+    expect(panTravel(undefined, 0, false, sign * 12, 12)).toBe(0);
+    expect(panTravel(undefined, 0, false, sign * 13, 12)).toBe(sign);
+  });
+
   it('does not jump by the distance it took to recognise the swipe', () => {
     expect(fingerTravel(CLAIM_DX)).toBe(0);
     expect(fingerTravel(-CLAIM_DX)).toBe(0);

@@ -36,6 +36,7 @@ export interface SwipeConfig {
   leftAction: SwipeAction;
   rightAction: SwipeAction;
   mode: SwipeMode;
+  preferScroll?: boolean;
 }
 
 /** The subset of RN's PanResponder gesture state this logic needs. */
@@ -58,10 +59,15 @@ export type ReleaseOutcome =
   /** Not far enough — spring back to rest without firing. */
   | { kind: 'settle' };
 
-export function fingerTravel(translationX: number): number {
+export function swipeClaimDistance(config: SwipeConfig): number {
   'worklet';
-  if (translationX > CLAIM_DX) return translationX - CLAIM_DX;
-  if (translationX < -CLAIM_DX) return translationX + CLAIM_DX;
+  return config.preferScroll ? 12 : CLAIM_DX;
+}
+
+export function fingerTravel(translationX: number, threshold = CLAIM_DX): number {
+  'worklet';
+  if (translationX > threshold) return translationX - threshold;
+  if (translationX < -threshold) return translationX + threshold;
   return 0;
 }
 
@@ -70,12 +76,13 @@ export function panTravel(
   claimX: number,
   hasClaimX: boolean,
   translationX: number,
+  threshold = CLAIM_DX,
 ): number {
   'worklet';
   if (hasClaimX && typeof absoluteX === 'number' && !Number.isNaN(absoluteX)) {
     return absoluteX - claimX;
   }
-  return fingerTravel(translationX);
+  return fingerTravel(translationX, threshold);
 }
 
 export function decidePanActivation(
@@ -87,8 +94,11 @@ export function decidePanActivation(
   'worklet';
   const ax = Math.abs(dx);
   const ay = Math.abs(dy);
-  if (ax < CLAIM_DX && ay < SCROLL_FAIL_DY) return 'wait';
-  if (ax >= CLAIM_DX && ay <= ax * SWIPE_SLOPE_MAX) {
+  // Let the iOS list start before a diagonal thumb movement becomes a row swipe.
+  const threshold = swipeClaimDistance(config);
+  if (config.preferScroll && ay >= 6 && ay * 1.5 >= ax) return 'fail';
+  if (ax < threshold && ay < SCROLL_FAIL_DY) return 'wait';
+  if (ax >= threshold && ay <= ax * SWIPE_SLOPE_MAX) {
     if (config.mode === 'reveal' && openSide !== null) return 'activate';
     if (dx > 0 && config.rightAction === 'none') return 'fail';
     if (dx < 0 && config.leftAction === 'none') return 'fail';
