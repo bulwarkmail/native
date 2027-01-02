@@ -69,22 +69,9 @@ export type ServerOutcome<E = unknown> =
   | { status: 'neutral' };
 
 export interface ServerProbe<E = unknown> {
-  /** Mark a server as having answered in this run (e.g. an earlier active-account request). */
   markAnswered(serverKey: string): void;
-  /** True once every in-flight attempt on this server failed unreachable without any answer. */
   isDead(serverKey: string): boolean;
-  /** The first unreachable error recorded for a dead server, if any. */
   deadError(serverKey: string): E | undefined;
-  /**
-   * Run one attempt for `serverKey`.
-   *
-   * If `serverKey` is already dead, calls `onSkipped(error)` without running `fn`.
-   * An `'unreachable'` failure while peers on the same server are still in flight
-   * and none have answered yet waits for those peers: as soon as one answers, all
-   * continue; only when every in-flight attempt fails without an answer is the
-   * server marked dead and remaining queued items skipped. `'neutral'` outcomes
-   * (no stored credentials, signed out, refresh unavailable) count as neither.
-   */
   run<R>(
     serverKey: string,
     fn: () => Promise<{ outcome: ServerOutcome<E>; value: R }>,
@@ -92,114 +79,67 @@ export interface ServerProbe<E = unknown> {
   ): Promise<R>;
 }
 
-interface ProbeState<E> {
-  inFlight: number;
-  answered: boolean;
-  hasFailure: boolean;
-  firstFailure: E | undefined;
-  isDead: boolean;
-  deadError: E | undefined;
-  waiters: Array<() => void>;
-}
-
 /**
- * Tracks per-server liveness across one concurrent batch so one fast failure
- * never skips peers while other requests to that server are still in flight,
- * while a server where nothing answers skips the rest after the first wave.
+ * Tracks per-server liveness across one concurrent batch so a fast unreachable
+ * failure waits for in-flight peers instead of skipping queued accounts early,
+ * while a server where every in-flight attempt fails unreachable skips the rest.
  */
 export function createServerProbe<E = unknown>(): ServerProbe<E> {
-  const states = new Map<string, ProbeState<E>>();
-  const stateOf = (serverKey: string): ProbeState<E> => {
-    let s = states.get(serverKey);
-    if (!s) {
-      s = {
-        inFlight: 0,
-        answered: false,
-        hasFailure: false,
-        firstFailure: undefined,
-        isDead: false,
-        deadError: undefined,
-        waiters: [],
-      };
-      states.set(serverKey, s);
-    }
+  type State = {
+    inFlight: number;
+    status: 'unknown' | 'alive' | 'dead';
+    error?: E;
+    waiters: Array<() => void>;
+  };
+  const states = new Map<string, State>();
+  const get = (k: string): State => {
+    let s = states.get(k);
+    if (!s) states.set(k, (s = { inFlight: 0, status: 'unknown', waiters: [] }));
     return s;
   };
-  const wakeAll = (s: ProbeState<E>) => {
-    if (s.waiters.length === 0) return;
-    const list = s.waiters;
-    s.waiters = [];
-    for (const wake of list) wake();
+  const wake = (s: State) => {
+    for (const fn of s.waiters.splice(0)) fn();
   };
-  const waitForResolution = (s: ProbeState<E>): Promise<void> =>
-    new Promise<void>((resolve) => {
-      s.waiters.push(resolve);
-    });
 
   return {
-    markAnswered(serverKey: string) {
-      const s = stateOf(serverKey);
-      s.answered = true;
-      s.isDead = false;
-      s.deadError = undefined;
-      wakeAll(s);
+    markAnswered(k) {
+      const s = get(k);
+      s.status = 'alive';
+      delete s.error;
+      wake(s);
     },
-    isDead(serverKey: string) {
-      return states.get(serverKey)?.isDead ?? false;
-    },
-    deadError(serverKey: string) {
-      const s = states.get(serverKey);
-      return s?.isDead ? s.deadError : undefined;
-    },
+    isDead: (k) => states.get(k)?.status === 'dead',
+    deadError: (k) => (states.get(k)?.status === 'dead' ? states.get(k)!.error : undefined),
     async run<R>(
-      serverKey: string,
+      k: string,
       fn: () => Promise<{ outcome: ServerOutcome<E>; value: R }>,
       onSkipped: (error: E) => R,
     ): Promise<R> {
-      const s = stateOf(serverKey);
-      if (s.isDead) return onSkipped(s.deadError as E);
-      s.inFlight += 1;
+      const s = get(k);
+      if (s.status === 'dead') return onSkipped(s.error as E);
+      s.inFlight++;
       let outcome: ServerOutcome<E> = { status: 'neutral' };
       let value!: R;
-      let threw = false;
       try {
-        const res = await fn();
-        outcome = res.outcome;
-        value = res.value;
-      } catch (err) {
-        threw = true;
-        throw err;
+        ({ outcome, value } = await fn());
       } finally {
-        s.inFlight -= 1;
-        if (!threw) {
-          if (outcome.status === 'answered') {
-            s.answered = true;
-            s.isDead = false;
-            s.deadError = undefined;
-            wakeAll(s);
-          } else if (outcome.status === 'unreachable') {
-            if (!s.hasFailure) {
-              s.hasFailure = true;
-              s.firstFailure = outcome.error;
-            }
-            if (s.inFlight === 0 && !s.answered) {
-              s.isDead = true;
-              s.deadError = s.firstFailure;
-              wakeAll(s);
-            }
-          } else if (s.inFlight === 0 && !s.answered && s.hasFailure) {
-            s.isDead = true;
-            s.deadError = s.firstFailure;
-            wakeAll(s);
+        s.inFlight--;
+        if (outcome.status === 'answered') {
+          s.status = 'alive';
+          delete s.error;
+          wake(s);
+        } else if (outcome.status === 'unreachable') {
+          if (!('error' in s)) s.error = outcome.error;
+          if (s.inFlight === 0 && s.status === 'unknown') {
+            s.status = 'dead';
+            wake(s);
           }
-        } else if (s.inFlight === 0 && !s.answered && s.hasFailure) {
-          s.isDead = true;
-          s.deadError = s.firstFailure;
-          wakeAll(s);
+        } else if (s.inFlight === 0) {
+          wake(s);
         }
       }
-      while (outcome.status === 'unreachable' && !s.answered && !s.isDead && s.inFlight > 0) {
-        await waitForResolution(s);
+      while (outcome.status === 'unreachable' && s.status === 'unknown' && s.inFlight > 0) {
+        await new Promise<void>((r) => s.waiters.push(r));
       }
       return value;
     },
