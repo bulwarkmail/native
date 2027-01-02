@@ -39,6 +39,6 @@ describe('Android WebView surface and pager width (#225)', () => {
     expect(match).not.toBeNull();
     expect(match![0]).not.toMatch(/Math\.round/);
     expect(match![0]).toMatch(/Math\.abs\(prev - width\) < 0\.01/);
-    expect(src).toMatch(/deferBody=\{!full \|\| !bodyEnabled \|\| \(Platform\.OS === 'android' && !active\)\}/);
+    expect(src).toMatch(/deferBody=\{!full \|\| \(Platform\.OS === 'android' && !active\)\}/);
   });
 });

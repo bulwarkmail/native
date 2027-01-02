@@ -33,7 +33,11 @@ export function createSwipePressGuard(getConfig: () => SwipeConfig, getOpenSide:
         if (!start || !touch) return false;
         const dx = touch.pageX - start.x;
         const dy = touch.pageY - start.y;
-        return decidePanActivation(dx, dy, getConfig(), getOpenSide()) === 'activate';
+        const config = getConfig();
+        const verdict = decidePanActivation(dx, dy, config, getOpenSide());
+        // Mirror the native pan's terminal failure even if this drag later curves.
+        if (config.preferScroll && verdict === 'fail') down = null;
+        return verdict === 'activate';
       },
     },
   };
