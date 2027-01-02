@@ -2,10 +2,9 @@ package com.anonymous.bulwarkmobile
 
 internal object DnsAnswers {
     const val SRV = 33
-    const val MX = 15
 
-    fun parse(packet: ByteArray, type: Int): List<Map<String, Any>> = try {
-        Reader(packet).answers(type)
+    fun parse(packet: ByteArray): List<Map<String, Any>> = try {
+        Reader(packet).answers()
     } catch (_: IllegalArgumentException) {
         emptyList()
     }
@@ -46,7 +45,7 @@ internal object DnsAnswers {
             return if (labels.isEmpty()) "." else labels.joinToString(".")
         }
 
-        fun answers(type: Int): List<Map<String, Any>> = buildList {
+        fun answers(): List<Map<String, Any>> = buildList {
             pos = 2
             require(word() and 0xfa0f == 0x8000) // response, standard, complete, NOERROR
             val questions = word()
@@ -64,12 +63,9 @@ internal object DnsAnswers {
                 val size = word()
                 val end = pos + size
                 require(end <= data.size)
-                if (cls == 1 && kind == type) {
-                    when (kind) {
-                        SRV -> add(mapOf("priority" to word(), "weight" to word(),
-                            "port" to word(), "target" to name()))
-                        MX -> add(mapOf("preference" to word(), "exchange" to name()))
-                    }
+                if (cls == 1 && kind == SRV) {
+                    add(mapOf("priority" to word(), "weight" to word(),
+                        "port" to word(), "target" to name()))
                     require(pos == end)
                 }
                 pos = end

@@ -12,10 +12,8 @@ it('installs both DNS bridge sources and exposes matching selectors', () => {
   expect(read('app.config.js')).toContain("'./plugins/ios-dns'");
   const bridge = read('plugins/ios-dns/BulwarkDns.m');
   expect(bridge).toContain('RCT_EXTERN_MODULE(BulwarkDns, NSObject)');
-  for (const method of ['querySrv', 'queryMx']) {
-    expect(bridge).toContain(`RCT_EXTERN_METHOD(${method}:(NSString *)name timeoutMs:(double)timeoutMs resolver:`);
-    expect(swift).toContain(`@objc func ${method}(_ name: String, timeoutMs: Double, resolver`);
-  }
+  expect(bridge).toContain('RCT_EXTERN_METHOD(querySrv:(NSString *)name timeoutMs:(double)timeoutMs resolver:');
+  expect(swift).toContain('@objc func querySrv(_ name: String, timeoutMs: Double, resolver');
 });
 
 it('owns the callback context through the deadline and closes on the callback queue', () => {
@@ -26,7 +24,7 @@ it('owns the callback context through the deadline and closes on the callback qu
   expect(swift).toContain('kDNSServiceFlagsReturnIntermediates');
   expect(swift).toContain('kDNSServiceFlagsTimeout');
   // A CNAME on the way to the record doesn't end the query.
-  expect(swift).toContain('guard kind == query.type else { return }');
+  expect(swift).toContain('guard kind == UInt16(kDNSServiceType_SRV) else { return }');
   expect(swift).toContain('name + "."');
   expect(swift.match(/DNSServiceRefDeallocate\(/g)).toHaveLength(1);
   expect(swift).toContain('guard size <= 63, offset + size <= bytes.count');

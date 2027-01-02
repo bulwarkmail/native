@@ -1,13 +1,13 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { NativeModules } from 'react-native';
-import { orderSrv, queryMx, querySrv } from '../dns-records';
+import { orderSrv, querySrv } from '../dns-records';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { discoverServerForEmail } from '../server-discovery';
 
 const { fetch, dns } = vi.hoisted(() => ({
   fetch: vi.fn(),
-  dns: { querySrv: vi.fn(), queryMx: vi.fn() },
+  dns: { querySrv: vi.fn() },
 }));
 vi.mock('react-native', () => ({ NativeModules: { BulwarkDns: dns } }));
 vi.mock('../client-cert', () => ({ secureFetch: fetch, getClientCert: async () => null }));
@@ -24,7 +24,6 @@ describe('DNS discovery', () => {
   beforeEach(() => {
     vi.resetAllMocks();
     dns.querySrv.mockResolvedValue([srv('mx.example.com')]);
-    dns.queryMx.mockResolvedValue([]);
     answers('mx.example.com');
   });
 
@@ -45,7 +44,6 @@ describe('DNS discovery', () => {
     dns.querySrv.mockResolvedValue([srv('MX.Example.COM.', 8443)]);
     answers('mx.example.com:8443', 'example.com');
     expect(await discover()).toMatchObject({ url: 'https://mx.example.com:8443', source: 'srv' });
-    expect(dns.queryMx).not.toHaveBeenCalled();
   });
 
   it('orders by priority and draws inclusively with zero weights first', () => {
@@ -64,10 +62,10 @@ describe('DNS discovery', () => {
     expect(fetch).toHaveBeenCalledTimes(7);
   });
 
-  it('suppresses MX for explicit no-service', async () => {
+  it('asks only the names for explicit no-service', async () => {
     dns.querySrv.mockResolvedValue([srv('.', 0)]);
     expect(await discover()).toBeNull();
-    expect(dns.queryMx).not.toHaveBeenCalled();
+    expect(fetch).toHaveBeenCalledTimes(3);
   });
 
   it('handles missing, rejected and malformed responses', async () => {
@@ -78,14 +76,13 @@ describe('DNS discovery', () => {
       NativeModules.BulwarkDns = dns;
     }
     dns.querySrv.mockRejectedValue(new Error());
-    dns.queryMx.mockResolvedValue({});
     expect(await discover()).toBeNull();
     dns.querySrv.mockResolvedValue([null, {}, srv('a'), srv('a..example.com'), srv('a.example.com/path'),
       srv('a@example.com'), srv('-a.example.com'), srv('a.example.com', 0), srv('a.example.com', 65536),
       srv('a.example.com', 443, -1), srv('a.example.com', 443, 0, 0.5)]);
     expect(await querySrv('_jmap._tcp.example.com', 100)).toEqual([]);
-    dns.queryMx.mockResolvedValue([{ preference: 0, exchange: '.' }, { preference: -1, exchange: 'example.com' }]);
-    expect(await queryMx('example.com', 100)).toEqual([]);
+    dns.querySrv.mockResolvedValue({});
+    expect(await querySrv('_jmap._tcp.example.com', 100)).toEqual([]);
   });
 
   it('uses names when SRV fails or points outside', async () => {
@@ -93,7 +90,6 @@ describe('DNS discovery', () => {
     expect(await discover()).toMatchObject({ source: 'name' });
     dns.querySrv.mockResolvedValue([srv('example.org')]);
     expect(await discover()).toMatchObject({ source: 'name', needsConfirmation: false });
-    expect(dns.queryMx).not.toHaveBeenCalled();
   });
 
   it.each(['example.org', 'evil-example.com', 'example.com.evil.example.net'])('warns for %s', async host => {
@@ -110,14 +106,30 @@ describe('DNS discovery', () => {
       expect(await discover()).toMatchObject({ url: `https://${final}`, needsConfirmation: true });
     });
 
-  it.each(['mx.example.com', 'mx.example.org'])('uses MX in preference order for %s', async host => {
-    dns.querySrv.mockResolvedValue([]);
-    dns.queryMx.mockResolvedValue(['last.example.com', 'other.example.com', host].map((exchange, i) =>
-      ({ exchange, preference: 3 - i })));
-    answers(host, 'other.example.com');
-    expect(await discover()).toEqual({ source: 'mx', url: `https://${host}`, needsConfirmation: host.endsWith('.org') });
-    expect(fetch).toHaveBeenCalledTimes(5);
-    expect(fetch.mock.calls.flat()).not.toContain('https://last.example.com/.well-known/jmap');
+  it('asks an outside SRV host only once the names found nothing', async () => {
+    dns.querySrv.mockResolvedValue([srv('example.org')]);
+    const asked = () => fetch.mock.calls.map(([url]) => new URL(url).host);
+    answers('mail.example.com', 'example.org');
+    await discover();
+    expect(asked()).not.toContain('example.org');
+
+    let failName = () => {};
+    fetch.mockReset().mockImplementation(url => url.startsWith('https://webmail.')
+      ? new Promise(resolve => { failName = () => resolve({ status: 404 }); })
+      : Promise.resolve({ status: url.startsWith('https://example.org/') ? 401 : 404 }));
+    const result = discover();
+    await new Promise(resolve => setTimeout(resolve, 20));
+    expect(asked()).toHaveLength(3);
+    failName();
+    expect(await result).toMatchObject({ url: 'https://example.org', needsConfirmation: true });
+    expect(asked()).toHaveLength(4);
+  });
+
+  it('prefers a name over an in-domain SRV host that redirects outside', async () => {
+    fetch.mockImplementation(async url => url.startsWith('https://mx.example.com/')
+      ? { status: 401, url: 'https://example.org/jmap' }
+      : { status: url.startsWith('https://mail.example.com/') ? 401 : 404 });
+    expect(await discover()).toEqual({ url: 'https://mail.example.com', source: 'name', needsConfirmation: false });
   });
 
   it('skips DNS for known and local domains and queries IDNs in ASCII', async () => {
@@ -125,29 +137,23 @@ describe('DNS discovery', () => {
     await discoverServerForEmail('a@example.local');
     await discoverServerForEmail('a@example.localhost');
     expect(dns.querySrv).not.toHaveBeenCalled();
-    expect(dns.queryMx).not.toHaveBeenCalled();
     await discoverServerForEmail('a@bücher.example.com');
     expect(dns.querySrv.mock.calls[0][0]).toBe('_jmap._tcp.xn--bcher-kva.example.com');
   });
 
-  it('cancels during DNS without starting MX', async () => {
+  it('cancels during DNS', async () => {
     dns.querySrv.mockReturnValue(new Promise(() => {}));
     const controller = new AbortController();
     const result = discover({ signal: controller.signal });
     controller.abort();
     expect(await result).toBeNull();
-    expect(dns.queryMx).not.toHaveBeenCalled();
   });
 
-  it('does not wait on hung DNS or outside probes when a name answers', async () => {
+  it('does not wait on hung DNS when a name answers', async () => {
     vi.useFakeTimers();
     try {
       answers('example.com');
       dns.querySrv.mockReturnValueOnce(new Promise(() => {}));
-      expect(await discover()).toMatchObject({ source: 'name' });
-      dns.querySrv.mockResolvedValue([srv('example.org')]);
-      fetch.mockImplementation(async url => url.startsWith('https://example.org/')
-        ? new Promise(() => {}) : { status: 401 });
       expect(await discover()).toMatchObject({ source: 'name' });
     } finally {
       vi.useRealTimers();
@@ -179,7 +185,6 @@ describe('DNS discovery', () => {
       const delayed = discover({ timeoutMs: 100 });
       await vi.advanceTimersByTimeAsync(100);
       expect(await delayed).toBeNull();
-      expect(dns.queryMx).not.toHaveBeenCalled();
     } finally {
       vi.useRealTimers();
     }
@@ -189,6 +194,7 @@ describe('DNS discovery', () => {
 it('keeps a DNS warning separate from transient notices before either sign-in action', () => {
   const screen = readFileSync(join(__dirname, '../../screens/LoginScreen.tsx'), 'utf8');
   const confirm = readFileSync(join(__dirname, '../../screens/login/ConfirmStep.tsx'), 'utf8');
+  const password = readFileSync(join(__dirname, '../../screens/login/PasswordStep.tsx'), 'utf8');
   const found = screen.slice(screen.indexOf('if (found) {'), screen.indexOf('const handleServerContinue'));
   expect(found).toContain('setServerDiscovered(!found.needsConfirmation)');
   expect(found).toContain("goTo('confirm')");
@@ -196,6 +202,19 @@ it('keeps a DNS warning separate from transient notices before either sign-in ac
   // Editing the address must not drop the warning about the server.
   expect(screen).toContain('const warningDomain = warning?.url === serverUrl ? emailDomain(warning.email) : null;');
   expect(screen).toContain('toUnicodeDomain(warningDomain)');
-  expect(confirm).toMatch(/warningDomain \? \([\s\S]*dns_warning_detail[\s\S]*hostOf\(serverUrl\)[\s\S]*\) : \([\s\S]*provider_title/);
-  expect(confirm.indexOf('dns_warning_detail')).toBeLessThan(confirm.indexOf('onPress={onUsePassword}'));
+  expect(confirm).toMatch(/warningDomain \? \(\s*<DnsWarning[^>]*hostOf\(serverUrl\)[\s\S]*\) : \([\s\S]*provider_title/);
+  expect(confirm.indexOf('<DnsWarning')).toBeLessThan(confirm.indexOf('onPress={onUsePassword}'));
+  // The password step says it too, before any field.
+  expect(screen.match(/warningDomain=\{warningDomain \? toUnicodeDomain/g)).toHaveLength(2);
+  expect(password).toMatch(/warningDomain \? <DnsWarning[^>]*hostOf\(serverUrl\)/);
+  expect(password.indexOf('<DnsWarning')).toBeLessThan(password.indexOf('<Input'));
+});
+
+it('keeps the warning until a search finds another server', () => {
+  const screen = readFileSync(join(__dirname, '../../screens/LoginScreen.tsx'), 'utf8');
+  const search = screen.slice(screen.indexOf('const handleEmailContinue'), screen.indexOf('const handleServerContinue'));
+  // A cancelled search leaves the first server filled in, so its warning stays.
+  expect(search.match(/setWarning\(/g)).toHaveLength(1);
+  expect(search.indexOf('setWarning(')).toBeGreaterThan(search.indexOf('if (!isLive(attempt)) return;'));
+  expect(search).toContain('setWarning(found.needsConfirmation ? { email: value, url: found.url } : null);');
 });

@@ -9,7 +9,7 @@
 
 import { fetchWithoutForeignRedirect, getClientCert, secureFetch } from './client-cert';
 import { signalWithTimeout } from './sign-in-abort';
-import { dnsHost, orderSrv, queryMx, querySrv } from './dns-records';
+import { dnsHost, orderSrv, querySrv, type Srv } from './dns-records';
 import { toAsciiDomain } from './idn';
 
 export const DISCOVERY_TIMEOUT_MS = 2500;
@@ -288,14 +288,14 @@ export async function discoverServerForEmail(
   const lookup = zone && !/\.(local|localhost)$/.test(zone) ? zone : null;
   const inside = (host: string) => host === zone || host.endsWith(`.${zone}`);
 
-  async function probe(host: string, source: 'srv' | 'mx', port = 443): Promise<DiscoveryResult | null> {
+  async function probe({ target, port }: Srv): Promise<DiscoveryResult | null> {
     if (!left() || signal.aborted) return null;
-    const base = `https://${host}${port === 443 ? '' : ':' + port}`;
+    const base = `https://${target}${port === 443 ? '' : ':' + port}`;
     const url = await resolveJmapServer(base, left(), signal);
     if (!url || !url.startsWith('https://')) return null;
     const finalHost = dnsHost(hostOf(url));
     if (!finalHost) return null;
-    return { url, source, needsConfirmation: !inside(host) || !inside(finalHost) };
+    return { url, source: 'srv', needsConfirmation: !inside(target) || !inside(finalHost) };
   }
 
   async function search(): Promise<DiscoveryResult | null> {
@@ -311,27 +311,19 @@ export async function discoverServerForEmail(
     const first = await Promise.race([srv, names]);
     if (first && !Array.isArray(first)) return first;
     const records = first ?? await srv;
-    const unavailable = records.length === 1 && records[0].target === '.';
-    const probes = orderSrv(records, Math.random, 4).map(({ target, port }) => ({
-      local: inside(target), result: probe(target, 'srv', port),
-    }));
-    // All probes are running. Await only those that can still change the winner.
-    for (const { local, result } of probes) {
-      if (!local) continue;
+    const targets = orderSrv(records, Math.random, 4);
+    const local = targets.filter(({ target }) => inside(target)).map(probe);
+    // An in-domain target can still redirect outside: usable, but after the names.
+    let redirected: DiscoveryResult | null = null;
+    for (const result of local) {
       const hit = await result;
       if (hit && !hit.needsConfirmation) return hit;
+      redirected ??= hit;
     }
-    const name = await names;
-    if (name) return name;
-    for (const { result } of probes) {
-      const hit = await result;
-      if (hit) return hit;
-    }
-    if (!lookup || unavailable || !left() || signal.aborted) return null;
-    const mx = await queryMx(lookup, left(), signal);
-    const hosts = mx.sort((a, b) => a.preference - b.preference).slice(0, 2);
-    const results = hosts.map(({ exchange }) => probe(exchange, 'mx'));
-    for (const result of results) {
+    const found = await names ?? redirected;
+    if (found) return found;
+    // A host outside the domain hears from us only when nothing else answered.
+    for (const result of targets.filter(({ target }) => !inside(target)).map(probe)) {
       const hit = await result;
       if (hit) return hit;
     }
@@ -349,7 +341,7 @@ export async function discoverServerForEmail(
 
 export interface DiscoveryResult {
   url: string;
-  source: 'known' | 'srv' | 'name' | 'mx';
+  source: 'known' | 'srv' | 'name';
   needsConfirmation: boolean;
 }
 

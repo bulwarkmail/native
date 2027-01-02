@@ -8,24 +8,17 @@ class BulwarkDns: NSObject {
 
   @objc func querySrv(_ name: String, timeoutMs: Double, resolver resolve: @escaping RCTPromiseResolveBlock,
                       rejecter reject: RCTPromiseRejectBlock) {
-    RecordQuery(type: UInt16(kDNSServiceType_SRV), resolve: resolve).start(name, timeoutMs)
-  }
-
-  @objc func queryMx(_ name: String, timeoutMs: Double, resolver resolve: @escaping RCTPromiseResolveBlock,
-                     rejecter reject: RCTPromiseRejectBlock) {
-    RecordQuery(type: UInt16(kDNSServiceType_MX), resolve: resolve).start(name, timeoutMs)
+    SrvQuery(resolve: resolve).start(name, timeoutMs)
   }
 }
 
-private final class RecordQuery {
+private final class SrvQuery {
   private let queue = DispatchQueue(label: "BulwarkDns")
-  private let type: UInt16
   private var resolve: RCTPromiseResolveBlock?
   private var service: DNSServiceRef?
   private var records: [[String: Any]] = []
 
-  init(type: UInt16, resolve: @escaping RCTPromiseResolveBlock) {
-    self.type = type
+  init(resolve: @escaping RCTPromiseResolveBlock) {
     self.resolve = resolve
   }
 
@@ -40,13 +33,13 @@ private final class RecordQuery {
       var ref: DNSServiceRef?
       let flags = DNSServiceFlags(kDNSServiceFlagsTimeout) | DNSServiceFlags(kDNSServiceFlagsReturnIntermediates)
       let fqdn = name.hasSuffix(".") ? name : name + "."
-      let status = DNSServiceQueryRecord(&ref, flags, 0, fqdn, type, UInt16(kDNSServiceClass_IN),
+      let status = DNSServiceQueryRecord(&ref, flags, 0, fqdn, UInt16(kDNSServiceType_SRV), UInt16(kDNSServiceClass_IN),
         { _, flags, _, error, _, kind, cls, length, data, _, context in
           guard let context = context else { return }
-          let query = Unmanaged<RecordQuery>.fromOpaque(context).takeUnretainedValue()
+          let query = Unmanaged<SrvQuery>.fromOpaque(context).takeUnretainedValue()
           guard error == kDNSServiceErr_NoError else { query.finish([]); return }
           // An intermediate CNAME: the record itself is still to come.
-          guard kind == query.type else { return }
+          guard kind == UInt16(kDNSServiceType_SRV) else { return }
           if cls == UInt16(kDNSServiceClass_IN),
              flags & DNSServiceFlags(kDNSServiceFlagsAdd) != 0, let data = data,
              let record = query.decode(UnsafeRawBufferPointer(start: data, count: Int(length))) {
@@ -74,8 +67,7 @@ private final class RecordQuery {
 
   // DNS-SD supplies standalone RDATA. There is no packet for pointers to refer to.
   private func decode(_ bytes: UnsafeRawBufferPointer) -> [String: Any]? {
-    let srv = type == UInt16(kDNSServiceType_SRV)
-    var offset = srv ? 6 : 2
+    var offset = 6
     guard bytes.count > offset, bytes.count - offset <= 255 else { return nil }
     func word(_ i: Int) -> Int { Int(bytes[i]) * 256 + Int(bytes[i + 1]) }
     var labels: [String] = []
@@ -85,10 +77,7 @@ private final class RecordQuery {
       if size == 0 {
         guard offset == bytes.count else { return nil }
         let host = labels.isEmpty ? "." : labels.joined(separator: ".")
-        if srv {
-          return ["priority": word(0), "weight": word(2), "port": word(4), "target": host]
-        }
-        return ["preference": word(0), "exchange": host]
+        return ["priority": word(0), "weight": word(2), "port": word(4), "target": host]
       }
       guard size <= 63, offset + size <= bytes.count,
             let label = String(bytes: bytes[offset..<(offset + size)], encoding: .ascii),

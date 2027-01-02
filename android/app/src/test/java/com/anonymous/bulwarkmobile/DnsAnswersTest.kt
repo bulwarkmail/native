@@ -17,23 +17,23 @@ class DnsAnswersTest {
 
     @Test fun normalAndCompressed() {
         assertEquals(mapOf("priority" to 1, "weight" to 2, "port" to 443, "target" to "example.com"),
-            DnsAnswers.parse(packet(srv), 33).single())
-        assertEquals(mapOf("preference" to 10, "exchange" to "mx.example.com"),
-            DnsAnswers.parse(packet(byteArrayOf(0, 10, 2, 109, 120) + pointer, 15), 15).single())
+            DnsAnswers.parse(packet(srv)).single())
+        assertEquals(mapOf("priority" to 1, "weight" to 2, "port" to 443, "target" to "mx.example.com"),
+            DnsAnswers.parse(packet(byteArrayOf(0, 1, 0, 2, 1, -69, 2, 109, 120) + pointer)).single())
     }
 
     @Test fun ignoresOtherTypesAndClasses() {
-        assertTrue(DnsAnswers.parse(packet(srv, 15), 33).isEmpty())
-        assertTrue(DnsAnswers.parse(packet(srv, cls = 3), 33).isEmpty())
+        assertTrue(DnsAnswers.parse(packet(srv, 15)).isEmpty())
+        assertTrue(DnsAnswers.parse(packet(srv, cls = 3)).isEmpty())
     }
 
     @Test fun rejectsErrorsTruncationAndLoops() {
         val answer = packet(srv)
         for (length in answer.indices) {
-            assertTrue(DnsAnswers.parse(answer.copyOf(length), 33).isEmpty())
+            assertTrue(DnsAnswers.parse(answer.copyOf(length)).isEmpty())
         }
-        assertTrue(DnsAnswers.parse(answer.clone().apply { this[3] = 3 }, 33).isEmpty())
-        assertTrue(DnsAnswers.parse(answer.clone().apply { this[2] = -125 }, 33).isEmpty())
-        assertTrue(DnsAnswers.parse(answer.clone().apply { pointer.copyInto(this, 12) }, 33).isEmpty())
+        assertTrue(DnsAnswers.parse(answer.clone().apply { this[3] = 3 }).isEmpty())
+        assertTrue(DnsAnswers.parse(answer.clone().apply { this[2] = -125 }).isEmpty())
+        assertTrue(DnsAnswers.parse(answer.clone().apply { pointer.copyInto(this, 12) }).isEmpty())
     }
 }

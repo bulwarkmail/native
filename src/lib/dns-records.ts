@@ -1,7 +1,6 @@
 import { NativeModules } from 'react-native';
 
-interface Srv { priority: number; weight: number; port: number; target: string }
-interface Mx { preference: number; exchange: string }
+export interface Srv { priority: number; weight: number; port: number; target: string }
 
 export function dnsHost(value: unknown): string | null {
   if (typeof value !== 'string' || /[^a-zA-Z0-9.-]/.test(value)) return null;
@@ -15,25 +14,32 @@ function uint16(n: unknown): n is number {
   return typeof n === 'number' && Number.isInteger(n) && n >= 0 && n <= 65535;
 }
 
-function query<T>(method: 'querySrv' | 'queryMx', name: string, ms: number,
-  signal: AbortSignal | undefined, parse: (row: Record<string, unknown>) => T | null): Promise<T[]> {
+function parseSrv({ priority, weight, port, target }: Record<string, unknown>): Srv | null {
+  if (!uint16(priority) || !uint16(weight) || !uint16(port)) return null;
+  // The no-service sentinel commonly has port zero.
+  if (target === '.') return { priority, weight, port, target };
+  const host = dnsHost(target);
+  return host && port ? { priority, weight, port, target: host } : null;
+}
+
+export function querySrv(name: string, ms: number, signal?: AbortSignal): Promise<Srv[]> {
   return new Promise(resolve => {
     const native = NativeModules?.BulwarkDns;
-    if (!native?.[method] || ms <= 0 || signal?.aborted) return resolve([]);
-    const finish = (rows: T[]) => {
+    if (!native?.querySrv || ms <= 0 || signal?.aborted) return resolve([]);
+    const finish = (records: Srv[]) => {
       clearTimeout(timer);
       signal?.removeEventListener('abort', cancel);
-      resolve(rows);
+      resolve(records);
     };
     const cancel = () => finish([]);
     const timer = setTimeout(cancel, ms);
     signal?.addEventListener('abort', cancel, { once: true });
     try {
-      Promise.resolve(native[method](name, ms)).then(rows => {
+      Promise.resolve(native.querySrv(name, ms)).then(rows => {
         if (!Array.isArray(rows)) return cancel();
-        const records: T[] = [];
+        const records: Srv[] = [];
         for (const row of rows) {
-          const record = row && typeof row === 'object' ? parse(row) : null;
+          const record = row && typeof row === 'object' ? parseSrv(row) : null;
           if (record) records.push(record);
         }
         finish(records);
@@ -41,23 +47,6 @@ function query<T>(method: 'querySrv' | 'queryMx', name: string, ms: number,
     } catch {
       cancel();
     }
-  });
-}
-
-export function querySrv(name: string, ms: number, signal?: AbortSignal): Promise<Srv[]> {
-  return query('querySrv', name, ms, signal, ({ priority, weight, port, target }) => {
-    if (!uint16(priority) || !uint16(weight) || !uint16(port)) return null;
-    // The no-service sentinel commonly has port zero.
-    if (target === '.') return { priority, weight, port, target };
-    const host = dnsHost(target);
-    return host && port ? { priority, weight, port, target: host } : null;
-  });
-}
-
-export function queryMx(name: string, ms: number, signal?: AbortSignal): Promise<Mx[]> {
-  return query('queryMx', name, ms, signal, ({ preference, exchange }) => {
-    const host = dnsHost(exchange);
-    return host && uint16(preference) ? { preference, exchange: host } : null;
   });
 }
 

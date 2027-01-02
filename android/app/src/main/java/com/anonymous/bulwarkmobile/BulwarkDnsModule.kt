@@ -21,15 +21,8 @@ class BulwarkDnsModule(context: ReactApplicationContext) : ReactContextBaseJavaM
     }
 
     @ReactMethod
-    fun querySrv(name: String, timeoutMs: Double, promise: Promise) =
-        query(name, DnsAnswers.SRV, timeoutMs, promise)
-
-    @ReactMethod
-    fun queryMx(name: String, timeoutMs: Double, promise: Promise) =
-        query(name, DnsAnswers.MX, timeoutMs, promise)
-
-    private fun query(name: String, type: Int, timeout: Double, promise: Promise) {
-        if (Build.VERSION.SDK_INT < 29 || timeout.toLong() <= 0) {
+    fun querySrv(name: String, timeoutMs: Double, promise: Promise) {
+        if (Build.VERSION.SDK_INT < 29 || timeoutMs.toLong() <= 0) {
             promise.resolve(Arguments.createArray())
             return
         }
@@ -40,7 +33,7 @@ class BulwarkDnsModule(context: ReactApplicationContext) : ReactContextBaseJavaM
                 promise.resolve(Arguments.createArray())
                 signal.cancel()
             }
-        }, timeout.toLong(), TimeUnit.MILLISECONDS)
+        }, timeoutMs.toLong(), TimeUnit.MILLISECONDS)
 
         fun finish(records: List<Map<String, Any>> = emptyList()) {
             if (done.compareAndSet(false, true)) {
@@ -50,10 +43,10 @@ class BulwarkDnsModule(context: ReactApplicationContext) : ReactContextBaseJavaM
         }
 
         try {
-            DnsResolver.getInstance().rawQuery(null, name, 1, type, 0, callbacks, signal,
+            DnsResolver.getInstance().rawQuery(null, name, 1, DnsAnswers.SRV, 0, callbacks, signal,
                 object : DnsResolver.Callback<ByteArray> {
                     override fun onAnswer(answer: ByteArray, rcode: Int) {
-                        if (rcode == 0) finish(DnsAnswers.parse(answer, type)) else finish()
+                        if (rcode == 0) finish(DnsAnswers.parse(answer)) else finish()
                     }
 
                     override fun onError(error: DnsResolver.DnsException) = finish()
