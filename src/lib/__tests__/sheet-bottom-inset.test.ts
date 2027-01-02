@@ -148,7 +148,10 @@ function modalBodies(source: string): string[] {
   let m: RegExpExecArray | null;
   while ((m = re.exec(source))) {
     const end = source.indexOf(`</${m[1]}>`, m.index);
-    out.push(source.slice(m.index, end < 0 ? undefined : end));
+    const body = source.slice(m.index, end < 0 ? undefined : end);
+    // A modal may leave its content to a component below it in the file.
+    const content = /<(\w+Body)\b/.exec(body);
+    out.push(content ? body + source.slice(source.indexOf(`function ${content[1]}(`)) : body);
   }
   return out;
 }
