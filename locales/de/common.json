@@ -1838,6 +1838,7 @@
       "pick_custom_color": "Eigene Farbe auswählen",
       "invalid_color": "Geben Sie einen Farbcode wie #1a73e8 ein.",
       "name_exists": "Ein Schlagwort mit diesem Namen gibt es bereits",
+      "too_many": "Es gibt zu viele Labels. Löschen Sie einige, bevor Sie weitere hinzufügen.",
       "edit": "Label bearbeiten",
       "delete": "Label löschen",
       "edit_tag": "{name} bearbeiten",

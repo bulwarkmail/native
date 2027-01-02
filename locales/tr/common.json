@@ -1838,6 +1838,7 @@
       "pick_custom_color": "Özel bir renk seçin",
       "invalid_color": "#1a73e8 gibi bir renk kodu kullanın.",
       "name_exists": "Bu adda bir etiket zaten var",
+      "too_many": "Çok fazla etiket var. Yenilerini eklemeden önce bazılarını silin.",
       "edit": "Etiketi düzenle",
       "delete": "Etiketi sil",
       "edit_tag": "{name} düzenle",

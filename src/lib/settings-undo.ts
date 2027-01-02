@@ -6,7 +6,7 @@
 import { toast } from '../stores/toast-store';
 import { useAccountStore } from '../stores/account-store';
 import { useFilterStore } from '../stores/filter-store';
-import { useKeywordsStore } from '../stores/keywords-store';
+import { restoreRawOwnTag, snapshotRawOwnTag, useKeywordsStore } from '../stores/keywords-store';
 
 type Translate = (key: string, fallback?: string, params?: Record<string, string | number>) => string;
 
@@ -45,18 +45,26 @@ export async function deleteFilterRuleWithUndo(ruleId: string, t: Translate): Pr
 
 /** Deletes a tag at once; the toast's Undo puts it back where it was. */
 export function deleteKeywordWithUndo(id: string, t: Translate): void {
-  const before = useKeywordsStore.getState().keywords;
+  const login = useAccountStore.getState().activeAccountId;
+  const before = login ? useKeywordsStore.getState().ownTagsFor(login) : useKeywordsStore.getState().keywords;
   const index = before.findIndex((k) => k.id === id);
   if (index < 0) return;
   const removed = before[index];
-  useKeywordsStore.getState().remove(id);
+  const rawSnapshot = login ? snapshotRawOwnTag(id, login) : null;
+  if (!useKeywordsStore.getState().remove(id, login)) return;
   toast.success(t('settings.keywords.deleted', 'Tag deleted'), {
     action: {
       label: t('notifications.rule_undo', 'Undo'),
       onPress: () => {
+        if (login && !useAccountStore.getState().getAccountById(login)) return;
         // Added again meanwhile (same id): nothing to put back.
-        if (useKeywordsStore.getState().keywords.some((k) => k.id === id)) return;
-        useKeywordsStore.getState().insert(removed, index);
+        const current = login ? useKeywordsStore.getState().ownTagsFor(login) : useKeywordsStore.getState().keywords;
+        if (current.some((k) => k.id.toLowerCase() === id.toLowerCase())) return;
+        if (rawSnapshot) {
+          restoreRawOwnTag(rawSnapshot, index, login);
+          return;
+        }
+        useKeywordsStore.getState().insert(removed, index, login);
       },
     },
   });

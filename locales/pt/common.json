@@ -1838,6 +1838,7 @@
       "pick_custom_color": "Escolher uma cor personalizada",
       "invalid_color": "Use um código de cor como #1a73e8.",
       "name_exists": "Já existe uma etiqueta com este nome",
+      "too_many": "Há etiquetas demais. Exclua algumas antes de adicionar outras.",
       "edit": "Editar etiqueta",
       "delete": "Excluir etiqueta",
       "edit_tag": "Editar {name}",

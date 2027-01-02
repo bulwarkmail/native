@@ -1841,6 +1841,7 @@
       "pick_custom_color": "Vælg en tilpasset farve",
       "invalid_color": "Brug en farvekode som #1a73e8.",
       "name_exists": "Der findes allerede et mærke med det navn",
+      "too_many": "Der er for mange tags. Slet nogle, før du tilføjer flere.",
       "edit": "Redigér tag",
       "delete": "Slet tag",
       "edit_tag": "Rediger {name}",

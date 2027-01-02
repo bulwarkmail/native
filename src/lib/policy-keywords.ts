@@ -22,8 +22,8 @@ function validId(id: string): boolean {
 /**
  * A `defaults.emailKeywords` value reduced to id, name and colour, or null
  * when it isn't one: at most 50 tags, each with a valid, unique id (without
- * case) and a name. A colour the app's palette lacks shows grey; the
- * webmail's light and dark shades take the app's one.
+ * case) and a name. A colour the app's palette lacks shows as the closest
+ * one; the webmail's light and dark shades take the app's one.
  */
 export function policyKeywordList(value: unknown): KeywordDef[] | null {
   if (!Array.isArray(value) || value.length > MAX_POLICY_KEYWORDS) return null;

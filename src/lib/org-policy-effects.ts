@@ -1,7 +1,7 @@
 import { useAccountStore } from '../stores/account-store';
 import { useOfflineCacheStore } from '../stores/offline-cache-store';
 import { usePolicyStore } from '../stores/policy-store';
-import { useKeywordsStore } from '../stores/keywords-store';
+import { refreshVisibleOwnTags, useKeywordsStore } from '../stores/keywords-store';
 import { devicesForAccount } from './device-policy';
 import { policyKeywordList } from './policy-keywords';
 import { directoryRulesOf, setDirectoryRulesProvider } from './directory-scope';
@@ -30,6 +30,7 @@ export function dropForbiddenOfflineMail(): void {
 export function applyPolicyDefaultTags(): void {
   const effective = usePolicyStore.getState().effective;
   useKeywordsStore.getState().applyPolicyDefault(policyKeywordList(effective?.defaults.emailKeywords));
+  refreshVisibleOwnTags();
 }
 
 let started = false;

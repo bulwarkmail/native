@@ -1841,6 +1841,7 @@
       "pick_custom_color": "Tria un color personalitzat",
       "invalid_color": "Utilitzeu un codi de color com #1a73e8.",
       "name_exists": "Ja hi ha una etiqueta amb aquest nom",
+      "too_many": "Hi ha massa etiquetes. Suprimiu-ne algunes abans d'afegir-ne més.",
       "edit": "Edita l'etiqueta",
       "delete": "Suprimeix l'etiqueta",
       "edit_tag": "Edita {name}",

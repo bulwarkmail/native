@@ -1841,6 +1841,7 @@
       "pick_custom_color": "Vali kohandatud värv",
       "invalid_color": "Kasutage värvikoodi, näiteks #1a73e8.",
       "name_exists": "Sellise nimega silt on juba olemas",
+      "too_many": "Silte on liiga palju. Kustuta mõni enne uute lisamist.",
       "edit": "Muuda silti",
       "delete": "Kustuta silt",
       "edit_tag": "Muuda {name}",

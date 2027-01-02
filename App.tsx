@@ -84,6 +84,7 @@ import { AppIconBadge } from './src/components/AppIconBadge';
 import { getEmails } from './src/api/email';
 import { signOutWidgets, startWidgetSync } from './src/widgets/sync';
 import { startSettingsSync } from './src/stores/settings-sync-store';
+import { startOwnTagsSync } from './src/stores/own-tags-sync';
 import { draftContextFromEmail } from './src/lib/draft-context';
 import {
   acceptSignInLink,
@@ -650,6 +651,12 @@ export default function App() {
   // there is something to sync with only while one is signed in.
   React.useEffect(() => {
     if (isAuthenticated) return startSettingsSync();
+    return undefined;
+  }, [isAuthenticated]);
+
+  // Own tags (#2716): kept in each signed-in account's Inbox metadata.
+  React.useEffect(() => {
+    if (isAuthenticated) return startOwnTagsSync();
     return undefined;
   }, [isAuthenticated]);
 

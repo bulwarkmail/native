@@ -709,15 +709,19 @@ export default function EmailListScreen({
   const loadSharedTags = useKeywordsStore((s) => s.loadSharedTags);
   React.useEffect(() => {
     for (const accountId of spannedAccounts(mailboxes)) if (accountId) void loadSharedTags(accountId);
-  }, [mailboxes, loadSharedTags]);
+  }, [mailboxes, loadSharedTags, activeAccountId]);
   const keywordDefsByAccount = React.useMemo(() => {
     const login = currentTagsLogin();
+    const prefix = login ? `${login}|` : '';
     const out = new Map<string, KeywordDef[]>();
-    for (const [accountId, entry] of Object.entries(sharedTags)) {
-      if (entry.login === login) out.set(accountId, mergeSharedTags(entry.tags, keywordDefs));
+    if (!prefix) return out;
+    for (const [key, entry] of Object.entries(sharedTags)) {
+      if (entry.login === login && key.startsWith(prefix)) {
+        out.set(key.slice(prefix.length), mergeSharedTags(entry.tags, keywordDefs));
+      }
     }
     return out;
-  }, [sharedTags, keywordDefs]);
+  }, [sharedTags, keywordDefs, activeAccountId]);
   const folderKeywordDefs = (currentOwnerAccountId && keywordDefsByAccount.get(currentOwnerAccountId)) || keywordDefs;
   const inJunk = currentRole === 'junk' || currentRole === 'spam';
   // A search started in Sent runs over every folder: each row names its

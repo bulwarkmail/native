@@ -1842,6 +1842,7 @@
       "pick_custom_color": "Pick a custom color",
       "invalid_color": "Use a color code like #1a73e8.",
       "name_exists": "A tag with this name already exists",
+      "too_many": "There are too many tags. Delete some before adding more.",
       "edit": "Edit tag",
       "delete": "Delete tag",
       "edit_tag": "Edit {name}",

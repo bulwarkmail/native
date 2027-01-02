@@ -4,7 +4,7 @@ import { Plus } from './icons';
 import { spacing, radius, typography, type ThemePalette } from '../theme/tokens';
 import { useColors } from '../theme/colors';
 import { useLocaleStore } from '../stores/locale-store';
-import { usePolicyFeature } from '../stores/policy-store';
+import { usePolicyFeature, usePolicyStore } from '../stores/policy-store';
 import { keywordToken, useKeywordsStore, type KeywordDef } from '../stores/keywords-store';
 import { checkNewTag, newTagDefinition } from '../lib/new-tag';
 
@@ -29,6 +29,7 @@ export function NewTagRow({ keywords, onCreated }: {
   const t = useLocaleStore((s) => s.t);
   const addKeyword = useKeywordsStore((s) => s.add);
   const customKeywordsEnabled = usePolicyFeature('customKeywordsEnabled');
+  const keywordsLocked = usePolicyStore((s) => s.effective?.restrictions.emailKeywords?.locked === true);
   const [creating, setCreating] = React.useState(false);
   const [name, setName] = React.useState('');
   const { error } = checkNewTag(name, keywords);
@@ -36,12 +37,13 @@ export function NewTagRow({ keywords, onCreated }: {
     ? t('email_viewer.tag_exists', 'A tag with this name already exists')
     : error === 'tag_name_invalid' ? t('email_viewer.tag_name_invalid', 'Choose a shorter name') : null;
 
-  if (!customKeywordsEnabled) return null;
+  if (!customKeywordsEnabled || keywordsLocked) return null;
 
   const create = () => {
     const def = newTagDefinition(name, keywords);
     if (!def) return;
-    addKeyword(def);
+    const added = addKeyword(def);
+    if (!added) return;
     setCreating(false);
     setName('');
     onCreated(keywordToken(def.id));

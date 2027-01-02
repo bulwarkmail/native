@@ -4,6 +4,7 @@ import { useCalendarStore } from '../stores/calendar-store';
 import { useCalendarSubscriptionsStore } from '../stores/calendar-subscriptions-store';
 import { useContactsStore } from '../stores/contacts-store';
 import { useEmailStore } from '../stores/email-store';
+import { forgetOwnTagsServerState } from '../stores/keywords-store';
 import { t } from '../stores/locale-store';
 import { useOfflineCacheStore } from '../stores/offline-cache-store';
 import { useOutboxStore } from '../stores/outbox-store';
@@ -67,6 +68,7 @@ export async function forgetServerDerivedState(
 
   // Folders, lists, their JMAP states and query states.
   await step(() => useEmailStore.getState().forgetServerState(accountId));
+  await step(() => forgetOwnTagsServerState(accountId, jmapAccountIds.previous));
   // The calendar and contacts caches hold the account being signed in: they
   // are reset whenever another account is switched to.
   await step(() => useCalendarStore.getState().reset());

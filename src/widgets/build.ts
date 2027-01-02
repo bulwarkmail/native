@@ -101,8 +101,7 @@ function tagColor(color: string): string {
   return (color in tags ? tags[color as keyof typeof tags] : tags.gray).dot;
 }
 
-function tagCounts(section: MailSection): TagCount[] {
-  const { keywords } = useKeywordsStore.getState();
+function tagCounts(section: MailSection, keywords: readonly { id: string; label: string; color: string }[]): TagCount[] {
   const out: TagCount[] = [];
   for (const kw of keywords) {
     const counts = section.tagCounts.get(keywordToken(kw.id));
@@ -453,14 +452,15 @@ async function buildSnapshot(previous: WidgetSnapshot): Promise<WidgetSnapshot> 
   }
   if (!client) return next;
 
-  const keywordTokens = useKeywordsStore.getState().keywords.map((k) => keywordToken(k.id));
+  const activeAccount = accounts.find((a) => a.id === activeAccountId);
+  const activeKeywords = useKeywordsStore.getState().ownTagsFor(activeAccountId, activeAccount?.serverUrl);
+  const keywordTokens = activeKeywords.map((k) => keywordToken(k.id));
   const section = await fetchMailSection(client, activeAccountId, keywordTokens);
   assertStillServed();
 
   const others = accounts.filter((a) => a.id !== activeAccountId);
   const fetchOthers = others.length > 0
     && (await import('./render').then((m) => m.hasPlacedMultiAccountWidgets()).catch(() => false));
-  const activeAccount = accounts.find((a) => a.id === activeAccountId);
   // A server counts as not answering only once every in-flight attempt on it
   // failed unreachable without any answer; the active account's server just
   // answered fetchMailSection.
@@ -523,7 +523,7 @@ async function buildSnapshot(previous: WidgetSnapshot): Promise<WidgetSnapshot> 
     draftCount: section.draftCount,
     favourites: section.favourites,
     recentSearches: await readRecentSearches(),
-    tags: tagCounts(section),
+    tags: tagCounts(section, activeKeywords),
     attachments: section.attachments,
     pendingChanges: await readPendingChanges(activeAccountId),
   };
