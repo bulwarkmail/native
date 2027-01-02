@@ -478,8 +478,9 @@ describe('encrypted JMAP push subscriptions (Fastmail)', () => {
     await renewOtherPushAccounts();
     expect(fastmail.createPayloads).toHaveLength(createsBefore);
 
-    // Relay loses the record and issues KEYS_B on re-registration -> when due, renewOtherPushAccounts replaces & verifies it.
-    await AsyncStorage.setItem(`push:subscriptionExpires:v1:${FASTMAIL_ACCOUNT}`, new Date(Date.now() + 2 * 86400_000).toISOString());
+    // Relay loses the record and issues KEYS_B on the next daily confirmation -> renewOtherPushAccounts replaces & verifies it.
+    const prevReg = JSON.parse((await AsyncStorage.getItem(`push:relayRegistration:v1:${FASTMAIL_ACCOUNT}`))!);
+    await AsyncStorage.setItem(`push:relayRegistration:v1:${FASTMAIL_ACCOUNT}`, JSON.stringify({ ...prevReg, registeredAt: Date.now() - 25 * 3600_000 }));
     installRelayFetch({ [RELAY_NEW]: KEYS_B });
     await renewOtherPushAccounts();
 
@@ -573,7 +574,8 @@ describe('encrypted JMAP push subscriptions (Fastmail)', () => {
     });
 
     const createsBefore = fastmail.createPayloads.length;
-    await AsyncStorage.setItem(`push:subscriptionExpires:v1:${FASTMAIL_ACCOUNT}`, new Date(Date.now() + 2 * 86400_000).toISOString());
+    const prevReg = JSON.parse((await AsyncStorage.getItem(`push:relayRegistration:v1:${FASTMAIL_ACCOUNT}`))!);
+    await AsyncStorage.setItem(`push:relayRegistration:v1:${FASTMAIL_ACCOUNT}`, JSON.stringify({ ...prevReg, registeredAt: Date.now() - 25 * 3600_000 }));
     const renew1 = renewOtherPushAccounts();
     await pollWaiting;
 
@@ -621,7 +623,8 @@ describe('encrypted JMAP push subscriptions (Fastmail)', () => {
       },
     });
 
-    await AsyncStorage.setItem(`push:subscriptionExpires:v1:${FASTMAIL_ACCOUNT}`, new Date(Date.now() + 2 * 86400_000).toISOString());
+    const prevReg = JSON.parse((await AsyncStorage.getItem(`push:relayRegistration:v1:${FASTMAIL_ACCOUNT}`))!);
+    await AsyncStorage.setItem(`push:relayRegistration:v1:${FASTMAIL_ACCOUNT}`, JSON.stringify({ ...prevReg, registeredAt: Date.now() - 25 * 3600_000 }));
     const renew = renewOtherPushAccounts();
     await pollWaiting;
 
@@ -667,7 +670,8 @@ describe('encrypted JMAP push subscriptions (Fastmail)', () => {
       accountId: 'u-fastmail',
       request: fastmail.handleRequest,
     });
-    await AsyncStorage.setItem(`push:subscriptionExpires:v1:${FASTMAIL_ACCOUNT}`, new Date(Date.now() + 2 * 86400_000).toISOString());
+    const prevReg = JSON.parse((await AsyncStorage.getItem(`push:relayRegistration:v1:${FASTMAIL_ACCOUNT}`))!);
+    await AsyncStorage.setItem(`push:relayRegistration:v1:${FASTMAIL_ACCOUNT}`, JSON.stringify({ ...prevReg, registeredAt: Date.now() - 25 * 3600_000 }));
     installRelayFetch({ [RELAY_NEW]: KEYS_B });
 
     await renewOtherPushAccounts();

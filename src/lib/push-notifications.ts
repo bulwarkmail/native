@@ -93,10 +93,10 @@ const SUBSCRIPTION_KEYS_PREFIX = 'push:subscriptionKeys:v1:';
 // renewOtherPushAccounts skip accounts whose relay target has not changed
 // and whose subscription still has plenty of time left.
 const RELAY_REGISTRATION_PREFIX = 'push:relayRegistration:v1:';
-// Re-confirm with the relay after a week even when the token and relay URL
-// did not change, so silent accounts stay well inside the relay's 30-day
-// eviction window and encrypted accounts notice a rotated relay key.
-const RELAY_RECONFIRM_MS = 7 * 24 * 60 * 60 * 1000;
+// Re-confirm with the relay once a day even when the token and relay URL did
+// not change, so a relay that lost its data heals at the next start and
+// encrypted accounts notice a rotated relay key.
+const RELAY_RECONFIRM_MS = 24 * 60 * 60 * 1000;
 const PUSH_RENEW_CONCURRENCY = 4;
 
 // Legacy single-account keys (pre-multi-account). Migrated lazily on the next
@@ -166,20 +166,8 @@ type DevicePushTarget =
   | { transport: 'unifiedpush'; endpoint: UnifiedPushEndpoint; targetHash: string }
   | { transport: 'fcm'; fcmToken: string; targetHash: string };
 
-function utf8Bytes(text: string): Uint8Array {
-  if (typeof TextEncoder !== 'undefined') return new TextEncoder().encode(text);
-  const out: number[] = [];
-  for (let i = 0; i < text.length; i++) {
-    const c = text.charCodeAt(i);
-    if (c < 0x80) out.push(c);
-    else if (c < 0x800) out.push(0xc0 | (c >> 6), 0x80 | (c & 0x3f));
-    else out.push(0xe0 | (c >> 12), 0x80 | ((c >> 6) & 0x3f), 0x80 | (c & 0x3f));
-  }
-  return new Uint8Array(out);
-}
-
 function hashPushTarget(transport: PushTransport, raw: unknown): string {
-  return sha256Hex(utf8Bytes(JSON.stringify([transport, raw])));
+  return sha256Hex(new TextEncoder().encode(JSON.stringify([transport, raw])));
 }
 
 function targetHashFromParts(parts: {
@@ -2808,7 +2796,6 @@ async function renewPushAccountInner(
 
   const normalizedRelay = relayBaseUrl ? relayBaseUrl.replace(/\/+$/, '') : null;
   const expiryDue = pushSubscriptionNeedsExtension(storedExpires);
-  const relayUrlChanged = Boolean(normalizedRelay && storedReg && storedReg.relay !== normalizedRelay);
   const relayTargetChanged = Boolean(
     normalizedRelay
     && deviceClientId
@@ -2820,10 +2807,8 @@ async function renewPushAccountInner(
     && storedReg
     && Date.now() - storedReg.registeredAt >= RELAY_RECONFIRM_MS,
   );
-  // Encrypted accounts re-confirm with the relay whenever their subscription
-  // is due so a rotated or lost relay key is caught and the subscription replaced.
-  const relayNeedsRegister = relayTargetChanged || relayStale || Boolean(normalizedRelay && deviceClientId && storedSubKeys !== null && expiryDue);
-  const needsJmap = expiryDue || relayUrlChanged || pendingDestroys.length > 0;
+  const relayNeedsRegister = relayTargetChanged || relayStale;
+  const needsJmap = expiryDue || pendingDestroys.length > 0;
   if (!relayNeedsRegister && !needsJmap) return;
 
   let client: JMAPClient | null = null;
@@ -2878,8 +2863,7 @@ async function renewPushAccountInner(
     jmapAccountId = null;
   }
   const keysMismatch = storedSubKeys !== null && normalizedRelay && deviceClientId && relayJmapKeys && !sameRelayJmapKeys(storedSubKeys, relayJmapKeys);
-  const mustReplace = Boolean(keysMismatch || (relayUrlChanged && normalizedRelay && deviceClientId && relayRegistered));
-  if (mustReplace && normalizedRelay && deviceClientId) {
+  if (keysMismatch && normalizedRelay && deviceClientId) {
     const existingSubs = await listPushSubscriptions(loaded).catch(() => []);
     await reapDeviceLeftovers(accountId, deviceClientId, current.id, existingSubs, loaded);
     const types = await pushTypesFor(accountId, loaded.currentSession);

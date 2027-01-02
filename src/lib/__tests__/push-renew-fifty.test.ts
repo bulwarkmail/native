@@ -240,19 +240,33 @@ describe('renewOtherPushAccounts with 50 accounts', () => {
     expect(COUNTS.jmapRequests).toBe(0);
   });
 
-  it('renews when expiry is missing or when the relay URL changes (when in doubt, renew)', async () => {
-    // Missing expiry -> renews.
+  it('renews when expiry is missing, re-confirms at the relay daily, and leaves subscriptions alone when only the relay URL changes', async () => {
+    // Missing expiry -> renews on both relay and JMAP (when in doubt, renew).
     await seedFiftyAccounts(null);
     await renewOtherPushAccounts();
     expect(COUNTS.relayPosts).toBe(49);
     expect(COUNTS.loads).toBe(49);
 
-    // Relay URL changes -> re-registers on the new relay and replaces JMAP subscriptions.
+    // After 25 hours with fresh subscriptions, re-confirms at the relay without touching JMAP.
+    const dayAgo = Date.now() - 25 * 60 * 60 * 1000;
+    for (const acc of ACCOUNTS) {
+      const raw = await AsyncStorage.getItem(`push:relayRegistration:v1:${acc}`);
+      if (!raw) continue;
+      await AsyncStorage.setItem(`push:relayRegistration:v1:${acc}`, JSON.stringify({ ...JSON.parse(raw), registeredAt: dayAgo }));
+    }
+    resetCounts();
+    await renewOtherPushAccounts();
+    expect(COUNTS.relayPosts).toBe(49);
+    expect(COUNTS.loads).toBe(0);
+    expect(COUNTS.jmapRequests).toBe(0);
+
+    // Relay URL changes -> registers on the new relay and leaves JMAP subscriptions alone
+    // (each account's own resync replaces the subscription with its emailPush filter).
     await setStoredRelayBaseUrl(RELAY_NEW);
     resetCounts();
     await renewOtherPushAccounts();
     expect(COUNTS.relayPosts).toBe(49);
-    expect(COUNTS.loads).toBe(49);
-    expect(COUNTS.jmapRequests).toBeGreaterThanOrEqual(49);
+    expect(COUNTS.loads).toBe(0);
+    expect(COUNTS.jmapRequests).toBe(0);
   });
 });
