@@ -75,6 +75,7 @@ import { toast } from './src/stores/toast-store';
 import { useNetworkStore } from './src/stores/network-store';
 import { useUpdatesStore } from './src/stores/updates-store';
 import { DrawerBackground, Drawers } from './src/components/Drawers';
+import { DrawerEdgeSwipe } from './src/components/DrawerEdgeSwipe';
 import { closeDrawer } from './src/stores/drawer-store';
 import { UpdateBanner } from './src/components/UpdateBanner';
 import { PushOnboardingPrompt } from './src/components/PushOnboardingPrompt';
@@ -471,7 +472,7 @@ function MainTabsNavigator({ navigation }: NativeStackScreenProps<RootStackParam
           },
         }}
       >
-        {() => <MailTab navigation={navigation} />}
+        {() => <DrawerEdgeSwipe drawer="mail"><MailTab navigation={navigation} /></DrawerEdgeSwipe>}
       </Tab.Screen>
       <Tab.Screen
         name="Calendar"

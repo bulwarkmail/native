@@ -9,6 +9,7 @@ import { useBackWhileFocused } from '../lib/use-back-while-focused';
 import { useStableHandler } from '../lib/use-stable-handler';
 import { useDrawerStore, type DrawerName } from '../stores/drawer-store';
 import { isScreenReaderOn } from '../lib/screen-reader';
+import { registerDrawerPull } from './drawer-edge';
 import { closesOnRelease, draggedProgress, DRAWER_SPRING } from './drawer-gesture';
 
 const MAX_WIDTH = 340;
@@ -87,6 +88,26 @@ export function DrawerOverlay({
       if (finished) settle(open);
     });
   });
+
+  const startPull = useStableHandler(() => {
+    Keyboard.dismiss();
+    shown.current = true;
+    progress.setValue(0);
+  });
+  const movePull = useStableHandler((translationX: number) => {
+    if (shown.current) progress.setValue(draggedProgress(0, direction * translationX, width));
+  });
+  const endPull = useStableHandler((translationX: number, velocity: number, success: boolean) => {
+    if (!shown.current) return;
+    const velocityX = direction * velocity;
+    const close = !success || closesOnRelease(draggedProgress(0, direction * translationX, width), velocityX);
+    slide(!close, velocityX / width);
+    if (close) onClose();
+  });
+  React.useEffect(
+    () => registerDrawerPull(name, { start: startPull, move: movePull, end: endPull }),
+    [name, startPull, movePull, endPull],
+  );
 
   // Started by the store and not by a render, which would hold up the slide.
   React.useEffect(() => {
