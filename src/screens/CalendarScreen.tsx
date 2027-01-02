@@ -1442,6 +1442,8 @@ export default function CalendarScreen() {
 
       <RecurrenceScopeDialog
         visible={!!pendingAction && pendingAction.kind !== 'rsvp'}
+        seriesOnly={pendingAction?.kind === 'edit' &&
+          (!!pendingAction.updates.calendarIds || !!pendingAction.edit?.ruleChanged)}
         actionType={pendingAction?.kind ?? 'edit'}
         onSelect={handleScopeSelect}
         onClose={cancelScope}

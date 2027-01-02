@@ -1,4 +1,5 @@
 import { describe, expect, it, vi, beforeEach } from 'vitest';
+import { signatureQuoteLine, swapPlainTextSignature } from '../signature-utils';
 import { DRAFT_SIGNATURE_HEADER, draftSignatureAtEnd, draftSignatureProperty } from '../draft-signature';
 
 const requestMock = vi.fn();
@@ -32,7 +33,26 @@ describe('draft-signature', () => {
     expect(draftSignatureAtEnd([{ name: 'Subject', value: 'Hi' }, { name: 'X-Bulwark-Signature', value: 'end' }])).toBe(true);
     expect(draftSignatureAtEnd([{ name: 'x-bulwark-signature', value: 'none' }])).toBe(false);
     expect(draftSignatureAtEnd({ 'X-Bulwark-Signature': 'maybe' })).toBeUndefined();
+    expect(draftSignatureAtEnd({ 'X-Bulwark-Signature': 'above:0' })).toBeUndefined();
+    expect(draftSignatureAtEnd([{ name: 'X-Bulwark-Signature', value: 'above:0' }])).toBeUndefined();
+    expect(draftSignatureProperty(0)).toEqual({});
     expect(draftSignatureAtEnd({})).toBeUndefined();
+  });
+
+  it('replaces only the signature above the saved quote after a line-ending conversion', () => {
+    const sender = { textSignature: 'Jane\nSupport' };
+    const quote = 'On Friday, Bob wrote:\n> Hello\n\n-- \nJane\nSupport';
+    const body = 'Thanks\n\n-- \nJane\nSupport\n\n' + quote;
+    const value = draftSignatureProperty(6)['header:X-Bulwark-Signature:asText'];
+    expect(value).toBe('above:6');
+    expect(signatureQuoteLine(body, quote.split('\n')[0], sender)).toBe(6);
+    expect(signatureQuoteLine(body, quote.split('\n')[0], { textSignature: 'Someone else' })).toBeUndefined();
+    const marker = draftSignatureAtEnd([{ name: DRAFT_SIGNATURE_HEADER, value }]);
+    expect(draftSignatureAtEnd({ [DRAFT_SIGNATURE_HEADER]: value })).toBe(marker);
+    const reopened = body.replace(/\n/g, '\r\n');
+    const aboveQuote = reopened.split(/\r?\n/)[Number(marker)];
+    expect(swapPlainTextSignature(reopened, sender, { textSignature: 'Team' }, { separator: true, aboveQuote }))
+      .toBe('Thanks\n\n-- \nTeam\n\n' + quote);
   });
 
   it('writes X-Bulwark-Signature when saving a plain-text draft', async () => {

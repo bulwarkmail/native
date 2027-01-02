@@ -211,6 +211,16 @@ function plainTextSignatureRange(body: string, signature?: SignatureSource): { s
   return null;
 }
 
+/** Zero-based quote line, only when our signature is the block immediately before it. */
+export function signatureQuoteLine(body: string, header: string | undefined, signature: SignatureSource): number | undefined {
+  if (!header || !signature) return undefined;
+  const lines = body.split(/\r?\n/);
+  const line = lines.indexOf(header);
+  if (line <= 0) return undefined;
+  const before = lines.slice(0, line).join('\n').replace(/\n+$/, '');
+  return plainTextSignatureRange(before, signature)?.end === before.length ? line : undefined;
+}
+
 /** Where the quote that opens with `firstLine` starts, the blank lines above it included; -1 without one. */
 function plainTextQuoteStart(body: string, firstLine?: string | null): number {
   if (!firstLine) return -1;
@@ -232,6 +242,7 @@ export function swapPlainTextSignature(
   next: SignatureSource,
   options: { separator?: boolean; aboveQuote?: string | null } = {},
 ): string {
+  if (options.aboveQuote) body = body.replace(/\r\n/g, '\n');
   const quoteAt = plainTextQuoteStart(body, options.aboveQuote);
   const own = quoteAt === -1 ? body : body.slice(0, quoteAt);
   const tail = quoteAt === -1 ? '' : body.slice(quoteAt);

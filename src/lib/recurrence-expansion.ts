@@ -15,7 +15,8 @@
 
 import { addDays, addMonths, addWeeks, addYears, differenceInCalendarDays, format, parseISO } from 'date-fns';
 import type { CalendarEvent, RecurrenceRule } from '../api/types';
-import { applyOverridePatch, isServerRecurrenceInstance, parseDurationSeconds } from './recurrence-instances';
+import { shiftInstant } from './zoned-time';
+import { applyOverridePatch, isServerRecurrenceInstance, parseDurationParts, parseDurationSeconds } from './recurrence-instances';
 
 type NDay = { day: string; nthOfPeriod?: number };
 
@@ -418,7 +419,10 @@ function createOccurrence(
     if (zoned) {
       utcStart = zoned.toISOString();
       if (durationMs !== null) {
-        utcEnd = new Date(zoned.getTime() + durationMs).toISOString();
+        const parts = parseDurationParts(occurrence.duration);
+        utcEnd = (parts?.days && occurrence.timeZone
+          ? shiftInstant(zoned, parts.days, parts.seconds, occurrence.timeZone)
+          : new Date(zoned.getTime() + durationMs)).toISOString();
       }
     } else if (masterInstants) {
       // Floating events (or an unrecognized timezone id): keep the master's

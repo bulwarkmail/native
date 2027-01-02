@@ -89,10 +89,11 @@ describe('mail text size', () => {
     expect(timers).toEqual([report]);
   });
 
-  it('is wired into the body view, with Android text zoom held at 100', () => {
+  it('is wired into the body view, with Android text zoom held at 100 and HTML WebViews keyed by textFactor', () => {
     const view = fs.readFileSync(path.resolve(__dirname, '../../components/EmailBodyView.tsx'), 'utf8');
     expect(view).toMatch(/mailTextFactor\(dyn\.body\.fontSize \/ typography\.body\.fontSize, PixelRatio\.getFontScale\(\)\)/);
     expect(view).toMatch(/buildMailTextSizeScript\(textFactor\)/);
     expect(view).toMatch(/textZoom=\{100\}/);
+    expect(view).toMatch(/key=\{prepared\.isHtml \? `\$\{webviewGen\}:\$\{textFactor\}` : webviewGen\}/);
   });
 });

@@ -108,9 +108,19 @@ describe('ComposeScreen wiring', () => {
     expect(source).toMatch(/!picturesAsFiles && !!a\.cid && seedCidSet\.has\(/);
   });
 
+  it('waits for the first autosave id and blocks queued saves after discard', () => {
+    const discard = source.slice(source.indexOf('const discardAndClose'), source.indexOf('const showCloseDialog'));
+    expect(discard).toMatch(/await inflightSaveRef\.current;[\s\S]*const id = draftIdRef\.current;[\s\S]*await discardDraft\(id, draftAccountRef\.current/);
+    const save = source.slice(source.indexOf('const saveDraftOnce'), source.indexOf('const saveDraftOnceRef'));
+    expect(save).toContain('if (discardedRef.current || !identity');
+    expect(save).toContain('if (!discardedRef.current && outgoing');
+    const onDiscard = source.slice(source.indexOf('const onDiscard'));
+    expect(onDiscard).toContain('!inflightSaveRef.current');
+  });
+
   it('offers Discard, which deletes a re-opened draft too', () => {
     const discard = source.slice(source.indexOf('const discardAndClose'), source.indexOf('const showCloseDialog'));
-    expect(discard).toMatch(/if \(autosaved && !loginMoved\(\)\) \{/);
+    expect(discard).toMatch(/if \(id && !loginMoved\(\)\) \{/);
     expect(discard).not.toMatch(/!draft\b/);
     const onDiscard = source.slice(source.indexOf('const onDiscard'));
     expect(onDiscard).toMatch(/discard_draft_message/);

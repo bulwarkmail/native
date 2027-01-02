@@ -39,7 +39,11 @@
     "form": {
       "description_placeholder": "備註、議程…",
       "location_placeholder": "地點或地址",
-      "time": "時間"
+      "time": "時間",
+      "status": "狀態",
+      "status_cancelled": "已取消",
+      "status_confirmed": "已確認",
+      "status_tentative": "暫定"
     },
     "import": {
       "file_too_large_max": "檔案太大（上限 {size} MB）。",
@@ -78,7 +82,9 @@
       "cancel_outdated": "您的行事曆中此活動的版本比這份取消通知更新。",
       "remove_error": "無法移除活動",
       "remove_from_calendar": "從行事曆移除",
-      "removed_from_calendar": "已從您的行事曆移除。"
+      "removed_from_calendar": "已從您的行事曆移除。",
+      "cancel_not_organizer": "這則取消通知由 {sender} 傳送，但你行事曆中此活動的主辦人是 {organizer}。只有主辦人才能取消活動。",
+      "cancel_unverified": "無法確認這則取消通知來自主辦人。"
     },
     "management": {
       "clear_confirm": "全部移除",
@@ -124,7 +130,9 @@
       "time_zone": "時區",
       "time_zone_auto": "裝置時區",
       "time_zone_auto_zone": "裝置時區（{zone}）",
-      "time_zone_desc": "用於新增活動與顯示行事曆的時區。選擇「裝置」時會依照此裝置的設定。"
+      "time_zone_desc": "用於新增活動與顯示行事曆的時區。選擇「裝置」時會依照此裝置的設定。",
+      "maps_provider": "地址使用的地圖服務",
+      "maps_provider_system": "系統預設"
     },
     "share": {
       "add_people": "新增使用者",
@@ -281,7 +289,8 @@
       "not_found": "找不到群組",
       "remove_member": "移除成員",
       "remove_member_confirm": "要將「{name}」從此群組中移除嗎？",
-      "remove_member_failed": "移除成員失敗"
+      "remove_member_failed": "移除成員失敗",
+      "title": "群組"
     },
     "import": {
       "change_target": "變更",
@@ -448,7 +457,9 @@
     "draft_kept_title": "已儲存在此裝置上",
     "draft_kept_body": "重新登入並連上網路後，它會儲存到草稿匣。",
     "rescued_draft_title": "已儲存到草稿匣",
-    "rescued_draft_body": "你之前寫的一封郵件當時未能儲存，現在已在草稿匣中。"
+    "rescued_draft_body": "你之前寫的一封郵件當時未能儲存，現在已在草稿匣中。",
+    "different_account_body": "這封郵件寄到了 {origin}。回覆將從 {sender} 寄出。",
+    "different_account_title": "要從其他帳號回覆嗎？"
   },
   "email_list": {
     "cross_account_move_offline": "在帳號之間移動需要網路連線",
@@ -590,7 +601,12 @@
       "share": "分享連結",
       "copy_text": "複製文字"
     },
-    "print_failed": "無法列印此郵件。"
+    "print_failed": "無法列印此郵件。",
+    "delete_conversation": "刪除對話串",
+    "move_conversation": "移動對話串到…",
+    "verification_code": {
+      "copy_short": "複製驗證碼"
+    }
   },
   "files": {
     "delete_cascade_hint": "資料夾會連同其中的所有內容一併刪除。此動作無法復原。",
@@ -655,7 +671,8 @@
     "share_remove_confirm": "要移除存取權嗎？",
     "share_remove_for": "移除 {name} 的存取權",
     "trash_unavailable_message": "{count, plural, other {這 # 個項目}}無法移至垃圾桶。要改為永久刪除嗎？此動作無法復原。",
-    "upload": "上傳"
+    "upload": "上傳",
+    "saved": "已儲存 {name}"
   },
   "identities": {
     "badge": {
@@ -895,7 +912,13 @@
       "accessibility_link": {
         "description_mobile": "文字大小、減少動態效果和無障礙預設組合都在「無障礙」頁面中。"
       },
-      "description_mobile": "自訂應用程式的外觀"
+      "description_mobile": "自訂應用程式的外觀",
+      "list_density": {
+        "regular_no_avatars": "預設（無頭像）"
+      },
+      "widget_opacity": {
+        "default": "預設"
+      }
     },
     "badges": {
       "experimental": "實驗性",
@@ -1086,6 +1109,17 @@
       },
       "recipient_mentions": {
         "description_mobile": "在內文中輸入 @ 會列出郵件的收件者，並插入所選收件者的名字。"
+      },
+      "mark_read_on_reply": {
+        "description": "你回覆或轉寄的郵件會標為已讀，即使設定為開啟郵件時從不標為已讀。",
+        "label": "回覆或轉寄時標為已讀"
+      },
+      "request_dsn": {
+        "description": "為你撰寫的每封郵件開啟投遞通知（需郵件伺服器支援）。",
+        "label": "預設請求投遞通知"
+      },
+      "message_zoom": {
+        "default": "100%（預設）"
       }
     },
     "experimental": {
@@ -1100,7 +1134,8 @@
         "confirm_save": "確認儲存",
         "save_warning": "儲存會覆寫所有視覺化規則，且無法復原。請再次點擊「儲存」以確認。"
       },
-      "validation_header_name": "請輸入僅包含字母 A-Z、數字、連字號和底線的標頭名稱，例如 X-Spam-Flag。"
+      "validation_header_name": "請輸入僅包含字母 A-Z、數字、連字號和底線的標頭名稱，例如 X-Spam-Flag。",
+      "server_rules": "伺服器規則"
     },
     "folders": {
       "account": "帳號",
@@ -1189,7 +1224,13 @@
         "reveal": "顯示（滑動後點選）"
       },
       "unified_cross_account": "跨帳號整合檢視",
-      "unified_cross_account_description": "將所有已登入的帳號合併到「所有收件匣」。關閉後，整合檢視只會包含使用中的帳號及其共用信件匣。"
+      "unified_cross_account_description": "將所有已登入的帳號合併到「所有收件匣」。關閉後，整合檢視只會包含使用中的帳號及其共用信件匣。",
+      "open_at_start": {
+        "label": "啟動時開啟"
+      },
+      "visible_tabs": {
+        "title": "導覽"
+      }
     },
     "message_list_order": {
       "description": "設定清單中哪些郵件排在前面。每個群組內依最新優先排序；標題列的切換按鈕仍可切換最早／最新。",
@@ -1210,7 +1251,11 @@
         "app_icon_badge_desc": "在應用程式圖示上以徽章顯示收件匣的未讀數量。",
         "sound_channel_hint": "郵件通知的音效與震動由 Android 通知管道控制：長按通知或開啟系統的應用程式設定即可調整。",
         "mute_account": "將此帳號設為靜音",
-        "mute_account_desc": "此帳號收到新郵件時不發出提醒。在側邊欄中長按信件匣，可單獨將其設為靜音或取消靜音。"
+        "mute_account_desc": "此帳號收到新郵件時不發出提醒。在側邊欄中長按信件匣，可單獨將其設為靜音或取消靜音。",
+        "do_not_disturb": "暫停通知",
+        "quiet_hours": "勿擾時段",
+        "quiet_hours_end": "結束",
+        "quiet_hours_start": "開始"
       },
       "push": {
         "confirm_disable_message_mobile": "此裝置將停止接收此帳號的新郵件通知。",
@@ -1404,6 +1449,14 @@
         "block_screenshots": "封鎖螢幕截圖",
         "block_screenshots_description": "禁止對應用程式截圖和錄影，並在最近使用的應用程式畫面中隱藏其內容。",
         "title": "螢幕隱私"
+      },
+      "app_lock": {
+        "grace_label": "鎖定時間",
+        "unlock": "解鎖",
+        "grace_15m": "15 分鐘",
+        "grace_1m": "1 分鐘",
+        "grace_30s": "30 秒",
+        "grace_5m": "5 分鐘"
       }
     },
     "sidebar_apps": {
@@ -1562,7 +1615,8 @@
         "description_mobile": "關閉滑動面板和轉場效果。裝置設定中開啟減少動態效果時，應用程式也會這麼做。"
       },
       "text_size": {
-        "description_mobile": "在裝置文字大小的基礎上縮放應用程式的文字。100% 即裝置的文字大小。"
+        "description_mobile": "在裝置文字大小的基礎上縮放應用程式的文字。100% 即裝置的文字大小。",
+        "follow_account": "預設（{size}）"
       },
       "toast_duration": {
         "automatic": "自動（使用螢幕閱讀器時較長）"
@@ -1794,7 +1848,10 @@
   "notifications": {
     "none_in_spam": "未變更：這些郵件都不在垃圾郵件中。",
     "vacation_filters_off": "外出設定已儲存，但您的篩選規則已關閉。再次儲存即可重新開啟。",
-    "view_moved": "未變更：期間開啟了另一個資料夾。"
+    "view_moved": "未變更：期間開啟了另一個資料夾。",
+    "archive_own_copies": "{count, plural, other {未封存：這些是你寄出的郵件，仍保留在寄件備份中。}}",
+    "row_only_drafts": "{count, plural, other {未變更：這些是草稿。請開啟草稿匣進行變更。}}",
+    "spam_own_copies": "{count, plural, other {未回報為垃圾郵件：這些是你寄出的郵件。}}"
   },
   "offlineWipe": {
     "hidden_until_sign_in": "伺服器不再接受 {account} 已儲存的登入資訊。在您重新登入之前，此帳號的郵件會在這部裝置上保持隱藏。"
@@ -1817,6 +1874,7 @@
     "status_failed_reason": "未寄出：{reason}",
     "status_offline": "正在等待連線",
     "status_retrying": "等待寄出",
+    "storage_failed": "無法存取寄件匣。請檢查可用空間後再試一次。",
     "status_sending": "正在寄出…",
     "title": "寄件匣",
     "waiting": "寄件匣中有 {count, plural, other {# 封郵件}}",
@@ -2023,6 +2081,26 @@
     "unreachable": "無法連線至 {host}。新郵件可能無法送達。",
     "server_error": "{host} 發生問題。新郵件可能無法送達。",
     "rate_limited": "{host} 正在限制請求。新郵件可能會延遲。",
-    "sign_in_failing": "無法續期您在 {host} 的登入。續期成功前不會收到新郵件。"
+    "sign_in_failing": "無法續期您在 {host} 的登入。續期成功前不會收到新郵件。",
+    "reconnecting": "正在重新連線…"
+  },
+  "classification": {
+    "encryption_required": "此標籤要求加密。請在撰寫郵件時啟用 S/MIME 或 OpenPGP 加密。"
+  },
+  "mail_p2_folders": {
+    "empty_folder_confirm_delete": "要永久刪除「{folder}」中的{count, plural, other {全部 # 封郵件}}嗎？此動作無法復原。",
+    "empty_folder_confirm_trash": "要將「{folder}」中的{count, plural, other {全部 # 封郵件}}移到垃圾桶嗎？",
+    "empty_folder_delete": "永久刪除",
+    "empty_folder_move": "移到垃圾桶",
+    "empty_folder_title": "要清空「{folder}」嗎？"
+  },
+  "remove_questions": {
+    "delete_conversation_forever_message": "{count, plural, other {對話串中的 # 封郵件刪除後無法復原。}}",
+    "delete_conversation_forever_title": "永久刪除此對話串？",
+    "delete_conversation_message": "對話串中的郵件將移到垃圾桶。",
+    "delete_conversation_title": "刪除此對話串？"
+  },
+  "account": {
+    "not_connected": "此帳號未連線"
   }
 }

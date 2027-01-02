@@ -12,6 +12,8 @@ import { openEncryptedDraft } from '../lib/open-encrypted-draft';
 import { useAccountStore } from '../stores/account-store';
 import { useLocaleStore } from '../stores/locale-store';
 import { useColors } from '../theme/colors';
+import { getFullEmail } from '../api/email';
+import { draftContextFromEmail } from '../lib/draft-context';
 import ComposeScreen from './ComposeScreen';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'Compose'>;
@@ -24,6 +26,52 @@ export default function ComposeRoute(props: Props) {
     () => (opened ? { ...props.route, params: { ...props.route.params, draft: opened } } : props.route),
     [props.route, opened],
   );
+  const t = useLocaleStore((s) => s.t);
+  const c = useColors();
+  React.useEffect(() => {
+    if (!draft?.incomplete) return;
+    const owner = useAccountStore.getState().activeAccountId;
+    let closed = false;
+    let actionTaken = false;
+    const cancel = () => props.navigation.goBack();
+    const retry = async () => {
+      if (closed) return;
+      if (loginMovedFrom(owner)) return cancel();
+      try {
+        const full = await getFullEmail(draft.id, draft.jmapAccountId);
+        if (closed) return;
+        if (loginMovedFrom(owner)) return cancel();
+        // Keep any recipients added by Reply all while preserving loaded ones if absent.
+        const loaded = draftContextFromEmail(full, draft.jmapAccountId);
+        props.navigation.setParams({
+          draft: { ...loaded, to: draft.to ?? loaded.to, cc: draft.cc ?? loaded.cc },
+        });
+      } catch {
+        if (!closed) prompt();
+      }
+    };
+    const prompt = () => {
+      actionTaken = false;
+      Alert.alert(
+        t('email_list.open_draft_failed', 'Could not open the draft.'),
+        t('email_viewer.body_truncated', 'This message is too large to show in full.'),
+        [
+          { text: t('common.cancel', 'Cancel'), style: 'cancel', onPress: () => { actionTaken = true; cancel(); } },
+          { text: t('common.retry', 'Retry'), onPress: () => { actionTaken = true; void retry(); } },
+        ],
+        { cancelable: true, onDismiss: () => { if (!actionTaken && !closed) cancel(); } },
+      );
+    };
+    prompt();
+    return () => { closed = true; };
+  }, [draft, props.navigation, t]);
+  if (draft?.incomplete) {
+    return (
+      <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: c.background }}>
+        <ActivityIndicator color={c.primary} />
+      </View>
+    );
+  }
   if (!draft?.encrypted || opened) return <ComposeScreen {...props} route={route} />;
   return <DraftUnlocker draft={draft} onOpened={setOpened} onClose={() => props.navigation.goBack()} />;
 }
