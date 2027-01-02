@@ -39,7 +39,11 @@
     "form": {
       "description_placeholder": "Notities, agendapunten…",
       "location_placeholder": "Plaats of adres",
-      "time": "Tijd"
+      "time": "Tijd",
+      "status": "Status",
+      "status_cancelled": "Geannuleerd",
+      "status_confirmed": "Bevestigd",
+      "status_tentative": "Voorlopig"
     },
     "import": {
       "file_too_large_max": "Dat bestand is te groot (max. {size} MB).",
@@ -78,7 +82,9 @@
       "cancel_outdated": "Je agenda bevat een nieuwere versie van dit evenement dan deze annulering.",
       "remove_error": "Kan het evenement niet verwijderen",
       "remove_from_calendar": "Uit agenda verwijderen",
-      "removed_from_calendar": "Uit je agenda verwijderd."
+      "removed_from_calendar": "Uit je agenda verwijderd.",
+      "cancel_not_organizer": "Deze annulering is verzonden vanaf {sender}, maar de organisator van dit evenement in je agenda is {organizer}. Alleen de organisator kan het annuleren.",
+      "cancel_unverified": "Er kon niet worden bevestigd dat deze annulering van de organisator komt."
     },
     "management": {
       "clear_confirm": "Alles verwijderen",
@@ -124,7 +130,9 @@
       "time_zone": "Tijdzone",
       "time_zone_auto": "Tijdzone van apparaat",
       "time_zone_auto_zone": "Tijdzone van apparaat ({zone})",
-      "time_zone_desc": "Tijdzone voor nieuwe afspraken en voor het weergeven van de agenda. \"Tijdzone van apparaat\" volgt dit apparaat."
+      "time_zone_desc": "Tijdzone voor nieuwe afspraken en voor het weergeven van de agenda. \"Tijdzone van apparaat\" volgt dit apparaat.",
+      "maps_provider": "Kaartdienst voor adressen",
+      "maps_provider_system": "Systeemstandaard"
     },
     "share": {
       "add_people": "Personen toevoegen",
@@ -281,7 +289,8 @@
       "not_found": "Groep niet gevonden",
       "remove_member": "Lid verwijderen",
       "remove_member_confirm": "\"{name}\" uit deze groep verwijderen?",
-      "remove_member_failed": "Lid verwijderen mislukt"
+      "remove_member_failed": "Lid verwijderen mislukt",
+      "title": "Groepen"
     },
     "import": {
       "change_target": "Wijzigen",
@@ -449,7 +458,9 @@
     "draft_kept_title": "Opgeslagen op dit apparaat",
     "draft_kept_body": "Het gaat naar Concepten zodra je weer bent ingelogd en online bent.",
     "rescued_draft_title": "Opgeslagen in Concepten",
-    "rescued_draft_body": "Een bericht dat je schreef, kon eerder niet worden opgeslagen. Het staat nu in Concepten."
+    "rescued_draft_body": "Een bericht dat je schreef, kon eerder niet worden opgeslagen. Het staat nu in Concepten.",
+    "different_account_body": "Dit bericht kwam binnen op {origin}. Het antwoord wordt verzonden vanuit {sender}.",
+    "different_account_title": "Beantwoorden vanuit een ander account?"
   },
   "email_list": {
     "cross_account_move_offline": "Verplaatsen tussen accounts vereist een verbinding",
@@ -591,7 +602,12 @@
       "share": "Link delen",
       "copy_text": "Tekst kopiëren"
     },
-    "print_failed": "Dit bericht kon niet worden afgedrukt."
+    "print_failed": "Dit bericht kon niet worden afgedrukt.",
+    "delete_conversation": "Gesprek verwijderen",
+    "move_conversation": "Gesprek verplaatsen naar…",
+    "verification_code": {
+      "copy_short": "Code kopiëren"
+    }
   },
   "files": {
     "delete_cascade_hint": "Mappen worden samen met alles erin verwijderd. Dit kan niet ongedaan worden gemaakt.",
@@ -656,7 +672,8 @@
     "share_remove_confirm": "Toegang intrekken?",
     "share_remove_for": "Toegang voor {name} intrekken",
     "trash_unavailable_message": "{count, plural, one {Dit item kan} other {Deze # items kunnen}} niet naar de prullenbak worden verplaatst. In plaats daarvan definitief verwijderen? Dit kun je niet ongedaan maken.",
-    "upload": "Uploaden"
+    "upload": "Uploaden",
+    "saved": "{name} opgeslagen"
   },
   "identities": {
     "badge": {
@@ -896,7 +913,13 @@
       "accessibility_link": {
         "description_mobile": "Tekstgrootte, minder beweging en de toegankelijkheidsvoorinstellingen vind je op de pagina Toegankelijkheid."
       },
-      "description_mobile": "Pas aan hoe de app eruitziet"
+      "description_mobile": "Pas aan hoe de app eruitziet",
+      "list_density": {
+        "regular_no_avatars": "Normaal zonder avatars"
+      },
+      "widget_opacity": {
+        "default": "Standaard"
+      }
     },
     "badges": {
       "experimental": "Experimenteel",
@@ -1087,6 +1110,17 @@
       },
       "recipient_mentions": {
         "description_mobile": "Als je @ typt in het bericht, worden de ontvangers ervan voorgesteld en wordt de voornaam van de gekozen ontvanger ingevoegd."
+      },
+      "mark_read_on_reply": {
+        "description": "Een bericht dat je beantwoordt of doorstuurt, wordt als gelezen gemarkeerd, ook als berichten bij openen nooit als gelezen worden gemarkeerd.",
+        "label": "Als gelezen markeren wanneer ik antwoord of doorstuur"
+      },
+      "request_dsn": {
+        "description": "Zet de bezorgmelding aan voor elk bericht dat je schrijft, als je mailserver die aanbiedt.",
+        "label": "Standaard om bezorgmelding vragen"
+      },
+      "message_zoom": {
+        "default": "100% (Standaard)"
       }
     },
     "experimental": {
@@ -1101,7 +1135,8 @@
         "confirm_save": "Opslaan bevestigen",
         "save_warning": "Opslaan overschrijft alle visuele regels. Dit kan niet ongedaan worden gemaakt. Klik nogmaals op Opslaan om te bevestigen."
       },
-      "validation_header_name": "Voer een headernaam in met alleen de letters A-Z, cijfers, koppeltekens en underscores, zoals X-Spam-Flag."
+      "validation_header_name": "Voer een headernaam in met alleen de letters A-Z, cijfers, koppeltekens en underscores, zoals X-Spam-Flag.",
+      "server_rules": "Serverregels"
     },
     "folders": {
       "account": "Account",
@@ -1190,7 +1225,13 @@
         "reveal": "Tonen (vegen, dan tikken)"
       },
       "unified_cross_account": "Gecombineerde weergaven over alle accounts",
-      "unified_cross_account_description": "Alle aangemelde accounts samenvoegen in \"Gecombineerd postvak IN\". Uit houdt de gecombineerde weergaven binnen het actieve account en de gedeelde mappen ervan."
+      "unified_cross_account_description": "Alle aangemelde accounts samenvoegen in \"Gecombineerd postvak IN\". Uit houdt de gecombineerde weergaven binnen het actieve account en de gedeelde mappen ervan.",
+      "open_at_start": {
+        "label": "Openen bij opstarten"
+      },
+      "visible_tabs": {
+        "title": "Navigatie"
+      }
     },
     "message_list_order": {
       "description": "Welke berichten als eerste in de lijst staan. Binnen elke groep geldt nieuwste eerst; de schakelaar in de koptekst wisselt nog steeds tussen oudste en nieuwste.",
@@ -1211,7 +1252,11 @@
         "app_icon_badge_desc": "Het aantal ongelezen berichten in Postvak IN als badge op het app-pictogram tonen.",
         "sound_channel_hint": "Geluid en trillen voor e-mailmeldingen worden geregeld via het Android-meldingskanaal: druk lang op een melding of open de app-instellingen van het systeem.",
         "mute_account": "Dit account dempen",
-        "mute_account_desc": "Geen meldingen voor nieuwe e-mail in dit account. Druk lang op een map in de zijbalk om alleen die map te dempen of weer aan te zetten."
+        "mute_account_desc": "Geen meldingen voor nieuwe e-mail in dit account. Druk lang op een map in de zijbalk om alleen die map te dempen of weer aan te zetten.",
+        "do_not_disturb": "Meldingen pauzeren",
+        "quiet_hours": "Stille uren",
+        "quiet_hours_end": "Einde",
+        "quiet_hours_start": "Begin"
       },
       "push": {
         "confirm_disable_message_mobile": "Dit apparaat ontvangt voor dit account geen meldingen van nieuwe e-mail meer.",
@@ -1405,6 +1450,14 @@
         "block_screenshots": "Schermafbeeldingen blokkeren",
         "block_screenshots_description": "Voorkomt schermafbeeldingen en schermopnamen van de app en verbergt de inhoud in het overzicht van recente apps.",
         "title": "Schermprivacy"
+      },
+      "app_lock": {
+        "grace_label": "Vergrendelen na",
+        "unlock": "Ontgrendelen",
+        "grace_15m": "15 minuten",
+        "grace_1m": "1 minuut",
+        "grace_30s": "30 seconden",
+        "grace_5m": "5 minuten"
       }
     },
     "sidebar_apps": {
@@ -1563,7 +1616,8 @@
         "description_mobile": "Schakelt schuivende panelen en overgangen uit. De app doet dit ook wanneer minder beweging aanstaat in de instellingen van je apparaat."
       },
       "text_size": {
-        "description_mobile": "Schaalt de tekst van de app bovenop de tekstgrootte van je apparaat. 100% is de grootte van je apparaat."
+        "description_mobile": "Schaalt de tekst van de app bovenop de tekstgrootte van je apparaat. 100% is de grootte van je apparaat.",
+        "follow_account": "Standaard ({size})"
       },
       "toast_duration": {
         "automatic": "Automatisch (langer met een schermlezer)"
@@ -1795,7 +1849,10 @@
   "notifications": {
     "none_in_spam": "Niet gewijzigd: geen van deze berichten staat in Spam.",
     "vacation_filters_off": "Afwezigheidsinstellingen opgeslagen, maar je filters staan uit. Sla opnieuw op om ze weer in te schakelen.",
-    "view_moved": "Niet gewijzigd: intussen is een andere map geopend."
+    "view_moved": "Niet gewijzigd: intussen is een andere map geopend.",
+    "archive_own_copies": "{count, plural, one {Niet gearchiveerd: dit bericht heb je zelf verstuurd, het blijft in Verzonden.} other {Niet gearchiveerd: deze berichten heb je zelf verstuurd, ze blijven in Verzonden.}}",
+    "row_only_drafts": "{count, plural, one {Niet gewijzigd: dit is een concept. Open Concepten om het te wijzigen.} other {Niet gewijzigd: dit zijn concepten. Open Concepten om ze te wijzigen.}}",
+    "spam_own_copies": "{count, plural, one {Niet als spam gemeld: dit bericht heb je zelf verstuurd.} other {Niet als spam gemeld: deze berichten heb je zelf verstuurd.}}"
   },
   "offlineWipe": {
     "hidden_until_sign_in": "De server accepteert de opgeslagen inloggegevens voor {account} niet meer. De e-mail van dit account blijft op dit apparaat verborgen tot je opnieuw inlogt."
@@ -1818,6 +1875,7 @@
     "status_failed_reason": "Niet verzonden: {reason}",
     "status_offline": "Wacht op verbinding",
     "status_retrying": "Wacht op verzenden",
+    "storage_failed": "Geen toegang tot Postvak UIT. Controleer de vrije ruimte en probeer het opnieuw.",
     "status_sending": "Verzenden…",
     "title": "Postvak UIT",
     "waiting": "{count, plural, one {# bericht} other {# berichten}} in Postvak UIT",
@@ -2024,6 +2082,26 @@
     "unreachable": "{host} is niet bereikbaar. Nieuwe e-mail komt mogelijk niet aan.",
     "server_error": "{host} heeft problemen. Nieuwe e-mail komt mogelijk niet aan.",
     "rate_limited": "{host} beperkt het aantal verzoeken. Nieuwe e-mail kan vertraagd binnenkomen.",
-    "sign_in_failing": "De inlog bij {host} kan niet worden vernieuwd. Nieuwe e-mail komt pas binnen als dat lukt."
+    "sign_in_failing": "De inlog bij {host} kan niet worden vernieuwd. Nieuwe e-mail komt pas binnen als dat lukt.",
+    "reconnecting": "Opnieuw verbinden…"
+  },
+  "classification": {
+    "encryption_required": "Dit label vereist versleuteling. Schakel S/MIME of OpenPGP in bij het opstellen van het bericht."
+  },
+  "mail_p2_folders": {
+    "empty_folder_confirm_delete": "{count, plural, one {Het bericht} other {Alle # berichten}} in {folder} definitief verwijderen? Dit kan niet ongedaan worden gemaakt.",
+    "empty_folder_confirm_trash": "{count, plural, one {Het bericht} other {Alle # berichten}} in {folder} naar de prullenbak verplaatsen?",
+    "empty_folder_delete": "Definitief verwijderen",
+    "empty_folder_move": "Naar prullenbak",
+    "empty_folder_title": "{folder} leegmaken?"
+  },
+  "remove_questions": {
+    "delete_conversation_forever_message": "{count, plural, one {Je kunt het bericht ervan niet terughalen.} other {Je kunt de # berichten ervan niet terughalen.}}",
+    "delete_conversation_forever_title": "Dit gesprek definitief verwijderen?",
+    "delete_conversation_message": "De berichten ervan gaan naar de prullenbak.",
+    "delete_conversation_title": "Dit gesprek verwijderen?"
+  },
+  "account": {
+    "not_connected": "Dit account is niet verbonden"
   }
 }

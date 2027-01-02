@@ -127,10 +127,16 @@ interface OfflineCacheState {
   clearAccount: (accountId: string) => Promise<void>;
 
   // Returns cached emails whose `mailboxIds` include the given mailbox,
-  // sorted by `receivedAt` descending. Used by selectMailbox to seed the
-  // list when the network is unavailable. Loads each entry from
-  // AsyncStorage; the index doesn't carry the mailbox set.
-  getEmailsInMailbox: (mailboxId: string, limit?: number, jmapAccountId?: string) => Promise<Email[]>;
+  // sorted by `receivedAt` (descending by default, or ascending when
+  // `ascending` is true). Used by selectMailbox and offline paging.
+  // Loads each entry from AsyncStorage; the index doesn't carry the mailbox set.
+  getEmailsInMailbox: (
+    mailboxId: string,
+    limit?: number,
+    jmapAccountId?: string,
+    skip?: ReadonlySet<string>,
+    ascending?: boolean,
+  ) => Promise<Email[]>;
 
   totalSize: () => number;
   totalCount: () => number;
@@ -414,6 +420,7 @@ export const useOfflineCacheStore = create<OfflineCacheState>((set, get) => ({
     if (!Number.isFinite(maxBytes) || maxBytes <= 0) return;
     const accountId = get().activeAccountId;
     if (!accountId) return;
+    const epoch = bucketEpoch;
     let total = get().totalSize();
     if (total <= maxBytes) return;
     // Drop the oldest mail first (by receivedAt) — that's what users expect a
@@ -435,7 +442,10 @@ export const useOfflineCacheStore = create<OfflineCacheState>((set, get) => ({
       const list = byAccount.get(r.jmapAccountId);
       if (list) list.push(r.id); else byAccount.set(r.jmapAccountId, [r.id]);
     }
-    for (const [jmapAccountId, ids] of byAccount) await get().remove(ids, jmapAccountId);
+    for (const [jmapAccountId, ids] of byAccount) {
+      if (epoch !== bucketEpoch || get().activeAccountId !== accountId) return;
+      await get().remove(ids, jmapAccountId);
+    }
   },
 
   clearAll: async () => {
@@ -471,21 +481,24 @@ export const useOfflineCacheStore = create<OfflineCacheState>((set, get) => ({
     await AsyncStorage.removeItem(indexKey(accountId)).catch(() => undefined);
   },
 
-  getEmailsInMailbox: async (mailboxId, limit = 200, jmapAccountId) => {
+  getEmailsInMailbox: async (mailboxId, limit = 200, jmapAccountId, skip, ascending = false) => {
     const state = get();
     const accountId = state.activeAccountId;
     if (!accountId) return [];
-    // Sort the index by receivedAt descending first so we don't have to read
-    // entries we won't return — the index already carries receivedAt. Only
-    // the requested namespace (own mail, or one shared account) is scanned.
-    const sorted = Object.values(state.index.entries).filter((e) => e.jmapAccountId === jmapAccountId).sort((a, b) => {
-      const at = a.receivedAt ? new Date(a.receivedAt).getTime() : 0;
-      const bt = b.receivedAt ? new Date(b.receivedAt).getTime() : 0;
-      return bt - at;
-    });
+    // Sort the index by receivedAt first so we don't have to read entries
+    // we won't return — the index already carries receivedAt. Only the
+    // requested namespace (own mail, or one shared account) is scanned.
+    const sorted = Object.values(state.index.entries)
+      .filter((e) => e.jmapAccountId === jmapAccountId)
+      .sort((a, b) => {
+        const at = a.receivedAt ? new Date(a.receivedAt).getTime() : 0;
+        const bt = b.receivedAt ? new Date(b.receivedAt).getTime() : 0;
+        return ascending ? at - bt : bt - at;
+      });
     const matches: Email[] = [];
     for (const entry of sorted) {
       if (matches.length >= limit) break;
+      if (skip?.has(entry.id)) continue;
       try {
         const raw = await AsyncStorage.getItem(entryKey(accountId, cacheKey(entry.id, entry.jmapAccountId)));
         if (!raw) continue;

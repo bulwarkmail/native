@@ -334,13 +334,18 @@ describe('the rule for groups, several messages, older notifications and the cac
     const foreign = (tag: string, id: number) => ({ request: { identifier: `expo-notifications://foreign_notifications?tag=${encodeURIComponent(tag)}&id=${id}` } });
     vi.mocked(Notifications.getPresentedNotificationsAsync).mockResolvedValue([
       foreign('mail:old1', 11),
+      foreign(`mail:${LOCAL.length}:${LOCAL}:jmap-primary:new1`, 14),
+      foreign(`mail:${OTHER.length}:${OTHER}:jmap-primary:new1`, 15),
       foreign('mail:somebody-elses', 12),
       foreign('bulwark-mail:' + LOCAL, 13),
       { request: { identifier: 'calendar-reminder-1' } },
     ] as never);
     await seedCache({ [LOCAL]: cacheEntry(orgPolicy({ devices: { pushWithoutContent: true } })) });
     await push(['m1']);
-    expect(vi.mocked(Notifications.dismissNotificationAsync).mock.calls).toEqual([[foreign('mail:old1', 11).request.identifier]]);
+    expect(vi.mocked(Notifications.dismissNotificationAsync).mock.calls).toEqual([
+      [foreign('mail:old1', 11).request.identifier],
+      [foreign(`mail:${LOCAL.length}:${LOCAL}:jmap-primary:new1`, 14).request.identifier],
+    ]);
 
     // Without the rule they stay.
     vi.mocked(Notifications.dismissNotificationAsync).mockClear();

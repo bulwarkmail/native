@@ -4,6 +4,15 @@
 import type { Identity } from '../api/types';
 import { isSelfSent } from './reply-recipients';
 
+/** Address defaults for mail sent with the chosen identity. Auto Bcc stays off drafts. */
+export function identityAddresses(identity: Identity, forDraft = false) {
+  const replyTo = (identity.replyTo ?? []).filter((r) => !!r.email);
+  return {
+    bcc: forDraft ? [] : (identity.bcc ?? []).filter((r) => !!r.email),
+    replyTo: replyTo.length ? replyTo : undefined,
+  };
+}
+
 interface ReplyRecipient {
   email?: string | null;
   name?: string | null;

@@ -39,7 +39,11 @@
     "form": {
       "description_placeholder": "Notes, ordre del dia…",
       "location_placeholder": "Lloc o adreça",
-      "time": "Hora"
+      "time": "Hora",
+      "status": "Estat",
+      "status_cancelled": "Cancel·lat",
+      "status_confirmed": "Confirmat",
+      "status_tentative": "Provisional"
     },
     "import": {
       "file_too_large_max": "Aquest fitxer és massa gran (màxim {size} MB).",
@@ -78,7 +82,9 @@
       "cancel_outdated": "El teu calendari té una versió d'aquest esdeveniment més recent que aquesta cancel·lació.",
       "remove_error": "No s'ha pogut treure l'esdeveniment",
       "remove_from_calendar": "Treu del calendari",
-      "removed_from_calendar": "S'ha tret del teu calendari."
+      "removed_from_calendar": "S'ha tret del teu calendari.",
+      "cancel_not_organizer": "Aquesta cancel·lació s'ha enviat des de {sender}, però l'organitzador d'aquest esdeveniment al vostre calendari és {organizer}. Només l'organitzador el pot cancel·lar.",
+      "cancel_unverified": "No s'ha pogut verificar que aquesta cancel·lació vingui de l'organitzador."
     },
     "management": {
       "clear_confirm": "Elimina-ho tot",
@@ -124,7 +130,9 @@
       "time_zone": "Zona horària",
       "time_zone_auto": "Zona horària del dispositiu",
       "time_zone_auto_zone": "Zona horària del dispositiu ({zone})",
-      "time_zone_desc": "Zona que s'utilitza per als esdeveniments nous i per interpretar el calendari. «Dispositiu» segueix la d'aquest dispositiu."
+      "time_zone_desc": "Zona que s'utilitza per als esdeveniments nous i per interpretar el calendari. «Dispositiu» segueix la d'aquest dispositiu.",
+      "maps_provider": "Servei de mapes per a les adreces",
+      "maps_provider_system": "Predeterminat del sistema"
     },
     "share": {
       "add_people": "Afegeix persones",
@@ -281,7 +289,8 @@
       "not_found": "No s'ha trobat el grup",
       "remove_member": "Treu el membre",
       "remove_member_confirm": "Voleu treure «{name}» d'aquest grup?",
-      "remove_member_failed": "No s'ha pogut treure el membre"
+      "remove_member_failed": "No s'ha pogut treure el membre",
+      "title": "Grups"
     },
     "import": {
       "change_target": "Canvia",
@@ -449,7 +458,9 @@
     "draft_kept_title": "Desat en aquest dispositiu",
     "draft_kept_body": "Anirà a Esborranys quan tornis a tenir la sessió iniciada i connexió.",
     "rescued_draft_title": "Desat a Esborranys",
-    "rescued_draft_body": "Abans no s'ha pogut desar un missatge que escrivies. Ara és a Esborranys."
+    "rescued_draft_body": "Abans no s'ha pogut desar un missatge que escrivies. Ara és a Esborranys.",
+    "different_account_body": "Aquest missatge va arribar a {origin}. La resposta s'enviarà des de {sender}.",
+    "different_account_title": "Respondre des d'un altre compte?"
   },
   "email_list": {
     "cross_account_move_offline": "Per moure entre comptes cal connexió",
@@ -591,7 +602,12 @@
       "share": "Comparteix l’enllaç",
       "copy_text": "Copia el text"
     },
-    "print_failed": "No s’ha pogut imprimir aquest missatge."
+    "print_failed": "No s’ha pogut imprimir aquest missatge.",
+    "delete_conversation": "Suprimeix la conversa",
+    "move_conversation": "Mou la conversa a…",
+    "verification_code": {
+      "copy_short": "Copia el codi"
+    }
   },
   "files": {
     "delete_cascade_hint": "Les carpetes se suprimeixen amb tot el que contenen. Això no es pot desfer.",
@@ -656,7 +672,8 @@
     "share_remove_confirm": "Voleu treure l'accés?",
     "share_remove_for": "Treu l'accés a {name}",
     "trash_unavailable_message": "{count, plural, one {Aquest element no es pot moure} other {Aquests # elements no es poden moure}} a la paperera. Voleu suprimir-ho definitivament? No es pot desfer.",
-    "upload": "Puja"
+    "upload": "Puja",
+    "saved": "S'ha desat {name}"
   },
   "identities": {
     "badge": {
@@ -896,7 +913,13 @@
       "accessibility_link": {
         "description_mobile": "La mida del text, el moviment reduït i els perfils predefinits d'accessibilitat són a la pàgina Accessibilitat."
       },
-      "description_mobile": "Personalitzeu l'aspecte de l'aplicació"
+      "description_mobile": "Personalitzeu l'aspecte de l'aplicació",
+      "list_density": {
+        "regular_no_avatars": "Normal sense avatars"
+      },
+      "widget_opacity": {
+        "default": "Predeterminat"
+      }
     },
     "badges": {
       "experimental": "Experimental",
@@ -1087,6 +1110,17 @@
       },
       "recipient_mentions": {
         "description_mobile": "En escriure @ al missatge, se n'ofereixen els destinataris i s'insereix el nom de pila del que trieu."
+      },
+      "mark_read_on_reply": {
+        "description": "Un missatge que responeu o reenvieu es marca com a llegit, també quan els missatges no es marquen mai com a llegits en obrir-los.",
+        "label": "Marca com a llegit quan responc o reenvio"
+      },
+      "request_dsn": {
+        "description": "Activa la notificació de lliurament a cada missatge que escriviu, si el vostre servidor de correu l'ofereix.",
+        "label": "Sol·licita notificacions de lliurament per defecte"
+      },
+      "message_zoom": {
+        "default": "100 % (Predeterminat)"
       }
     },
     "experimental": {
@@ -1101,7 +1135,8 @@
         "confirm_save": "Confirma el desament",
         "save_warning": "En desar se sobreescriuran totes les regles visuals. Això no es pot desfer. Torneu a fer clic a Desa per confirmar-ho."
       },
-      "validation_header_name": "Introduïu un nom de capçalera que només contingui les lletres A-Z, xifres, guions i guions baixos, com ara X-Spam-Flag."
+      "validation_header_name": "Introduïu un nom de capçalera que només contingui les lletres A-Z, xifres, guions i guions baixos, com ara X-Spam-Flag.",
+      "server_rules": "Regles del servidor"
     },
     "folders": {
       "account": "Compte",
@@ -1190,7 +1225,13 @@
         "reveal": "Revela (llisca i després toca)"
       },
       "unified_cross_account": "Vistes unificades entre comptes",
-      "unified_cross_account_description": "Combina tots els comptes amb la sessió iniciada a «Safata d'entrada unificada». Desactivat, les vistes unificades es limiten al compte actiu i les seves carpetes compartides."
+      "unified_cross_account_description": "Combina tots els comptes amb la sessió iniciada a «Safata d'entrada unificada». Desactivat, les vistes unificades es limiten al compte actiu i les seves carpetes compartides.",
+      "open_at_start": {
+        "label": "Obre en iniciar"
+      },
+      "visible_tabs": {
+        "title": "Navegació"
+      }
     },
     "message_list_order": {
       "description": "Quins missatges apareixen primer a la llista. Dins de cada grup, els més recents van primer; el botó de la capçalera continua alternant entre els més antics i els més recents.",
@@ -1211,7 +1252,11 @@
         "app_icon_badge_desc": "Mostra el nombre de no llegits de la safata d'entrada com a insígnia a la icona de l'aplicació.",
         "sound_channel_hint": "El so i la vibració dels avisos de correu es controlen amb el canal de notificacions d'Android: manteniu premuda una notificació o obriu la configuració de l'aplicació al sistema.",
         "mute_account": "Silencia aquest compte",
-        "mute_account_desc": "Cap avís de correu nou en aquest compte. Manteniu premuda una carpeta a la barra lateral per silenciar-la o reactivar-la per separat."
+        "mute_account_desc": "Cap avís de correu nou en aquest compte. Manteniu premuda una carpeta a la barra lateral per silenciar-la o reactivar-la per separat.",
+        "do_not_disturb": "Posa en pausa les notificacions",
+        "quiet_hours": "Hores de silenci",
+        "quiet_hours_end": "Final",
+        "quiet_hours_start": "Inici"
       },
       "push": {
         "confirm_disable_message_mobile": "Aquest dispositiu deixarà de rebre avisos de correu nou per a aquest compte.",
@@ -1404,6 +1449,14 @@
         "block_screenshots": "Bloqueja les captures de pantalla",
         "block_screenshots_description": "Impedeix les captures i les gravacions de pantalla de l'aplicació i n'amaga el contingut a la vista d'aplicacions recents.",
         "title": "Privadesa de la pantalla"
+      },
+      "app_lock": {
+        "grace_label": "Bloqueja després de",
+        "unlock": "Desbloqueja",
+        "grace_15m": "15 minuts",
+        "grace_1m": "1 minut",
+        "grace_30s": "30 segons",
+        "grace_5m": "5 minuts"
       }
     },
     "sidebar_apps": {
@@ -1562,7 +1615,8 @@
         "description_mobile": "Desactiva els panells lliscants i les transicions. L'aplicació també ho fa quan teniu activat el moviment reduït a la configuració del dispositiu."
       },
       "text_size": {
-        "description_mobile": "Escala el text de l'aplicació per sobre de la mida de text del dispositiu. El 100% és la mida del dispositiu."
+        "description_mobile": "Escala el text de l'aplicació per sobre de la mida de text del dispositiu. El 100% és la mida del dispositiu.",
+        "follow_account": "Predeterminat ({size})"
       },
       "toast_duration": {
         "automatic": "Automàtica (més llarga amb un lector de pantalla)"
@@ -1794,7 +1848,10 @@
   "notifications": {
     "none_in_spam": "Sense canvis: cap d'aquests missatges és a Correu brossa.",
     "vacation_filters_off": "S'ha desat la configuració d'absència, però els filtres estan desactivats. Torneu a desar per activar-los de nou.",
-    "view_moved": "Sense canvis: mentrestant s'ha obert una altra carpeta."
+    "view_moved": "Sense canvis: mentrestant s'ha obert una altra carpeta.",
+    "archive_own_copies": "{count, plural, one {No s'ha arxivat: l'heu enviat vosaltres i es queda a Enviats.} other {No s'han arxivat: els heu enviat vosaltres i es queden a Enviats.}}",
+    "row_only_drafts": "{count, plural, one {Sense canvis: és un esborrany. Obriu Esborranys per canviar-lo.} other {Sense canvis: són esborranys. Obriu Esborranys per canviar-los.}}",
+    "spam_own_copies": "{count, plural, one {No s'ha marcat com a correu brossa: l'heu enviat vosaltres.} other {No s'han marcat com a correu brossa: els heu enviat vosaltres.}}"
   },
   "offlineWipe": {
     "hidden_until_sign_in": "El servidor ja no accepta les dades d'inici de sessió desades per a {account}. El seu correu queda amagat en aquest dispositiu fins que torneu a iniciar la sessió."
@@ -1817,6 +1874,7 @@
     "status_failed_reason": "No enviat: {reason}",
     "status_offline": "Esperant connexió",
     "status_retrying": "Pendent d'enviar",
+    "storage_failed": "No s'ha pogut accedir a la safata de sortida. Comproveu l'espai lliure i torneu-ho a provar.",
     "status_sending": "S'està enviant…",
     "title": "Safata de sortida",
     "waiting": "{count, plural, one {# missatge} other {# missatges}} a la Safata de sortida",
@@ -2023,6 +2081,26 @@
     "unreachable": "No es pot connectar amb {host}. És possible que no arribi el correu nou.",
     "server_error": "{host} té problemes. És possible que no arribi el correu nou.",
     "rate_limited": "{host} està limitant les sol·licituds. El correu nou pot arribar amb retard.",
-    "sign_in_failing": "No es pot renovar l'inici de sessió a {host}. El correu nou no arribarà fins que es renovi."
+    "sign_in_failing": "No es pot renovar l'inici de sessió a {host}. El correu nou no arribarà fins que es renovi.",
+    "reconnecting": "S'està reconnectant…"
+  },
+  "classification": {
+    "encryption_required": "Aquesta etiqueta requereix xifratge. Activeu S/MIME o OpenPGP en redactar el missatge."
+  },
+  "mail_p2_folders": {
+    "empty_folder_confirm_delete": "Voleu suprimir per sempre {count, plural, one {el missatge} other {els # missatges}} de {folder}? No es pot desfer.",
+    "empty_folder_confirm_trash": "Voleu moure {count, plural, one {el missatge} other {els # missatges}} de {folder} a la paperera?",
+    "empty_folder_delete": "Suprimeix per sempre",
+    "empty_folder_move": "Mou a la paperera",
+    "empty_folder_title": "Voleu buidar {folder}?"
+  },
+  "remove_questions": {
+    "delete_conversation_forever_message": "{count, plural, one {No en podreu recuperar el missatge.} other {No en podreu recuperar els # missatges.}}",
+    "delete_conversation_forever_title": "Voleu suprimir aquesta conversa per sempre?",
+    "delete_conversation_message": "Els seus missatges es mouran a la paperera.",
+    "delete_conversation_title": "Voleu suprimir aquesta conversa?"
+  },
+  "account": {
+    "not_connected": "Aquest compte no està connectat"
   }
 }

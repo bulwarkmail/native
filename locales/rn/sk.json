@@ -39,7 +39,11 @@
     "form": {
       "description_placeholder": "Poznámky, program…",
       "location_placeholder": "Miesto alebo adresa",
-      "time": "Čas"
+      "time": "Čas",
+      "status": "Stav",
+      "status_cancelled": "Zrušené",
+      "status_confirmed": "Potvrdené",
+      "status_tentative": "Nezáväzne"
     },
     "import": {
       "file_too_large_max": "Súbor je príliš veľký (max. {size} MB).",
@@ -78,7 +82,9 @@
       "cancel_outdated": "Váš kalendár obsahuje novšiu verziu tejto udalosti než toto zrušenie.",
       "remove_error": "Udalosť sa nepodarilo odstrániť",
       "remove_from_calendar": "Odstrániť z kalendára",
-      "removed_from_calendar": "Odstránené z vášho kalendára."
+      "removed_from_calendar": "Odstránené z vášho kalendára.",
+      "cancel_not_organizer": "Toto zrušenie bolo odoslané od {sender}, ale organizátorom udalosti vo vašom kalendári je {organizer}. Zrušiť ju môže iba organizátor.",
+      "cancel_unverified": "Nepodarilo sa overiť, že toto zrušenie pochádza od organizátora."
     },
     "management": {
       "clear_confirm": "Odstrániť všetko",
@@ -124,7 +130,9 @@
       "time_zone": "Časové pásmo",
       "time_zone_auto": "Časové pásmo zariadenia",
       "time_zone_auto_zone": "Časové pásmo zariadenia ({zone})",
-      "time_zone_desc": "Pásmo pre nové udalosti a na zobrazenie kalendára. „Časové pásmo zariadenia“ sa riadi týmto zariadením."
+      "time_zone_desc": "Pásmo pre nové udalosti a na zobrazenie kalendára. „Časové pásmo zariadenia“ sa riadi týmto zariadením.",
+      "maps_provider": "Mapová služba pre adresy",
+      "maps_provider_system": "Predvolená systémová"
     },
     "share": {
       "add_people": "Pridať osoby",
@@ -281,7 +289,8 @@
       "not_found": "Skupina sa nenašla",
       "remove_member": "Odobrať člena",
       "remove_member_confirm": "Odobrať „{name}“ z tejto skupiny?",
-      "remove_member_failed": "Člena sa nepodarilo odobrať"
+      "remove_member_failed": "Člena sa nepodarilo odobrať",
+      "title": "Skupiny"
     },
     "import": {
       "change_target": "Zmeniť",
@@ -448,7 +457,9 @@
     "draft_kept_title": "Uložené v tomto zariadení",
     "draft_kept_body": "Do Konceptov sa uloží, keď budete znova prihlásení a online.",
     "rescued_draft_title": "Uložené do Konceptov",
-    "rescued_draft_body": "Správu, ktorú ste písali, sa predtým nepodarilo uložiť. Teraz je v Konceptoch."
+    "rescued_draft_body": "Správu, ktorú ste písali, sa predtým nepodarilo uložiť. Teraz je v Konceptoch.",
+    "different_account_body": "Táto správa prišla na účet {origin}. Odpoveď sa odošle z účtu {sender}.",
+    "different_account_title": "Odpovedať z iného účtu?"
   },
   "email_list": {
     "cross_account_move_offline": "Presun medzi účtami vyžaduje pripojenie",
@@ -590,7 +601,12 @@
       "share": "Zdieľať odkaz",
       "copy_text": "Kopírovať text"
     },
-    "print_failed": "Správu sa nepodarilo vytlačiť."
+    "print_failed": "Správu sa nepodarilo vytlačiť.",
+    "delete_conversation": "Odstrániť konverzáciu",
+    "move_conversation": "Presunúť konverzáciu do…",
+    "verification_code": {
+      "copy_short": "Kopírovať kód"
+    }
   },
   "files": {
     "delete_cascade_hint": "Priečinky sa odstránia spolu so všetkým obsahom. Túto akciu nie je možné vrátiť späť.",
@@ -655,7 +671,8 @@
     "share_remove_confirm": "Odstrániť prístup?",
     "share_remove_for": "Odstrániť prístup pre {name}",
     "trash_unavailable_message": "{count, plural, one {Túto položku} few {Tieto # položky} many {Tieto # položky} other {Týchto # položiek}} nemožno presunúť do koša. Odstrániť natrvalo? Túto akciu nemožno vrátiť späť.",
-    "upload": "Nahrať"
+    "upload": "Nahrať",
+    "saved": "Uložené: {name}"
   },
   "identities": {
     "badge": {
@@ -895,7 +912,13 @@
       "accessibility_link": {
         "description_mobile": "Veľkosť textu, znížený pohyb a predvoľby prístupnosti nájdete na stránke Prístupnosť."
       },
-      "description_mobile": "Prispôsobte si vzhľad aplikácie"
+      "description_mobile": "Prispôsobte si vzhľad aplikácie",
+      "list_density": {
+        "regular_no_avatars": "Bežné bez avatarov"
+      },
+      "widget_opacity": {
+        "default": "Predvolené"
+      }
     },
     "badges": {
       "experimental": "Experimentálne",
@@ -1086,6 +1109,17 @@
       },
       "recipient_mentions": {
         "description_mobile": "Keď v správe napíšete @, ponúknu sa jej príjemcovia a vloží sa krstné meno vybraného."
+      },
+      "mark_read_on_reply": {
+        "description": "Správa, na ktorú odpoviete alebo ktorú prepošlete, sa označí ako prečítaná, aj keď sa správy pri otvorení nikdy neoznačujú ako prečítané.",
+        "label": "Označiť ako prečítané, keď odpoviem alebo prepošlem"
+      },
+      "request_dsn": {
+        "description": "Zapne oznámenie o doručení pri každej správe, ktorú napíšete, ak ho váš poštový server ponúka.",
+        "label": "Predvolene žiadať oznámenie o doručení"
+      },
+      "message_zoom": {
+        "default": "100 % (Predvolené)"
       }
     },
     "experimental": {
@@ -1100,7 +1134,8 @@
         "confirm_save": "Potvrdiť uloženie",
         "save_warning": "Uloženie prepíše všetky vizuálne pravidlá. Túto akciu nie je možné vrátiť. Potvrďte opätovným kliknutím na Uložiť."
       },
-      "validation_header_name": "Zadajte názov hlavičky, ktorý obsahuje iba písmená A – Z, číslice, spojovníky a podčiarkovníky, napríklad X-Spam-Flag."
+      "validation_header_name": "Zadajte názov hlavičky, ktorý obsahuje iba písmená A – Z, číslice, spojovníky a podčiarkovníky, napríklad X-Spam-Flag.",
+      "server_rules": "Pravidlá servera"
     },
     "folders": {
       "account": "Účet",
@@ -1189,7 +1224,13 @@
         "reveal": "Odkryť (potiahnutie, potom klepnutie)"
       },
       "unified_cross_account": "Zjednotené zobrazenia naprieč účtami",
-      "unified_cross_account_description": "Zlúčiť všetky prihlásené účty do „Zjednotená doručená pošta“. Vypnuté ponechá zjednotené zobrazenia v rámci aktívneho účtu a jeho zdieľaných priečinkov."
+      "unified_cross_account_description": "Zlúčiť všetky prihlásené účty do „Zjednotená doručená pošta“. Vypnuté ponechá zjednotené zobrazenia v rámci aktívneho účtu a jeho zdieľaných priečinkov.",
+      "open_at_start": {
+        "label": "Otvoriť pri spustení"
+      },
+      "visible_tabs": {
+        "title": "Navigácia"
+      }
     },
     "message_list_order": {
       "description": "Ktoré správy budú v zozname prvé. V rámci každej skupiny rozhoduje poradie od najnovších; prepínač v hlavičke stále obracia poradie najstaršie/najnovšie.",
@@ -1210,7 +1251,11 @@
         "app_icon_badge_desc": "Zobrazovať počet neprečítaných správ v Doručených ako odznak na ikone aplikácie.",
         "sound_channel_hint": "Zvuk a vibrácie oznámení pošty sa nastavujú v kanáli oznámení Androidu: dlho stlačte oznámenie alebo otvorte systémové nastavenia aplikácie.",
         "mute_account": "Stlmiť tento účet",
-        "mute_account_desc": "Žiadne upozornenia na novú poštu v tomto účte. Ak chcete stlmiť alebo zapnúť upozornenia iba pre jeden priečinok, podržte ho v bočnom paneli."
+        "mute_account_desc": "Žiadne upozornenia na novú poštu v tomto účte. Ak chcete stlmiť alebo zapnúť upozornenia iba pre jeden priečinok, podržte ho v bočnom paneli.",
+        "do_not_disturb": "Pozastaviť upozornenia",
+        "quiet_hours": "Čas pokoja",
+        "quiet_hours_end": "Koniec",
+        "quiet_hours_start": "Začiatok"
       },
       "push": {
         "confirm_disable_message_mobile": "Toto zariadenie prestane dostávať upozornenia na novú poštu pre tento účet.",
@@ -1403,6 +1448,14 @@
         "block_screenshots": "Blokovať snímky obrazovky",
         "block_screenshots_description": "Zabráni snímkam a záznamom obrazovky aplikácie a skryje jej obsah v zozname nedávnych aplikácií.",
         "title": "Ochrana obrazovky"
+      },
+      "app_lock": {
+        "grace_label": "Zamknúť po",
+        "unlock": "Odomknúť",
+        "grace_15m": "15 minút",
+        "grace_1m": "1 minúta",
+        "grace_30s": "30 sekúnd",
+        "grace_5m": "5 minút"
       }
     },
     "sidebar_apps": {
@@ -1561,7 +1614,8 @@
         "description_mobile": "Vypne posuvné panely a prechody. Aplikácia to urobí aj vtedy, keď je v nastaveniach zariadenia zapnutý znížený pohyb."
       },
       "text_size": {
-        "description_mobile": "Mení veľkosť textu aplikácie nad rámec veľkosti textu v zariadení. 100 % zodpovedá veľkosti v zariadení."
+        "description_mobile": "Mení veľkosť textu aplikácie nad rámec veľkosti textu v zariadení. 100 % zodpovedá veľkosti v zariadení.",
+        "follow_account": "Predvolené ({size})"
       },
       "toast_duration": {
         "automatic": "Automaticky (dlhšie s čítačkou obrazovky)"
@@ -1793,7 +1847,10 @@
   "notifications": {
     "none_in_spam": "Bez zmeny: žiadna z týchto správ nie je v priečinku Spam.",
     "vacation_filters_off": "Nastavenia neprítomnosti boli uložené, ale vaše filtre sú vypnuté. Ak ich chcete znova zapnúť, uložte ešte raz.",
-    "view_moved": "Bez zmeny: medzitým bol otvorený iný priečinok."
+    "view_moved": "Bez zmeny: medzitým bol otvorený iný priečinok.",
+    "archive_own_copies": "{count, plural, one {Nearchivované: túto správu ste odoslali vy, zostáva v Odoslaných.} few {Nearchivované: tieto správy ste odoslali vy, zostávajú v Odoslaných.} other {Nearchivované: tieto správy ste odoslali vy, zostávajú v Odoslaných.}}",
+    "row_only_drafts": "{count, plural, one {Bez zmeny: je to koncept. Upravte ho v Konceptoch.} few {Bez zmeny: sú to koncepty. Upravte ich v Konceptoch.} other {Bez zmeny: sú to koncepty. Upravte ich v Konceptoch.}}",
+    "spam_own_copies": "{count, plural, one {Nenahlásené ako spam: túto správu ste odoslali vy.} few {Nenahlásené ako spam: tieto správy ste odoslali vy.} other {Nenahlásené ako spam: tieto správy ste odoslali vy.}}"
   },
   "offlineWipe": {
     "hidden_until_sign_in": "Server už neprijíma uložené prihlásenie pre {account}. Jeho pošta zostane v tomto zariadení skrytá, kým sa znova neprihlásite."
@@ -1816,6 +1873,7 @@
     "status_failed_reason": "Neodoslané: {reason}",
     "status_offline": "Čaká sa na pripojenie",
     "status_retrying": "Čaká na odoslanie",
+    "storage_failed": "Priečinok Pošta na odoslanie nie je dostupný. Skontrolujte voľné miesto a skúste to znova.",
     "status_sending": "Odosiela sa…",
     "title": "Pošta na odoslanie",
     "waiting": "{count, plural, one {# správa} few {# správy} many {# správy} other {# správ}} v priečinku Pošta na odoslanie",
@@ -2022,6 +2080,26 @@
     "unreachable": "{host} nie je dostupný. Nová pošta nemusí prísť.",
     "server_error": "{host} má problémy. Nová pošta nemusí prísť.",
     "rate_limited": "{host} obmedzuje počet požiadaviek. Nová pošta môže prísť s oneskorením.",
-    "sign_in_failing": "Prihlásenie do {host} sa nedá obnoviť. Nová pošta nepríde, kým sa neobnoví."
+    "sign_in_failing": "Prihlásenie do {host} sa nedá obnoviť. Nová pošta nepríde, kým sa neobnoví.",
+    "reconnecting": "Opätovné pripájanie…"
+  },
+  "classification": {
+    "encryption_required": "Tento štítok vyžaduje šifrovanie. Pri písaní správy zapnite S/MIME alebo OpenPGP."
+  },
+  "mail_p2_folders": {
+    "empty_folder_confirm_delete": "Natrvalo odstrániť {count, plural, one {správu} few {všetky # správy} many {všetkých # správy} other {všetkých # správ}} v priečinku {folder}? Nedá sa to vrátiť späť.",
+    "empty_folder_confirm_trash": "Presunúť {count, plural, one {správu} few {všetky # správy} many {všetkých # správy} other {všetkých # správ}} z priečinka {folder} do koša?",
+    "empty_folder_delete": "Natrvalo odstrániť",
+    "empty_folder_move": "Presunúť do koša",
+    "empty_folder_title": "Vyprázdniť {folder}?"
+  },
+  "remove_questions": {
+    "delete_conversation_forever_message": "{count, plural, one {Jej správu nebude možné obnoviť.} few {Jej # správy nebude možné obnoviť.} other {Jej # správ nebude možné obnoviť.}}",
+    "delete_conversation_forever_title": "Odstrániť túto konverzáciu natrvalo?",
+    "delete_conversation_message": "Jej správy sa presunú do koša.",
+    "delete_conversation_title": "Odstrániť túto konverzáciu?"
+  },
+  "account": {
+    "not_connected": "Tento účet nie je pripojený"
   }
 }

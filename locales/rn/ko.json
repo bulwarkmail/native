@@ -39,7 +39,11 @@
     "form": {
       "description_placeholder": "메모, 안건…",
       "location_placeholder": "장소 또는 주소",
-      "time": "시간"
+      "time": "시간",
+      "status": "상태",
+      "status_cancelled": "취소됨",
+      "status_confirmed": "확정",
+      "status_tentative": "미정"
     },
     "import": {
       "file_too_large_max": "파일이 너무 커요(최대 {size}MB).",
@@ -78,7 +82,9 @@
       "cancel_outdated": "캘린더에 이 취소보다 최신 버전의 일정이 있습니다.",
       "remove_error": "일정을 제거하지 못했어요",
       "remove_from_calendar": "캘린더에서 제거",
-      "removed_from_calendar": "캘린더에서 제거했습니다."
+      "removed_from_calendar": "캘린더에서 제거했습니다.",
+      "cancel_not_organizer": "이 취소는 {sender}님이 보냈지만, 캘린더에 있는 이 일정의 주최자는 {organizer}님이에요. 일정은 주최자만 취소할 수 있어요.",
+      "cancel_unverified": "이 취소가 주최자에게서 왔는지 확인할 수 없어요."
     },
     "management": {
       "clear_confirm": "모두 지우기",
@@ -124,7 +130,9 @@
       "time_zone": "시간대",
       "time_zone_auto": "기기 시간대",
       "time_zone_auto_zone": "기기 시간대({zone})",
-      "time_zone_desc": "새 일정과 캘린더 표시에 사용하는 시간대예요. \"기기\"를 선택하면 이 기기의 설정을 따라요."
+      "time_zone_desc": "새 일정과 캘린더 표시에 사용하는 시간대예요. \"기기\"를 선택하면 이 기기의 설정을 따라요.",
+      "maps_provider": "주소용 지도 서비스",
+      "maps_provider_system": "시스템 기본값"
     },
     "share": {
       "add_people": "사용자 추가",
@@ -281,7 +289,8 @@
       "not_found": "그룹을 찾을 수 없어요",
       "remove_member": "멤버 제거",
       "remove_member_confirm": "\"{name}\"을(를) 이 그룹에서 제거할까요?",
-      "remove_member_failed": "멤버를 제거하지 못했어요"
+      "remove_member_failed": "멤버를 제거하지 못했어요",
+      "title": "그룹"
     },
     "import": {
       "change_target": "변경",
@@ -447,7 +456,9 @@
     "draft_kept_title": "이 기기에 저장됨",
     "draft_kept_body": "다시 로그인하고 온라인이 되면 임시 보관함으로 옮겨집니다.",
     "rescued_draft_title": "임시 보관함에 저장됨",
-    "rescued_draft_body": "작성하던 메시지를 앞서 저장하지 못했습니다. 이제 임시 보관함에 있습니다."
+    "rescued_draft_body": "작성하던 메시지를 앞서 저장하지 못했습니다. 이제 임시 보관함에 있습니다.",
+    "different_account_body": "이 메일은 {origin} 계정으로 받았어요. 답장은 {sender} 계정에서 보내져요.",
+    "different_account_title": "다른 계정에서 답장할까요?"
   },
   "email_list": {
     "cross_account_move_offline": "계정 간 이동은 인터넷 연결이 필요해요",
@@ -589,7 +600,12 @@
       "share": "링크 공유",
       "copy_text": "텍스트 복사"
     },
-    "print_failed": "이 메시지를 인쇄할 수 없습니다."
+    "print_failed": "이 메시지를 인쇄할 수 없습니다.",
+    "delete_conversation": "대화 삭제",
+    "move_conversation": "대화 이동…",
+    "verification_code": {
+      "copy_short": "코드 복사"
+    }
   },
   "files": {
     "delete_cascade_hint": "폴더를 삭제하면 안에 있는 모든 항목도 함께 삭제돼요. 이 작업은 되돌릴 수 없어요.",
@@ -654,7 +670,8 @@
     "share_remove_confirm": "액세스 권한을 제거할까요?",
     "share_remove_for": "{name}의 액세스 권한 제거",
     "trash_unavailable_message": "{count, plural, other {항목 #개}}을(를) 휴지통으로 옮길 수 없어요. 대신 영구적으로 삭제할까요? 이 작업은 되돌릴 수 없어요.",
-    "upload": "업로드"
+    "upload": "업로드",
+    "saved": "{name} 저장했어요"
   },
   "identities": {
     "badge": {
@@ -894,7 +911,13 @@
       "accessibility_link": {
         "description_mobile": "글자 크기, 움직임 줄이기, 접근성 프리셋은 접근성 페이지에 있어요."
       },
-      "description_mobile": "앱의 모양을 원하는 대로 바꿔요"
+      "description_mobile": "앱의 모양을 원하는 대로 바꿔요",
+      "list_density": {
+        "regular_no_avatars": "보통 (아바타 없음)"
+      },
+      "widget_opacity": {
+        "default": "기본"
+      }
     },
     "badges": {
       "experimental": "실험적",
@@ -1085,6 +1108,17 @@
       },
       "recipient_mentions": {
         "description_mobile": "메시지에 @를 입력하면 받는 사람이 제안되고, 선택한 사람의 이름(성 제외)이 삽입돼요."
+      },
+      "mark_read_on_reply": {
+        "description": "답장하거나 전달한 메시지는 열 때 읽음으로 표시하지 않도록 설정한 경우에도 읽음으로 표시됩니다.",
+        "label": "답장하거나 전달하면 읽음으로 표시"
+      },
+      "request_dsn": {
+        "description": "메일 서버가 지원하는 경우 작성하는 모든 메시지에 배달 알림을 켭니다.",
+        "label": "기본적으로 배달 알림 요청"
+      },
+      "message_zoom": {
+        "default": "100% (기본)"
       }
     },
     "experimental": {
@@ -1099,7 +1133,8 @@
         "confirm_save": "저장 확인",
         "save_warning": "저장하면 시각적 규칙이 덮어쓰기 되며, 이 작업은 되돌릴 수 없어요. 확인을 위해 한 번 더 저장을 눌러주세요."
       },
-      "validation_header_name": "헤더 이름은 영문자(A-Z), 숫자, 하이픈, 밑줄만 사용해 입력해 주세요(예: X-Spam-Flag)."
+      "validation_header_name": "헤더 이름은 영문자(A-Z), 숫자, 하이픈, 밑줄만 사용해 입력해 주세요(예: X-Spam-Flag).",
+      "server_rules": "서버 규칙"
     },
     "folders": {
       "account": "계정",
@@ -1188,7 +1223,13 @@
         "reveal": "표시 (스와이프 후 탭)"
       },
       "unified_cross_account": "계정 간 통합 보기",
-      "unified_cross_account_description": "로그인된 모든 계정을 \"모든 받은편지함\"에 합쳐요. 끄면 통합 보기가 현재 계정과 공유 폴더 안에서만 유지돼요."
+      "unified_cross_account_description": "로그인된 모든 계정을 \"모든 받은편지함\"에 합쳐요. 끄면 통합 보기가 현재 계정과 공유 폴더 안에서만 유지돼요.",
+      "open_at_start": {
+        "label": "시작 시 열기"
+      },
+      "visible_tabs": {
+        "title": "이동"
+      }
     },
     "message_list_order": {
       "description": "목록에서 어떤 메시지를 먼저 표시할지 정해요. 각 그룹 안에서는 최신 메시지가 먼저 오며, 헤더의 전환 버튼으로 오래된 순/최신 순을 바꿀 수 있어요.",
@@ -1209,7 +1250,11 @@
         "app_icon_badge_desc": "받은편지함의 읽지 않은 메일 수를 앱 아이콘에 배지로 표시해요.",
         "sound_channel_hint": "메일 알림의 소리와 진동은 Android 알림 채널에서 설정해요. 알림을 길게 누르거나 시스템 앱 설정을 열어 주세요.",
         "mute_account": "이 계정 알림 끄기",
-        "mute_account_desc": "이 계정의 새 메일 알림을 받지 않아요. 폴더별로 알림을 끄거나 켜려면 사이드바에서 폴더를 길게 누르세요."
+        "mute_account_desc": "이 계정의 새 메일 알림을 받지 않아요. 폴더별로 알림을 끄거나 켜려면 사이드바에서 폴더를 길게 누르세요.",
+        "do_not_disturb": "알림 일시 중지",
+        "quiet_hours": "방해 금지 시간",
+        "quiet_hours_end": "종료",
+        "quiet_hours_start": "시작"
       },
       "push": {
         "confirm_disable_message_mobile": "이 기기에서 이 계정의 새 메일 알림을 더 이상 받지 않아요.",
@@ -1402,6 +1447,14 @@
         "block_screenshots": "스크린샷 차단",
         "block_screenshots_description": "앱의 스크린샷과 화면 녹화를 막고, 최근 앱 화면에서 내용을 숨겨요.",
         "title": "화면 개인정보 보호"
+      },
+      "app_lock": {
+        "grace_label": "잠금 시간",
+        "unlock": "잠금 해제",
+        "grace_15m": "15분",
+        "grace_1m": "1분",
+        "grace_30s": "30초",
+        "grace_5m": "5분"
       }
     },
     "sidebar_apps": {
@@ -1560,7 +1613,8 @@
         "description_mobile": "슬라이드 패널과 전환 효과를 꺼요. 기기 설정에서 움직임 줄이기가 켜져 있을 때도 앱이 자동으로 꺼요."
       },
       "text_size": {
-        "description_mobile": "기기의 글자 크기를 기준으로 앱의 글자 크기를 조절해요. 100%는 기기의 글자 크기와 같아요."
+        "description_mobile": "기기의 글자 크기를 기준으로 앱의 글자 크기를 조절해요. 100%는 기기의 글자 크기와 같아요.",
+        "follow_account": "기본 ({size})"
       },
       "toast_duration": {
         "automatic": "자동(화면 낭독기 사용 시 더 길게)"
@@ -1792,7 +1846,10 @@
   "notifications": {
     "none_in_spam": "변경되지 않음: 이 메시지 중 스팸함에 있는 메시지가 없습니다.",
     "vacation_filters_off": "부재중 설정은 저장되었지만 필터가 꺼져 있어요. 다시 켜려면 한 번 더 저장해 주세요.",
-    "view_moved": "변경되지 않음: 그사이 다른 폴더가 열렸습니다."
+    "view_moved": "변경되지 않음: 그사이 다른 폴더가 열렸습니다.",
+    "archive_own_copies": "{count, plural, other {보관하지 않았어요: 직접 보낸 메시지라 보낸편지함에 남아요.}}",
+    "row_only_drafts": "{count, plural, other {변경하지 않았어요: 임시 보관 메일이에요. 바꾸려면 임시 보관함을 여세요.}}",
+    "spam_own_copies": "{count, plural, other {스팸으로 신고하지 않았어요: 직접 보낸 메시지예요.}}"
   },
   "offlineWipe": {
     "hidden_until_sign_in": "서버에서 {account}의 저장된 로그인 정보를 더 이상 허용하지 않아요. 다시 로그인할 때까지 이 계정의 메일은 이 기기에서 숨겨져요."
@@ -1815,6 +1872,7 @@
     "status_failed_reason": "보내지 못함: {reason}",
     "status_offline": "연결 대기 중",
     "status_retrying": "전송 대기 중",
+    "storage_failed": "보낼편지함에 접근할 수 없어요. 여유 공간을 확인한 뒤 다시 시도해 주세요.",
     "status_sending": "보내는 중…",
     "title": "보낼편지함",
     "waiting": "보낼편지함에 {count, plural, other {메시지 #개}}",
@@ -2021,6 +2079,26 @@
     "unreachable": "{host}에 연결할 수 없어요. 새 메일이 도착하지 않을 수 있어요.",
     "server_error": "{host}에 문제가 있어요. 새 메일이 도착하지 않을 수 있어요.",
     "rate_limited": "{host}에서 요청을 제한하고 있어요. 새 메일이 늦게 도착할 수 있어요.",
-    "sign_in_failing": "{host} 로그인을 갱신할 수 없어요. 갱신될 때까지 새 메일이 도착하지 않아요."
+    "sign_in_failing": "{host} 로그인을 갱신할 수 없어요. 갱신될 때까지 새 메일이 도착하지 않아요.",
+    "reconnecting": "다시 연결 중…"
+  },
+  "classification": {
+    "encryption_required": "이 라벨에는 암호화가 필요합니다. 작성 창에서 S/MIME 또는 OpenPGP 암호화를 켜세요."
+  },
+  "mail_p2_folders": {
+    "empty_folder_confirm_delete": "{folder}의 {count, plural, other {메시지 #개}}를 모두 영구 삭제할까요? 되돌릴 수 없어요.",
+    "empty_folder_confirm_trash": "{folder}의 {count, plural, other {메시지 #개}}를 모두 휴지통으로 옮길까요?",
+    "empty_folder_delete": "영구 삭제",
+    "empty_folder_move": "휴지통으로 이동",
+    "empty_folder_title": "{folder}을(를) 비울까요?"
+  },
+  "remove_questions": {
+    "delete_conversation_forever_message": "{count, plural, other {대화의 메시지 #개를 되돌릴 수 없습니다.}}",
+    "delete_conversation_forever_title": "이 대화를 영구 삭제할까요?",
+    "delete_conversation_message": "대화의 메시지가 휴지통으로 이동해요.",
+    "delete_conversation_title": "이 대화를 삭제할까요?"
+  },
+  "account": {
+    "not_connected": "이 계정이 연결되어 있지 않아요"
   }
 }

@@ -1191,7 +1191,7 @@ export default function EmailListScreen({
   );
   const handleEndReached = React.useCallback(() => { void loadMoreEmails(); }, [loadMoreEmails]);
   // A pull also brings a session that failed to come up back (#172).
-  const pullRefresh = usePullRefresh(() => refreshWithSession(() => refreshEmails()));
+  const pullRefresh = usePullRefresh(() => refreshWithSession(() => (currentMailboxId ? refreshEmails() : fetchMailboxes())));
 
   const clearSelection = React.useCallback(() => {
     setSelectedIds(new Set());
@@ -1704,11 +1704,12 @@ export default function EmailListScreen({
 
   // Load mailboxes and select inbox on mount (joining the load sign-in
   // started rather than queueing another)
+  const ownCount = ownMailboxes(mailboxes).length;
   React.useEffect(() => {
-    if (mailboxes.length === 0) {
+    if (ownCount === 0) {
       void ensureMailboxes();
     }
-  }, [ensureMailboxes, mailboxes.length]);
+  }, [ensureMailboxes, ownCount]);
 
   // A `mail/folder/<ref>` link opens its folder once the folders are here;
   // one that names no folder of this account leaves the list as it is.
@@ -2293,7 +2294,7 @@ export default function EmailListScreen({
           loading,
           error,
           networkOnline,
-          mailboxCount: mailboxes.length,
+          mailboxCount: currentMailboxId ? mailboxes.length : ownCount,
           emailCount: emails.length,
         });
         if (viewState === 'refused' && refusedAccountId) {

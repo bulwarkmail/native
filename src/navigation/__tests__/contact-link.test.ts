@@ -40,6 +40,11 @@ describe('contact deep links', () => {
     expect(await open('bulwarkmobile://contacts/C1')).toEqual(['ContactDetail', { contactId: 'C1' }]);
   });
 
+  it('gives each edit link a separate form from other contacts and new cards', () => {
+    const app = fs.readFileSync(path.resolve(__dirname, '../../../App.tsx'), 'utf8');
+    expect(app).toMatch(/name="ContactForm"\s+getId=\{[^\n]*params\?\.contactId \? `edit:\$\{params\.contactId\}` : 'new'/);
+  });
+
   // No RN renderer in the test env: check the form's wiring instead.
   it('fills the form from a name-only link and waits for the card of an edit link', () => {
     const form = fs.readFileSync(path.resolve(__dirname, '../../screens/ContactFormScreen.tsx'), 'utf8');

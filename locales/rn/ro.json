@@ -39,7 +39,11 @@
     "form": {
       "description_placeholder": "Note, agendă…",
       "location_placeholder": "Loc sau adresă",
-      "time": "Ora"
+      "time": "Ora",
+      "status": "Stare",
+      "status_cancelled": "Anulat",
+      "status_confirmed": "Confirmat",
+      "status_tentative": "Provizoriu"
     },
     "import": {
       "file_too_large_max": "Fișierul este prea mare (max. {size} MB).",
@@ -78,7 +82,9 @@
       "cancel_outdated": "Calendarul tău are o versiune a acestui eveniment mai nouă decât această anulare.",
       "remove_error": "Evenimentul nu a putut fi eliminat",
       "remove_from_calendar": "Elimină din calendar",
-      "removed_from_calendar": "Eliminat din calendarul tău."
+      "removed_from_calendar": "Eliminat din calendarul tău.",
+      "cancel_not_organizer": "Această anulare a fost trimisă de la {sender}, dar organizatorul acestui eveniment din calendarul dumneavoastră este {organizer}. Doar organizatorul îl poate anula.",
+      "cancel_unverified": "Nu s-a putut verifica faptul că această anulare vine de la organizator."
     },
     "management": {
       "clear_confirm": "Eliminați tot",
@@ -124,7 +130,9 @@
       "time_zone": "Fus orar",
       "time_zone_auto": "Fusul orar al dispozitivului",
       "time_zone_auto_zone": "Fusul orar al dispozitivului ({zone})",
-      "time_zone_desc": "Fusul folosit pentru evenimentele noi și pentru interpretarea calendarului. „Dispozitiv” urmează fusul acestui dispozitiv."
+      "time_zone_desc": "Fusul folosit pentru evenimentele noi și pentru interpretarea calendarului. „Dispozitiv” urmează fusul acestui dispozitiv.",
+      "maps_provider": "Serviciu de hărți pentru adrese",
+      "maps_provider_system": "Valoarea implicită a sistemului"
     },
     "share": {
       "add_people": "Adăugați persoane",
@@ -281,7 +289,8 @@
       "not_found": "Grupul nu a fost găsit",
       "remove_member": "Eliminați membrul",
       "remove_member_confirm": "Eliminați „{name}” din acest grup?",
-      "remove_member_failed": "Membrul nu a putut fi eliminat"
+      "remove_member_failed": "Membrul nu a putut fi eliminat",
+      "title": "Grupuri"
     },
     "import": {
       "change_target": "Modificați",
@@ -449,7 +458,9 @@
     "draft_kept_title": "Salvat pe acest dispozitiv",
     "draft_kept_body": "Ajunge în Ciorne după ce te conectezi din nou și ești online.",
     "rescued_draft_title": "Salvat în Ciorne",
-    "rescued_draft_body": "Un mesaj pe care îl scriai nu a putut fi salvat mai devreme. Acum este în Ciorne."
+    "rescued_draft_body": "Un mesaj pe care îl scriai nu a putut fi salvat mai devreme. Acum este în Ciorne.",
+    "different_account_body": "Acest mesaj a sosit în contul {origin}. Răspunsul va fi trimis din contul {sender}.",
+    "different_account_title": "Răspundeți din alt cont?"
   },
   "email_list": {
     "cross_account_move_offline": "Mutarea între conturi necesită conexiune",
@@ -591,7 +602,12 @@
       "share": "Distribuie linkul",
       "copy_text": "Copiază textul"
     },
-    "print_failed": "Mesajul nu a putut fi tipărit."
+    "print_failed": "Mesajul nu a putut fi tipărit.",
+    "delete_conversation": "Șterge conversația",
+    "move_conversation": "Mută conversația în…",
+    "verification_code": {
+      "copy_short": "Copiază codul"
+    }
   },
   "files": {
     "delete_cascade_hint": "Folderele sunt șterse împreună cu tot conținutul lor. Această acțiune nu poate fi anulată.",
@@ -656,7 +672,8 @@
     "share_remove_confirm": "Eliminați accesul?",
     "share_remove_for": "Eliminați accesul pentru {name}",
     "trash_unavailable_message": "{count, plural, one {Acest element nu poate fi mutat} few {Aceste # elemente nu pot fi mutate} other {Aceste # de elemente nu pot fi mutate}} în coșul de gunoi. Ștergeți definitiv în schimb? Această acțiune nu poate fi anulată.",
-    "upload": "Încărcați"
+    "upload": "Încărcați",
+    "saved": "{name} salvat"
   },
   "identities": {
     "badge": {
@@ -896,7 +913,13 @@
       "accessibility_link": {
         "description_mobile": "Dimensiunea textului, mișcarea redusă și presetările de accesibilitate se află pe pagina Accesibilitate."
       },
-      "description_mobile": "Personalizați aspectul aplicației"
+      "description_mobile": "Personalizați aspectul aplicației",
+      "list_density": {
+        "regular_no_avatars": "Regulat fără avatare"
+      },
+      "widget_opacity": {
+        "default": "Implicit"
+      }
     },
     "badges": {
       "experimental": "Experimental",
@@ -1087,6 +1110,17 @@
       },
       "recipient_mentions": {
         "description_mobile": "Când tastați @ în mesaj, sunt propuși destinatarii acestuia, iar pentru cel ales se inserează prenumele."
+      },
+      "mark_read_on_reply": {
+        "description": "Un mesaj la care răspundeți sau pe care îl redirecționați este marcat ca citit, chiar și când mesajele nu sunt niciodată marcate ca citite la deschidere.",
+        "label": "Marchează ca citit când răspund sau redirecționez"
+      },
+      "request_dsn": {
+        "description": "Activează notificarea de livrare pentru fiecare mesaj pe care îl scrieți, dacă serverul dvs. de e-mail o oferă.",
+        "label": "Solicitați notificări de livrare în mod implicit"
+      },
+      "message_zoom": {
+        "default": "100% (Implicit)"
       }
     },
     "experimental": {
@@ -1101,7 +1135,8 @@
         "confirm_save": "Confirmare Salvare",
         "save_warning": "Salvarea va suprascrie orice reguli vizuale. Această acțiune nu poate fi anulată. Faceți clic din nou pe Salvare pentru a confirma."
       },
-      "validation_header_name": "Introduceți un nume de antet care folosește doar literele A–Z, cifre, cratime și liniuțe de subliniere, de exemplu X-Spam-Flag."
+      "validation_header_name": "Introduceți un nume de antet care folosește doar literele A–Z, cifre, cratime și liniuțe de subliniere, de exemplu X-Spam-Flag.",
+      "server_rules": "Reguli ale serverului"
     },
     "folders": {
       "account": "Cont",
@@ -1190,7 +1225,13 @@
         "reveal": "Dezvăluire (glisați, apoi atingeți)"
       },
       "unified_cross_account": "Vizualizări unificate între conturi",
-      "unified_cross_account_description": "Combină toate conturile autentificate în „Căsuță de intrare unificată”. Dezactivat, vizualizările unificate rămân în contul activ și în folderele sale partajate."
+      "unified_cross_account_description": "Combină toate conturile autentificate în „Căsuță de intrare unificată”. Dezactivat, vizualizările unificate rămân în contul activ și în folderele sale partajate.",
+      "open_at_start": {
+        "label": "Deschide la pornire"
+      },
+      "visible_tabs": {
+        "title": "Navigare"
+      }
     },
     "message_list_order": {
       "description": "Ce mesaje apar primele în listă. În cadrul fiecărui grup, cele mai noi sunt primele; butonul din antet comută în continuare între cele mai vechi și cele mai noi.",
@@ -1211,7 +1252,11 @@
         "app_icon_badge_desc": "Afișează numărul de mesaje necitite din Primite ca insignă pe pictograma aplicației.",
         "sound_channel_hint": "Sunetul și vibrația alertelor de e-mail sunt controlate de canalul de notificări Android: apăsați lung o notificare sau deschideți setările aplicației din sistem.",
         "mute_account": "Dezactivați notificările pentru acest cont",
-        "mute_account_desc": "Fără alerte pentru e-mailurile noi din acest cont. Apăsați lung un folder din bara laterală pentru a-i dezactiva sau reactiva separat notificările."
+        "mute_account_desc": "Fără alerte pentru e-mailurile noi din acest cont. Apăsați lung un folder din bara laterală pentru a-i dezactiva sau reactiva separat notificările.",
+        "do_not_disturb": "Întrerupeți notificările",
+        "quiet_hours": "Ore de liniște",
+        "quiet_hours_end": "Sfârșit",
+        "quiet_hours_start": "Început"
       },
       "push": {
         "confirm_disable_message_mobile": "Acest dispozitiv nu va mai primi alerte pentru e-mailurile noi din acest cont.",
@@ -1404,6 +1449,14 @@
         "block_screenshots": "Blocați capturile de ecran",
         "block_screenshots_description": "Împiedică capturile și înregistrările de ecran ale aplicației și îi ascunde conținutul în lista aplicațiilor recente.",
         "title": "Confidențialitatea ecranului"
+      },
+      "app_lock": {
+        "grace_label": "Blochează după",
+        "unlock": "Deblocați",
+        "grace_15m": "15 minute",
+        "grace_1m": "1 minut",
+        "grace_30s": "30 secunde",
+        "grace_5m": "5 minute"
       }
     },
     "sidebar_apps": {
@@ -1562,7 +1615,8 @@
         "description_mobile": "Dezactivează panourile glisante și tranzițiile. Aplicația face acest lucru și când mișcarea redusă este activată în setările dispozitivului."
       },
       "text_size": {
-        "description_mobile": "Scalează textul aplicației peste dimensiunea textului din dispozitiv. 100% este dimensiunea din dispozitiv."
+        "description_mobile": "Scalează textul aplicației peste dimensiunea textului din dispozitiv. 100% este dimensiunea din dispozitiv.",
+        "follow_account": "Implicit ({size})"
       },
       "toast_duration": {
         "automatic": "Automat (mai lung cu un cititor de ecran)"
@@ -1794,7 +1848,10 @@
   "notifications": {
     "none_in_spam": "Nicio modificare: niciunul dintre aceste mesaje nu se află în Spam.",
     "vacation_filters_off": "Setările de absență au fost salvate, dar filtrele dvs. sunt dezactivate. Salvați din nou pentru a le reactiva.",
-    "view_moved": "Nicio modificare: între timp a fost deschis alt dosar."
+    "view_moved": "Nicio modificare: între timp a fost deschis alt dosar.",
+    "archive_own_copies": "{count, plural, one {Nu a fost arhivat: ați trimis acest mesaj, rămâne în Trimise.} few {Nu au fost arhivate: ați trimis aceste mesaje, rămân în Trimise.} other {Nu au fost arhivate: ați trimis aceste mesaje, rămân în Trimise.}}",
+    "row_only_drafts": "{count, plural, one {Nemodificat: este o ciornă. Deschideți Ciorne ca s-o modificați.} few {Nemodificate: sunt ciorne. Deschideți Ciorne ca să le modificați.} other {Nemodificate: sunt ciorne. Deschideți Ciorne ca să le modificați.}}",
+    "spam_own_copies": "{count, plural, one {Nu a fost raportat ca spam: ați trimis acest mesaj.} few {Nu au fost raportate ca spam: ați trimis aceste mesaje.} other {Nu au fost raportate ca spam: ați trimis aceste mesaje.}}"
   },
   "offlineWipe": {
     "hidden_until_sign_in": "Serverul nu mai acceptă autentificarea salvată pentru {account}. E-mailurile acestui cont rămân ascunse pe acest dispozitiv până când vă autentificați din nou."
@@ -1817,6 +1874,7 @@
     "status_failed_reason": "Netrimis: {reason}",
     "status_offline": "Se așteaptă conexiunea",
     "status_retrying": "Așteaptă trimiterea",
+    "storage_failed": "Nu s-a putut accesa Căsuța de ieșire. Verificați spațiul liber și încercați din nou.",
     "status_sending": "Se trimite…",
     "title": "Căsuța de ieșire",
     "waiting": "{count, plural, one {# mesaj} few {# mesaje} other {# de mesaje}} în Căsuța de ieșire",
@@ -2023,6 +2081,26 @@
     "unreachable": "Nu se poate ajunge la {host}. Este posibil ca e-mailurile noi să nu sosească.",
     "server_error": "{host} are probleme. Este posibil ca e-mailurile noi să nu sosească.",
     "rate_limited": "{host} limitează solicitările. E-mailurile noi pot întârzia.",
-    "sign_in_failing": "Autentificarea la {host} nu poate fi reînnoită. E-mailurile noi nu vor sosi până nu este reînnoită."
+    "sign_in_failing": "Autentificarea la {host} nu poate fi reînnoită. E-mailurile noi nu vor sosi până nu este reînnoită.",
+    "reconnecting": "Se reconectează…"
+  },
+  "classification": {
+    "encryption_required": "Această etichetă necesită criptare. Activați criptarea S/MIME sau OpenPGP la redactarea mesajului."
+  },
+  "mail_p2_folders": {
+    "empty_folder_confirm_delete": "Ștergeți definitiv {count, plural, one {mesajul} few {toate cele # mesaje} other {toate cele # de mesaje}} din {folder}? Nu se poate anula.",
+    "empty_folder_confirm_trash": "Mutați {count, plural, one {mesajul} few {toate cele # mesaje} other {toate cele # de mesaje}} din {folder} în coșul de gunoi?",
+    "empty_folder_delete": "Șterge definitiv",
+    "empty_folder_move": "Mută în coșul de gunoi",
+    "empty_folder_title": "Goliți {folder}?"
+  },
+  "remove_questions": {
+    "delete_conversation_forever_message": "{count, plural, one {Nu îi mai puteți recupera mesajul.} few {Nu îi mai puteți recupera cele # mesaje.} other {Nu îi mai puteți recupera cele # de mesaje.}}",
+    "delete_conversation_forever_title": "Ștergeți definitiv această conversație?",
+    "delete_conversation_message": "Mesajele ei vor fi mutate în coșul de gunoi.",
+    "delete_conversation_title": "Ștergeți această conversație?"
+  },
+  "account": {
+    "not_connected": "Acest cont nu este conectat"
   }
 }

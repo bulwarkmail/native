@@ -39,7 +39,11 @@
     "form": {
       "description_placeholder": "Noter, dagsorden…",
       "location_placeholder": "Sted eller adresse",
-      "time": "Tid"
+      "time": "Tid",
+      "status": "Status",
+      "status_cancelled": "Aflyst",
+      "status_confirmed": "Bekræftet",
+      "status_tentative": "Foreløbig"
     },
     "import": {
       "file_too_large_max": "Filen er for stor (maks. {size} MB).",
@@ -78,7 +82,9 @@
       "cancel_outdated": "Din kalender har en nyere version af denne begivenhed end denne aflysning.",
       "remove_error": "Kunne ikke fjerne begivenheden",
       "remove_from_calendar": "Fjern fra kalender",
-      "removed_from_calendar": "Fjernet fra din kalender."
+      "removed_from_calendar": "Fjernet fra din kalender.",
+      "cancel_not_organizer": "Denne aflysning blev sendt fra {sender}, men arrangøren af begivenheden i din kalender er {organizer}. Kun arrangøren kan aflyse den.",
+      "cancel_unverified": "Det kunne ikke bekræftes, at denne aflysning kommer fra arrangøren."
     },
     "management": {
       "clear_confirm": "Fjern alle",
@@ -124,7 +130,9 @@
       "time_zone": "Tidszone",
       "time_zone_auto": "Enhedens tidszone",
       "time_zone_auto_zone": "Enhedens tidszone ({zone})",
-      "time_zone_desc": "Tidszone til nye begivenheder og til visning af kalenderen. \"Enhedens tidszone\" følger denne enhed."
+      "time_zone_desc": "Tidszone til nye begivenheder og til visning af kalenderen. \"Enhedens tidszone\" følger denne enhed.",
+      "maps_provider": "Korttjeneste til adresser",
+      "maps_provider_system": "Systemstandard"
     },
     "share": {
       "add_people": "Tilføj personer",
@@ -281,7 +289,8 @@
       "not_found": "Gruppen blev ikke fundet",
       "remove_member": "Fjern medlem",
       "remove_member_confirm": "Fjern \"{name}\" fra denne gruppe?",
-      "remove_member_failed": "Kunne ikke fjerne medlemmet"
+      "remove_member_failed": "Kunne ikke fjerne medlemmet",
+      "title": "Grupper"
     },
     "import": {
       "change_target": "Skift",
@@ -446,7 +455,9 @@
     "draft_kept_title": "Gemt på denne enhed",
     "draft_kept_body": "Den kommer i Kladder, når du er logget ind og online igen.",
     "rescued_draft_title": "Gemt i Kladder",
-    "rescued_draft_body": "En besked, du skrev, kunne ikke gemmes tidligere. Den ligger nu i Kladder."
+    "rescued_draft_body": "En besked, du skrev, kunne ikke gemmes tidligere. Den ligger nu i Kladder.",
+    "different_account_body": "Denne besked kom til {origin}. Svaret sendes fra {sender}.",
+    "different_account_title": "Svar fra en anden konto?"
   },
   "email_list": {
     "cross_account_move_offline": "Flytning mellem konti kræver forbindelse",
@@ -588,7 +599,12 @@
       "share": "Del link",
       "copy_text": "Kopiér tekst"
     },
-    "print_failed": "Meddelelsen kunne ikke udskrives."
+    "print_failed": "Meddelelsen kunne ikke udskrives.",
+    "delete_conversation": "Slet samtale",
+    "move_conversation": "Flyt samtale til…",
+    "verification_code": {
+      "copy_short": "Kopiér kode"
+    }
   },
   "files": {
     "delete_cascade_hint": "Mapper slettes sammen med alt deres indhold. Dette kan ikke fortrydes.",
@@ -653,7 +669,8 @@
     "share_remove_confirm": "Fjern adgang?",
     "share_remove_for": "Fjern adgang for {name}",
     "trash_unavailable_message": "{count, plural, one {Dette element} other {Disse # elementer}} kan ikke flyttes til papirkurven. Vil du slette permanent i stedet? Det kan ikke fortrydes.",
-    "upload": "Upload"
+    "upload": "Upload",
+    "saved": "Gemt: {name}"
   },
   "identities": {
     "badge": {
@@ -893,7 +910,13 @@
       "accessibility_link": {
         "description_mobile": "Tekststørrelse, reduceret bevægelse og forudindstillingerne for tilgængelighed findes på siden Tilgængelighed."
       },
-      "description_mobile": "Tilpas appens udseende"
+      "description_mobile": "Tilpas appens udseende",
+      "list_density": {
+        "regular_no_avatars": "Almindelig uden avatarer"
+      },
+      "widget_opacity": {
+        "default": "Standard"
+      }
     },
     "badges": {
       "experimental": "Eksperimentel",
@@ -1084,6 +1107,17 @@
       },
       "recipient_mentions": {
         "description_mobile": "Når du skriver @ i beskeden, foreslås dens modtagere, og den valgtes fornavn indsættes."
+      },
+      "mark_read_on_reply": {
+        "description": "En besked, du svarer på eller videresender, markeres som læst, også når beskeder aldrig markeres som læst ved åbning.",
+        "label": "Markér som læst, når jeg svarer eller videresender"
+      },
+      "request_dsn": {
+        "description": "Slår leveringsbesked til for hver besked, du skriver, hvis din mailserver tilbyder det.",
+        "label": "Anmod om leveringsbesked som standard"
+      },
+      "message_zoom": {
+        "default": "100 % (Standard)"
       }
     },
     "experimental": {
@@ -1098,7 +1132,8 @@
         "confirm_save": "Bekræft gem",
         "save_warning": "Lagring vil overskrive eventuelle visuelle regler. Dette kan ikke fortrydes. Klik Gem igen for at bekræfte."
       },
-      "validation_header_name": "Angiv et headernavn, der kun bruger bogstaverne A-Z, tal, bindestreger og understregninger, f.eks. X-Spam-Flag."
+      "validation_header_name": "Angiv et headernavn, der kun bruger bogstaverne A-Z, tal, bindestreger og understregninger, f.eks. X-Spam-Flag.",
+      "server_rules": "Serverregler"
     },
     "folders": {
       "account": "Konto",
@@ -1187,7 +1222,13 @@
         "reveal": "Vis (stryg, og tryk så)"
       },
       "unified_cross_account": "Samlede visninger på tværs af konti",
-      "unified_cross_account_description": "Saml alle indloggede konti i \"Samlet indbakke\". Når det er slået fra, holdes de samlede visninger inden for den aktive konto og dens delte mapper."
+      "unified_cross_account_description": "Saml alle indloggede konti i \"Samlet indbakke\". Når det er slået fra, holdes de samlede visninger inden for den aktive konto og dens delte mapper.",
+      "open_at_start": {
+        "label": "Åbn ved start"
+      },
+      "visible_tabs": {
+        "title": "Navigation"
+      }
     },
     "message_list_order": {
       "description": "Hvilke beskeder der kommer først i listen. Inden for hver gruppe kommer de nyeste først; knappen i overskriften skifter stadig mellem ældste og nyeste.",
@@ -1208,7 +1249,11 @@
         "app_icon_badge_desc": "Vis antallet af ulæste i indbakken som et badge på appikonet.",
         "sound_channel_hint": "Lyd og vibration for mailnotifikationer styres af Android-notifikationskanalen: Tryk længe på en notifikation, eller åbn systemets appindstillinger.",
         "mute_account": "Slå notifikationer fra for denne konto",
-        "mute_account_desc": "Ingen notifikationer om ny mail på denne konto. Tryk længe på en mappe i sidepanelet for at slå notifikationer fra eller til for den alene."
+        "mute_account_desc": "Ingen notifikationer om ny mail på denne konto. Tryk længe på en mappe i sidepanelet for at slå notifikationer fra eller til for den alene.",
+        "do_not_disturb": "Sæt notifikationer på pause",
+        "quiet_hours": "Stille timer",
+        "quiet_hours_end": "Slut",
+        "quiet_hours_start": "Start"
       },
       "push": {
         "confirm_disable_message_mobile": "Denne enhed stopper med at modtage notifikationer om ny mail for denne konto.",
@@ -1401,6 +1446,14 @@
         "block_screenshots": "Bloker skærmbilleder",
         "block_screenshots_description": "Forhindrer skærmbilleder og skærmoptagelser af appen og skjuler indholdet i oversigten over seneste apps.",
         "title": "Skærmbeskyttelse"
+      },
+      "app_lock": {
+        "grace_label": "Lås efter",
+        "unlock": "Lås op",
+        "grace_15m": "15 minutter",
+        "grace_1m": "1 minut",
+        "grace_30s": "30 sekunder",
+        "grace_5m": "5 minutter"
       }
     },
     "sidebar_apps": {
@@ -1559,7 +1612,8 @@
         "description_mobile": "Slår glidende paneler og overgange fra. Appen gør det også, når reduceret bevægelse er slået til i enhedens indstillinger."
       },
       "text_size": {
-        "description_mobile": "Skalerer appens tekst oven i enhedens tekststørrelse. 100 % er enhedens størrelse."
+        "description_mobile": "Skalerer appens tekst oven i enhedens tekststørrelse. 100 % er enhedens størrelse.",
+        "follow_account": "Standard ({size})"
       },
       "toast_duration": {
         "automatic": "Automatisk (længere med skærmlæser)"
@@ -1791,7 +1845,10 @@
   "notifications": {
     "none_in_spam": "Ikke ændret: Ingen af disse beskeder ligger i Spam.",
     "vacation_filters_off": "Fraværsindstillinger gemt, men dine filtre er slået fra. Gem igen for at slå dem til igen.",
-    "view_moved": "Ikke ændret: En anden mappe blev åbnet i mellemtiden."
+    "view_moved": "Ikke ændret: En anden mappe blev åbnet i mellemtiden.",
+    "archive_own_copies": "{count, plural, one {Ikke arkiveret: du har selv sendt beskeden, så den bliver i Sendt.} other {Ikke arkiveret: du har selv sendt beskederne, så de bliver i Sendt.}}",
+    "row_only_drafts": "{count, plural, one {Ikke ændret: det er en kladde. Åbn Kladder for at ændre den.} other {Ikke ændret: det er kladder. Åbn Kladder for at ændre dem.}}",
+    "spam_own_copies": "{count, plural, one {Ikke meldt som spam: du har selv sendt beskeden.} other {Ikke meldt som spam: du har selv sendt beskederne.}}"
   },
   "offlineWipe": {
     "hidden_until_sign_in": "Serveren accepterer ikke længere det gemte login for {account}. Kontoens mail forbliver skjult på denne enhed, indtil du logger ind igen."
@@ -1814,6 +1871,7 @@
     "status_failed_reason": "Ikke sendt: {reason}",
     "status_offline": "Venter på forbindelse",
     "status_retrying": "Venter på at blive sendt",
+    "storage_failed": "Kunne ikke åbne udbakken. Tjek den ledige plads, og prøv igen.",
     "status_sending": "Sender…",
     "title": "Udbakke",
     "waiting": "{count, plural, one {# besked} other {# beskeder}} i Udbakke",
@@ -2020,6 +2078,26 @@
     "unreachable": "Kan ikke nå {host}. Ny post kommer måske ikke frem.",
     "server_error": "{host} har problemer. Ny post kommer måske ikke frem.",
     "rate_limited": "{host} begrænser antallet af forespørgsler. Ny post kan blive forsinket.",
-    "sign_in_failing": "Dit login til {host} kan ikke fornyes. Ny post kommer ikke frem, før det er fornyet."
+    "sign_in_failing": "Dit login til {host} kan ikke fornyes. Ny post kommer ikke frem, før det er fornyet.",
+    "reconnecting": "Genopretter forbindelse…"
+  },
+  "classification": {
+    "encryption_required": "Denne etiket kræver kryptering. Slå S/MIME eller OpenPGP til i skrivevinduet."
+  },
+  "mail_p2_folders": {
+    "empty_folder_confirm_delete": "Slet {count, plural, one {beskeden} other {alle # beskeder}} i {folder} for altid? Det kan ikke fortrydes.",
+    "empty_folder_confirm_trash": "Flyt {count, plural, one {beskeden} other {alle # beskeder}} i {folder} til papirkurven?",
+    "empty_folder_delete": "Slet for altid",
+    "empty_folder_move": "Flyt til papirkurven",
+    "empty_folder_title": "Tøm {folder}?"
+  },
+  "remove_questions": {
+    "delete_conversation_forever_message": "{count, plural, one {Du kan ikke få dens besked tilbage.} other {Du kan ikke få dens # beskeder tilbage.}}",
+    "delete_conversation_forever_title": "Slet denne samtale permanent?",
+    "delete_conversation_message": "Dens beskeder flyttes til papirkurven.",
+    "delete_conversation_title": "Slet denne samtale?"
+  },
+  "account": {
+    "not_connected": "Kontoen er ikke forbundet"
   }
 }

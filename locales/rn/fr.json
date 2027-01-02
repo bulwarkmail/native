@@ -39,7 +39,11 @@
     "form": {
       "description_placeholder": "Notes, ordre du jour…",
       "location_placeholder": "Lieu ou adresse",
-      "time": "Heure"
+      "time": "Heure",
+      "status": "Statut",
+      "status_cancelled": "Annulé",
+      "status_confirmed": "Confirmé",
+      "status_tentative": "Provisoire"
     },
     "import": {
       "file_too_large_max": "Ce fichier est trop volumineux (max. {size} Mo).",
@@ -78,7 +82,9 @@
       "cancel_outdated": "Votre calendrier contient une version de cet événement plus récente que cette annulation.",
       "remove_error": "Impossible de retirer l'événement",
       "remove_from_calendar": "Retirer du calendrier",
-      "removed_from_calendar": "Retiré de votre calendrier."
+      "removed_from_calendar": "Retiré de votre calendrier.",
+      "cancel_not_organizer": "Cette annulation a été envoyée depuis {sender}, mais l'organisateur de cet événement dans votre calendrier est {organizer}. Seul l'organisateur peut l'annuler.",
+      "cancel_unverified": "Impossible de vérifier que cette annulation vient de l'organisateur."
     },
     "management": {
       "clear_confirm": "Tout supprimer",
@@ -124,7 +130,9 @@
       "time_zone": "Fuseau horaire",
       "time_zone_auto": "Fuseau horaire de l'appareil",
       "time_zone_auto_zone": "Fuseau horaire de l'appareil ({zone})",
-      "time_zone_desc": "Fuseau utilisé pour les nouveaux événements et pour l'affichage du calendrier. « Fuseau horaire de l'appareil » suit celui de cet appareil."
+      "time_zone_desc": "Fuseau utilisé pour les nouveaux événements et pour l'affichage du calendrier. « Fuseau horaire de l'appareil » suit celui de cet appareil.",
+      "maps_provider": "Service de cartes pour les adresses",
+      "maps_provider_system": "Valeur par défaut du système"
     },
     "share": {
       "add_people": "Ajouter des personnes",
@@ -281,7 +289,8 @@
       "not_found": "Groupe introuvable",
       "remove_member": "Retirer le membre",
       "remove_member_confirm": "Retirer « {name} » de ce groupe ?",
-      "remove_member_failed": "Échec du retrait du membre"
+      "remove_member_failed": "Échec du retrait du membre",
+      "title": "Groupes"
     },
     "import": {
       "change_target": "Modifier",
@@ -453,7 +462,9 @@
     "draft_kept_title": "Enregistré sur cet appareil",
     "draft_kept_body": "Il ira dans les Brouillons dès que vous serez de nouveau connecté et en ligne.",
     "rescued_draft_title": "Enregistré dans les Brouillons",
-    "rescued_draft_body": "Un message que vous écriviez n'a pas pu être enregistré plus tôt. Il est maintenant dans les Brouillons."
+    "rescued_draft_body": "Un message que vous écriviez n'a pas pu être enregistré plus tôt. Il est maintenant dans les Brouillons.",
+    "different_account_body": "Ce message est arrivé sur {origin}. La réponse sera envoyée depuis {sender}.",
+    "different_account_title": "Répondre depuis un autre compte ?"
   },
   "email_list": {
     "cross_account_move_offline": "Le déplacement entre comptes nécessite une connexion",
@@ -595,7 +606,12 @@
       "share": "Partager le lien",
       "copy_text": "Copier le texte"
     },
-    "print_failed": "Impossible d’imprimer ce message."
+    "print_failed": "Impossible d’imprimer ce message.",
+    "delete_conversation": "Supprimer la conversation",
+    "move_conversation": "Déplacer la conversation vers…",
+    "verification_code": {
+      "copy_short": "Copier le code"
+    }
   },
   "files": {
     "delete_cascade_hint": "Les dossiers sont supprimés avec tout leur contenu. Cette action est irréversible.",
@@ -660,7 +676,8 @@
     "share_remove_confirm": "Retirer l'accès ?",
     "share_remove_for": "Retirer l'accès de {name}",
     "trash_unavailable_message": "{count, plural, one {Cet élément ne peut pas être placé dans la corbeille. Le supprimer définitivement ?} other {Ces # éléments ne peuvent pas être placés dans la corbeille. Les supprimer définitivement ?}} Cette action est irréversible.",
-    "upload": "Téléverser"
+    "upload": "Téléverser",
+    "saved": "{name} enregistré"
   },
   "identities": {
     "badge": {
@@ -900,7 +917,13 @@
       "accessibility_link": {
         "description_mobile": "La taille du texte, la réduction des mouvements et les préréglages d'accessibilité se trouvent sur la page Accessibilité."
       },
-      "description_mobile": "Personnalisez l'apparence de l'application"
+      "description_mobile": "Personnalisez l'apparence de l'application",
+      "list_density": {
+        "regular_no_avatars": "Normale sans avatars"
+      },
+      "widget_opacity": {
+        "default": "Par défaut"
+      }
     },
     "badges": {
       "experimental": "Expérimental",
@@ -1091,6 +1114,17 @@
       },
       "recipient_mentions": {
         "description_mobile": "Taper @ dans le message propose ses destinataires et insère le prénom de la personne choisie."
+      },
+      "mark_read_on_reply": {
+        "description": "Un message auquel vous répondez ou que vous transférez est marqué comme lu, même quand les messages ne sont jamais marqués comme lus à l'ouverture.",
+        "label": "Marquer comme lu quand je réponds ou transfère"
+      },
+      "request_dsn": {
+        "description": "Active la notification de remise pour chaque message que vous écrivez, si votre serveur de messagerie la propose.",
+        "label": "Demander une notification de remise par défaut"
+      },
+      "message_zoom": {
+        "default": "100 % (Par défaut)"
       }
     },
     "experimental": {
@@ -1105,7 +1139,8 @@
         "confirm_save": "Confirmer l'enregistrement",
         "save_warning": "L'enregistrement écrasera toutes les règles visuelles. Cette action est irréversible. Cliquez à nouveau sur Enregistrer pour confirmer."
       },
-      "validation_header_name": "Saisissez un nom d'en-tête composé uniquement des lettres A à Z, de chiffres, de tirets et de tirets bas, par exemple X-Spam-Flag."
+      "validation_header_name": "Saisissez un nom d'en-tête composé uniquement des lettres A à Z, de chiffres, de tirets et de tirets bas, par exemple X-Spam-Flag.",
+      "server_rules": "Règles du serveur"
     },
     "folders": {
       "account": "Compte",
@@ -1194,7 +1229,13 @@
         "reveal": "Afficher (balayer, puis appuyer)"
       },
       "unified_cross_account": "Vues unifiées sur tous les comptes",
-      "unified_cross_account_description": "Regrouper tous les comptes connectés dans « Boîte de réception unifiée ». Désactivé, les vues unifiées restent limitées au compte actif et à ses dossiers partagés."
+      "unified_cross_account_description": "Regrouper tous les comptes connectés dans « Boîte de réception unifiée ». Désactivé, les vues unifiées restent limitées au compte actif et à ses dossiers partagés.",
+      "open_at_start": {
+        "label": "Ouvrir au démarrage"
+      },
+      "visible_tabs": {
+        "title": "Navigation"
+      }
     },
     "message_list_order": {
       "description": "Quels messages apparaissent en premier dans la liste. Au sein de chaque groupe, les plus récents passent en premier. Le bouton de l'en-tête inverse toujours l'ordre (plus anciens/plus récents).",
@@ -1215,7 +1256,11 @@
         "app_icon_badge_desc": "Afficher le nombre de non lus de la boîte de réception sous forme de badge sur l'icône de l'application.",
         "sound_channel_hint": "Le son et la vibration des alertes e-mail sont gérés par le canal de notification Android : appuyez longuement sur une notification ou ouvrez les paramètres de l'application dans le système.",
         "mute_account": "Désactiver les notifications de ce compte",
-        "mute_account_desc": "Aucune alerte pour les nouveaux e-mails de ce compte. Appuyez longuement sur un dossier dans la barre latérale pour désactiver ou réactiver ses notifications séparément."
+        "mute_account_desc": "Aucune alerte pour les nouveaux e-mails de ce compte. Appuyez longuement sur un dossier dans la barre latérale pour désactiver ou réactiver ses notifications séparément.",
+        "do_not_disturb": "Suspendre les notifications",
+        "quiet_hours": "Heures calmes",
+        "quiet_hours_end": "Fin",
+        "quiet_hours_start": "Début"
       },
       "push": {
         "confirm_disable_message_mobile": "Cet appareil ne recevra plus d'alertes de nouveaux e-mails pour ce compte.",
@@ -1408,6 +1453,14 @@
         "block_screenshots": "Bloquer les captures d'écran",
         "block_screenshots_description": "Empêche les captures et enregistrements d'écran de l'application et masque son contenu dans la vue des applications récentes.",
         "title": "Confidentialité de l'écran"
+      },
+      "app_lock": {
+        "grace_label": "Verrouiller après",
+        "unlock": "Déverrouiller",
+        "grace_15m": "15 minutes",
+        "grace_1m": "1 minute",
+        "grace_30s": "30 secondes",
+        "grace_5m": "5 minutes"
       }
     },
     "sidebar_apps": {
@@ -1566,7 +1619,8 @@
         "description_mobile": "Désactive les panneaux coulissants et les transitions. L'application le fait aussi quand la réduction des mouvements est activée dans les réglages de votre appareil."
       },
       "text_size": {
-        "description_mobile": "Agrandit ou réduit le texte de l'application en plus de la taille de texte de votre appareil. 100 % correspond à la taille de votre appareil."
+        "description_mobile": "Agrandit ou réduit le texte de l'application en plus de la taille de texte de votre appareil. 100 % correspond à la taille de votre appareil.",
+        "follow_account": "Par défaut ({size})"
       },
       "toast_duration": {
         "automatic": "Automatique (plus long avec un lecteur d'écran)"
@@ -1798,7 +1852,10 @@
   "notifications": {
     "none_in_spam": "Aucun changement : aucun de ces messages ne se trouve dans Spam.",
     "vacation_filters_off": "Paramètres d'absence enregistrés, mais vos filtres sont désactivés. Enregistrez à nouveau pour les réactiver.",
-    "view_moved": "Aucun changement : un autre dossier a été ouvert entre-temps."
+    "view_moved": "Aucun changement : un autre dossier a été ouvert entre-temps.",
+    "archive_own_copies": "{count, plural, one {Non archivé : vous avez envoyé ce message, il reste dans Envoyés.} other {Non archivés : vous avez envoyé ces messages, ils restent dans Envoyés.}}",
+    "row_only_drafts": "{count, plural, one {Inchangé : c'est un brouillon. Ouvrez Brouillons pour le modifier.} other {Inchangés : ce sont des brouillons. Ouvrez Brouillons pour les modifier.}}",
+    "spam_own_copies": "{count, plural, one {Non signalé comme spam : vous avez envoyé ce message.} other {Non signalés comme spam : vous avez envoyé ces messages.}}"
   },
   "offlineWipe": {
     "hidden_until_sign_in": "Le serveur n'accepte plus la connexion enregistrée pour {account}. Ses e-mails restent masqués sur cet appareil jusqu'à ce que vous vous reconnectiez."
@@ -1821,6 +1878,7 @@
     "status_failed_reason": "Non envoyé : {reason}",
     "status_offline": "En attente de connexion",
     "status_retrying": "En attente d'envoi",
+    "storage_failed": "Impossible d'accéder à la boîte d'envoi. Vérifiez l'espace disponible et réessayez.",
     "status_sending": "Envoi…",
     "title": "Boîte d'envoi",
     "waiting": "{count, plural, one {# message} other {# messages}} dans la Boîte d'envoi",
@@ -2027,6 +2085,26 @@
     "unreachable": "Impossible de joindre {host}. Les nouveaux messages risquent de ne pas arriver.",
     "server_error": "{host} rencontre des problèmes. Les nouveaux messages risquent de ne pas arriver.",
     "rate_limited": "{host} limite les requêtes. Les nouveaux messages peuvent arriver en retard.",
-    "sign_in_failing": "Votre connexion à {host} ne peut pas être renouvelée. Les nouveaux messages n'arriveront pas tant qu'elle ne le sera pas."
+    "sign_in_failing": "Votre connexion à {host} ne peut pas être renouvelée. Les nouveaux messages n'arriveront pas tant qu'elle ne le sera pas.",
+    "reconnecting": "Reconnexion…"
+  },
+  "classification": {
+    "encryption_required": "Cette étiquette exige le chiffrement. Activez le chiffrement S/MIME ou OpenPGP lors de la rédaction."
+  },
+  "mail_p2_folders": {
+    "empty_folder_confirm_delete": "Supprimer définitivement {count, plural, one {le message} other {les # messages}} de {folder} ? Impossible de revenir en arrière.",
+    "empty_folder_confirm_trash": "Déplacer {count, plural, one {le message} other {les # messages}} de {folder} dans la corbeille ?",
+    "empty_folder_delete": "Supprimer définitivement",
+    "empty_folder_move": "Déplacer dans la corbeille",
+    "empty_folder_title": "Vider {folder} ?"
+  },
+  "remove_questions": {
+    "delete_conversation_forever_message": "{count, plural, one {Vous ne pourrez pas récupérer son message.} other {Vous ne pourrez pas récupérer ses # messages.}}",
+    "delete_conversation_forever_title": "Supprimer définitivement cette conversation ?",
+    "delete_conversation_message": "Ses messages seront déplacés dans la corbeille.",
+    "delete_conversation_title": "Supprimer cette conversation ?"
+  },
+  "account": {
+    "not_connected": "Ce compte n'est pas connecté"
   }
 }

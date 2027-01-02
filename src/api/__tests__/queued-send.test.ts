@@ -11,6 +11,7 @@ vi.mock('../jmap-client', () => ({
 const sendEmail = vi.fn(async (..._a: any[]) => ({ scheduled: false, emailId: 'e-new', emailSubmissionId: 's-1' }));
 const destroyEmails = vi.fn(async (..._a: any[]) => undefined);
 vi.mock('../email', () => ({
+  SendUnconfirmedError: class extends Error { name = 'SendUnconfirmedError'; },
   sendEmail: (...a: any[]) => sendEmail(...a),
   destroyEmails: (...a: any[]) => destroyEmails(...a),
   getMailboxes: vi.fn(async () => []),
@@ -23,6 +24,7 @@ vi.mock('../../lib/compose-send-account', () => ({
 }));
 
 import { jmapClient } from '../jmap-client';
+import { sendTargetFor } from '../../lib/compose-send-account';
 import { findCopiesByMessageId, runQueuedSend, takeBackQueuedSend } from '../queued-send';
 import { classifySendFailure, newQueuedSend, withoutServerIds, type QueuedSendPayload } from '../../lib/send-queue';
 import { isTransientNetworkError } from '../../lib/network-error';
@@ -62,6 +64,17 @@ describe('runQueuedSend', () => {
     );
   });
 
+  it('removes an implicit personal draft from the personal account when sending through a group', async () => {
+    vi.mocked(sendTargetFor).mockResolvedValueOnce({
+      identityId: 'g-id', sentMailboxId: 'g-sent', draftsMailboxId: 'g-drafts', accountId: 'group',
+    });
+    await runQueuedSend(newQueuedSend('q', PAYLOAD, 0, false), []);
+    expect(sendEmail).toHaveBeenCalledWith(
+      PAYLOAD.outgoing, 'g-id', 'g-sent', undefined,
+      expect.objectContaining({ accountId: 'group', draftId: 'draft-1', draftAccountId: 'acc-1' }),
+    );
+  });
+
   it('does not send again a message whose earlier attempt went out, and removes its old draft', async () => {
     mockRequest.mockResolvedValueOnce(found([
       { id: 'draft-1', keywords: { $draft: true }, messageId: ['m1@x.de'] },
@@ -69,19 +82,29 @@ describe('runQueuedSend', () => {
     ]));
     const outcome = await runQueuedSend(newQueuedSend('q', PAYLOAD, 0, true), []);
     expect(outcome.kind).toBe('alreadySent');
+    // The sent copy might have moved to Archive already.
+    expect(mockRequest.mock.calls[0][0][0][1].filter).toEqual({ after: expect.any(String) });
     expect(sendEmail).not.toHaveBeenCalled();
     expect(destroyEmails).toHaveBeenCalledWith(['draft-1'], 'acc-1');
   });
 
-  it('removes a copy a refused attempt left behind, then sends', async () => {
+  it('refuses to resend automatically or delete another draft with the same Message-ID', async () => {
     mockRequest.mockResolvedValueOnce(found([
       { id: 'draft-1', keywords: { $draft: true }, messageId: ['m1@x.de'] },
       { id: 'left-1', keywords: { $draft: true, $seen: true }, messageId: ['m1@x.de'] },
     ]));
-    const outcome = await runQueuedSend(newQueuedSend('q', PAYLOAD, 0, true), []);
-    expect(outcome.kind).toBe('sent');
-    expect(destroyEmails).toHaveBeenCalledWith(['left-1'], 'acc-1');
-    expect(sendEmail).toHaveBeenCalledTimes(1);
+    mockRequest.mockResolvedValueOnce(submissions([]));
+    await expect(runQueuedSend(newQueuedSend('q', PAYLOAD, 0, true), [])).rejects.toMatchObject({ name: 'SendUnconfirmedError' });
+    expect(destroyEmails).not.toHaveBeenCalled();
+    expect(sendEmail).not.toHaveBeenCalled();
+  });
+
+  it('does not send again after submission succeeded but filing in Sent failed', async () => {
+    mockRequest.mockResolvedValueOnce(found([{ id: 'copy', keywords: { $draft: true }, messageId: ['m1@x.de'] }]));
+    mockRequest.mockResolvedValueOnce(submissions([{ id: 'sid', emailId: 'copy', undoStatus: 'final' }]));
+    expect((await runQueuedSend(newQueuedSend('q', PAYLOAD, 0, true), [])).kind).toBe('alreadySent');
+    expect(sendEmail).not.toHaveBeenCalled();
+    expect(destroyEmails).toHaveBeenCalledWith(['draft-1'], 'acc-1');
   });
 
   it('looks again next time when the lookup itself is refused', async () => {
@@ -134,9 +157,9 @@ describe('runQueuedSend', () => {
   });
 });
 
-const submissions = (list: Array<{ id: string; emailId: string; undoStatus: string }>) => ({
+const submissions = (list: Array<{ id: string; emailId: string; undoStatus: string }>, total = list.length) => ({
   methodResponses: [
-    ['EmailSubmission/query', { ids: list.map((x) => x.id) }, '0'],
+    ['EmailSubmission/query', { ids: list.map((x) => x.id), total }, '0'],
     ['EmailSubmission/get', { list }, '1'],
   ],
 });
@@ -154,7 +177,7 @@ describe('takeBackQueuedSend', () => {
       kind: 'held', accountId: 'acc-1', emailId: 'sent-1', emailSubmissionId: 'sub-1',
     });
     expect(mockRequest.mock.calls[1][0][0]).toEqual(
-      ['EmailSubmission/query', { accountId: 'acc-1', filter: { emailIds: ['sent-1'] } }, '0'],
+      ['EmailSubmission/query', { accountId: 'acc-1', filter: { emailIds: ['sent-1'] }, calculateTotal: true }, '0'],
     );
     expect(destroyEmails).toHaveBeenCalledWith(['draft-1'], 'acc-1');
   });
@@ -165,14 +188,52 @@ describe('takeBackQueuedSend', () => {
     expect(await takeBackQueuedSend(newQueuedSend('q', PAYLOAD, 0, true), [])).toEqual({ kind: 'released' });
   });
 
-  it('says not sent when only drafts are there, and removes nothing', async () => {
+  it('can cancel a held submission even when its copy still has the draft flag', async () => {
     mockRequest.mockResolvedValueOnce(found([
       { id: 'draft-1', keywords: { $draft: true }, messageId: ['m1@x.de'] },
       { id: 'left-1', keywords: { $draft: true, $seen: true }, messageId: ['m1@x.de'] },
     ]));
-    expect(await takeBackQueuedSend(newQueuedSend('q', PAYLOAD, 0, true), [])).toEqual({ kind: 'notSent' });
+    mockRequest.mockResolvedValueOnce(submissions([{ id: 's1', emailId: 'left-1', undoStatus: 'pending' }]));
+    expect(await takeBackQueuedSend(newQueuedSend('q', PAYLOAD, 0, true), [])).toEqual({
+      kind: 'held', accountId: 'acc-1', emailId: 'left-1', emailSubmissionId: 's1',
+    });
+    expect(mockRequest.mock.calls[1][0][0][1].filter).toEqual({ emailIds: ['left-1'] });
+  });
+
+  it('finds a held draft even when an archived non-draft copy also shares the Message-ID', async () => {
+    mockRequest.mockResolvedValueOnce(found([
+      { id: 'draft-1', keywords: { $draft: true }, messageId: ['m1@x.de'] },
+      { id: 'archived-1', keywords: { $seen: true }, messageId: ['m1@x.de'] },
+      { id: 'held-draft', keywords: { $draft: true }, messageId: ['m1@x.de'] },
+    ]));
+    mockRequest.mockResolvedValueOnce(submissions([{ id: 's2', emailId: 'held-draft', undoStatus: 'pending' }]));
+    expect(await takeBackQueuedSend(newQueuedSend('q', PAYLOAD, 0, true), [])).toEqual({
+      kind: 'held', accountId: 'acc-1', emailId: 'held-draft', emailSubmissionId: 's2',
+    });
+    expect(mockRequest.mock.calls[1][0][0][1].filter).toEqual({ emailIds: ['archived-1', 'held-draft'] });
+  });
+
+  it('lets the user take back an unclear draft when the submission lookup is complete and empty, without deleting it', async () => {
+    mockRequest.mockResolvedValueOnce(found([
+      { id: 'draft-1', keywords: { $draft: true }, messageId: ['m1@x.de'] },
+      { id: 'left-1', keywords: { $draft: true, $seen: true }, messageId: ['m1@x.de'] },
+    ]));
+    mockRequest.mockResolvedValueOnce(submissions([]));
+    expect(await takeBackQueuedSend(newQueuedSend('q', PAYLOAD, 0, true), [])).toEqual({
+      kind: 'notSent', unconfirmed: true,
+    });
     expect(destroyEmails).not.toHaveBeenCalled();
-    expect(mockRequest).toHaveBeenCalledTimes(1);
+  });
+
+  it('refuses to assume not sent when the submission lookup is incomplete or refused', async () => {
+    mockRequest.mockResolvedValueOnce(found([{ id: 'left-1', keywords: { $draft: true }, messageId: ['m1@x.de'] }]));
+    mockRequest.mockResolvedValueOnce(submissions([], 2));
+    await expect(takeBackQueuedSend(newQueuedSend('q', PAYLOAD, 0, true), []))
+      .rejects.toMatchObject({ name: 'SendUnconfirmedError' });
+
+    mockRequest.mockResolvedValueOnce(found([{ id: 'left-1', keywords: { $draft: true }, messageId: ['m1@x.de'] }]));
+    mockRequest.mockResolvedValueOnce({ methodResponses: [['error', { type: 'serverFail' }, '0']] });
+    await expect(takeBackQueuedSend(newQueuedSend('q', PAYLOAD, 0, true), [])).rejects.toThrow();
   });
 
   it('does not look for a message no attempt reached the server with', async () => {
