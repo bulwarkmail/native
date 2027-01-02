@@ -1,6 +1,6 @@
 {
   "name": "bulwark-mobile",
-  "version": "0.1.105",
+  "version": "0.1.106",
   "license": "AGPL-3.0-only",
   "main": "index.ts",
   "scripts": {
