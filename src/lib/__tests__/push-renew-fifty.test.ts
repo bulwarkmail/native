@@ -466,4 +466,70 @@ describe('renewOtherPushAccounts with 50 accounts', () => {
     await renewOtherPushAccounts();
     expect(COUNTS.relayPosts).toBe(0);
   });
+
+  it('reads the live device token per account so a queued renewal cannot overwrite a newer token with an older one', async () => {
+    const queued = ACCOUNTS[5];
+    const slow = ACCOUNTS.slice(1, 5);
+    const all = [ACCOUNTS[0], ...slow, queued];
+
+    // Capture the real relayRegistration entry for the newer token on `queued`.
+    await AsyncStorage.setItem('push:relayBaseUrl:v1', RELAY);
+    await AsyncStorage.setItem('push:accountIds:v1', JSON.stringify([ACCOUNTS[0], queued]));
+    await AsyncStorage.setItem(`push:subscriptionId:v2:${queued}`, 'sub-1');
+    await AsyncStorage.setItem(deviceClientIdKey(queued), `dcid-${queued}`.padEnd(32, '0'));
+    await AsyncStorage.setItem(`push:subscriptionExpires:v1:${queued}`, inDays(7));
+    TOKEN.value = 'fcm-token-new';
+    await renewOtherPushAccounts();
+    const newTokenReg = (await AsyncStorage.getItem(`push:relayRegistration:v1:${queued}`))!;
+    expect(newTokenReg).toBeTruthy();
+
+    // Now seed Run 1 with the older token: slow accounts u1..u4 fill all 4 slots on mail.example.org
+    // while `queued` (u5) sits waiting in Run 1's queue.
+    await AsyncStorage.setItem('push:accountIds:v1', JSON.stringify(all));
+    for (const acc of slow) {
+      await AsyncStorage.setItem(`push:subscriptionId:v2:${acc}`, 'sub-1');
+      await AsyncStorage.setItem(deviceClientIdKey(acc), `dcid-${acc}`.padEnd(32, '0'));
+      await AsyncStorage.setItem(`push:subscriptionExpires:v1:${acc}`, inDays(2));
+      SERVER_EXPIRES.set(acc, inDays(2));
+    }
+    await AsyncStorage.removeItem(`push:relayRegistration:v1:${queued}`);
+
+    let waveFull!: () => void;
+    const waveReady = new Promise<void>((r) => { waveFull = r; });
+    let releaseWave!: () => void;
+    const waveGate = new Promise<void>((r) => { releaseWave = r; });
+    let inWave = 0;
+    LOAD_HOOK.fn = async (id: string) => {
+      if (slow.includes(id)) {
+        inWave += 1;
+        if (inWave === slow.length) waveFull();
+        await waveGate;
+      }
+      return true;
+    };
+
+    const postedIds: Array<{ dcid: string; token?: string }> = [];
+    FETCH_HOOK.fn = async (url, init) => {
+      if (url.includes('/api/push/register') && init?.method === 'POST') {
+        const body = JSON.parse(String(init.body ?? '{}')) as { subscriptionId?: string; fcmToken?: string };
+        postedIds.push({ dcid: body.subscriptionId ?? '', token: body.fcmToken });
+      }
+    };
+
+    TOKEN.value = 'fcm-token-old';
+    const run1 = renewOtherPushAccounts();
+    await waveReady;
+
+    // While u1..u4 are in flight, token rotates to fcm-token-new and `queued` already gets it.
+    TOKEN.value = 'fcm-token-new';
+    await AsyncStorage.setItem(`push:relayRegistration:v1:${queued}`, newTokenReg);
+
+    releaseWave();
+    await run1;
+
+    // Run 1 must not post the stale token for `queued` or overwrite its newer registration.
+    const queuedDcid = `dcid-${queued}`.padEnd(32, '0');
+    expect(postedIds.filter((p) => p.dcid === queuedDcid)).toEqual([]);
+    expect(await AsyncStorage.getItem(`push:relayRegistration:v1:${queued}`)).toBe(newTokenReg);
+  });
 });

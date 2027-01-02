@@ -2777,8 +2777,6 @@ export async function renewOtherPushAccounts(): Promise<void> {
   const username = jmapClient.username;
   const serverUrl = jmapClient.serverUrl;
   const served = username && serverUrl ? generateAccountId(username, serverUrl) : null;
-  const relayBaseUrl = await getStoredRelayBaseUrl();
-  const target = relayBaseUrl ? await readCurrentDevicePushTarget().catch(() => null) : null;
   const others = (await readPushAccountIds()).filter((id) => id !== served);
   const probe = createServerProbe<string>();
   await mapByGroupWithConcurrency(
@@ -2787,7 +2785,7 @@ export async function renewOtherPushAccounts(): Promise<void> {
     PUSH_RENEW_CONCURRENCY,
     async (accountId, _index, serverKey) => {
       try {
-        await renewPushAccount(accountId, relayBaseUrl, target, probe, serverKey);
+        await renewPushAccount(accountId, probe, serverKey);
       } catch (err) {
         logPhase('renew', `${accountId}: ${err instanceof Error ? err.message : String(err)}`);
       }
@@ -2810,11 +2808,11 @@ async function canCommitRenewal(accountId: string, subscriptionId: string): Prom
 
 async function renewPushAccount(
   accountId: string,
-  relayBaseUrl: string | null,
-  target: DevicePushTarget | null,
   probe: ServerProbe<string>,
   serverKey: string,
 ): Promise<void> {
+  const relayBaseUrl = await getStoredRelayBaseUrl();
+  const target = relayBaseUrl ? await readCurrentDevicePushTarget().catch(() => null) : null;
   const targetHash = target?.targetHash ?? null;
   const normalizedRelay = relayBaseUrl ? relayBaseUrl.replace(/\/+$/, '') : null;
   const existing = inFlightSetups.get(accountId);
@@ -2828,7 +2826,7 @@ async function renewPushAccount(
         return existing.promise;
       }
       await existing.promise.catch(() => undefined);
-      return renewPushAccount(accountId, relayBaseUrl, target, probe, serverKey);
+      return renewPushAccount(accountId, probe, serverKey);
     }
     return;
   }
@@ -3018,9 +3016,9 @@ async function renewPushAccountInner(
 }
 
 /**
- * Current device push token or UnifiedPush endpoint, read once before renewing
- * other accounts. Never asks for anything: no permission prompt, no new
- * UnifiedPush registration.
+ * Current device push token or UnifiedPush endpoint, read when renewing an
+ * account so an earlier run cannot overwrite a newer token. Never asks for
+ * anything: no permission prompt, no new UnifiedPush registration.
  */
 async function readCurrentDevicePushTarget(): Promise<DevicePushTarget | null> {
   const transport = await getEffectivePushTransport();
