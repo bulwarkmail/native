@@ -1425,4 +1425,47 @@ describe('secondary login policy and side-client retries', () => {
     await settled();
     expect(serverNames(ben)).toEqual(['X', 'Clients']);
   });
+
+  it('shows a change made before the first connection in a headless widget', async () => {
+    // Offline before any server connection: ANNA has no jmapAccountId yet (accountId === '').
+    useNetworkStore.setState({ online: false, connected: false });
+    anna.offline = true;
+    await useKeywordsStore.getState().hydrate();
+    useKeywordsStore.getState().add(CLIENTS, ANNA);
+    await settled();
+
+    // Simulate a headless widget process with empty account store and fresh keywords store.
+    resetKeywordsStoreForTests();
+    useAccountStore.setState({ accounts: [], activeAccountId: null });
+    await useKeywordsStore.getState().hydrate();
+
+    expect(
+      useKeywordsStore.getState().ownTagsFor(ANNA, 'https://mail.example.org').map((t) => t.label),
+    ).toContain('Clients');
+
+    // Also when disk holds both a connected record and a pre-connect pending edit on the same server.
+    const existing = JSON.parse((await AsyncStorage.getItem(OWN_TAGS_KEY))!) as Record<string, Array<Record<string, unknown>>>;
+    const preConnect = existing[ANNA][0];
+    await AsyncStorage.setItem(OWN_TAGS_KEY, JSON.stringify({
+      [ANNA]: [
+        {
+          server: 'https://mail.example.org',
+          accountId: 'a',
+          stored: { entries: { work: { label: 'Work', color: 'blue', position: 1000 } }, extra: { deleted: {} }, patchable: true },
+          knownAt: 100,
+          pending: [],
+          done: [],
+          told: [],
+        },
+        preConnect,
+      ],
+    }));
+    resetKeywordsStoreForTests();
+    useAccountStore.setState({ accounts: [], activeAccountId: null });
+    await useKeywordsStore.getState().hydrate();
+
+    expect(
+      useKeywordsStore.getState().ownTagsFor(ANNA, 'https://mail.example.org').map((t) => t.label),
+    ).toEqual(['Work', 'Clients']);
+  });
 });

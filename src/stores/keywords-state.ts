@@ -12,11 +12,7 @@ import {
   type KeywordDef,
   type SharedTagsEntry,
 } from '../lib/keyword-types';
-import {
-  applySharedTagChanges,
-  ownDefinitions,
-  type SharedTagChange,
-} from '../lib/shared-tags';
+import type { SharedTagChange } from '../lib/shared-tags';
 import {
   flushOwnTagsStorage,
   hydrateOwnTagsStorage,
@@ -373,26 +369,13 @@ export const keywordsState = create<KeywordsStateData>((set, get) => ({
     // Headless widget fallback: read from hydrated storage cache without writing.
     if (login && !entry) {
       const records = readOwnTags()[login];
-      if (records && records.length > 0) {
-        const server = serverUrl !== undefined
-          ? normalizeServerUrl(serverUrl)
-          : normalizeServerUrl(useAccountStore.getState().getAccountById(login)?.serverUrl);
-        const matching = (server ? records.filter((r) => r.server === server) : records)
-          .sort((a, b) => b.knownAt - a.knownAt);
-        const rec = matching.find((r) => r.stored) ?? matching[0];
-        if (rec?.stored) {
-          entry = {
-            ...NEW_OWN_ENTRY,
-            status: 'ready',
-            stored: rec.stored,
-            pending: rec.pending,
-            tags: ownDefinitions(applySharedTagChanges(rec.stored, rec.pending)),
-            unsaved: rec.unsaved === true,
-            knownAt: rec.knownAt,
-            server: rec.server,
-            accountId: rec.accountId,
-          };
-        }
+      const fallback = ownerFor(login);
+      const server = serverUrl !== undefined
+        ? normalizeServerUrl(serverUrl)
+        : (fallback.server || records?.slice().sort((a, b) => b.knownAt - a.knownAt)[0]?.server || '');
+      const rec = combineRecordsForOwner(records, { server }, { server, accountId: fallback.accountId });
+      if (rec?.stored) {
+        entry = { ...NEW_OWN_ENTRY, status: 'ready', stored: rec.stored, tags: computeOwnTags(rec.stored, rec.pending, []) };
       }
     }
     return resolveOwnTagsFrom(tagPolicy(login), entry, state.deviceKeywords, state.chosen);
