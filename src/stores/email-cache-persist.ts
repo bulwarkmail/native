@@ -24,7 +24,7 @@ export const PERSISTED_ROWS_TOTAL = 500;
  * unread count still works, and drop `mailboxState` so the next switch runs a
  * full Mailbox/get.
  */
-export const PERSISTED_MAILBOXES_TOTAL = 1_000;
+export const PERSISTED_MAILBOXES_TOTAL = 2_500;
 
 /**
  * What the email-store persists: the active account's view in the shape an

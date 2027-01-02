@@ -101,11 +101,11 @@ describe('boundEmailCache', () => {
     expect(json.length).toBeLessThan(1_000_000);
   });
 
-  it('bounds persisted mailboxes across 50 accounts under Android\'s 2 MB row limit while keeping each account\'s Inbox unread count', () => {
-    const makeMailboxes = (accIndex: number, count: number): Mailbox[] =>
+  it('keeps full folder lists for 10 accounts with 150 folders each and bounds 50 accounts under 2 MiB UTF-8 even with Chinese names', () => {
+    const makeMailboxes = (accIndex: number, count: number, prefix = 'Projects / 2026 / Folder'): Mailbox[] =>
       Array.from({ length: count }, (_, i) => ({
         id: `acc-${accIndex}-mb-${i}`,
-        name: i === 0 ? 'Inbox' : `Projects / 2026 / Folder ${accIndex}-${i}`,
+        name: i === 0 ? 'Inbox' : `${prefix} ${accIndex}-${i}`,
         parentId: i > 0 ? `acc-${accIndex}-mb-0` : null,
         role: i === 0 ? 'inbox' : null,
         sortOrder: i,
@@ -129,26 +129,42 @@ describe('boundEmailCache', () => {
         isShared: false,
       }));
 
+    // 10 accounts x 150 folders (1,500 total) must keep every folder and mailboxState offline.
+    const tenActive = { ...account({ inbox: rows('t', 20) }, 'inbox'), mailboxes: makeMailboxes(0, 150), mailboxState: 'st-0' };
+    const tenOthers: Record<string, AccountSnapshot> = {};
+    for (let i = 1; i < 10; i++) {
+      tenOthers[`acc-${i}`] = { ...account({ inbox: rows(`t${i}-`, 10) }, 'inbox'), mailboxes: makeMailboxes(i, 150), mailboxState: `st-${i}` };
+    }
+    const tenBounded = boundEmailCache(cache(tenActive, tenOthers));
+    expect(tenBounded.mailboxes).toHaveLength(150);
+    for (let i = 1; i < 10; i++) {
+      expect(tenBounded.accountSnapshots[`acc-${i}`].mailboxes).toHaveLength(150);
+      expect(tenBounded.accountSnapshots[`acc-${i}`].mailboxState).toBe(`st-${i}`);
+    }
+
+    // 50 accounts x 80 folders with long Chinese names (3 UTF-8 bytes per char) exceeds 2 MiB raw,
+    // and stays below Android's 2 MiB CursorWindow limit once bounded.
+    const zhPrefix = '项目文档归档文件夹年度财务报表与客户往来邮件存档目录测试长名称';
     const active = {
       ...account({ inbox: rows('a', 100), archive: rows('b', 100) }, 'inbox'),
-      mailboxes: makeMailboxes(0, 80),
+      mailboxes: makeMailboxes(0, 80, zhPrefix),
       mailboxState: 'state-0',
     };
     const others: Record<string, AccountSnapshot> = {};
     for (let i = 1; i < 50; i++) {
       others[`acc-${i}`] = {
         ...account({ inbox: rows(`o${i}-`, 20) }, 'inbox'),
-        mailboxes: makeMailboxes(i, 80),
+        mailboxes: makeMailboxes(i, 80, zhPrefix),
         mailboxState: `state-${i}`,
       };
     }
 
-    const rawBytes = JSON.stringify(cache(active, others)).length;
-    expect(rawBytes).toBeGreaterThan(2_000_000);
+    const rawUtf8 = Buffer.byteLength(JSON.stringify(cache(active, others)), 'utf8');
+    expect(rawUtf8).toBeGreaterThan(2 * 1024 * 1024);
 
     const bounded = boundEmailCache(cache(active, others));
-    const boundedBytes = JSON.stringify(bounded).length;
-    expect(boundedBytes).toBeLessThan(1_500_000);
+    const boundedUtf8 = Buffer.byteLength(JSON.stringify(bounded), 'utf8');
+    expect(boundedUtf8).toBeLessThan(2 * 1024 * 1024);
 
     // Active account keeps its full folder list and state.
     expect(bounded.mailboxes).toHaveLength(80);
