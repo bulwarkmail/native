@@ -4,11 +4,14 @@ import { Eye, EyeOff, Password } from '../../components/icons';
 import { spacing, typography, type ThemePalette } from '../../theme/tokens';
 import { useColors } from '../../theme/colors';
 import { Button, Input } from '../../components';
+import DnsWarning from './DnsWarning';
 import LoginNotice from './LoginNotice';
 import { useLocaleStore } from '../../stores/locale-store';
 
 interface PasswordStepProps {
   serverUrl: string;
+  /** Set when DNS named this server outside the email domain. */
+  warningDomain?: string;
   email: string;
   password: string;
   onChangeEmail: (value: string) => void;
@@ -34,6 +37,7 @@ function hostOf(url: string): string {
  *  where a password is typed into the app. */
 export default function PasswordStep({
   serverUrl,
+  warningDomain,
   email,
   password,
   onChangeEmail,
@@ -66,6 +70,8 @@ export default function PasswordStep({
             : t('login.mobile.password_subtitle', 'Your password is sent to this server only, and stored in the device keychain.')}
         </Text>
       </View>
+
+      {warningDomain ? <DnsWarning domain={warningDomain} host={hostOf(serverUrl)} /> : null}
 
       {tokenMode ? (
         <Input
