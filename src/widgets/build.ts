@@ -11,6 +11,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { jmapClient } from '../api/jmap-client';
 import { CAPABILITIES, type CalendarEvent, type ContactCard, type FileNode } from '../api/types';
 import { generateAccountId } from '../lib/account-utils';
+import { mapWithConcurrency } from '../lib/concurrency';
 import { generateEmailAvatarColor, getEmailInitials } from '../lib/avatar-utils';
 import { getEventEndDate, getEventStartDate, getTaskDueDisplayDate, isDateOnlyDue, ownEventColor } from '../lib/calendar-utils';
 import { displayNow, fromDisplayDate, getDeviceTimeZone, getEffectiveTimeZone, toDisplayDate } from '../lib/calendar-timezone';
@@ -396,6 +397,8 @@ async function buildScheduled(previous: WidgetSnapshot): Promise<ScheduledItem[]
   }
 }
 
+const WIDGET_ACCOUNT_CONCURRENCY = 4;
+
 // ── Assembly ─────────────────────────────────────────────────────────────
 
 async function buildSnapshot(previous: WidgetSnapshot): Promise<WidgetSnapshot> {
@@ -454,14 +457,18 @@ async function buildSnapshot(previous: WidgetSnapshot): Promise<WidgetSnapshot> 
   assertStillServed();
 
   const others = accounts.filter((a) => a.id !== activeAccountId);
-  const previews = await Promise.all(others.map(async (a) => {
-    try {
-      const c = await openClient(a.id);
-      return c ? { account: a, ...(await fetchInboxPreview(c, a.id)) } : null;
-    } catch {
-      return null;
-    }
-  }));
+  const fetchOthers = others.length > 0
+    && (await import('./render').then((m) => m.hasPlacedMultiAccountWidgets()).catch(() => false));
+  const previews = fetchOthers
+    ? await mapWithConcurrency(others, WIDGET_ACCOUNT_CONCURRENCY, async (a) => {
+        try {
+          const c = await openClient(a.id);
+          return c ? { account: a, ...(await fetchInboxPreview(c, a.id)) } : null;
+        } catch {
+          return null;
+        }
+      })
+    : [];
   const inboxUnread = section.folders.find((f) => f.role === 'inbox')?.unread ?? 0;
   const summaries: AccountSummary[] = accounts.map((a) => {
     const preview = previews.find((p) => p?.account.id === a.id);

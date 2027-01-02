@@ -197,6 +197,10 @@ export function drawOne(name: string, info: Pick<WidgetInfo, 'width' | 'height' 
 }
 
 let placedCache: { at: number; value: boolean } | null = null;
+let multiAccountPlacedCache: { at: number; value: boolean } | null = null;
+
+/** Widgets that show mail or unread counts from accounts other than the active one. */
+export const MULTI_ACCOUNT_WIDGETS: readonly string[] = ['AllAccountsWidget'];
 
 /** Whether any Bulwark widget is on a home screen; cached briefly. */
 export async function hasPlacedWidgets(maxAgeMs = 60_000): Promise<boolean> {
@@ -209,6 +213,20 @@ export async function hasPlacedWidgets(maxAgeMs = 60_000): Promise<boolean> {
   return value;
 }
 
+/** Whether any placed widget shows other accounts' mail or unread counts. */
+export async function hasPlacedMultiAccountWidgets(maxAgeMs = 60_000): Promise<boolean> {
+  if (Platform.OS !== 'android') return false;
+  if (multiAccountPlacedCache && Date.now() - multiAccountPlacedCache.at < maxAgeMs) {
+    return multiAccountPlacedCache.value;
+  }
+  const value = (await Promise.all(
+    MULTI_ACCOUNT_WIDGETS.map((n) => getWidgetInfo(n).then((l) => l.length).catch(() => 0)),
+  )).some((c) => c > 0);
+  multiAccountPlacedCache = { at: Date.now(), value };
+  return value;
+}
+
 export function invalidatePlacedCache(): void {
   placedCache = null;
+  multiAccountPlacedCache = null;
 }
