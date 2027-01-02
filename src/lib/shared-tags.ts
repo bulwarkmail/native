@@ -8,7 +8,7 @@
 // `made` on user-created tags; numbers in `made` and `deleted` increase per id
 // without comparing clocks across devices.
 
-import { isTagColorName } from '../theme/data-palettes';
+import { isTagColorName, nearestTagColor } from '../theme/data-palettes';
 import { MAX_METADATA_ENTRY_BYTES, MetadataTooLargeError, metadataValueBytes } from '../api/bulwark-metadata';
 import { FALLBACK_KEYWORD_COLOR, type KeywordColor, type KeywordDef, type KeywordVisibility } from './keyword-types';
 
@@ -72,9 +72,10 @@ export function readSharedTags(value: unknown): StoredSharedTags {
   return { entries, extra: {}, patchable: false };
 }
 
-/** Maps webmail shades (`blue-light`, `blue-dark`) to the base colour and unknown/hex values to grey. */
+/** Maps webmail shades (`blue-light`, `blue-dark`) to the base colour, `#rrggbb` to the closest one and the rest to grey. */
 export function keywordColorFromPalette(color: unknown): KeywordColor {
   if (typeof color !== 'string') return FALLBACK_KEYWORD_COLOR;
+  if (/^#[0-9a-f]{6}$/i.test(color)) return nearestTagColor(color);
   const base = color.replace(/-(?:light|dark)$/, '');
   return isTagColorName(base) ? base : FALLBACK_KEYWORD_COLOR;
 }

@@ -96,11 +96,18 @@ describe('parseSharedTags', () => {
 });
 
 describe('keywordColorFromPalette', () => {
-  it("maps the webmail's shades onto the app's colours and unknown/hex ones to grey", () => {
+  it.each([
+    ['#ff0000', 'red'], ['#DC143C', 'red'], ['#8b4513', 'orange'], ['#ffd700', 'yellow'], ['#9acd32', 'lime'], ['#228b22', 'green'],
+    ['#008080', 'teal'], ['#1e3a8a', 'blue'], ['#4b0082', 'purple'], ['#ffc0cb', 'pink'], ['#ff69b4', 'pink'],
+    ['#000000', 'gray'], ['#ffffff', 'gray'], ['#a1b2c3', 'gray'], ['#12345', 'gray'], ['#1234567', 'gray'],
+  ])('shows the free colour %s as %s', (hex, name) => {
+    expect(keywordColorFromPalette(hex)).toBe(name);
+  });
+
+  it("maps the webmail's shades onto the app's colours and unknown ones to grey", () => {
     expect(keywordColorFromPalette('blue-light')).toBe('blue');
     expect(keywordColorFromPalette('blue-dark')).toBe('blue');
     expect(keywordColorFromPalette('amber')).toBe('amber');
-    expect(keywordColorFromPalette('#a1b2c3')).toBe('gray');
     expect(keywordColorFromPalette('magenta')).toBe('gray');
     expect(keywordColorFromPalette(7)).toBe('gray');
   });
