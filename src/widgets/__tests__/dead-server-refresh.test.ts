@@ -190,4 +190,101 @@ describe('widget refresh when one mail server never answers', () => {
       expect(snap.accounts.find((a) => a.id === acc.id)?.unread).toBe(0);
     }
   });
+
+  it('keeps other accounts on the same server when one account times out, including a late answer', async () => {
+    vi.useFakeTimers();
+
+    const active = { id: 'me@active.example.org', email: 'me@active.example.org', username: 'me', serverUrl: 'https://active.example.org', displayName: 'Me', avatarColor: '#112233' };
+    const peers = [
+      { id: 'fast@one.example.org', email: 'fast@one.example.org', username: 'fast', serverUrl: 'https://one.example.org', displayName: 'Fast', avatarColor: '#336699' },
+      { id: 'slow@one.example.org', email: 'slow@one.example.org', username: 'slow', serverUrl: 'https://one.example.org', displayName: 'Slow', avatarColor: '#445566' },
+      { id: 'late@one.example.org', email: 'late@one.example.org', username: 'late', serverUrl: 'https://one.example.org', displayName: 'Late', avatarColor: '#556677' },
+      { id: 'late2@one.example.org', email: 'late2@one.example.org', username: 'late2', serverUrl: 'https://one.example.org', displayName: 'Late 2', avatarColor: '#667788' },
+      { id: 'late3@one.example.org', email: 'late3@one.example.org', username: 'late3', serverUrl: 'https://one.example.org', displayName: 'Late 3', avatarColor: '#778899' },
+      { id: 'after@one.example.org', email: 'after@one.example.org', username: 'after', serverUrl: 'https://one.example.org', displayName: 'After', avatarColor: '#8899aa' },
+    ];
+    const all = [active, ...peers];
+    await AsyncStorage.setItem('account-registry', JSON.stringify({
+      state: { accounts: all, activeAccountId: active.id },
+    }));
+    for (const acc of all) {
+      const key = await storedCredentialsKey(acc.id);
+      SECURE_STORE.set(key, JSON.stringify({ serverUrl: acc.serverUrl, username: acc.username, password: 'pw' }));
+    }
+
+    SERVER.fetch.mockImplementation(async (url, init) => {
+      const host = new URL(url).hostname;
+      const user = userFromAuth(init);
+      if (user === 'slow') {
+        return await new Promise<Response>((_resolve, reject) => {
+          const onAbort = () => {
+            const err = new Error('The operation was aborted');
+            err.name = 'AbortError';
+            reject(err);
+          };
+          if (init?.signal?.aborted) onAbort();
+          else init?.signal?.addEventListener('abort', onAbort, { once: true });
+        });
+      }
+      if (user === 'late' || user === 'late2' || user === 'late3') {
+        // Each step takes 20s (< 30s timeout), so `late` finishes after `slow` times out at 30s.
+        await new Promise<void>((resolve, reject) => {
+          const timer = setTimeout(resolve, 20_000);
+          const onAbort = () => {
+            clearTimeout(timer);
+            const err = new Error('The operation was aborted');
+            err.name = 'AbortError';
+            reject(err);
+          };
+          if (init?.signal?.aborted) onAbort();
+          else init?.signal?.addEventListener('abort', onAbort, { once: true });
+        });
+      }
+      if (url.endsWith('/jmap/session')) {
+        return json(200, {
+          apiUrl: `https://${host}/jmap/`,
+          primaryAccounts: { 'urn:ietf:params:jmap:mail': `acc-${user}` },
+          accounts: { [`acc-${user}`]: { name: user, isPersonal: true, isReadOnly: false, accountCapabilities: { 'urn:ietf:params:jmap:mail': {} } } },
+          capabilities: { 'urn:ietf:params:jmap:core': { maxConcurrentRequests: 4 } },
+        });
+      }
+      const calls = JSON.parse(String(init?.body)).methodCalls as Array<[string, Record<string, unknown>, string]>;
+      const methodResponses = calls.map(([name, , cid]) => {
+        if (name === 'Mailbox/query') return [name, { ids: ['in'] }, cid];
+        if (name === 'Mailbox/get') return [name, { list: [{ id: 'in', role: 'inbox', name: 'Inbox', unreadEmails: 4, totalEmails: 5 }] }, cid];
+        if (name === 'Identity/get') return [name, { list: [{ email: `${user}@${host}` }] }, cid];
+        if (name === 'Email/query') return [name, { ids: [`m-${user}`], total: 1 }, cid];
+        if (name === 'Email/get') {
+          return [name, {
+            list: [{
+              id: `m-${user}`,
+              threadId: `t-${user}`,
+              mailboxIds: { in: true },
+              keywords: {},
+              receivedAt: '2026-12-20T10:00:00Z',
+              from: [{ name: 'Sender', email: 's@example.org' }],
+              subject: `Hello ${user}`,
+              preview: 'Hi',
+              hasAttachment: false,
+            }],
+          }, cid];
+        }
+        if (name === 'Thread/get') return [name, { list: [{ id: `t-${user}`, emailIds: [`m-${user}`] }] }, cid];
+        return [name, { list: [] }, cid];
+      });
+      return json(200, { methodResponses });
+    });
+
+    const pending = refreshSnapshot();
+    await vi.advanceTimersByTimeAsync(70_000);
+    const snap = await pending;
+
+    expect(snap.accounts.find((a) => a.id === 'fast@one.example.org')?.unread).toBe(4);
+    expect(snap.accounts.find((a) => a.id === 'late@one.example.org')?.unread).toBe(4);
+    expect(snap.accounts.find((a) => a.id === 'after@one.example.org')?.unread).toBe(4);
+    expect(snap.accounts.find((a) => a.id === 'slow@one.example.org')?.unread).toBe(0);
+    expect(snap.mail.unified.some((m) => m.id === 'm-fast')).toBe(true);
+    expect(snap.mail.unified.some((m) => m.id === 'm-late')).toBe(true);
+    expect(snap.mail.unified.some((m) => m.id === 'm-after')).toBe(true);
+  });
 });

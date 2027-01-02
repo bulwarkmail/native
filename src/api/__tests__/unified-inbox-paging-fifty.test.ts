@@ -295,6 +295,84 @@ describe('unified inbox scaling and paging up to 50 accounts', () => {
     }
   });
 
+  it('keeps other accounts on the same server when one account times out, including a late answer', async () => {
+    vi.useFakeTimers();
+    try {
+      const accounts = ['fast@one.example.org', 'slow@one.example.org', 'late@one.example.org'];
+      const data = new Map<string, FakeMessage[]>([
+        ['fast', makeMessages('fast', 2, 1_700_000_000_000)],
+        ['slow', makeMessages('slow', 2, 1_700_000_000_000)],
+        ['late', makeMessages('late', 2, 1_700_000_000_000)],
+      ]);
+
+      server.fetch.mockImplementation(async (url, init) => {
+        const host = new URL(url).hostname;
+        const user = userFromAuth(init);
+        if (user === 'slow') {
+          return await new Promise<Response>((_resolve, reject) => {
+            const onAbort = () => {
+              const err = new Error('The operation was aborted');
+              err.name = 'AbortError';
+              reject(err);
+            };
+            if (init?.signal?.aborted) onAbort();
+            else init?.signal?.addEventListener('abort', onAbort, { once: true });
+          });
+        }
+        if (user === 'late') {
+          // Each step takes 20s (< 30s timeout), so `late` is still in flight
+          // when `slow` hits its 30s timeout at t=30s and finishes afterwards.
+          await new Promise<void>((resolve, reject) => {
+            const timer = setTimeout(resolve, 20_000);
+            const onAbort = () => {
+              clearTimeout(timer);
+              const err = new Error('The operation was aborted');
+              err.name = 'AbortError';
+              reject(err);
+            };
+            if (init?.signal?.aborted) onAbort();
+            else init?.signal?.addEventListener('abort', onAbort, { once: true });
+          });
+        }
+        if (url.endsWith('/jmap/session')) {
+          return json(200, {
+            apiUrl: `https://${host}/jmap/`,
+            primaryAccounts: { 'urn:ietf:params:jmap:mail': `acc-${user}` },
+            accounts: { [`acc-${user}`]: { name: user, isPersonal: true, isReadOnly: false, accountCapabilities: { 'urn:ietf:params:jmap:mail': {} } } },
+            capabilities: { 'urn:ietf:params:jmap:core': { maxConcurrentRequests: 4, maxObjectsInGet: 500 } },
+          });
+        }
+        const calls = JSON.parse(String(init?.body)).methodCalls as Array<[string, Record<string, any>, string]>;
+        if (calls[0][0] === 'Mailbox/get') {
+          return json(200, { methodResponses: [['Mailbox/get', { list: [{ id: 'in', role: 'inbox', name: 'Inbox' }] }, calls[0][2]]] });
+        }
+        const msgs = data.get(user) ?? [];
+        return json(200, {
+          methodResponses: [
+            ['Email/query', { ids: msgs.map((m) => m.id), total: msgs.length }, '0'],
+            ['Email/get', {
+              list: msgs.map((m) => ({
+                id: m.id, threadId: `t-${m.id}`, receivedAt: m.receivedAt,
+                mailboxIds: { in: true }, keywords: {}, size: 100, hasAttachment: false,
+              })),
+            }, '1'],
+          ],
+        });
+      });
+
+      const pending = fetchUnifiedInbox(accounts);
+      await vi.advanceTimersByTimeAsync(70_000);
+      const res = await pending;
+
+      expect(res.errors['slow@one.example.org']).toMatch(/timed out/i);
+      expect(res.errors['fast@one.example.org']).toBeUndefined();
+      expect(res.errors['late@one.example.org']).toBeUndefined();
+      expect(res.emails.map((e) => e.id).sort()).toEqual(['fast-m0', 'fast-m1', 'late-m0', 'late-m1']);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('refreshes each account up to its own loaded count when perTargetLimits is given', async () => {
     const accounts = Array.from({ length: 20 }, (_, i) => `u${i}@u${i}.example.org`);
     const data = new Map<string, FakeMessage[]>();

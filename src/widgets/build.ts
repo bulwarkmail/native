@@ -460,6 +460,10 @@ async function buildSnapshot(previous: WidgetSnapshot): Promise<WidgetSnapshot> 
   const others = accounts.filter((a) => a.id !== activeAccountId);
   const fetchOthers = others.length > 0
     && (await import('./render').then((m) => m.hasPlacedMultiAccountWidgets()).catch(() => false));
+  const activeAccount = accounts.find((a) => a.id === activeAccountId);
+  // A server counts as not answering only when nothing on it has answered in
+  // this run; the active account's server just answered fetchMailSection.
+  const answeredServers = new Set<string>([accountServerKey(activeAccountId, activeAccount?.serverUrl)]);
   const deadServers = new Set<string>();
   const previews = fetchOthers
     ? await mapByGroupWithConcurrency(
@@ -471,14 +475,20 @@ async function buildSnapshot(previous: WidgetSnapshot): Promise<WidgetSnapshot> 
           if (deadServers.has(serverKey)) return null;
           try {
             const c = await openClient(a.id, { throwOnNetwork: true });
-            if (!c || deadServers.has(serverKey)) return null;
-            return { account: a, ...(await fetchInboxPreview(c, a.id)) };
+            if (!c) return null;
+            const preview = await fetchInboxPreview(c, a.id);
+            answeredServers.add(serverKey);
+            deadServers.delete(serverKey);
+            return { account: a, ...preview };
           } catch (err) {
             if (
               (err instanceof NetworkError && !(err instanceof RefreshUnavailableError))
               || err instanceof RequestTimeoutError
             ) {
-              deadServers.add(serverKey);
+              if (!answeredServers.has(serverKey)) deadServers.add(serverKey);
+            } else {
+              answeredServers.add(serverKey);
+              deadServers.delete(serverKey);
             }
             return null;
           }
