@@ -478,7 +478,8 @@ describe('encrypted JMAP push subscriptions (Fastmail)', () => {
     await renewOtherPushAccounts();
     expect(fastmail.createPayloads).toHaveLength(createsBefore);
 
-    // Relay loses the record and issues KEYS_B on re-registration -> renewOtherPushAccounts replaces & verifies it.
+    // Relay loses the record and issues KEYS_B on re-registration -> when due, renewOtherPushAccounts replaces & verifies it.
+    await AsyncStorage.setItem(`push:subscriptionExpires:v1:${FASTMAIL_ACCOUNT}`, new Date(Date.now() + 2 * 86400_000).toISOString());
     installRelayFetch({ [RELAY_NEW]: KEYS_B });
     await renewOtherPushAccounts();
 
@@ -572,6 +573,7 @@ describe('encrypted JMAP push subscriptions (Fastmail)', () => {
     });
 
     const createsBefore = fastmail.createPayloads.length;
+    await AsyncStorage.setItem(`push:subscriptionExpires:v1:${FASTMAIL_ACCOUNT}`, new Date(Date.now() + 2 * 86400_000).toISOString());
     const renew1 = renewOtherPushAccounts();
     await pollWaiting;
 
@@ -619,6 +621,7 @@ describe('encrypted JMAP push subscriptions (Fastmail)', () => {
       },
     });
 
+    await AsyncStorage.setItem(`push:subscriptionExpires:v1:${FASTMAIL_ACCOUNT}`, new Date(Date.now() + 2 * 86400_000).toISOString());
     const renew = renewOtherPushAccounts();
     await pollWaiting;
 
@@ -664,6 +667,7 @@ describe('encrypted JMAP push subscriptions (Fastmail)', () => {
       accountId: 'u-fastmail',
       request: fastmail.handleRequest,
     });
+    await AsyncStorage.setItem(`push:subscriptionExpires:v1:${FASTMAIL_ACCOUNT}`, new Date(Date.now() + 2 * 86400_000).toISOString());
     installRelayFetch({ [RELAY_NEW]: KEYS_B });
 
     await renewOtherPushAccounts();

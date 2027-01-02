@@ -14,6 +14,8 @@ import { isJMAPSetError, JMAPMethodError, requireMethodResult } from '../api/jma
 import { CAPABILITIES } from '../api/types';
 import type { EmailPushConfig, JMAPAccountInfo, JMAPSession, Mailbox, PushSubscription } from '../api/types';
 import { generateAccountId } from './account-utils';
+import { mapWithConcurrency } from './concurrency';
+import { sha256Hex } from './sha256';
 import {
   EMPTY_NOTIFICATION_MUTES,
   isAccountMuted,
@@ -86,6 +88,16 @@ const REQUIRES_KEYS_PREFIX = 'push:requiresKeys:v1:';
 // Lets a later resync replace the subscription if the relay ever rotates or
 // loses its key (keys are immutable on a JMAP PushSubscription).
 const SUBSCRIPTION_KEYS_PREFIX = 'push:subscriptionKeys:v1:';
+// Fingerprint of the last relay registration that succeeded for an account
+// (relay URL, transport, hashed token or UnifiedPush endpoint, time). Lets
+// renewOtherPushAccounts skip accounts whose relay target has not changed
+// and whose subscription still has plenty of time left.
+const RELAY_REGISTRATION_PREFIX = 'push:relayRegistration:v1:';
+// Re-confirm with the relay after a week even when the token and relay URL
+// did not change, so silent accounts stay well inside the relay's 30-day
+// eviction window and encrypted accounts notice a rotated relay key.
+const RELAY_RECONFIRM_MS = 7 * 24 * 60 * 60 * 1000;
+const PUSH_RENEW_CONCURRENCY = 4;
 
 // Legacy single-account keys (pre-multi-account). Migrated lazily on the next
 // setupPushNotifications / pushBackgroundTask call, then deleted.
@@ -132,6 +144,97 @@ function requiresKeysKey(accountId: string): string {
 
 function subscriptionKeysKey(accountId: string): string {
   return SUBSCRIPTION_KEYS_PREFIX + accountId;
+}
+
+function relayRegistrationKey(accountId: string): string {
+  return RELAY_REGISTRATION_PREFIX + accountId;
+}
+
+interface StoredRelayRegistration {
+  relay: string;
+  targetHash: string;
+  registeredAt: number;
+  accountLabel?: string;
+}
+
+type DevicePushTarget =
+  | { transport: 'apns'; deviceToken: string; targetHash: string }
+  | { transport: 'unifiedpush'; endpoint: UnifiedPushEndpoint; targetHash: string }
+  | { transport: 'fcm'; fcmToken: string; targetHash: string };
+
+function utf8Bytes(text: string): Uint8Array {
+  if (typeof TextEncoder !== 'undefined') return new TextEncoder().encode(text);
+  const out: number[] = [];
+  for (let i = 0; i < text.length; i++) {
+    const c = text.charCodeAt(i);
+    if (c < 0x80) out.push(c);
+    else if (c < 0x800) out.push(0xc0 | (c >> 6), 0x80 | (c & 0x3f));
+    else out.push(0xe0 | (c >> 12), 0x80 | ((c >> 6) & 0x3f), 0x80 | (c & 0x3f));
+  }
+  return new Uint8Array(out);
+}
+
+function hashPushTarget(transport: PushTransport, raw: unknown): string {
+  return sha256Hex(utf8Bytes(JSON.stringify([transport, raw])));
+}
+
+function targetHashFromParts(parts: {
+  apnsToken?: string | null;
+  upEndpoint?: UnifiedPushEndpoint | null;
+  fcmToken?: string | null;
+}): string | null {
+  if (parts.apnsToken) return hashPushTarget('apns', [apnsEnvironment(), parts.apnsToken]);
+  if (parts.upEndpoint) {
+    return hashPushTarget('unifiedpush', [
+      parts.upEndpoint.url,
+      parts.upEndpoint.p256dh ?? '',
+      parts.upEndpoint.auth ?? '',
+    ]);
+  }
+  if (parts.fcmToken) return hashPushTarget('fcm', parts.fcmToken);
+  return null;
+}
+
+async function readStoredRelayRegistration(accountId: string): Promise<StoredRelayRegistration | null> {
+  const raw = await AsyncStorage.getItem(relayRegistrationKey(accountId));
+  if (!raw) return null;
+  try {
+    const parsed = JSON.parse(raw) as Partial<StoredRelayRegistration>;
+    if (
+      typeof parsed.relay === 'string'
+      && parsed.relay.length > 0
+      && typeof parsed.targetHash === 'string'
+      && parsed.targetHash.length > 0
+      && typeof parsed.registeredAt === 'number'
+      && Number.isFinite(parsed.registeredAt)
+    ) {
+      return {
+        relay: parsed.relay,
+        targetHash: parsed.targetHash,
+        registeredAt: parsed.registeredAt,
+        ...(typeof parsed.accountLabel === 'string' ? { accountLabel: parsed.accountLabel } : {}),
+      };
+    }
+  } catch {
+    // Treat corrupt entries as missing so the account renews.
+  }
+  return null;
+}
+
+async function recordRelayRegistration(
+  accountId: string,
+  relayBaseUrl: string,
+  targetHash: string | null,
+  accountLabel?: string,
+): Promise<void> {
+  if (!targetHash) return;
+  const entry: StoredRelayRegistration = {
+    relay: relayBaseUrl.replace(/\/+$/, ''),
+    targetHash,
+    registeredAt: Date.now(),
+    ...(accountLabel ? { accountLabel } : {}),
+  };
+  await AsyncStorage.setItem(relayRegistrationKey(accountId), JSON.stringify(entry));
 }
 
 export interface RelayJmapKeys {
@@ -1749,6 +1852,7 @@ async function setupPushNotificationsInner(
     };
   }
   relayJmapKeys = await registerWith(relayBaseUrl, upEndpoint);
+  const currentTargetHash = targetHashFromParts({ apnsToken, upEndpoint, fcmToken });
 
   // Reuse the previous JMAP subscription when the server still has it, but
   // push the expiry forward so it doesn't time out before the next app start.
@@ -1836,6 +1940,7 @@ async function setupPushNotificationsInner(
           await rememberRefusedEmailPushAccounts(accountId, refusedBefore, emailPush, refreshed.emailPush);
           await addPushAccountId(accountId);
           await writePushJmapAccountId(accountId, jmapAccountId);
+          await recordRelayRegistration(accountId, relayBaseUrl, currentTargetHash, params.accountLabel);
           if (servedAccountId() === accountId) await shareAccountWithExtension(accountId, jmapAccountId);
           await AsyncStorage.removeItem(optedOutKey(accountId));
           logPhase('done', 'reused existing subscription');
@@ -1986,6 +2091,8 @@ async function setupPushNotificationsInner(
     accountClient,
     rollback,
     clearOptOut: true,
+    relayTargetHash: currentTargetHash,
+    accountLabel: params.accountLabel,
   }))!;
 }
 
@@ -2062,6 +2169,8 @@ interface VerifyAndFinishParams {
   rollback?: SetupRollback;
   expectedSubId?: string;
   clearOptOut?: boolean;
+  relayTargetHash?: string | null;
+  accountLabel?: string;
 }
 
 async function verifyAndFinishSubscription(params: VerifyAndFinishParams): Promise<PushSetupResult | null> {
@@ -2080,6 +2189,8 @@ async function verifyAndFinishSubscription(params: VerifyAndFinishParams): Promi
     rollback,
     expectedSubId,
     clearOptOut,
+    relayTargetHash,
+    accountLabel,
   } = params;
   const stillExpected = async (): Promise<boolean> => {
     if (expectedSubId === undefined) return true;
@@ -2131,6 +2242,7 @@ async function verifyAndFinishSubscription(params: VerifyAndFinishParams): Promi
   }
   await addPushAccountId(accountId);
   await writePushJmapAccountId(accountId, jmapAccountId);
+  await recordRelayRegistration(accountId, relayBaseUrl, relayTargetHash ?? null, accountLabel);
   const sharer = await accountClient().catch(() => null);
   if (sharer) {
     await shareAccountWithExtension(accountId, jmapAccountId, sharer.currentSession?.apiUrl, sharer.username, sharer.currentSession);
@@ -2278,6 +2390,7 @@ async function clearAccountPushKeys(accountId: string): Promise<void> {
     emptyTypesTriedKey(accountId),
     requiresKeysKey(accountId),
     subscriptionKeysKey(accountId),
+    relayRegistrationKey(accountId),
   ]);
   await forgetNotifiedIds(accountId);
   await writePushJmapAccountId(accountId, null);
@@ -2316,6 +2429,7 @@ export async function forgetPushServerState(accountId: string): Promise<void> {
     emptyTypesTriedKey(accountId),
     requiresKeysKey(accountId),
     subscriptionKeysKey(accountId),
+    relayRegistrationKey(accountId),
   ]);
   await forgetNotifiedIds(accountId);
 }
@@ -2616,110 +2730,177 @@ export async function refreshPushSubscriptionTypes(accountId: string): Promise<v
  * Keep push alive for the signed-in accounts the app is not showing (webmail #1054).
  * The launch-time resync works on the loaded account only, and Stalwart keeps
  * a subscription for seven days from its last refresh, so another account's
- * push stopped about a week after the user last switched to it. Each account
- * goes through a client of its own, never the singleton: its registration
- * with the relay is renewed (the device token may have rotated since), its
- * subscription's expiry pushed forward and the expiry the server settled on
- * recorded. A subscription the server no longer has - lapsed, or revoked
- * elsewhere - is left to the account's own resync, which can tell the two
- * apart and verify a new one; so are its delivery filter and push types.
- * Best effort: whatever fails is tried again on the next launch.
+ * push stopped about a week after the user last switched to it.
+ *
+ * Accounts whose relay URL and device token/endpoint are unchanged (and were
+ * confirmed within RELAY_RECONFIRM_MS), whose recorded subscription still has
+ * at least six days left, and that have no pending subscription deletes are
+ * skipped with no network requests. When in doubt (missing expiry, missing
+ * registration fingerprint, token/endpoint/relay change, or pending cleanup),
+ * the account renews, a few at a time.
  */
 export async function renewOtherPushAccounts(): Promise<void> {
   const username = jmapClient.username;
   const serverUrl = jmapClient.serverUrl;
   const served = username && serverUrl ? generateAccountId(username, serverUrl) : null;
   const relayBaseUrl = await getStoredRelayBaseUrl();
-  for (const accountId of await readPushAccountIds()) {
-    if (accountId === served) continue;
+  const target = relayBaseUrl ? await readCurrentDevicePushTarget().catch(() => null) : null;
+  const others = (await readPushAccountIds()).filter((id) => id !== served);
+  await mapWithConcurrency(others, PUSH_RENEW_CONCURRENCY, async (accountId) => {
     try {
-      await renewPushAccount(accountId, relayBaseUrl);
+      await renewPushAccount(accountId, relayBaseUrl, target);
     } catch (err) {
       logPhase('renew', `${accountId}: ${err instanceof Error ? err.message : String(err)}`);
     }
-  }
+  });
 }
 
 type ListedSubscription = { id: string; deviceClientId?: string | null; expires?: string | null };
 
-async function renewPushAccount(accountId: string, relayBaseUrl: string | null): Promise<void> {
+async function renewPushAccount(
+  accountId: string,
+  relayBaseUrl: string | null,
+  target: DevicePushTarget | null,
+): Promise<void> {
   const existing = inFlightSetups.get(accountId);
   if (existing) {
     if (existing.kind === 'renew') return existing.promise;
     return;
   }
-  const promise = renewPushAccountInner(accountId, relayBaseUrl).finally(() => {
+  const promise = renewPushAccountInner(accountId, relayBaseUrl, target).finally(() => {
     if (inFlightSetups.get(accountId)?.promise === promise) inFlightSetups.delete(accountId);
   });
   inFlightSetups.set(accountId, { kind: 'renew', promise });
   return promise;
 }
 
-async function renewPushAccountInner(accountId: string, relayBaseUrl: string | null): Promise<void> {
+async function renewPushAccountInner(
+  accountId: string,
+  relayBaseUrl: string | null,
+  target: DevicePushTarget | null,
+): Promise<void> {
   if (await AsyncStorage.getItem(optedOutKey(accountId))) return;
   const subscriptionId = await AsyncStorage.getItem(subscriptionIdKey(accountId));
   if (!subscriptionId) return;
   const deviceClientId = await AsyncStorage.getItem(deviceClientIdKey(accountId));
-  const client = new JMAPClient();
-  if (!(await client.loadAccount(accountId))) return;
+  const storedExpires = await AsyncStorage.getItem(subscriptionExpiresKey(accountId));
+  const storedReg = await readStoredRelayRegistration(accountId);
+  const storedSubKeys = await readStoredSubscriptionKeys(accountId);
+  const pendingDestroys = await readPendingDestroyIds(accountId);
+
+  const normalizedRelay = relayBaseUrl ? relayBaseUrl.replace(/\/+$/, '') : null;
+  const expiryDue = pushSubscriptionNeedsExtension(storedExpires);
+  const relayUrlChanged = Boolean(normalizedRelay && storedReg && storedReg.relay !== normalizedRelay);
+  const relayTargetChanged = Boolean(
+    normalizedRelay
+    && deviceClientId
+    && (!storedReg || !target || storedReg.relay !== normalizedRelay || storedReg.targetHash !== target.targetHash),
+  );
+  const relayStale = Boolean(
+    normalizedRelay
+    && deviceClientId
+    && storedReg
+    && Date.now() - storedReg.registeredAt >= RELAY_RECONFIRM_MS,
+  );
+  // Encrypted accounts re-confirm with the relay whenever their subscription
+  // is due so a rotated or lost relay key is caught and the subscription replaced.
+  const relayNeedsRegister = relayTargetChanged || relayStale || Boolean(normalizedRelay && deviceClientId && storedSubKeys !== null && expiryDue);
+  const needsJmap = expiryDue || relayUrlChanged || pendingDestroys.length > 0;
+  if (!relayNeedsRegister && !needsJmap) return;
+
+  let client: JMAPClient | null = null;
+  const loadClient = async (): Promise<JMAPClient | null> => {
+    if (client) return client;
+    const next = new JMAPClient();
+    if (!(await next.loadAccount(accountId))) return null;
+    client = next;
+    return client;
+  };
+
   let relayJmapKeys: RelayJmapKeys | null = null;
-  if (relayBaseUrl && deviceClientId) {
-    relayJmapKeys = await registerDeviceWithRelay(relayBaseUrl, deviceClientId, client.username ?? undefined).catch(() => null);
+  let relayRegistered = false;
+  let label = storedReg?.accountLabel;
+  if (relayNeedsRegister && normalizedRelay && deviceClientId) {
+    // Load the account when JMAP work is already needed or we don't know its
+    // label yet (e.g. first run after upgrade); on a plain token rotation with
+    // a fresh subscription, skip loading JMAPClient altogether.
+    if (needsJmap || !label) {
+      const loaded = await loadClient();
+      if (!loaded) return;
+      label = loaded.username ?? label;
+    }
+    const reg = await registerDeviceWithRelayTarget(normalizedRelay, deviceClientId, target, label);
+    relayRegistered = reg.ok;
+    relayJmapKeys = reg.keys;
+    const keysMismatch = storedSubKeys !== null && relayRegistered && !sameRelayJmapKeys(storedSubKeys, relayJmapKeys);
+    if (!needsJmap && !keysMismatch) {
+      if (relayRegistered && target) {
+        await recordRelayRegistration(accountId, normalizedRelay, target.targetHash, label);
+      }
+      return;
+    }
   }
+
+  const loaded = await loadClient();
+  if (!loaded) return;
   const using = [CAPABILITIES.CORE];
   const properties = ['id', 'deviceClientId', 'expires'];
   const ownIn = (res: Awaited<ReturnType<JMAPClient['request']>>, callId: string) =>
     (requireMethodResult(res, callId, 'PushSubscription/get').list as ListedSubscription[] | undefined)
       ?.find((s) => isOwnSubscription(s, subscriptionId, deviceClientId));
   const current = ownIn(
-    await client.request([['PushSubscription/get', { ids: [subscriptionId], properties }, '0']], using),
+    await loaded.request([['PushSubscription/get', { ids: [subscriptionId], properties }, '0']], using),
     '0',
   );
   if (!current) return;
   let jmapAccountId: string | null = null;
   try {
-    jmapAccountId = client.accountId;
+    jmapAccountId = loaded.accountId;
   } catch {
     jmapAccountId = null;
   }
-  const storedSubKeys = await readStoredSubscriptionKeys(accountId);
-  if (storedSubKeys && relayBaseUrl && deviceClientId && relayJmapKeys && !sameRelayJmapKeys(storedSubKeys, relayJmapKeys)) {
-    const existingSubs = await listPushSubscriptions(client).catch(() => []);
-    await reapDeviceLeftovers(accountId, deviceClientId, current.id, existingSubs, client);
-    const types = await pushTypesFor(accountId, client.currentSession);
+  const keysMismatch = storedSubKeys !== null && normalizedRelay && deviceClientId && relayJmapKeys && !sameRelayJmapKeys(storedSubKeys, relayJmapKeys);
+  const mustReplace = Boolean(keysMismatch || (relayUrlChanged && normalizedRelay && deviceClientId && relayRegistered));
+  if (mustReplace && normalizedRelay && deviceClientId) {
+    const existingSubs = await listPushSubscriptions(loaded).catch(() => []);
+    await reapDeviceLeftovers(accountId, deviceClientId, current.id, existingSubs, loaded);
+    const types = await pushTypesFor(accountId, loaded.currentSession);
+    const rememberedKeys = storedSubKeys !== null || (await AsyncStorage.getItem(requiresKeysKey(accountId))) === '1';
+    const usedKeys = rememberedKeys && relayJmapKeys ? relayJmapKeys : null;
     const created = await writeWithPushTypes(types, (wanted) =>
       createPushSubscription(
         {
           deviceClientId,
-          url: buildRelayUrl(relayBaseUrl, `/api/push/jmap/${encodeURIComponent(deviceClientId)}`),
+          url: buildRelayUrl(normalizedRelay, `/api/push/jmap/${encodeURIComponent(deviceClientId)}`),
           types: [...wanted],
           expires: expiresFromNow(SUBSCRIPTION_EXPIRES_DAYS),
-          keys: relayJmapKeys,
+          ...(usedKeys ? { keys: usedKeys } : {}),
         },
-        client,
+        loaded,
       ),
     );
     await verifyAndFinishSubscription({
       accountId,
       jmapAccountId,
-      relayBaseUrl,
+      relayBaseUrl: normalizedRelay,
       deviceClientId,
       serverAssignedId: created.id,
       serverExpires: created.expires,
       replacedServerId: current.id,
-      usedKeys: relayJmapKeys,
+      usedKeys,
       types,
       createdWithEmptyTypes: false,
-      accountClient: async () => client,
+      accountClient: async () => loaded,
       expectedSubId: subscriptionId,
+      relayTargetHash: target?.targetHash ?? null,
+      accountLabel: loaded.username ?? label,
     });
     return;
   }
-  await drainPendingDestroys(accountId, client, current.id);
+  await drainPendingDestroys(accountId, loaded, current.id);
   let expires = current.expires ?? null;
-  const remainingMs = Date.parse(expires ?? '') - Date.now();
-  if (!(remainingMs > SUBSCRIPTION_REFRESH_THRESHOLD_DAYS * 24 * 60 * 60 * 1000)) {
-    const res = await client.request(
+  if (pushSubscriptionNeedsExtension(expires)) {
+    const res = await loaded.request(
       [
         ['PushSubscription/set', { update: { [subscriptionId]: { expires: expiresFromNow(SUBSCRIPTION_EXPIRES_DAYS) } } }, '0'],
         // The update's answer doesn't say what the server settled on.
@@ -2730,32 +2911,59 @@ async function renewPushAccountInner(accountId: string, relayBaseUrl: string | n
     expires = ownIn(res, '1')?.expires ?? expires;
   }
   if (expires) await AsyncStorage.setItem(subscriptionExpiresKey(accountId), expires);
-  await shareAccountWithExtension(accountId, jmapAccountId, client.currentSession?.apiUrl, client.username, client.currentSession);
+  if (relayRegistered && normalizedRelay && target) {
+    await recordRelayRegistration(accountId, normalizedRelay, target.targetHash, loaded.username ?? label);
+  }
+  await shareAccountWithExtension(accountId, jmapAccountId, loaded.currentSession?.apiUrl, loaded.username, loaded.currentSession);
 }
 
 /**
- * Register an account's device client id with the relay again, with the
- * device token or endpoint this device has now. Never asks for anything: no
- * permission prompt, no new UnifiedPush registration.
+ * Current device push token or UnifiedPush endpoint, read once before renewing
+ * other accounts. Never asks for anything: no permission prompt, no new
+ * UnifiedPush registration.
  */
-async function registerDeviceWithRelay(
-  relayBaseUrl: string,
-  deviceClientId: string,
-  accountLabel?: string,
-): Promise<RelayJmapKeys | null> {
+async function readCurrentDevicePushTarget(): Promise<DevicePushTarget | null> {
   const transport = await getEffectivePushTransport();
   if (transport === 'apns') {
     const token = (await Notifications.getDevicePushTokenAsync()).data;
     if (typeof token !== 'string' || !token) return null;
-    return registerWithRelayApns({ relayBaseUrl, subscriptionId: deviceClientId, deviceToken: token, accountLabel });
-  } else if (transport === 'unifiedpush') {
+    return { transport: 'apns', deviceToken: token, targetHash: hashPushTarget('apns', [apnsEnvironment(), token]) };
+  }
+  if (transport === 'unifiedpush') {
     const endpoint = await getUnifiedPushEndpoint();
     if (!endpoint) return null;
-    return registerWithRelayUnifiedPush({ relayBaseUrl, subscriptionId: deviceClientId, endpoint, accountLabel });
-  } else {
-    const token = await getFcmToken();
-    if (!token) return null;
-    return registerWithRelay({ relayBaseUrl, subscriptionId: deviceClientId, fcmToken: token, accountLabel });
+    return {
+      transport: 'unifiedpush',
+      endpoint,
+      targetHash: hashPushTarget('unifiedpush', [endpoint.url, endpoint.p256dh ?? '', endpoint.auth ?? '']),
+    };
+  }
+  const token = await getFcmToken();
+  if (!token) return null;
+  return { transport: 'fcm', fcmToken: token, targetHash: hashPushTarget('fcm', token) };
+}
+
+/**
+ * Register an account's device client id with the relay again, with the
+ * device token or endpoint this device has now.
+ */
+async function registerDeviceWithRelayTarget(
+  relayBaseUrl: string,
+  deviceClientId: string,
+  target: DevicePushTarget | null,
+  accountLabel?: string,
+): Promise<{ ok: boolean; keys: RelayJmapKeys | null }> {
+  const resolved = target ?? (await readCurrentDevicePushTarget().catch(() => null));
+  if (!resolved) return { ok: false, keys: null };
+  try {
+    const keys = resolved.transport === 'apns'
+      ? await registerWithRelayApns({ relayBaseUrl, subscriptionId: deviceClientId, deviceToken: resolved.deviceToken, accountLabel })
+      : resolved.transport === 'unifiedpush'
+        ? await registerWithRelayUnifiedPush({ relayBaseUrl, subscriptionId: deviceClientId, endpoint: resolved.endpoint, accountLabel })
+        : await registerWithRelay({ relayBaseUrl, subscriptionId: deviceClientId, fcmToken: resolved.fcmToken, accountLabel });
+    return { ok: true, keys };
+  } catch {
+    return { ok: false, keys: null };
   }
 }
 
