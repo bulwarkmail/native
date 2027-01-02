@@ -11,6 +11,7 @@ import type { RootStackParamList } from '../navigation/types';
 import { showMailFolders, useUnifiedView } from '../navigation/unified-view';
 import type { Email } from '../api/types';
 import { accountIdOfRow, useEmailStore, viewerParamsForRow } from '../stores/email-store';
+import { setMailDrawerAvailable } from '../stores/drawer-store';
 import { useSettingsStore } from '../stores/settings-store';
 import { prefetchMessage } from '../lib/email-detail-cache';
 import { collapseThreads, rowKeyOf } from '../lib/thread-utils';
@@ -63,6 +64,11 @@ export default function MailTab({ navigation }: { navigation: RootNav }) {
   // minimum (#104).
   const layout = useMailLayout(true);
   const focused = useIsFocused();
+  const hasDrawer = layout.ready && !layout.hasSidebar;
+  React.useEffect(() => {
+    setMailDrawerAvailable(hasDrawer);
+    return () => setMailDrawerAvailable(false);
+  }, [hasDrawer]);
   const pane = useMessagePane(navigation, layout.isSplit, readingPane === 'off', focused);
   const { show, close, openRef, pageRef, setActiveKey, place, follow, settleAction } = pane;
 
@@ -168,7 +174,7 @@ export default function MailTab({ navigation }: { navigation: RootNav }) {
   // it did under the screen the view used to be.
   return (
     <View style={styles.row} onLayout={layout.onLayout}>
-      {layout.hasSidebar && <SidebarDrawer docked visible onClose={noop} />}
+      {layout.hasSidebar && <SidebarDrawer docked onClose={noop} />}
       {unified && (
         <View style={styles.fill}>
           <UnifiedInboxScreen

@@ -17,8 +17,12 @@ export interface PreviewPart {
   folder?: string;
   type?: string;
   size?: number;
-  read: () => Promise<Uint8Array>;
+  /** Its content: in memory already, or to be unpacked. */
+  content: { bytes: Uint8Array } | { unpack: UnpackPart };
 }
+
+/** Unpack a file into `write`, at most `maxBytes` of it (see unpackZipEntry). */
+export type UnpackPart = (maxBytes: number, write: (chunk: Uint8Array) => void) => Promise<void>;
 
 function iconFor(part: PreviewPart) {
   const type = part.type || handoffMimeType(part.name, '');

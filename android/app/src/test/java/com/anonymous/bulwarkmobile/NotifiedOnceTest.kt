@@ -172,6 +172,57 @@ class NotifiedOnceTest {
     }
 
     @Test
+    fun `a push under way when the account is cleared posts nothing`() {
+        val rings = Rings()
+        val gate = NotifiedOnce()
+        val alice = gate.mark("alice")
+        val bob = gate.mark("bob")
+        var cleared = false
+        gate.clear("alice") { cleared = true }
+
+        assertTrue(cleared)
+        assertFalse(gate.post(rings, "alice", listOf("m1"), alice) { fail("posted a message") })
+        assertFalse(gate.post(rings, "alice", emptyList(), alice) { fail("posted a notice") })
+        assertNull(rings.rings["alice"])
+        // Another account's push, and a later one after signing in again, do post.
+        assertTrue(gate.post(rings, "bob", listOf("m1"), bob) {})
+        assertTrue(gate.post(rings, "alice", listOf("m1"), gate.mark("alice")) {})
+    }
+
+    @Test
+    fun `a notification for no message posts each time and records nothing`() {
+        val rings = Rings()
+        val gate = NotifiedOnce()
+        assertTrue(gate.post(rings, "alice", emptyList()) {})
+        assertTrue(gate.post(rings, "alice", emptyList()) {})
+        assertNull(rings.rings["alice"])
+    }
+
+    @Test
+    fun `clearing the account waits for a post in progress and takes it down`() {
+        val rings = Rings()
+        val gate = NotifiedOnce()
+        val tray = java.util.Collections.synchronizedList(mutableListOf<String>())
+        val posting = CountDownLatch(1)
+        val releasePost = CountDownLatch(1)
+        val poster = thread(name = "push") {
+            gate.post(rings, "alice", listOf("m1")) {
+                posting.countDown()
+                releasePost.await(10, TimeUnit.SECONDS)
+                tray += "m1"
+            }
+        }
+        assertTrue(posting.await(10, TimeUnit.SECONDS))
+        val signOut = thread(name = "sign-out") { gate.clear("alice") { tray.clear() } }
+        while (signOut.state != Thread.State.BLOCKED && signOut.isAlive) Thread.onSpinWait()
+        releasePost.countDown()
+        poster.joinOrFail()
+        signOut.joinOrFail()
+
+        assertEquals(emptyList<String>(), tray)
+    }
+
+    @Test
     fun `another account's push does not wait for a post in progress`() {
         val rings = Rings()
         val gate = NotifiedOnce()

@@ -95,6 +95,7 @@ import { saveOfferingWithoutInvitations } from '../../lib/calendar-scheduling-de
 import { recipientsToConfirm } from '../../lib/outgoing/external-recipients';
 import { confirmExternalRecipientsAlert } from '../../lib/outgoing/confirm-external-alert';
 import { descriptionAsText, descriptionFieldsToSave } from '../../lib/calendar-description';
+import { savedStatusFields } from '../../lib/calendar-event-form-values';
 import { useCollectionNames } from '../../lib/use-collection-names';
 
 type RecurrenceOption = 'none' | 'daily' | 'weekly' | 'monthly' | 'yearly' | 'custom';
@@ -155,7 +156,7 @@ function nextHalfHour(d: Date): Date {
 function detectRecurrence(event: CalendarEvent | null | undefined): RecurrenceOption {
   const rule = event?.recurrenceRules?.[0];
   if (!rule) return 'none';
-  if (isSimpleRecurrenceRule(rule)) {
+  if (event?.recurrenceRules?.length === 1 && isSimpleRecurrenceRule(rule)) {
     const f = rule.frequency.toLowerCase();
     if (f === 'daily' || f === 'weekly' || f === 'monthly' || f === 'yearly') {
       return f as RecurrenceOption;
@@ -331,6 +332,8 @@ export function EventModal({
   // Reset the form when the editor opens or switches to another event only.
   // `calendars` and `currentUserEmails` get new identities when a calendar
   // push or the alias lookup lands, which used to wipe what the user typed.
+  const originalGuests = React.useMemo(() => seedAttendees(event, currentUserEmails), [event, currentUserEmails]);
+  const hadGuests = originalGuests.length > 0;
   const formKey = visible ? event?.id ?? 'new' : null;
   React.useEffect(() => {
     if (!visible) return;
@@ -354,7 +357,7 @@ export function EventModal({
       setReminders(editableReminders(shown.alerts));
       setUseDefaults(false);
       setPreserved(preservedAlerts(shown.alerts));
-      setSendInvitations(!edits || edits.sendScheduling !== false || !edits.edit?.attendees.length);
+      setSendInvitations(!edits || edits.sendScheduling !== false || (!hadGuests && !edits.edit?.attendees.length));
       setCustomReminderOpen(false);
       setLocation(detectLocation(shown));
       setVideoUrl(detectVideoUrl(shown));
@@ -471,10 +474,14 @@ export function EventModal({
       const clearedOr = <T,>(value: T | undefined, key: keyof CalendarEvent): T | null | undefined =>
         value !== undefined ? value : isEdit && had(key) ? null : undefined;
 
+      // A custom editor left untouched returns the same rule object.
+      // Keep any additional rules too, also after cancelling the scope choice.
+      const shownRules = edits?.updates.recurrenceRules === undefined
+        ? event?.recurrenceRules : edits.updates.recurrenceRules;
       const recurrenceRules =
         chosenRecurrence === 'custom'
           ? chosenRule
-            ? [chosenRule]
+            ? chosenRule === shownRules?.[0] ? shownRules : [chosenRule]
             : undefined
           : recurrenceFromOption(chosenRecurrence);
       // The calendars' default alerts: a change of the reminders turns them
@@ -501,9 +508,7 @@ export function EventModal({
         // Only when their text changed: the event can hold more places and
         // links than the two fields show.
         ...locationFieldsToSave(event, location, videoUrl),
-        freeBusyStatus,
-        privacy,
-        status: eventStatus,
+        ...savedStatusFields(event, { freeBusyStatus, privacy, status: eventStatus }),
       };
       // What changes about when the event happens: moved by the user as its
       // organizer, the attendees are asked again. The dates are those of
@@ -529,12 +534,12 @@ export function EventModal({
       }
       // Only the organizer sends: on an invitation someone else sent, a
       // save would reach the organizer as a reply.
-      const send = organizes && invitees.length > 0 && sendInvitations;
+      const send = organizes && (hadGuests || invitees.length > 0) && sendInvitations;
       // Invitations are mail too: newly invited people outside the
       // organisation get the same confirm as a message (webmail
       // confirmInvitationRecipients). Back keeps the editor open, nothing saved.
       if (send) {
-        const known = new Set((event ? seedAttendees(event, currentUserEmails) : []).map((a) => a.email.trim().toLowerCase()));
+        const known = new Set(originalGuests.map((a) => a.email.trim().toLowerCase()));
         const invited = invitees.map((a) => a.email).filter((email) => email && !known.has(email.trim().toLowerCase()));
         const external = invited.length > 0
           ? await recipientsToConfirm({ to: invited, cc: [], bcc: [], identityEmail: currentUserEmails[0] }).catch(() => [])
@@ -1016,7 +1021,7 @@ export function EventModal({
               </View>
             )}
             <ParticipantAvailability attendees={attendees} window={availabilityWindow} />
-            {organizes && attendees.length > 0 && (
+            {organizes && (hadGuests || attendees.length > 0) && (
               <View style={styles.allDayRow}>
                 <Text style={[styles.fieldText, { flex: 1 }]}>
                   {t('calendar.participants.send_invitations', 'Send invitations to participants')}

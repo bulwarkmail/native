@@ -333,6 +333,10 @@ describe('JMAP side', () => {
     expect(classifySetError({ type: 'overQuota' }, 'create')).toBe('poison');
     expect(existingIdFromUidError({ type: 'invalidProperties', description: 'Contact with UID u1 already exists with id c5.' })).toBe('c5');
     expect(existingIdFromUidError({ type: 'invalidProperties', description: 'An event with UID u1 already exists.' })).toBeNull();
+    // Stalwart 1.4, for an event (measured on 1.4.0).
+    const taken = { type: 'alreadyExists', description: 'An event with UID u1 already exists.', existingId: 'dd' };
+    expect(classifySetError(taken, 'create')).toBe('uidExists');
+    expect(existingIdFromUidError(taken)).toBe('dd');
   });
 
   it('pages /query by position until the total, with overlapping pages', async () => {

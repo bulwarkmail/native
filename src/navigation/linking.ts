@@ -313,6 +313,7 @@ export async function enterLinkAccount(
 }
 
 export interface DeepLinkNavigator {
+  openCompose?: (params: NonNullable<RootStackParamList['Compose']>) => void;
   navigation: NavigationContainerRefWithCurrent<RootStackParamList>;
   // Resolve a message id to its thread (EmailThread needs both). Returns
   // null when the message cannot be loaded. `jmapAccountId` names the
@@ -430,15 +431,18 @@ export async function handleDeepLink(link: DeepLink, nav: DeepLinkNavigator): Pr
       setPendingSettingsTab(link.tab ?? null);
       navigation.navigate('MainTabs', { screen: 'Settings' } as never);
       return true;
-    case 'compose':
-      navigation.navigate('Compose', {
+    case 'compose': {
+      const params = {
         prefillTo: link.to,
         prefillCc: link.cc.length > 0 ? link.cc : undefined,
         prefillBcc: link.bcc?.length ? link.bcc : undefined,
         prefillSubject: link.subject,
         prefillBody: link.body,
-      });
+      };
+      if (nav.openCompose) nav.openCompose(params);
+      else navigation.navigate('Compose', params);
       return true;
+    }
     default:
       return false;
   }

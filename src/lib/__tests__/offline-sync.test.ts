@@ -116,6 +116,30 @@ describe('runOfflineSync', () => {
     expect(useOfflineCacheStore.getState().sync.phase).toBe('done');
   });
 
+  it('stops between flag patches if another login with the same ids is loaded', async () => {
+    const { patch, setAccount } = useOfflineCacheStore.getState();
+    await setAccount(B);
+    client.served = B;
+    await runOfflineSync({ days: 30 });
+    await setAccount(A);
+    client.served = A;
+    await runOfflineSync({ days: 30 });
+    serverFlags.set('m2', { keywords: { $seen: true }, mailboxIds: { moved: true } });
+    useOfflineCacheStore.setState({
+      patch: async (...args) => {
+        await patch(...args);
+        if (args[0] === 'm1') await setAccount(B);
+      },
+    });
+    try {
+      await runOfflineSync({ days: 30 });
+      expect(useOfflineCacheStore.getState().activeAccountId).toBe(B);
+      expect(await useOfflineCacheStore.getState().get('m2')).toMatchObject({ keywords: {}, mailboxIds: { a: true } });
+    } finally {
+      useOfflineCacheStore.setState({ patch });
+    }
+  });
+
   it('brings the keywords and folders of mail cached earlier up to date', async () => {
     await runOfflineSync({ days: 30 });
     // Read and moved to another folder on another device since.

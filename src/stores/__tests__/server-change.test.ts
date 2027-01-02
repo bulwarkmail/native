@@ -257,7 +257,7 @@ describe('reconcileServerFingerprint', () => {
 
   it('keeps what the user wrote, without the ids of the old server', async () => {
     await seed(ACCOUNT);
-    useOutboxStore.getState().enqueueSend({ outgoing: { subject: 'Plans' }, sentMailboxId: 'c', draftId: 'b' } as never);
+    await useOutboxStore.getState().enqueueSend({ outgoing: { subject: 'Plans' }, sentMailboxId: 'c', draftId: 'b' } as never);
     await rescueDraft(ACCOUNT, { id: 'c1', savedAt: 1, outgoing: { subject: 'Notes' } as never, draftsMailboxId: 'd', previousDraftId: 'b' });
 
     await reconcileServerFingerprint(ACCOUNT, session('1.0'));

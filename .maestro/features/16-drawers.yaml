@@ -1,0 +1,78 @@
+# The side drawers of Mail, Calendar and Contacts: each opens again and again,
+# closes by a drag, a flick, a tap beside it and the close button, and hands
+# over to the sheets it opens. Phones only: an iPad docks the folder list.
+appId: org.bulwarkmail.mobile
+name: Drawers
+tags:
+  - features
+---
+- runFlow: ../subflows/signed-in.yaml
+- runFlow:
+    when:
+      true: ${DEVICE == 'phone'}
+    commands:
+      # Mail. "Scheduled" is a row only the folder list has.
+      - repeat:
+          times: 3
+          commands:
+            - tapOn: "Toggle menu"
+            - extendedWaitUntil: {visible: "Scheduled.*", timeout: 5000}
+            - tapOn: {point: "95%,60%"}
+            - extendedWaitUntil: {notVisible: "Scheduled.*", timeout: 5000}
+      - tapOn: "Toggle menu"
+      - extendedWaitUntil: {visible: "Scheduled.*", timeout: 5000}
+      - takeScreenshot: drawers-01-mail
+      # Let go near the open side: it stays. Then past the middle: it closes.
+      - swipe: {start: "70%,50%", end: "55%,50%", duration: 900}
+      - assertVisible: "Scheduled.*"
+      - swipe: {start: "75%,50%", end: "10%,50%", duration: 900}
+      - extendedWaitUntil: {notVisible: "Scheduled.*", timeout: 5000}
+      - tapOn: "Toggle menu"
+      - extendedWaitUntil: {visible: "Scheduled.*", timeout: 5000}
+      - swipe: {start: "70%,50%", end: "40%,50%", duration: 90}
+      - extendedWaitUntil: {notVisible: "Scheduled.*", timeout: 5000}
+      - takeScreenshot: drawers-02-mail-closed
+
+      # Calendar: a sheet opened from the drawer has to appear.
+      - tapOn: {id: tab-calendar}
+      - extendedWaitUntil: {visible: ".*Would Like to Send You Notifications.*|Go to today", timeout: 30000}
+      - runFlow: ../subflows/allow-notifications.yaml
+      - repeat:
+          times: 2
+          commands:
+            - tapOn: "Open menu"
+            - extendedWaitUntil: {visible: "New calendar", timeout: 5000}
+            - swipe: {start: "75%,70%", end: "10%,70%", duration: 500}
+            - extendedWaitUntil: {notVisible: "New calendar", timeout: 5000}
+      - tapOn: "Open menu"
+      - extendedWaitUntil: {visible: "New calendar", timeout: 5000}
+      - takeScreenshot: drawers-03-calendar
+      - tapOn: "New calendar"
+      - extendedWaitUntil: {visible: "Calendar name", timeout: 10000}
+      - takeScreenshot: drawers-04-new-calendar
+      - tapOn: "Cancel"
+      - extendedWaitUntil: {visible: "Open menu", timeout: 10000}
+      - tapOn: "Open menu"
+      - extendedWaitUntil: {visible: "Import calendar", timeout: 5000}
+      - tapOn: "Import calendar"
+      - extendedWaitUntil: {visible: "Select .ics file.*", timeout: 10000}
+      - takeScreenshot: drawers-05-import
+      - tapOn: "Close"
+      - extendedWaitUntil: {visible: "Open menu", timeout: 10000}
+
+      # Contacts.
+      - tapOn: {id: tab-contacts}
+      - extendedWaitUntil: {visible: "Open categories", timeout: 30000}
+      - repeat:
+          times: 2
+          commands:
+            - tapOn: "Open categories"
+            - extendedWaitUntil: {visible: "New group", timeout: 5000}
+            - tapOn: {point: "95%,60%"}
+            - extendedWaitUntil: {notVisible: "New group", timeout: 5000}
+      - tapOn: "Open categories"
+      - extendedWaitUntil: {visible: "New group", timeout: 5000}
+      - takeScreenshot: drawers-06-contacts
+      - tapOn: "Close"
+      - extendedWaitUntil: {notVisible: "New group", timeout: 5000}
+- tapOn: {id: tab-mail}

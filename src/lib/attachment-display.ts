@@ -6,7 +6,7 @@
 import type { Attachment, Email } from '../api/types';
 import { pickEmailBody, selectRenderableHtml } from './email-body';
 import { cidForms, extractCidRefs } from './email-html';
-import { stripBidiControls } from './bidi';
+import { visibleFileName } from './file-name-rules';
 
 const MIME_TYPE_LABELS: Record<string, string> = {
   'application/pdf': 'Document.pdf',
@@ -33,7 +33,7 @@ const MIME_TYPE_LABELS: Record<string, string> = {
 export function getAttachmentDisplayName(name: string | null | undefined, mimeType?: string): string {
   // A direction override in a sender-chosen name can fake the file type
   // (`report<U+202E>fdp.exe` shows as `reportexe.pdf`).
-  const shown = name ? stripBidiControls(name) : '';
+  const shown = name ? visibleFileName(name) : '';
   if (shown) return shown;
   if (mimeType) {
     const base = mimeType.split(';')[0].trim().toLowerCase();

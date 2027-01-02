@@ -273,6 +273,20 @@ describe('handleDeepLink', () => {
     expect(navigation.navigate).toHaveBeenCalledWith('MainTabs', { screen: 'Settings' });
   });
 
+  it('opens another composer for each share while a message is open', async () => {
+    const navigation = nav();
+    const openCompose = vi.fn();
+    for (const body of ['first', 'second']) {
+      await handleDeepLink({ kind: 'compose', body, to: [], cc: [] },
+        { navigation: navigation as never, openCompose, resolveThreadId: async () => null });
+    }
+    expect(openCompose.mock.calls.map(([params]) => params.prefillBody)).toEqual(['first', 'second']);
+    expect(navigation.navigate).not.toHaveBeenCalled();
+    const app = fs.readFileSync(path.resolve(__dirname, '../../../App.tsx'), 'utf8');
+    expect(app).toContain("StackActions.push('Compose', params)");
+    expect(app).toMatch(/openCompose\(\{[^}]*prefillAttachments: shareAttachments/);
+  });
+
   it('opens the composer with prefilled recipients', async () => {
     const navigation = nav();
     await handleDeepLink(

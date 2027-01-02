@@ -460,6 +460,52 @@ describe('contact form save keeps what the form does not show', () => {
       .toEqual({ calendars: { fb }, calendarUri: null, freeBusyUri: 'https://example.org/fb' });
   });
 
+  it('keeps new numbers and merges email additions and removals against the refreshed card', () => {
+    const original = { ...base, phones: undefined, emails: { home: { address: 'home@example.org' } } };
+    const filled = contactToForm(original, []);
+    const refreshed = { ...base, emails: { ...original.emails, e1: { address: 'work@example.org' } } };
+    const form = { ...filled, given: 'Caroline' };
+    const patch = formToPatch(form, refreshed, false, [], filled);
+    expect(patch).not.toHaveProperty('phones');
+    expect(patch).not.toHaveProperty('emails');
+    form.emails = [{ address: 'personal@example.org', context: '' }];
+    expect(formToPatch(form, refreshed, false, [], filled).emails).toEqual({
+      e1: refreshed.emails.e1, e2: { address: 'personal@example.org' },
+    });
+  });
+
+  it('leaves a number removed elsewhere out and keeps a refreshed number on a type change', () => {
+    const filled = contactToForm(base, []);
+    expect(formToPatch(filled, { ...base, phones: undefined }, false, [], filled)).not.toHaveProperty('phones');
+    const form = { ...filled, phones: [{ ...filled.phones[0], feature: 'mobile' }] };
+    const refreshed = { ...base, phones: { p1: { number: '+2000' } } };
+    expect(formToPatch(form, refreshed, false, [], filled).phones).toEqual({
+      p1: { number: '+2000', features: { mobile: true } },
+    });
+  });
+
+  it('keeps refreshed organizations, titles, keywords, pronouns, and calendar links on unrelated edits', () => {
+    const original: ContactCard = { ...base };
+    const filled = contactToForm(original, []);
+    const refreshed: ContactCard = {
+      ...original,
+      organizations: { o1: { name: 'Example GmbH' } },
+      titles: { t1: { name: 'Lead', kind: 'title' } },
+      keywords: { vip: true },
+      speakToAs: { grammaticalGender: 'feminine', pronouns: { p0: { pronouns: 'she/her' } } },
+      calendars: { cal: { '@type': 'Calendar', kind: 'calendar', uri: 'https://example.org/cal' } },
+      calendarUri: 'https://example.org/cal',
+    };
+    const form = { ...filled, given: 'Updated' };
+    const patch = formToPatch(form, refreshed, false, [refreshed], filled);
+    expect(patch).not.toHaveProperty('organizations');
+    expect(patch).not.toHaveProperty('titles');
+    expect(patch).not.toHaveProperty('keywords');
+    expect(patch).not.toHaveProperty('speakToAs');
+    expect(patch).not.toHaveProperty('calendars');
+    expect(patch).not.toHaveProperty('calendarUri');
+  });
+
   it('compares rows with the form as it was filled, not with a card refreshed since', () => {
     const filled = contactToForm(rich, []);
     const form = contactToForm(rich, []);

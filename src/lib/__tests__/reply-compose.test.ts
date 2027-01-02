@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import type { Email, Identity } from '../../api/types';
+import { rewriteCidImagesForEditor, rewriteInlineImages } from '../compose-html';
 import { replyComposeParams } from '../reply-compose';
 import { resolveReplyIdentity } from '../reply-identity';
 
@@ -75,6 +76,21 @@ describe('replyComposeParams: quoted inline images', () => {
     bodyValues: { 1: { value: 'Hi' }, 2: { value: '<p>Hi <img src="cid:logo@x"></p>' } },
     attachments: [quotedImage, unusedInline, file],
   } as unknown as Email;
+
+  it('keeps the matched MIME id through quoting, editing and sending', () => {
+    const html = '<img src="cid:logo%40x">';
+    const encoded = { ...withImage, bodyValues: { 2: { value: html } } };
+    expect(replyComposeParams('reply', encoded)?.replyTo?.attachments).toEqual([quotedImage]);
+    expect(replyComposeParams('forward', encoded)?.replyTo?.attachments).toEqual([quotedImage, file]);
+    const editor = rewriteCidImagesForEditor(html, new Set(['logo@x']));
+    expect(editor.cids).toEqual(['logo@x']);
+    expect(rewriteInlineImages(editor.html)).toEqual({ html: '<img src="cid:logo@x">', usedCids: ['logo@x'] });
+    expect(rewriteCidImagesForEditor('<img src="CID:logo%40x">', new Set(['logo@x'])).cids).toEqual(['logo@x']);
+    const literal = { ...quotedImage, cid: 'logo%40x', blobId: 'literal' };
+    const both = { ...encoded, attachments: [quotedImage, literal] };
+    expect(replyComposeParams('reply', both)?.replyTo?.attachments).toEqual([literal]);
+    expect(rewriteCidImagesForEditor(html, new Set(['logo@x', literal.cid])).cids).toEqual([literal.cid]);
+  });
 
   it('hands a reply the image its quote embeds and nothing else', () => {
     expect(replyComposeParams('reply', withImage)?.replyTo?.attachments).toEqual([quotedImage]);

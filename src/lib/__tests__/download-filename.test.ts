@@ -43,6 +43,11 @@ describe('emailExportFilename', () => {
 });
 
 describe('attachmentDownloadFilename', () => {
+  it('keeps separators and control characters out of an extension the template leaves out', () => {
+    expect(attachmentDownloadFilename(SAMPLE, { name: 'a./b\u0000c' }, '{name}')).toBe('a.b_c');
+    expect(attachmentDownloadFilename(SAMPLE, { name: '..' })).toBe('attachment');
+  });
+
   const attachment = { name: 'Rechnung 2026.pdf', type: 'application/pdf' };
 
   it('keeps the original name with the {filename} template', () => {

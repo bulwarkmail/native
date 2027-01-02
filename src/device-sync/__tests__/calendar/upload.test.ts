@@ -191,6 +191,7 @@ describe('calendar planner: uploads of edited events', () => {
       calendarAddress: 'mailto:new@example.net',
       name: 'New',
       roles: { attendee: true, optional: true },
+      role: 'optional',
       participationStatus: 'needs-action',
       expectReply: true,
     });
