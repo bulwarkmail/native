@@ -147,44 +147,40 @@ function applyRecords(loginId: string, records: OwnTagsRecord[]): boolean {
   return true;
 }
 
+function enqueueWrite(task: () => Promise<void>): Promise<void> {
+  const epoch = storageEpoch;
+  writeQueue = writeQueue
+    .then(() => (epoch === storageEpoch ? task() : undefined))
+    .catch((err) => {
+      console.warn('[own-tags-storage] persist failed', err);
+    });
+  return writeQueue;
+}
+
 /**
  * Serializes cache mutations and disk writes. Before the first disk read
  * completes, mutations queue behind `hydrateOwnTagsStorage()` so nothing
  * writes to disk before reading it and cold-start forgets apply to what was read.
  */
 function queueMutation(mutate: () => boolean): Promise<void> {
-  const epoch = storageEpoch;
   if (hydrated && pendingPreHydrationOps === 0) {
     if (!mutate()) return writeQueue;
     const serialized = serializeCache();
-    writeQueue = writeQueue
-      .then(async () => {
-        if (epoch !== storageEpoch) return;
-        await writeSerialized(serialized);
-      })
-      .catch((err) => {
-        console.warn('[own-tags-storage] persist failed', err);
-      });
-    return writeQueue;
+    return enqueueWrite(() => writeSerialized(serialized));
   }
+  const epoch = storageEpoch;
   pendingPreHydrationOps++;
-  writeQueue = writeQueue
-    .then(() => hydrateOwnTagsStorage())
-    .then(async () => {
-      if (epoch !== storageEpoch) return;
-      let changed = false;
-      try {
-        changed = mutate();
-      } finally {
-        pendingPreHydrationOps--;
-      }
-      if (!changed || epoch !== storageEpoch) return;
-      await writeSerialized(serializeCache());
-    })
-    .catch((err) => {
-      console.warn('[own-tags-storage] persist failed', err);
-    });
-  return writeQueue;
+  return enqueueWrite(async () => {
+    await hydrateOwnTagsStorage();
+    if (epoch !== storageEpoch) return;
+    let changed = false;
+    try {
+      changed = mutate();
+    } finally {
+      pendingPreHydrationOps--;
+    }
+    if (changed && epoch === storageEpoch) await writeSerialized(serializeCache());
+  });
 }
 
 export function writeOwnTags(loginId: string, record: OwnTagsRecord): Promise<void> {
