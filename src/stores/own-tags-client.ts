@@ -92,6 +92,7 @@ export function dropSideClient(loginId: string): void {
 /** `loginId` was signed in again: what was refused before may work, and an open client has the old credentials. */
 export function clearOwnTagsAuthRefusal(loginId: string): void {
   sideAuthRefused.delete(loginId);
+  sideClientOpening.delete(loginId);
   dropSideClient(loginId);
 }
 
@@ -118,13 +119,13 @@ function runClientOpen(
   loginId: string,
   dedupe: boolean,
   recordAuthRefusal: boolean,
-  task: () => Promise<ClientResult>,
+  task: (isCurrent: () => boolean) => Promise<ClientResult>,
 ): Promise<ClientResult> {
   if (dedupe) {
     const inflight = sideClientOpening.get(loginId);
     if (inflight) return inflight;
   }
-  const open = task().catch((err): ClientResult => {
+  const open: Promise<ClientResult> = task(() => sideClientOpening.get(loginId) === open).catch((err): ClientResult => {
     if (err instanceof AuthenticationError) {
       if (recordAuthRefusal) sideAuthRefused.add(loginId);
       return { client: null, retryable: false };
@@ -172,15 +173,15 @@ export async function resolveOwnTagsClient(
     return { client: wrapJmapClientForOwnTags(existing), retryable: false };
   }
   if (!sideClientOpening.has(loginId)) sideClients.delete(loginId);
-  return runClientOpen(loginId, true, true, async () => {
+  return runClientOpen(loginId, true, true, async (isCurrent) => {
     const client = new JMAPClient();
     if (!(await client.loadAccount(loginId))) return { client: null, retryable: false };
     if (!client.connectedAccountId || !client.currentSession) return { client: null, retryable: true };
     if (!(await sideServerFingerprintMatches(loginId, client.currentSession))) {
       return { client: null, retryable: false };
     }
-    // Signed out meanwhile.
-    if (!useAccountStore.getState().getAccountById(loginId)) return { client: null, retryable: false };
+    // Signed out, or in again, meanwhile.
+    if (!isCurrent()) return { client: null, retryable: true };
     sideClients.set(loginId, client);
     sideSessions.set(loginId, client.currentSession);
     return { client: wrapJmapClientForOwnTags(client), retryable: false };

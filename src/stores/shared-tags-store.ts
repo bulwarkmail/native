@@ -165,16 +165,16 @@ function takeOwnRead(loginId: string, found: StoredSharedTags | null): Promise<v
 async function readOwn(loginId: string, client: OwnTagsClient, accountId: string, gen: number, epoch: number): Promise<boolean> {
   if (!isAlive(loginId, gen, epoch) || !useNetworkStore.getState().online || !isSessionConfirmed(loginId)) return false;
   let metadata: Record<string, unknown> | null = null;
+  const isAsking = client.supportsMetadata(accountId);
   try {
-    metadata = client.supportsMetadata(accountId) ? await client.getMetadata(accountId) : null;
+    if (isAsking) metadata = await client.getMetadata(accountId);
   } catch (err) {
     if (err instanceof ClientMovedError) return false;
-    metadata = null;
   }
   if (!isAlive(loginId, gen, epoch)) return false;
   if (!metadata) {
     lastRead.delete(loginId);
-    dropSideClient(loginId);
+    if (isAsking) dropSideClient(loginId);
     await setOwnEntry(loginId, {
       status: entryOf(loginId)?.status === 'ready' ? 'ready' : 'unavailable',
       readFailedAt: Date.now(),

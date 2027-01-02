@@ -44,7 +44,7 @@ vi.mock('../../lib/server-fingerprint', () => ({
 
 import { useAccountStore, type AccountEntry } from '../account-store';
 import { clearOwnTagsAuthRefusal, resolveOwnTagsClient } from '../own-tags-client';
-import { loadOwnTags, resetKeywordsStoreForTests } from '../keywords-store';
+import { forgetOwnTagsForLogin, loadOwnTags, resetKeywordsStoreForTests } from '../keywords-store';
 import { useNetworkStore } from '../network-store';
 
 const ANNA = 'anna@mail.example.org';
@@ -84,12 +84,28 @@ describe('the connection of a login in the background', () => {
     expect(opened.map((client) => client.password)).toEqual(['old', 'new']);
   });
 
+  it('is not kept when the person signed in again while it opened with the old password', async () => {
+    let go = () => {};
+    hold.wait = new Promise((resolve) => { go = resolve; });
+    const opening = open();
+    await vi.waitFor(() => expect(opened).toHaveLength(1));
+    hold.password = 'new';
+    hold.wait = null;
+    clearOwnTagsAuthRefusal(BEN);
+    await open();
+    go();
+    await opening;
+    await open();
+    expect(opened.map((client) => client.password)).toEqual(['old', 'new']);
+  });
+
   it('is not kept when the login was signed out while it opened', async () => {
     let go = () => {};
     hold.wait = new Promise((resolve) => { go = resolve; });
     const opening = open();
     await vi.waitFor(() => expect(opened).toHaveLength(1));
     useAccountStore.setState({ accounts: [account(ANNA, 'anna')] });
+    await forgetOwnTagsForLogin(BEN);
     go();
     expect((await opening).client).toBeNull();
 
