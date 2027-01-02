@@ -71,33 +71,41 @@ export function boundEmailCache(cache: PersistedEmailCache): PersistedEmailCache
   let rowBudget = PERSISTED_ROWS_TOTAL;
   let mailboxBudget = PERSISTED_MAILBOXES_TOTAL;
 
-  const boundMailboxes = (account: AccountSnapshot, isActive: boolean): Pick<AccountSnapshot, 'mailboxes' | 'mailboxState'> => {
+  const boundMailboxes = (
+    account: AccountSnapshot,
+    isActive: boolean,
+  ): Pick<AccountSnapshot, 'mailboxes' | 'mailboxState' | 'currentMailboxId'> => {
     const list = account.mailboxes ?? [];
     if (list.length <= mailboxBudget) {
       mailboxBudget -= list.length;
-      return { mailboxes: list, mailboxState: account.mailboxState };
+      return { mailboxes: list, mailboxState: account.mailboxState, currentMailboxId: account.currentMailboxId };
     }
+    const inbox = ownInboxOf(list);
+    const kept: Mailbox[] = [];
     if (isActive && mailboxBudget > 0) {
-      const kept: Mailbox[] = [];
       const add = (m: Mailbox | undefined) => {
         if (m && !kept.includes(m) && kept.length < mailboxBudget) kept.push(m);
       };
-      add(ownInboxOf(list));
+      add(inbox);
       if (account.currentMailboxId) add(list.find((m) => m.id === account.currentMailboxId));
       for (const m of list) {
         if (kept.length >= mailboxBudget) break;
         add(m);
       }
       mailboxBudget = 0;
-      return { mailboxes: kept, mailboxState: undefined };
+    } else if (inbox) {
+      kept.push(inbox);
+      if (mailboxBudget > 0) mailboxBudget = Math.max(0, mailboxBudget - 1);
     }
-    const inbox = ownInboxOf(list);
-    return { mailboxes: inbox ? [inbox] : [], mailboxState: undefined };
+    const hasCurrent = account.currentMailboxId !== null && kept.some((m) => m.id === account.currentMailboxId);
+    const currentMailboxId = hasCurrent ? account.currentMailboxId : (inbox?.id ?? kept[0]?.id ?? null);
+    return { mailboxes: kept, mailboxState: undefined, currentMailboxId };
   };
 
   const bound = (account: AccountSnapshot, isActive: boolean): AccountSnapshot => {
+    const boxes = boundMailboxes(account, isActive);
     const ids = Object.keys(account.mailboxSnapshots);
-    const current = account.currentMailboxId;
+    const current = boxes.currentMailboxId;
     if (current && ids.includes(current)) {
       ids.splice(ids.indexOf(current), 1);
       ids.unshift(current);
@@ -110,7 +118,7 @@ export function boundEmailCache(cache: PersistedEmailCache): PersistedEmailCache
       rowBudget -= rows;
       mailboxSnapshots[id] = { ...snap, emails: snap.emails.slice(0, rows).map(listRow) };
     }
-    return { ...account, ...boundMailboxes(account, isActive), mailboxSnapshots };
+    return { ...account, ...boxes, mailboxSnapshots };
   };
 
   const { accountSnapshots, activeAccountId, ...active } = cache;

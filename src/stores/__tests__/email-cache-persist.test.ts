@@ -153,7 +153,7 @@ describe('boundEmailCache', () => {
     const others: Record<string, AccountSnapshot> = {};
     for (let i = 1; i < 50; i++) {
       others[`acc-${i}`] = {
-        ...account({ inbox: rows(`o${i}-`, 20) }, 'inbox'),
+        ...account({ [`acc-${i}-mb-0`]: rows(`o${i}-`, 20) }, `acc-${i}-mb-5`),
         mailboxes: makeMailboxes(i, 80, zhPrefix),
         mailboxState: `state-${i}`,
       };
@@ -170,14 +170,22 @@ describe('boundEmailCache', () => {
     expect(bounded.mailboxes).toHaveLength(80);
     expect(bounded.mailboxState).toBe('state-0');
 
-    // Every inactive account keeps at least its own Inbox so the switcher's unread badge works,
-    // and any trimmed account clears mailboxState so switching to it runs a full Mailbox/get.
+    // Every inactive account keeps at least its own Inbox so the switcher's unread badge works;
+    // any trimmed account clears mailboxState and resets currentMailboxId to its own Inbox.
+    let trimmedCount = 0;
     for (let i = 1; i < 50; i++) {
       const snap = bounded.accountSnapshots[`acc-${i}`];
       const inbox = snap.mailboxes.find((m) => m.role === 'inbox' && !m.isShared);
       expect(inbox?.unreadEmails).toBe(i + 1);
-      if (snap.mailboxes.length < 80) expect(snap.mailboxState).toBeUndefined();
+      if (snap.mailboxes.length < 80) {
+        trimmedCount += 1;
+        expect(snap.mailboxState).toBeUndefined();
+        expect(snap.currentMailboxId).toBe(`acc-${i}-mb-0`);
+      } else {
+        expect(snap.currentMailboxId).toBe(`acc-${i}-mb-5`);
+      }
     }
+    expect(trimmedCount).toBeGreaterThan(0);
   });
 });
 
