@@ -115,6 +115,55 @@ function mergePending(changes: SharedTagChange[], done: ReadonlySet<string>): Sh
   return out;
 }
 
+function placeNewBehind(pending: SharedTagChange[], current: StoredSharedTags): SharedTagChange[] {
+  let maxPos = 0;
+  for (const entry of Object.values(current.entries)) {
+    if (typeof entry.position === 'number' && Number.isFinite(entry.position) && entry.position > maxPos) {
+      maxPos = entry.position;
+    }
+  }
+  return pending.map((change) => {
+    if (!makesTag(change) || !change.value) return change;
+    maxPos += 1000;
+    return { ...change, value: { ...change.value, position: maxPos } };
+  });
+}
+
+function joinTwoRecords(
+  base: OwnTagsRecord,
+  extra: OwnTagsRecord,
+  owner: OwnTagsOwner,
+  adoptStored: boolean,
+): OwnTagsRecord {
+  const done = new Set([...base.done, ...extra.done]);
+  const stored = base.stored ?? (adoptStored ? extra.stored : null);
+  const unsaved = base.stored ? base.unsaved : (adoptStored ? extra.unsaved : undefined);
+  let extraPending = extra.pending;
+  if (base.stored && extra.unsaved && extra.stored) {
+    const current = applySharedTagChanges(base.stored, base.pending);
+    extraPending = placeNewBehind(rebaseChanges(extra.pending, extra.stored, current), current);
+  }
+  const ordered = adoptStored
+    ? [...base.pending, ...extraPending].sort((a, b) => (a.key! < b.key! ? -1 : a.key! > b.key! ? 1 : 0))
+    : [...base.pending, ...extraPending];
+  let pending = mergePending(ordered, done);
+  let gone: SharedTagChange[] = [];
+  if (stored && (base.stored || !unsaved)) {
+    ({ left: pending, gone } = settleChanges(stored, pending));
+  }
+  return {
+    server: base.server || owner.server,
+    accountId: base.accountId || owner.accountId,
+    stored,
+    knownAt: base.knownAt,
+    ...(unsaved ? { unsaved: true } : {}),
+    pending,
+    done: latestKeys(base.done, extra.done, gone.map((c) => c.key!)),
+    ...(base.held ? { held: base.held } : {}),
+    told: latestKeys(base.told, extra.told),
+  };
+}
+
 export function combineRecordsForOwner(
   records: OwnTagsRecord[] | undefined,
   explicitOwner: Partial<OwnTagsOwner>,
@@ -132,40 +181,9 @@ export function combineRecordsForOwner(
   const matches = kept.filter((r) => belongsTo(r, owner));
   if (matches.length === 0) return null;
   const primary = matches.find((r) => r.accountId === accountId) ?? matches[0];
-  const preConnect = matches.filter((r) => r !== primary);
-  if (preConnect.length === 0) return { ...primary, ...owner };
-
-  const done = new Set([...primary.done, ...preConnect.flatMap((r) => r.done)]);
-  let pending = mergePending(
-    [...primary.pending, ...preConnect.flatMap((r) => r.pending)]
-      .sort((a, b) => (a.key! < b.key! ? -1 : a.key! > b.key! ? 1 : 0)),
-    done,
-  );
-  let stored = primary.stored;
-  let unsaved = primary.unsaved;
-  if (!stored) {
-    const withStored = preConnect.find((r) => r.stored);
-    if (withStored) {
-      stored = withStored.stored;
-      unsaved = withStored.unsaved;
-    }
-  }
-  let gone: SharedTagChange[] = [];
-  if (stored && !unsaved) {
-    for (const other of preConnect) {
-      if (other.unsaved && other.stored) pending = rebaseChanges(pending, other.stored, stored);
-    }
-    ({ left: pending, gone } = settleChanges(stored, pending));
-  }
-  return {
-    ...primary,
-    ...owner,
-    stored,
-    ...(unsaved ? { unsaved: true } : {}),
-    pending,
-    done: latestKeys(primary.done, ...preConnect.map((r) => r.done), gone.map((c) => c.key!)),
-    told: latestKeys(primary.told, ...preConnect.map((r) => r.told)),
-  };
+  return matches
+    .filter((r) => r !== primary)
+    .reduce((acc, other) => joinTwoRecords(acc, other, owner, true), { ...primary, ...owner });
 }
 
 /**
@@ -184,69 +202,7 @@ export function joinRecordWithMemory(
   chosen: boolean,
   moved: Record<string, true | string>,
 ): OwnTagsRecord {
-  if (disk && disk.stored) {
-    const diskCurrent = applySharedTagChanges(disk.stored, disk.pending);
-    let memPending = mem.unsaved && mem.stored
-      ? rebaseChanges(mem.pending, mem.stored, diskCurrent)
-      : mem.pending;
-    if (mem.unsaved && mem.stored) {
-      // Positions in `memPending` came from a pre-hydration fallback list; place new tags behind `disk`'s last tag.
-      let maxPos = 0;
-      for (const entry of Object.values(diskCurrent.entries)) {
-        if (typeof entry.position === 'number' && Number.isFinite(entry.position) && entry.position > maxPos) {
-          maxPos = entry.position;
-        }
-      }
-      memPending = memPending.map((change) => {
-        if (!makesTag(change) || !change.value) return change;
-        maxPos += 1000;
-        return { ...change, value: { ...change.value, position: maxPos } };
-      });
-    }
-    const combined = mergePending([...disk.pending, ...memPending], new Set([...disk.done, ...memDone]));
-    const { left, gone } = settleChanges(disk.stored, combined);
-    return {
-      server: disk.server || owner.server,
-      accountId: disk.accountId || owner.accountId,
-      stored: disk.stored,
-      knownAt: disk.knownAt,
-      ...(disk.unsaved ? { unsaved: true } : {}),
-      pending: left,
-      done: latestKeys(disk.done, memDone, gone.map((c) => c.key!)),
-      ...(disk.held ? { held: disk.held } : {}),
-      told: latestKeys(disk.told, memTold),
-    };
-  }
-  if (disk) {
-    // `disk.stored` is null (e.g. after keepUnsent sign-out). Never settle
-    // waiting changes against stock tags: keep them until the real list arrives.
-    return {
-      server: disk.server || owner.server,
-      accountId: disk.accountId || owner.accountId,
-      stored: null,
-      knownAt: disk.knownAt,
-      pending: mergePending([...disk.pending, ...mem.pending], new Set([...disk.done, ...memDone])),
-      done: latestKeys(disk.done, memDone),
-      ...(disk.held ? { held: disk.held } : {}),
-      told: latestKeys(disk.told, memTold),
-    };
-  }
-  if (mem.unsaved && mem.stored && chosen) {
-    const diskBase = storedFromList(listForAccount(loginId, deviceKeywords, moved));
-    const rebased = rebaseChanges(mem.pending, mem.stored, diskBase);
-    const { left, gone } = settleChanges(diskBase, rebased);
-    return {
-      ...owner,
-      stored: diskBase,
-      knownAt: mem.knownAt,
-      unsaved: true,
-      pending: left,
-      done: latestKeys(memDone, gone.map((c) => c.key!)),
-      ...(mem.held ? { held: mem.held } : {}),
-      told: memTold,
-    };
-  }
-  return {
+  const memRecord: OwnTagsRecord = {
     ...owner,
     stored: mem.stored,
     knownAt: mem.knownAt,
@@ -256,4 +212,19 @@ export function joinRecordWithMemory(
     ...(mem.held ? { held: mem.held } : {}),
     told: memTold,
   };
+  if (disk) return joinTwoRecords(disk, memRecord, owner, false);
+  if (mem.unsaved && mem.stored && chosen) {
+    const diskBase: OwnTagsRecord = {
+      ...owner,
+      stored: storedFromList(listForAccount(loginId, deviceKeywords, moved)),
+      knownAt: mem.knownAt,
+      unsaved: true,
+      pending: [],
+      done: [],
+      ...(mem.held ? { held: mem.held } : {}),
+      told: [],
+    };
+    return joinTwoRecords(diskBase, memRecord, owner, false);
+  }
+  return memRecord;
 }
