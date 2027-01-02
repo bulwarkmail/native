@@ -319,7 +319,7 @@ export function loadOwnTags(
 
   const run = (async () => {
     const client = await prepareClientForOwnTags(loginId, gen, epoch, { openSide: options.openSide });
-    if (!client) return;
+    if (!client || !isAlive(loginId, gen, epoch)) return;
     const accountId = client.accountId;
     const server = normalizeServerUrl(client.serverUrl || useAccountStore.getState().getAccountById(loginId)?.serverUrl);
     const current = entryOf(loginId);
@@ -369,7 +369,7 @@ export async function flushOwnTags(loginId: string, options?: { openSide?: boole
   const gen = loginGen.get(loginId) ?? 0;
   const epoch = getStoreEpoch();
   const client = await prepareClientForOwnTags(loginId, gen, epoch, { openSide: options?.openSide, requireUnsent: true });
-  if (!client) return;
+  if (!client || !isAlive(loginId, gen, epoch)) return;
   if (!client.advertisesMetadata(client.accountId)) {
     await setOwnEntry(loginId, { status: 'unsupported', loadedAt: Date.now() }, { persist: false });
     return;
