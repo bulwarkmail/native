@@ -4,6 +4,7 @@ import { Lock, LockOpen } from '../../components/icons';
 import { spacing, radius, typography, type ThemePalette } from '../../theme/tokens';
 import { useColors } from '../../theme/colors';
 import { Button, Input } from '../../components';
+import DnsWarning from './DnsWarning';
 import LoginNotice from './LoginNotice';
 import { DEFAULT_CLIENT_ID } from '../../lib/totp-login';
 import { useLocaleStore } from '../../stores/locale-store';
@@ -78,10 +79,7 @@ export default function ConfirmStep({
       </View>
 
       {warningDomain ? (
-        <LoginNotice
-          title={t('login.mobile.dns_warning_title', 'Do you know this server?')}
-          detail={t('login.mobile.dns_warning_detail', 'Finding {host} involved a server outside {domain}. Continue only if you recognise {host}, for example from your mail provider.', { domain: warningDomain, host: hostOf(serverUrl) })}
-        />
+        <DnsWarning domain={warningDomain} host={hostOf(serverUrl)} />
       ) : (
         <LoginNotice
           tone="info"

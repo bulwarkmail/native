@@ -424,7 +424,6 @@ export default function LoginScreen({ onLogin, isAddMode = false, onCancel }: Lo
     setNotice(null);
     const attempt = beginAttempt();
     setSearching(true);
-    setWarning(null);
     rememberEmail(value);
     try {
       const found = await discoverServerForEmail(value, { knownServerUrls, signal: attempt.signal });
@@ -433,7 +432,8 @@ export default function LoginScreen({ onLogin, isAddMode = false, onCancel }: Lo
         setServerUrl(found.url);
         setServerInput(found.url);
         setServerDiscovered(!found.needsConfirmation);
-        if (found.needsConfirmation) setWarning({ email: value, url: found.url });
+        // Only a new server replaces the warning: until then the old one stays filled in.
+        setWarning(found.needsConfirmation ? { email: value, url: found.url } : null);
         goTo('confirm');
       } else {
         setFailedDomain(emailDomain(value));
@@ -806,6 +806,7 @@ export default function LoginScreen({ onLogin, isAddMode = false, onCancel }: Lo
         {step === 'password' ? (
           <PasswordStep
             serverUrl={serverUrl}
+            warningDomain={warningDomain ? toUnicodeDomain(warningDomain) : undefined}
             email={email}
             password={password}
             onChangeEmail={(value) => {
