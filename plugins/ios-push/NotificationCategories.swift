@@ -7,9 +7,6 @@ enum NotificationCategories {
   static let mailCategory = "BULWARK_MAIL"
   static let mailCodeCategory = "BULWARK_MAIL_CODE"
   static let copyCodeAction = "COPY_CODE"
-  static let archiveAction = "ARCHIVE"
-  static let markReadAction = "MARK_READ"
-  static let deleteAction = "DELETE"
   static let replyAction = "REPLY"
 
   static func register() {
@@ -21,21 +18,6 @@ enum NotificationCategories {
       title: strings["copyCode"] ?? "Copy code",
       options: [.authenticationRequired]
     )
-    let archive = UNNotificationAction(
-      identifier: archiveAction,
-      title: strings["archive"] ?? "Archive",
-      options: []
-    )
-    let markRead = UNNotificationAction(
-      identifier: markReadAction,
-      title: strings["markRead"] ?? "Mark as read",
-      options: []
-    )
-    let delete = UNNotificationAction(
-      identifier: deleteAction,
-      title: strings["delete"] ?? "Delete",
-      options: [.destructive, .authenticationRequired]
-    )
     let reply = UNNotificationAction(
       identifier: replyAction,
       title: strings["reply"] ?? "Reply",
@@ -44,13 +26,13 @@ enum NotificationCategories {
 
     let mail = UNNotificationCategory(
       identifier: mailCategory,
-      actions: [archive, markRead, delete, reply],
+      actions: [reply],
       intentIdentifiers: [],
       options: []
     )
     let mailCode = UNNotificationCategory(
       identifier: mailCodeCategory,
-      actions: [copyCode, archive, delete],
+      actions: [copyCode],
       intentIdentifiers: [],
       options: []
     )

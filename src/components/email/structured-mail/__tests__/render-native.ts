@@ -357,6 +357,7 @@ export function reactNativeMock() {
     Appearance: { getColorScheme: () => 'light', addChangeListener: () => ({ remove: () => undefined }) },
     AppState: { currentState: 'active', addEventListener: () => ({ remove: () => undefined }) },
     useColorScheme: () => 'light',
+    processColor: (color: unknown) => color,
     useWindowDimensions: () => ({ width: 400, height: 800, scale: 2, fontScale: 1 }),
     NativeModules: {},
     NativeEventEmitter: class { addListener() { return { remove: () => undefined }; } removeAllListeners() {} },

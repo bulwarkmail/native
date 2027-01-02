@@ -1,7 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import fs from 'node:fs';
+import path from 'node:path';
 
 const { mockState, responseListeners } = vi.hoisted(() => ({
   mockState: {
+    lastResponse: vi.fn(),
     getToken: vi.fn<() => Promise<string>>(async () => 'fcm-token'),
     getDistributors: vi.fn<() => Promise<string[]>>(async () => []),
     copySensitive: vi.fn<(v: string) => Promise<void>>(async () => undefined),
@@ -42,6 +45,7 @@ vi.mock('react-native', () => ({
 }));
 
 vi.mock('expo-notifications', () => ({
+  getLastNotificationResponseAsync: () => mockState.lastResponse(),
   DEFAULT_ACTION_IDENTIFIER: 'expo.modules.notifications.actions.DEFAULT',
   getPermissionsAsync: vi.fn(async () => ({ granted: true })),
   requestPermissionsAsync: vi.fn(async () => ({ granted: true })),
@@ -65,7 +69,7 @@ vi.mock('../../api/jmap-client', () => ({
 
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Platform } from 'react-native';
-import { addNotificationTapListener, PushSetupError, setupPushNotifications } from '../push-notifications';
+import { addNotificationTapListener, getInitialNotificationTap, PushSetupError, setupPushNotifications } from '../push-notifications';
 
 describe('push M4 actions and Play Services error', () => {
   beforeEach(async () => {
@@ -93,6 +97,32 @@ describe('push M4 actions and Play Services error', () => {
         expect(msg).toMatch(/UnifiedPush/i);
         return true;
       });
+  });
+
+  it('opens Reply for the shown message on iOS at launch and while running and hides unhandled actions', async () => {
+    (Platform as { OS: string }).OS = 'ios';
+    await AsyncStorage.setItem('push:jmapAccountIds:v1', JSON.stringify({ 'user@mail.example.org': 'c' }));
+    const response = (identifier: string) => ({
+      actionIdentifier: 'REPLY',
+      notification: { request: { identifier, content: { data: { kind: 'jmap-email-push', accountId: 'c', emailId: 'e1' } } } },
+    });
+    const reply = { accountId: 'user@mail.example.org', emailId: 'e1', action: 'reply' };
+    mockState.lastResponse.mockResolvedValue(response('cold'));
+    expect(await getInitialNotificationTap()).toMatchObject(reply);
+    expect(await getInitialNotificationTap()).toBeNull();
+
+    const onTap = vi.fn();
+    const unsub = addNotificationTapListener(onTap);
+    responseListeners[0](response('warm'));
+    await vi.waitFor(() => expect(onTap).toHaveBeenCalledWith(expect.objectContaining(reply)));
+    unsub();
+
+    const swift = fs.readFileSync(path.resolve(__dirname, '../../../plugins/ios-push/NotificationCategories.swift'), 'utf8');
+    expect(swift).toContain('actions: [reply]');
+    expect(swift).toContain('actions: [copyCode]');
+    expect(swift).not.toContain('ARCHIVE');
+    expect(swift).not.toContain('MARK_READ');
+    expect(swift).not.toContain('DELETE');
   });
 
   it('copies verification code on iOS COPY_CODE action without opening the message', async () => {

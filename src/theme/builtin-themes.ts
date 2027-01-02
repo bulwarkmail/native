@@ -995,6 +995,19 @@ export const BUILTIN_THEMES: BuiltinTheme[] = [
   },
 ];
 
+/** Built-in here, a package of the extension directory in the webmail after 1.26: the id it has there. */
+const DIRECTORY_IDS: Readonly<Record<string, string>> = {
+  nord: 'builtin-nord',
+  catppuccin: 'builtin-catppuccin',
+  solarized: 'builtin-solarized',
+  'roundcube-elastic': 'builtin-roundcube-elastic',
+};
+
+/** The id this app has for a theme the webmail or its policy names. */
+export function appThemeId<T>(id: T): T | string {
+  return typeof id === 'string' && Object.prototype.hasOwnProperty.call(DIRECTORY_IDS, id) ? DIRECTORY_IDS[id] : id;
+}
+
 export function getBuiltinTheme(id: string | null | undefined): BuiltinTheme | null {
   if (!id) return null;
   return BUILTIN_THEMES.find((t) => t.id === id) ?? null;

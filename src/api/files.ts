@@ -7,7 +7,7 @@ import { getDownloadUrl, uploadBlob, type UploadBlobOptions } from './blob';
 import { batched, JMAPSetError, requireMethodResult } from './jmap-result';
 import { assertSignedIn, LoginSwitchedError, signedInLogin } from './signed-in-login';
 import { decodeFileNodeName, getUniqueName } from '../lib/filenode-name';
-import { acceptedFileName, fileNameRulesFrom, type FileNameRules } from '../lib/file-name-rules';
+import { acceptedFileName, composedName, fileNameRulesFrom, type FileNameRules } from '../lib/file-name-rules';
 import { mediaTypeEssence } from '../lib/media-type';
 import { accountSupports } from '../lib/account-capability';
 import { scopePrincipalListing } from '../lib/directory-scope';
@@ -511,6 +511,7 @@ export async function updateFileNode(
   const node = resolveFileNodeId(id);
   const nodeId = node.id as string;
   const patch: Record<string, unknown> = { ...updates };
+  if (updates.name !== undefined) patch.name = composedName(updates.name);
   if ('parentId' in updates) patch.parentId = parentInAccount(updates.parentId ?? null, node.accountId);
   const res = await jmapClient.request(
     [['FileNode/set', { accountId: node.accountId, update: { [nodeId]: patch } }, '0']],
@@ -568,6 +569,7 @@ export async function updateFileNodes(
       throw new JMAPSetError('invalidProperties', 'Files of different accounts cannot be changed together');
     }
     const patch: Record<string, unknown> = { ...updates[id] };
+    if (updates[id].name !== undefined) patch.name = composedName(updates[id].name);
     if ('parentId' in updates[id]) patch.parentId = parentInAccount(updates[id].parentId ?? null, accountId);
     listedIds.set(node.id as string, id);
     patches[node.id as string] = patch;
@@ -757,7 +759,7 @@ export async function uploadFileBatch(
   const replace = new Map(options.replace);
   const rules = getFileNameRules();
   // Duplicate names get " (1)", " (2)", ... so two nodes never share a name.
-  const existing = new Set(existingNames);
+  const existing = new Set([...existingNames].map(composedName));
   const result: UploadBatchResult = { uploaded: [], replaced: [], failed: [] };
   const login = signedInLogin();
   const loginSwitch = (): LoginSwitchedError | null => {

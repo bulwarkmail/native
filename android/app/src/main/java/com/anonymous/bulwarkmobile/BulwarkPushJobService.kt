@@ -35,23 +35,30 @@ class BulwarkPushJobService : JobService(), HeadlessJsTaskEventListener {
     private class RunningTask(val params: JobParameters, val startedAt: Long)
 
     private val running = ConcurrentHashMap<Int, RunningTask>()
+    private val activeJobs = ConcurrentHashMap.newKeySet<Int>()
     private var taskContext: HeadlessJsTaskContext? = null
 
     override fun onStartJob(params: JobParameters): Boolean {
+        activeJobs.add(params.jobId)
         val config = BulwarkPushTaskService.taskConfig(Bundle(params.extras))
         // JobService callbacks run on the main thread, where HeadlessJs wants to be called.
-        HeadlessJs.withReadyReactContext(application) { startTask(it, config, params) }
+        HeadlessJs.withReadyReactContext(application) {
+            if (!activeJobs.contains(params.jobId)) return@withReadyReactContext
+            startTask(it, config, params)
+        }
         return true
     }
 
-    // The JS task has its own 30 s timeout and finishes on its own; nothing to
-    // reschedule if the system stops the job first.
+    // Reschedule if the system stops the job before the JS task finishes;
+    // notified-id deduplication ensures an already posted message is not duplicated.
     override fun onStopJob(params: JobParameters): Boolean {
+        activeJobs.remove(params.jobId)
         running.values.removeIf { it.params.jobId == params.jobId }
-        return false
+        return true
     }
 
     override fun onDestroy() {
+        activeJobs.clear()
         taskContext?.removeTaskEventListener(this)
         super.onDestroy()
     }
@@ -60,6 +67,7 @@ class BulwarkPushJobService : JobService(), HeadlessJsTaskEventListener {
 
     override fun onHeadlessJsTaskFinish(taskId: Int) {
         val task = running.remove(taskId) ?: return
+        activeJobs.remove(task.params.jobId)
         val ms = SystemClock.elapsedRealtime() - task.startedAt
         Log.i(TAG, "Push task $taskId from job ${task.params.jobId} finished after $ms ms")
         jobFinished(task.params, false)
@@ -79,6 +87,7 @@ class BulwarkPushJobService : JobService(), HeadlessJsTaskEventListener {
             onRefused = { e ->
                 // The app came to the foreground since the push arrived and
                 // syncs on its own there.
+                activeJobs.remove(params.jobId)
                 Log.i(TAG, "Push job ${params.jobId} skipped: ${e.message}")
                 jobFinished(params, false)
             },
@@ -94,7 +103,35 @@ class BulwarkPushJobService : JobService(), HeadlessJsTaskEventListener {
         private const val JOB_ID_BASE = 0x42554c00
         private const val JOB_ID_COUNT = 32
 
+        internal data class JobAttempt(val expedited: Boolean, val persisted: Boolean)
+
+        // Android 12+ throws IllegalArgumentException if setExpedited(true) and
+        // setPersisted(true) are combined on the same JobInfo. Try expedited
+        // first without persistence, then fall back to a persisted regular job
+        // (and a non-persisted regular job if persistence is refused).
+        internal fun scheduleAttempts(sdkInt: Int): List<JobAttempt> =
+            if (sdkInt >= Build.VERSION_CODES.S) {
+                listOf(
+                    JobAttempt(expedited = true, persisted = false),
+                    JobAttempt(expedited = false, persisted = true),
+                    JobAttempt(expedited = false, persisted = false),
+                )
+            } else {
+                listOf(
+                    JobAttempt(expedited = false, persisted = true),
+                    JobAttempt(expedited = false, persisted = false),
+                )
+            }
+
+        internal fun scheduleWithFallback(
+            sdkInt: Int,
+            submit: (JobAttempt) -> Boolean,
+        ): Boolean = scheduleAttempts(sdkInt).any { attempt ->
+            runCatching { submit(attempt) }.getOrDefault(false)
+        }
+
         /** Schedules the push task as a job. Returns false if no job could be scheduled. */
+        @Synchronized
         fun schedule(context: Context, data: Map<String, String>): Boolean = try {
             val scheduler = context.getSystemService(JobScheduler::class.java)
             val busy = scheduler.allPendingJobs.mapTo(HashSet()) { it.id }
@@ -108,12 +145,17 @@ class BulwarkPushJobService : JobService(), HeadlessJsTaskEventListener {
                 val extras = PersistableBundle().apply {
                     for ((key, value) in data) putString(key, value)
                 }
-                val job = JobInfo.Builder(jobId, ComponentName(context, BulwarkPushJobService::class.java))
-                    .setExtras(extras)
-                    .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY)
-                    .apply { if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) setExpedited(true) }
-                    .build()
-                val scheduled = scheduler.schedule(job) == JobScheduler.RESULT_SUCCESS
+                val scheduled = scheduleWithFallback(Build.VERSION.SDK_INT) { attempt ->
+                    val job = JobInfo.Builder(jobId, ComponentName(context, BulwarkPushJobService::class.java))
+                        .setExtras(extras)
+                        .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY)
+                        .apply {
+                            if (attempt.persisted) setPersisted(true)
+                            if (attempt.expedited && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) setExpedited(true)
+                        }
+                        .build()
+                    scheduler.schedule(job) == JobScheduler.RESULT_SUCCESS
+                }
                 Log.i(TAG, "Push job $jobId scheduled: $scheduled")
                 scheduled
             }

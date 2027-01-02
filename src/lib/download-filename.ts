@@ -221,7 +221,7 @@ export function attachmentDownloadFilename(
     return fitToBytes(applyTransforms(cleaned, opts) || cleaned, MAX_LOCAL_NAME_BYTES);
   }
   const transformedStem = applyTransforms(cleaned, opts) || cleaned;
-  const ext = vars.ext;
+  const ext = sanitizePart(vars.ext);
   if (!ext) return fitToBytes(transformedStem, MAX_LOCAL_NAME_BYTES);
   const transformedExt = opts.lowercase ? ext.toLocaleLowerCase() : ext;
   return fitToBytes(`${transformedStem}.${transformedExt}`, MAX_LOCAL_NAME_BYTES);

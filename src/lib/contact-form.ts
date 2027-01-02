@@ -313,12 +313,16 @@ function entriesToSave<E extends { key?: string }, V>(
   filled: (row: E) => boolean,
   build: (row: E, previous: V | undefined, before: E | undefined) => V | undefined,
 ): Record<string, V> {
-  const out: Record<string, V> = {};
+  // A refresh may have added entries that never appeared in the form.
+  const known = new Set(initialRows.map((r) => r.key));
+  const out: Record<string, V> = { ...original };
+  for (const key of known) if (key) delete out[key];
   const stored = (row: E) => (row.key ? original?.[row.key] : undefined);
-  const freshKey = keyMaker(prefix, rows.filter((r) => stored(r) !== undefined).map((r) => r.key!));
+  const freshKey = keyMaker(prefix, [...Object.keys(out), ...rows.filter((r) => stored(r) !== undefined).map((r) => r.key!)]);
   for (const row of rows) {
     const previous = stored(row);
-    const before = previous !== undefined ? initialRows.find((r) => r.key === row.key) : undefined;
+    const before = row.key ? initialRows.find((r) => r.key === row.key) : undefined;
+    if (previous === undefined && before && same(before, row)) continue;
     if (previous !== undefined && before && same(before, row)) {
       out[row.key!] = previous;
     } else if (filled(row) || (before !== undefined && !filled(before))) {
@@ -461,7 +465,7 @@ export function formToPatch(
   // An untouched name keeps what the form doesn't show (sort order, phonetics).
   const name: ContactCard['name'] | undefined =
     initial && existing?.name && same(nameFields(form), nameFields(initial))
-      ? { ...existing.name, ...(full ? { full } : {}) }
+      ? { ...existing.name, ...(!existing.name.full && full ? { full } : {}) }
       : components.length > 0 || full
         ? { ...(components.length > 0 ? { components, ...ordering } : {}), ...(full ? { full } : {}) }
         : undefined;
@@ -477,7 +481,7 @@ export function formToPatch(
     (row) => !!row.address.trim(),
     (row, previous, before) => compact({
       ...previous,
-      address: row.address.trim(),
+      address: previous && before?.address === row.address ? previous.address : row.address.trim(),
       contexts: contextsToSave(row.context, previous?.contexts, before),
     }),
   );
@@ -490,7 +494,7 @@ export function formToPatch(
       const typeKept = !!before && before.feature === row.feature;
       return compact({
         ...previous,
-        number: row.number.trim(),
+        number: previous && before?.number === row.number ? previous.number : row.number.trim(),
         contexts: contextsToSave(row.context, previous?.contexts, before),
         features: typeKept
           ? previous?.features
@@ -536,10 +540,13 @@ export function formToPatch(
 
   // One form row is an organization and, by position, a title or a role.
   type Title = NonNullable<ContactCard['titles']>[string];
-  const organizations: Record<string, ContactOrganization> = {};
-  const titles: Record<string, Title> = {};
   const storedOrgs = existing?.organizations ?? {};
   const storedTitles: Record<string, Title> = existing?.titles ?? {};
+  // Keep organizations/titles added by a refresh since the form opened.
+  const organizations: Record<string, ContactOrganization> = { ...storedOrgs };
+  for (const r of initial?.orgs ?? []) if (r.key) delete organizations[r.key];
+  const titles: Record<string, Title> = { ...storedTitles };
+  for (const r of initial?.orgs ?? []) if (r.titleKey) delete titles[r.titleKey];
   // Stored keys are never handed out again: a title may still point at one.
   const orgKey = keyMaker('o', Object.keys(storedOrgs));
   const titleKey = keyMaker('t', Object.keys(storedTitles));
@@ -551,7 +558,9 @@ export function formToPatch(
     const previousOrg = o.key ? storedOrgs[o.key] : undefined;
     const name = o.name.trim();
     const department = o.department.trim();
-    if (before && previousOrg && before.name === o.name && before.department === o.department) {
+    if (!previousOrg && before?.key && before.name === o.name && before.department === o.department) {
+      // Removed on another device and untouched in the form.
+    } else if (before && previousOrg && before.name === o.name && before.department === o.department) {
       organizations[o.key!] = previousOrg;
     } else if (name || department) {
       // The form shows the first unit; the further ones stay.
@@ -561,7 +570,7 @@ export function formToPatch(
         : department ? [{ ...firstUnit, name: department }, ...furtherUnits] : furtherUnits;
       organizations[previousOrg ? o.key! : orgKey()] = compact({
         ...previousOrg,
-        name: name || undefined,
+        name: previousOrg && before?.name === o.name ? previousOrg.name : (name || undefined),
         units: units?.length ? units : undefined,
       });
     }
@@ -569,15 +578,19 @@ export function formToPatch(
     const previousTitle = o.titleKey ? storedTitles[o.titleKey] : undefined;
     const previousJob = previousTitle && previousTitle.kind !== 'role' ? previousTitle : undefined;
     const previousRole = previousTitle && previousTitle.kind === 'role' ? previousTitle : undefined;
-    if (o.jobTitle.trim()) {
-      titles[previousJob ? o.titleKey! : titleKey()] = previousJob && before?.jobTitle === o.jobTitle
-        ? previousJob
-        : { ...previousJob, name: o.jobTitle.trim(), kind: 'title' };
-    }
-    if (o.role.trim()) {
-      titles[previousRole ? o.titleKey! : roleKey()] = previousRole && before?.role === o.role
-        ? previousRole
-        : { ...previousRole, name: o.role.trim(), kind: 'role' };
+    if (!previousTitle && before?.titleKey && before.jobTitle === o.jobTitle && before.role === o.role) {
+      // Removed on another device and untouched in the form.
+    } else {
+      if (o.jobTitle.trim()) {
+        titles[previousJob ? o.titleKey! : titleKey()] = previousJob && before?.jobTitle === o.jobTitle
+          ? previousJob
+          : { ...previousJob, name: o.jobTitle.trim(), kind: 'title' };
+      }
+      if (o.role.trim()) {
+        titles[previousRole ? o.titleKey! : roleKey()] = previousRole && before?.role === o.role
+          ? previousRole
+          : { ...previousRole, name: o.role.trim(), kind: 'role' };
+      }
     }
   });
   // A title must not point at an organization that was removed.
@@ -628,9 +641,17 @@ export function formToPatch(
   );
 
   const keywords: Record<string, boolean> = {};
-  form.keywords.forEach((k) => {
-    if (k.trim()) keywords[k.trim()] = true;
-  });
+  if (initial && same(form.keywords, initial.keywords)) {
+    Object.assign(keywords, existing?.keywords);
+  } else {
+    const initialSet = new Set(initial?.keywords.map((k) => k.trim()).filter(Boolean) ?? []);
+    for (const [k, v] of Object.entries(existing?.keywords ?? {})) {
+      if (v && !initialSet.has(k)) keywords[k] = true;
+    }
+    form.keywords.forEach((k) => {
+      if (k.trim()) keywords[k.trim()] = true;
+    });
+  }
 
   // The form edits the first pronouns entry and the card's others stay;
   // emptying the field clears them all, or the next one would show up in it.
@@ -641,11 +662,17 @@ export function formToPatch(
       ...Object.fromEntries(storedPronouns.slice(1)),
     }
     : {};
-  const speakToAs = compact({
-    ...existing?.speakToAs,
-    grammaticalGender: form.grammaticalGender || undefined,
-    pronouns: Object.keys(pronouns).length > 0 ? pronouns : undefined,
-  });
+  const speakToAs = initial && same([form.pronouns, form.grammaticalGender], [initial.pronouns, initial.grammaticalGender])
+    ? existing?.speakToAs
+    : compact({
+      ...existing?.speakToAs,
+      grammaticalGender: initial && form.grammaticalGender === initial.grammaticalGender
+        ? existing?.speakToAs?.grammaticalGender
+        : form.grammaticalGender || undefined,
+      pronouns: initial && form.pronouns === initial.pronouns
+        ? existing?.speakToAs?.pronouns
+        : Object.keys(pronouns).length > 0 ? pronouns : undefined,
+    });
 
   // A property: its value when it has one and the card's differs; `null` on
   // edit when the form emptied one the card had (clears it server-side);
@@ -679,11 +706,19 @@ export function formToPatch(
     ...property('notes', notes),
     ...property('keywords', keywords),
     ...property('speakToAs', speakToAs),
-    ...linksToPatch(existing, {
-      calendarUri: form.calendarUri.trim(),
-      freeBusyUri: form.freeBusyUri.trim(),
-      schedulingUri: form.schedulingUri.trim(),
-    }),
+    ...linksToPatch(
+      existing,
+      {
+        calendarUri: form.calendarUri.trim(),
+        freeBusyUri: form.freeBusyUri.trim(),
+        schedulingUri: form.schedulingUri.trim(),
+      },
+      initial ? {
+        calendarUri: initial.calendarUri.trim(),
+        freeBusyUri: initial.freeBusyUri.trim(),
+        schedulingUri: initial.schedulingUri.trim(),
+      } : undefined,
+    ),
     // No `media`: an update without it keeps every entry on the server, and
     // the form adds one only when the photo changed (mediaForPhotoEdit). A
     // map built here from the card's copy deleted a photo stored as a blob
@@ -698,8 +733,10 @@ export function formToPatch(
     const selected = form.members
       .map((id) => allContacts.find((c) => c.id === id))
       .filter((c): c is ContactCard => !!c);
+    const initialMembers = filledForm ? new Set(filledForm.members) : null;
     for (const key of Object.keys(members)) {
       const named = cardsForMemberKey(key, group, allContacts);
+      if (initialMembers && !named.some((c) => initialMembers.has(c.id))) continue;
       if (named.length > 0 && !named.some((c) => selected.some((s) => s.id === c.id))) delete members[key];
     }
     const listed = new Set(Object.keys(members).flatMap((key) => cardsForMemberKey(key, group, allContacts)).map((c) => c.id));

@@ -7,7 +7,7 @@
  */
 
 import { differenceInCalendarDays } from 'date-fns';
-import type { CalendarEvent, RecurrenceRule } from '../api/types';
+import type { CalendarEvent, Participant, RecurrenceRule } from '../api/types';
 import type { RecurrenceEditScope } from '../components/calendar/RecurrenceScopeDialog';
 import { getEventStartDate, getPrimaryCalendarId } from './calendar-utils';
 import {
@@ -931,10 +931,13 @@ export function followingSeriesData(
     // alias), whatever the owner participant says; 1.0 takes the owner
     // participant (live).
     data.organizerCalendarAddress ??= master.organizerCalendarAddress;
-    data.participants = participantsAskedAgain({
-      participants: data.participants,
-      organizerCalendarAddress: data.organizerCalendarAddress,
-    }) ?? data.participants;
+    // What the old series' invitations and answers left on them stays there.
+    const participants = Object.fromEntries(Object.entries(data.participants).map(([id, p]): [string, Participant] => {
+      const { participationComment: _comment, scheduleStatus: _status, scheduleUpdated: _updated, scheduleSequence: _sequence, sentBy, isOwner, ...rest } = p;
+      // A guest's sentBy is who answered for them, the organizer's who organizes for them.
+      return [id, { ...rest, ...(p.roles?.owner ? { ...(sentBy ? { sentBy } : {}), ...(isOwner ? { isOwner } : {}) } : {}) }];
+    }));
+    data.participants = participantsAskedAgain({ participants, organizerCalendarAddress: data.organizerCalendarAddress }) ?? participants;
   }
   const overrides = followingOverrides(
     options.overrides, splitKey,

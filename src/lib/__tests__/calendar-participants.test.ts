@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import type { CalendarEvent } from '../../api/types';
+import type { CalendarEvent, Participant } from '../../api/types';
 import {
   buildParticipantMap,
   collectUserCalendarAddresses,
@@ -31,6 +31,9 @@ const event: Partial<CalendarEvent> = {
   },
 };
 
+/** Whoever a save leaves as they are has only the address the server gives. */
+const addressOf = (p: Participant) => p.email ?? p.calendarAddress!.replace('mailto:', '');
+
 describe('buildParticipantMap', () => {
   it('emits an owner-only organizer plus server-scheduled attendees, deduped (#731)', () => {
     const map = buildParticipantMap({ name: 'Alice', email: 'alice@example.com' }, [
@@ -51,6 +54,46 @@ describe('buildParticipantMap', () => {
     expect(bob.scheduleAgent).toBe('server');
     expect(bob.expectReply).toBe(true);
     expect(bob.participationStatus).toBe('needs-action');
+  });
+});
+
+// Stalwart 1.4 mails all guests about any changed ATTENDEE line, RSVP and CN too (measured on 1.4.0).
+describe('people another program wrote', () => {
+  const boss = {
+    '@type': 'Participant' as const, name: 'Me', calendarAddress: 'mailto:me@example.com', roles: { chair: true, attendee: true, owner: true },
+    isOwner: true, sentBy: 'assistant@example.org', participationStatus: 'accepted',
+  };
+  const ben = { '@type': 'Participant' as const, name: 'Ben', calendarAddress: 'mailto:Ben@example.org', participationStatus: 'declined', language: 'de' };
+  const save = (given: object, attendee: object = {}, options = {}) => buildParticipantMap(
+    { name: 'Me', email: 'me@example.com' }, [{ name: 'Ben', email: 'ben@example.org', ...attendee }],
+    { o: boss, b: given } as CalendarEvent['participants'], options,
+  );
+
+  it('stay as they are while the editor changes nothing about them', () => {
+    const map = save(ben);
+    expect(map.o).toBe(boss);
+    expect(map.b).toBe(ben);
+  });
+
+  it('stay when only the contacts know a name, or the organizer has no answer', () => {
+    const { name: _name, ...nameless } = ben;
+    expect(save(nameless).b).toBe(nameless);
+    const { participationStatus: _status, ...quiet } = boss;
+    const map = buildParticipantMap({ name: 'Me', email: 'me@example.com' }, [{ name: '', email: 'ben@example.org' }], { o: quiet });
+    expect(map.o).toBe(quiet);
+  });
+
+  it('are written anew once it does, or when the server would not mail them', () => {
+    expect(save(ben, { name: 'Benjamin' }).b.name).toBe('Benjamin');
+    expect(save(ben, {}, { askAgain: true }).b.participationStatus).toBe('needs-action');
+    const { calendarAddress: _address, ...older } = ben;
+    expect(save({ ...older, email: 'ben@example.org' }).b.calendarAddress).toBe('mailto:ben@example.org');
+  });
+
+  it('keep the roles and the delegate of an organizer who is written anew', () => {
+    const { calendarAddress: _address, ...older } = boss;
+    const map = buildParticipantMap({ name: 'Me', email: 'me@example.com' }, [], { o: { ...older, email: 'me@example.com' } });
+    expect(map.o).toMatchObject({ calendarAddress: 'mailto:me@example.com', roles: boss.roles, isOwner: true, sentBy: 'assistant@example.org' });
   });
 });
 
@@ -214,8 +257,8 @@ describe('participantFieldsToSave', () => {
 
     const fields = participantFieldsToSave(invitation, rows, { userEmail: 'me@example.com' });
 
-    expect(owner(fields)).toMatchObject({ email: 'boss@example.com', name: 'Boss', calendarAddress: 'mailto:boss@example.com' });
-    expect(Object.values(fields.participants ?? {}).map((p) => p.email).sort())
+    expect(owner(fields)).toMatchObject({ name: 'Boss', calendarAddress: 'mailto:boss@example.com' });
+    expect(Object.values(fields.participants ?? {}).map(addressOf).sort())
       .toEqual(['boss@example.com', 'dan@example.com', 'me@example.com']);
     expect(fields).not.toHaveProperty('organizerCalendarAddress');
   });
@@ -302,7 +345,7 @@ describe('answers on save (Stalwart 0.16 and 1.0)', () => {
   const me = { userEmail: 'me@example.com', userEmails: ['me@example.com'] };
   const rows = () => seedAttendees(meeting, ['me@example.com']);
   const byAddress = (fields: ReturnType<typeof participantFieldsToSave>) => Object.fromEntries(
-    Object.entries(fields.participants ?? {}).map(([id, p]) => [p.email!.toLowerCase(), { id, status: p.participationStatus }]),
+    Object.entries(fields.participants ?? {}).map(([id, p]) => [addressOf(p).toLowerCase(), { id, status: p.participationStatus }]),
   );
 
   it('keeps every attendee\'s id and answer, and asks a new one', () => {
@@ -362,9 +405,9 @@ describe('answers on save (Stalwart 0.16 and 1.0)', () => {
       // No roles, as the server may leave them out; owner is the organizer's.
       e: { calendarAddress: 'mailto:eve@example.com', roles: { owner: true } },
     });
-    expect(Object.values(map).map(({ email, roles, kind }) => [email, roles, kind])).toEqual([
-      ['me@example.com', { owner: true }, 'individual'],
-      ['Bob@example.com', { attendee: true, optional: true }, 'individual'],
+    expect(Object.values(map).map((p) => [addressOf(p), p.roles, p.kind])).toEqual([
+      ['me@example.com', { owner: true, chair: true }, undefined],
+      ['bob@example.com', { attendee: true, optional: true }, 'individual'],
       ['blue@example.com', { attendee: true }, 'location'],
       ['eve@example.com', { attendee: true }, 'individual'],
       ['new@example.com', { attendee: true }, 'individual'],
@@ -452,7 +495,7 @@ describe('seriesParticipantFields (all occurrences)', () => {
   const me = { userEmail: 'me@example.com', userEmails: ['me@example.com'] };
   const rows = seedAttendees(occurrence, ['me@example.com']);
   const statuses = (fields: ReturnType<typeof seriesParticipantFields>) => Object.fromEntries(
-    Object.values(fields.participants ?? {}).map((p) => [p.email, p.participationStatus]),
+    Object.values(fields.participants ?? {}).map((p) => [addressOf(p), p.participationStatus]),
   );
 
   it('writes nothing when the user changed no attendee and did not move the series', () => {

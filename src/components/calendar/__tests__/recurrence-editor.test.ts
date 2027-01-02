@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import fs from 'node:fs';
 import path from 'node:path';
-import { editorValueFromRule, numberFromField, ruleInOpenEditor } from '../../../lib/recurrence';
+import { editorValueFromRule, isSimpleRecurrenceRule, numberFromField, ruleInOpenEditor } from '../../../lib/recurrence';
 
 // Checked on the source: the suite has no React Native renderer.
 const editor = fs.readFileSync(path.resolve(__dirname, '../RecurrenceEditor.tsx'), 'utf8');
@@ -23,6 +23,15 @@ describe('a number typed in the custom repeat editor', () => {
 
 describe('a custom repeat still open when the event is saved', () => {
   const monday = new Date(2026, 10, 2, 10);
+
+  it('keeps time filters and every rule of an untouched custom repeat', () => {
+    for (const timing of [{ byHour: [9, 17] }, { byMinute: [15] }, { bySecond: [30] }]) {
+      expect(isSimpleRecurrenceRule({ frequency: 'daily', ...timing })).toBe(false);
+    }
+    expect(isSimpleRecurrenceRule({ frequency: 'daily', interval: 1, byHour: [] })).toBe(true);
+    expect(modal).toContain('event?.recurrenceRules?.length === 1');
+    expect(modal).toContain('chosenRule === shownRules?.[0] ? shownRules');
+  });
 
   it('is the rule set up in it', () => {
     const opened = editorValueFromRule(null, monday);

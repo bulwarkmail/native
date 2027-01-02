@@ -1,0 +1,15 @@
+# After an action on the shared message of pair N: it is in WANT (a folder's
+# role, or the shared folder's name), and the user's own message with the same
+# id is still in the Inbox.
+appId: org.bulwarkmail.mobile
+---
+- runScript:
+    file: ../scripts/helper.js
+    env:
+      CALL: /where?user=${ACCOUNT}&id=${output.pairs[N].id}&want=${encodeURIComponent(WANT)}
+- assertTrue:
+    condition: ${output.helper.shared == WANT}
+    label: "the shared message is in ${WANT}, not ${output.helper.shared}"
+- assertTrue:
+    condition: ${output.helper.own == 'inbox'}
+    label: "the own message with its id is in the Inbox, not ${output.helper.own}"

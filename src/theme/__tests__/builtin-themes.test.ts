@@ -1,4 +1,6 @@
 import { describe, it, expect } from 'vitest';
+import { sanitizePolicy } from '../../lib/org-policy';
+import { acceptSyncedValue } from '../../stores/settings-store';
 import { BUILTIN_THEMES, getBuiltinTheme } from '../builtin-themes';
 import { resolvePalette } from '../colors';
 import { DARK_COLORS, LIGHT_COLORS } from '../tokens';
@@ -71,6 +73,14 @@ describe('built-in themes', () => {
     const light = resolvePalette('light', 'builtin-aurora-glass');
     expect(light.background).toBe('#eef1fb');
     expect(light.tags).toBe(LIGHT_COLORS.tags);
+  });
+
+  it('knows the themes that moved to the directory by the id the webmail stores and its policy names', () => {
+    expect(acceptSyncedValue('activeThemeId', 'nord')).toBe('builtin-nord');
+    expect(acceptSyncedValue('activeThemeId', 'bolt')).toBeUndefined();
+    expect(sanitizePolicy({ themePolicy: { defaultThemeId: 'catppuccin' }, forceEnabledThemes: ['bolt', 'solarized'] })).toMatchObject({
+      themePolicy: { defaultThemeId: 'builtin-catppuccin' }, forceEnabledThemes: ['bolt', 'builtin-solarized'],
+    });
   });
 
   it('falls back to the base palette for an unknown or cleared theme id', () => {
