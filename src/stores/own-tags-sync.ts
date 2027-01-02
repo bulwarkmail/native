@@ -14,20 +14,17 @@ import { onStateChangeType } from '../lib/state-change-bus';
 import { tagPolicy } from '../lib/tag-policy';
 import { useAccountStore } from './account-store';
 import { useAuthStore } from './auth-store';
+import { useKeywordsStore } from './keywords-store';
+import { activeTagsLogin, onOwnTagsRefused } from './keywords-state';
+import { clearOwnTagsAuthRefusal, setOwnTagsSessionConfirmedProvider } from './own-tags-client';
 import {
-  activeTagsLogin,
-  clearOwnTagsAuthRefusal,
   clearOwnTagsLastRead,
   dropUnsentOwnTags,
   handleOwnTagsMailboxStateChange,
   loadOwnTags,
   loginsWithUnsentOwnTags,
-  moveDeviceList,
-  onOwnTagsRefused,
-  refreshVisibleOwnTags,
-  setOwnTagsSessionConfirmedProvider,
-  useKeywordsStore,
-} from './keywords-store';
+} from './shared-tags-store';
+import { moveDeviceList, refreshVisibleOwnTags } from './own-tags';
 import { useLocaleStore } from './locale-store';
 import { useNetworkStore } from './network-store';
 import { usePolicyStore } from './policy-store';
