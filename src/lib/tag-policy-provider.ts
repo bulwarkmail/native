@@ -3,7 +3,7 @@
 // lib/tag-policy.ts registers the real resolver on import.
 
 import type { JMAPSession } from '../api/types';
-import type { KeywordDef } from '../stores/keywords-store';
+import type { KeywordDef } from './keyword-types';
 
 export interface TagPolicy {
   /** Whether people have tags of their own; else everyone sees the admin's. */

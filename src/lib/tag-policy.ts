@@ -7,7 +7,7 @@ import { isFeatureEnabled, resolvePolicy, type OrgPolicy } from './org-policy';
 import { policyKeywordList } from './policy-keywords';
 import { useAccountStore, type AccountEntry } from '../stores/account-store';
 import { policySubjectFor, usePolicyStore } from '../stores/policy-store';
-import type { KeywordDef } from '../stores/keywords-store';
+import type { KeywordDef } from './keyword-types';
 import { getLoginSession, setTagPolicyProvider, type TagPolicy } from './tag-policy-provider';
 
 export type { TagPolicy };

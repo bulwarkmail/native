@@ -20,10 +20,7 @@
 
 import { isTagColorName } from '../theme/data-palettes';
 import { MAX_METADATA_ENTRY_BYTES, MetadataTooLargeError, metadataValueBytes } from '../api/bulwark-metadata';
-import type { KeywordColor, KeywordDef, KeywordVisibility } from '../stores/keywords-store';
-
-// keywords-store's FALLBACK_KEYWORD_COLOR; not imported, that store imports this module.
-const FALLBACK_KEYWORD_COLOR: KeywordColor = 'gray';
+import { FALLBACK_KEYWORD_COLOR, type KeywordColor, type KeywordDef, type KeywordVisibility } from './keyword-types';
 
 /** The metadata key (namespace `org.bulwarkmail.tags`). */
 export const SHARED_TAGS_KEY = 'tags';

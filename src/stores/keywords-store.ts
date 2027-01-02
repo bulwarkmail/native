@@ -11,7 +11,6 @@
 import React from 'react';
 import { create } from 'zustand';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import type { TagColorName } from '../theme/data-palettes';
 import { jmapClient, JMAPClient, AuthenticationError } from '../api/jmap-client';
 import type { JMAPSession } from '../api/types';
 import {
@@ -26,6 +25,19 @@ import {
   supportsBulwarkMetadata,
   type MetadataClient,
 } from '../api/bulwark-metadata';
+import {
+  DEFAULT_KEYWORDS,
+  FALLBACK_KEYWORD_COLOR,
+  MOVED_STORAGE_KEY,
+  NESTED_STORAGE_KEY,
+  STORAGE_KEY,
+  keywordToken,
+  sameTags,
+  type KeywordColor,
+  type KeywordDef,
+  type KeywordVisibility,
+  type SharedTagsEntry,
+} from '../lib/keyword-types';
 import {
   NO_OWN_TAGS,
   SHARED_TAGS_KEY,
@@ -45,7 +57,6 @@ import {
   storedFromList,
   unmarkTried,
   wasTagDeleted,
-  type RawSharedTag,
   type SharedTagChange,
   type StoredSharedTags,
 } from '../lib/shared-tags';
@@ -65,78 +76,40 @@ import {
   type OwnTagsOwner,
   type OwnTagsRecord,
 } from '../lib/own-tags-storage';
+import {
+  NEW_OWN_ENTRY,
+  combineRecordsForOwner,
+  computeOwnTags,
+  copyOf,
+  isUnsent,
+  joinRecordWithMemory,
+  listForAccount as listForAccountWithMoved,
+  printOf,
+  wasRead,
+  withoutNewTags,
+  type OwnTagsEntry,
+  type OwnTagsStatus,
+  type RawOwnTagSnapshot,
+} from '../lib/own-tags-records';
 import { servedLoginOf } from '../lib/draft-login';
 import { readServerFingerprint, sessionFingerprint } from '../lib/server-fingerprint';
 import { getTagPolicy, setLoginSessionProvider, type TagPolicy } from '../lib/tag-policy-provider';
 import { useAccountStore } from './account-store';
 import { useNetworkStore } from './network-store';
 
-const STORAGE_KEY = 'webmail:keywords:v1';
-const NESTED_STORAGE_KEY = 'webmail:keywords:nested:v1';
-const MOVED_STORAGE_KEY = 'webmail:keywords:moved:v1';
-
-export type KeywordColor = TagColorName;
-
-/**
- * Whether a tag shows in the sidebar always, only while it has unread mail,
- * or never (webmail KeywordVisibility).
- */
-export type KeywordVisibility = 'show' | 'hide' | 'unread';
-
-export interface KeywordDef {
-  /** JMAP keyword suffix, `$label:<id>`; `parent/child` when nested. */
-  id: string;
-  label: string;
-  color: KeywordColor;
-  /** Absent on tags stored before this was configurable: shown. */
-  visibility?: KeywordVisibility;
-}
-
-// Same ids/labels/colours as the webmail's DEFAULT_KEYWORDS
-// (stores/settings-keywords.ts): the default tags are named after their colour,
-// so a message tagged `$label:blue` on one client is the same tag on the other.
-export const DEFAULT_KEYWORDS: KeywordDef[] = [
-  { id: 'red',    label: 'Red',    color: 'red' },
-  { id: 'orange', label: 'Orange', color: 'orange' },
-  { id: 'yellow', label: 'Yellow', color: 'yellow' },
-  { id: 'green',  label: 'Green',  color: 'green' },
-  { id: 'blue',   label: 'Blue',   color: 'blue' },
-  { id: 'purple', label: 'Purple', color: 'purple' },
-  { id: 'pink',   label: 'Pink',   color: 'pink' },
-];
-
-/** The colour a tag falls back to when its definition is gone. */
-export const FALLBACK_KEYWORD_COLOR: KeywordColor = 'gray';
-
-/** JMAP keyword token used on emails for a given keyword id. */
-export function keywordToken(id: string): string {
-  return `$label:${id}`;
-}
-
-/** A group account's shared tags (lib/shared-tags.ts), as last read. */
-export interface SharedTagsEntry {
-  /** Server and user that read them: account ids repeat across servers. */
-  login: string;
-  tags: KeywordDef[];
-  loadedAt: number;
-}
-
-export type OwnTagsStatus = 'loading' | 'unsupported' | 'unavailable' | 'ready';
-
-/** A login's own tags, as read from its Inbox metadata plus any unsent changes. */
-export interface OwnTagsEntry {
-  status: OwnTagsStatus;
-  tags: KeywordDef[];
-  stored: StoredSharedTags | null;
-  pending: SharedTagChange[];
-  loadedAt: number;
-  readFailedAt: number | null;
-  unsaved: boolean;
-  knownAt: number;
-  held?: { print: string; bytes: number };
-  server: string;
-  accountId: string;
-}
+export {
+  DEFAULT_KEYWORDS,
+  FALLBACK_KEYWORD_COLOR,
+  keywordToken,
+  sameTags,
+  type KeywordColor,
+  type KeywordDef,
+  type KeywordVisibility,
+  type SharedTagsEntry,
+  type OwnTagsStatus,
+  type OwnTagsEntry,
+  type RawOwnTagSnapshot,
+};
 
 /** Shared tags older than this are read again when a view asks for them. */
 export const SHARED_TAGS_STALE_MS = 2 * 60_000;
@@ -362,19 +335,6 @@ function syncMetadataSupport(loginId: string): boolean | null {
   return null;
 }
 
-const NEW_OWN_ENTRY: OwnTagsEntry = {
-  status: 'loading',
-  tags: [],
-  stored: null,
-  pending: [],
-  loadedAt: 0,
-  readFailedAt: null,
-  unsaved: false,
-  knownAt: 0,
-  server: '',
-  accountId: '',
-};
-
 const sharedInflight = new Map<string, Promise<void>>();
 const sharedReadAt = new Map<string, number>();
 
@@ -410,11 +370,6 @@ export function noteOwnTagsRefused(loginId: string): void {
   }
 }
 
-export function sameTags(a: readonly KeywordDef[], b: readonly KeywordDef[]): boolean {
-  return a.length === b.length
-    && a.every((t, i) => t.id === b[i].id && t.label === b[i].label && t.color === b[i].color && t.visibility === b[i].visibility);
-}
-
 // The admin's default tags of the active account's policy (null: the built-in ones).
 let policyDefault: KeywordDef[] | null = null;
 const startingTags = (adminTags?: KeywordDef[] | null) => adminTags ?? policyDefault ?? DEFAULT_KEYWORDS;
@@ -434,10 +389,6 @@ function ownerFor(loginId: string, entry?: OwnTagsEntry): OwnTagsOwner {
   return { server, accountId };
 }
 
-function copyOf(entry: OwnTagsEntry | undefined): StoredSharedTags | null {
-  return entry && (entry.status !== 'unsupported' || entry.unsaved) ? entry.stored : null;
-}
-
 export function resolveOwnTagsFrom(
   loginId: string | null | undefined,
   policy: TagPolicy,
@@ -448,10 +399,6 @@ export function resolveOwnTagsFrom(
   const fallback = chosen ? deviceKeywords : startingTags(policy.adminTags);
   if (!policy.allowed) return policy.adminTags ?? fallback;
   return entry && copyOf(entry) ? entry.tags : fallback;
-}
-
-function isUnsent(entry: OwnTagsEntry | undefined): boolean {
-  return !!entry && (entry.unsaved || entry.pending.length > 0);
 }
 
 function persistDeviceList(keywords: KeywordDef[], moved?: Record<string, true | string>): void {
@@ -518,12 +465,6 @@ function entryOf(loginId: string): OwnTagsEntry | undefined {
   return useKeywordsStore.getState().ownEntries[loginId];
 }
 
-function computeTags(stored: StoredSharedTags | null, pending: SharedTagChange[], previousTags: KeywordDef[]): KeywordDef[] {
-  if (!stored) return [];
-  const next = ownDefinitions(applySharedTagChanges(stored, pending));
-  return sameTags(next, previousTags) ? previousTags : next;
-}
-
 function setOwnEntry(loginId: string, patch: Partial<OwnTagsEntry>, options?: { persist?: boolean }): Promise<void> {
   let savedEntry: OwnTagsEntry | null = null;
   useKeywordsStore.setState((state) => {
@@ -535,7 +476,7 @@ function setOwnEntry(loginId: string, patch: Partial<OwnTagsEntry>, options?: { 
       server: patch.server ?? (previous.server || owner.server),
       accountId: patch.accountId ?? (previous.accountId || owner.accountId),
     };
-    next.tags = computeTags(next.stored, next.pending, previous.tags);
+    next.tags = computeOwnTags(next.stored, next.pending, previous.tags);
     savedEntry = next;
     const ownEntries = { ...state.ownEntries, [loginId]: next };
     const active = activeTagsLogin();
@@ -580,164 +521,6 @@ function takeRecordIntoMemory(loginId: string, record: OwnTagsRecord): void {
   }, { persist: false });
 }
 
-function combineRecordsForOwner(
-  records: OwnTagsRecord[] | undefined,
-  explicitOwner: Partial<OwnTagsOwner>,
-  fallback: OwnTagsOwner,
-): OwnTagsRecord | null {
-  if (!records || records.length === 0) return null;
-  const server = explicitOwner.server !== undefined ? normalizeServerUrl(explicitOwner.server) : fallback.server;
-  const kept = records.filter((r) => r.server === server).sort((a, b) => b.knownAt - a.knownAt);
-  if (kept.length === 0) return null;
-  const accountId = explicitOwner.accountId
-    || fallback.accountId
-    || kept.find((r) => r.accountId !== '')?.accountId
-    || '';
-  const owner: OwnTagsOwner = { server, accountId };
-  const matches = kept.filter((r) => belongsTo(r, owner));
-  if (matches.length === 0) return null;
-  // Combine any pre-connect record (accountId === '') with the account's record.
-  const primary = matches.find((r) => r.accountId === accountId) ?? matches[0];
-  const preConnect = matches.filter((r) => r !== primary);
-  if (preConnect.length === 0) {
-    return { ...primary, ...owner };
-  }
-  const done = new Set([...primary.done, ...preConnect.flatMap((r) => r.done)]);
-  let pending = [...primary.pending, ...preConnect.flatMap((r) => r.pending)]
-    .filter((c) => !done.has(c.key!))
-    .sort((a, b) => (a.key! < b.key! ? -1 : a.key! > b.key! ? 1 : 0));
-  const seenKeys = new Set<string>();
-  pending = pending.filter((c) => {
-    if (seenKeys.has(c.key!)) return false;
-    seenKeys.add(c.key!);
-    return true;
-  });
-  let stored = primary.stored;
-  let unsaved = primary.unsaved;
-  if (!stored) {
-    const withStored = preConnect.find((r) => r.stored);
-    if (withStored) {
-      stored = withStored.stored;
-      unsaved = withStored.unsaved;
-    }
-  }
-  let gone: SharedTagChange[] = [];
-  if (stored && !unsaved) {
-    for (const other of preConnect) {
-      if (other.unsaved && other.stored) pending = rebaseChanges(pending, other.stored, stored);
-    }
-    ({ left: pending, gone } = settleChanges(stored, pending));
-  }
-  return {
-    ...primary,
-    ...owner,
-    stored,
-    ...(unsaved ? { unsaved: true } : {}),
-    pending,
-    done: latestKeys(primary.done, ...preConnect.map((r) => r.done), gone.map((c) => c.key!)),
-    told: latestKeys(primary.told, ...preConnect.map((r) => r.told)),
-  };
-}
-
-/**
- * Joins changes made in memory (before disk finished reading or before the
- * JMAP account id was known) with a record already on disk, keeping disk's
- * pending changes first and settling memory's changes behind them by the rules
- * of `settleChanges` and `rebaseChanges`.
- */
-function joinRecordWithMemory(
-  loginId: string,
-  mem: OwnTagsEntry,
-  memDone: string[],
-  memTold: string[],
-  disk: OwnTagsRecord | null,
-  deviceKeywords: KeywordDef[],
-  chosen: boolean,
-  moved: Record<string, true | string>,
-): OwnTagsRecord {
-  const owner = ownerFor(loginId, mem);
-  if (disk && disk.stored) {
-    const diskCurrent = applySharedTagChanges(disk.stored, disk.pending);
-    let memPending = mem.unsaved && mem.stored
-      ? rebaseChanges(mem.pending, mem.stored, diskCurrent)
-      : mem.pending;
-    if (mem.unsaved && mem.stored) {
-      // Positions in `memPending` were computed against a pre-hydration fallback list,
-      // not `disk`'s real positions; place newly made tags behind `disk`'s last tag.
-      let maxPos = 0;
-      for (const entry of Object.values(diskCurrent.entries)) {
-        if (typeof entry.position === 'number' && Number.isFinite(entry.position) && entry.position > maxPos) {
-          maxPos = entry.position;
-        }
-      }
-      memPending = memPending.map((change) => {
-        if (!makesTag(change) || !change.value) return change;
-        maxPos += 1000;
-        return { ...change, value: { ...change.value, position: maxPos } };
-      });
-    }
-    const doneSet = new Set([...disk.done, ...memDone]);
-    const seen = new Set<string>();
-    const combined: SharedTagChange[] = [];
-    for (const change of [...disk.pending, ...memPending]) {
-      if (!change.key || doneSet.has(change.key) || seen.has(change.key)) continue;
-      seen.add(change.key);
-      combined.push(change);
-    }
-    const { left, gone } = settleChanges(disk.stored, combined);
-    return {
-      server: disk.server || owner.server,
-      accountId: disk.accountId || owner.accountId,
-      stored: disk.stored,
-      knownAt: disk.knownAt,
-      ...(disk.unsaved ? { unsaved: true } : {}),
-      pending: left,
-      done: latestKeys(disk.done, memDone, gone.map((c) => c.key!)),
-      ...(disk.held ? { held: disk.held } : {}),
-      told: latestKeys(disk.told, memTold),
-    };
-  }
-  if (disk) {
-    // `disk.stored` is null (e.g. after keepUnsent sign-out). Never settle
-    // waiting changes against `mem.stored` (stock tags): keep them intact
-    // until the login's real list arrives from the server.
-    const doneSet = new Set([...disk.done, ...memDone]);
-    const seen = new Set<string>();
-    const combined: SharedTagChange[] = [];
-    for (const change of [...disk.pending, ...mem.pending]) {
-      if (!change.key || doneSet.has(change.key) || seen.has(change.key)) continue;
-      seen.add(change.key);
-      combined.push(change);
-    }
-    return {
-      server: disk.server || owner.server,
-      accountId: disk.accountId || owner.accountId,
-      stored: null,
-      knownAt: disk.knownAt,
-      pending: combined,
-      done: latestKeys(disk.done, memDone),
-      ...(disk.held ? { held: disk.held } : {}),
-      told: latestKeys(disk.told, memTold),
-    };
-  }
-  if (mem.unsaved && mem.stored && chosen) {
-    const diskBase = storedFromList(listForAccount(loginId, deviceKeywords, moved));
-    const rebased = rebaseChanges(mem.pending, mem.stored, diskBase);
-    const { left, gone } = settleChanges(diskBase, rebased);
-    return {
-      ...owner,
-      stored: diskBase,
-      knownAt: mem.knownAt,
-      unsaved: true,
-      pending: left,
-      done: latestKeys(memDone, gone.map((c) => c.key!)),
-      ...(mem.held ? { held: mem.held } : {}),
-      told: memTold,
-    };
-  }
-  return recordOf(loginId, mem);
-}
-
 /** Loads the matching persisted OwnTagsRecord for `loginId` into memory without writing back. */
 export function loadOwnTagsRecordFromStorage(loginId: string, explicitOwner?: Partial<OwnTagsOwner>): void {
   const combined = combineRecordsForOwner(readOwnTags()[loginId], explicitOwner ?? {}, ownerFor(loginId, entryOf(loginId)));
@@ -755,6 +538,7 @@ function joinPreConnectEntryWithDisk(loginId: string, owner: OwnTagsOwner): void
   const state = useKeywordsStore.getState();
   const joined = joinRecordWithMemory(
     loginId,
+    ownerFor(loginId, mem),
     mem,
     doneKeys.get(loginId) ?? [],
     toldKeys.get(loginId) ?? [],
@@ -774,22 +558,7 @@ function tellNoRoom(loginId: string, keys: string[]): void {
   noteOwnTagsRefused(loginId);
 }
 
-function printOf(entry: OwnTagsEntry): string {
-  const text = JSON.stringify([entry.unsaved === true, entry.stored?.entries, entry.pending.map((change) => change.key)]);
-  let hash = 0x811c9dc5;
-  for (let i = 0; i < text.length; i++) hash = Math.imul(hash ^ text.charCodeAt(i), 0x01000193) >>> 0;
-  return `${text.length.toString(36)}-${hash.toString(36)}`;
-}
-
 const bytesRead = (loginId: string) => JSON.stringify(lastRead.get(loginId) ?? {}).length;
-const actionOf = (change: SharedTagChange) => change.key!.split('.')[0];
-
-function withoutNewTags(pending: SharedTagChange[]): SharedTagChange[] {
-  const making = pending.filter(makesTag);
-  const actions = new Set(making.map(actionOf));
-  const ids = new Set(making.map((change) => change.id.toLowerCase()));
-  return pending.filter((change) => !actions.has(actionOf(change)) && !ids.has(change.id.toLowerCase()));
-}
 
 function nextOffer(loginId: string, entry: OwnTagsEntry): SharedTagChange[] | null {
   const print = printOf(entry);
@@ -1148,7 +917,7 @@ export async function forgetOwnTagsForLogin(loginId: string, options?: { keepUns
     await updateOwnTagsAfterHydration(loginId, (diskRecords) => {
       const owner = ownerFor(loginId, preHydrationMem);
       const disk = combineRecordsForOwner(diskRecords, owner, owner);
-      const joined = joinRecordWithMemory(loginId, preHydrationMem, preDone, preTold, disk, DEFAULT_KEYWORDS, false, {});
+      const joined = joinRecordWithMemory(loginId, owner, preHydrationMem, preDone, preTold, disk, DEFAULT_KEYWORDS, false, {});
       const others = diskRecords.filter((kept) => !belongsTo(kept, joined));
       return [...others, joined].map(onlyUnsent);
     });
@@ -1220,10 +989,7 @@ function changeDeviceList(tags: KeywordDef[], login: string | null): void {
 
 /** The tags of the device list that may go into `login`'s account: not ones created for another non-metadata login. */
 export function listForAccount(login: string, tags: KeywordDef[], moved = useKeywordsStore.getState().moved): KeywordDef[] {
-  return tags.filter((tag) => {
-    const mark = moved[tag.id.toLowerCase()];
-    return typeof mark !== 'string' || mark === login;
-  });
+  return listForAccountWithMoved(login, tags, moved);
 }
 
 function keepsTagsInAccount(login: string): boolean {
@@ -1302,11 +1068,6 @@ export function changeOwnTags(change: TagsChange, loginId?: string | null, optio
   return true;
 }
 
-export interface RawOwnTagSnapshot {
-  id: string;
-  raw: RawSharedTag;
-}
-
 /** Captures the raw stored entry of a tag before deletion so Undo restores all fields verbatim. */
 export function snapshotRawOwnTag(id: string, loginId?: string | null): RawOwnTagSnapshot | null {
   const login = loginId === undefined ? activeTagsLogin() : loginId;
@@ -1368,9 +1129,6 @@ function thatFit(
   }
   return [];
 }
-
-const wasRead = (entry: OwnTagsEntry | undefined): entry is OwnTagsEntry =>
-  entry?.status === 'ready' && entry.loadedAt > 0 && entry.readFailedAt === null;
 
 /**
  * Moves the device's list once into the active login's account (Rule 8), or
@@ -1618,6 +1376,7 @@ export const useKeywordsStore = create<KeywordsState>((set, get) => ({
           );
           const joined = joinRecordWithMemory(
             login,
+            ownerFor(login, mem),
             mem,
             doneKeys.get(login) ?? [],
             toldKeys.get(login) ?? [],
