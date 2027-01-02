@@ -84,8 +84,15 @@ export function setOwnTagsClientProvider(provider: ClientProvider | null): void 
   sideAuthRefused.clear();
 }
 
+/** The next use of `loginId` in the background signs in anew, with the credentials stored then. */
+export function dropSideClient(loginId: string): void {
+  sideClients.delete(loginId);
+}
+
+/** `loginId` was signed in again: what was refused before may work, and an open client has the old credentials. */
 export function clearOwnTagsAuthRefusal(loginId: string): void {
   sideAuthRefused.delete(loginId);
+  dropSideClient(loginId);
 }
 
 /** Wired by own-tags-sync so a cached session waits for server confirmation before syncing or moving. */
@@ -172,6 +179,8 @@ export async function resolveOwnTagsClient(
     if (!(await sideServerFingerprintMatches(loginId, client.currentSession))) {
       return { client: null, retryable: false };
     }
+    // Signed out meanwhile.
+    if (!useAccountStore.getState().getAccountById(loginId)) return { client: null, retryable: false };
     sideClients.set(loginId, client);
     sideSessions.set(loginId, client.currentSession);
     return { client: wrapJmapClientForOwnTags(client), retryable: false };

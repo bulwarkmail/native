@@ -48,6 +48,7 @@ import { useNetworkStore } from './network-store';
 import {
   ClientMovedError,
   clearOwnTagsClientForLogin,
+  dropSideClient,
   isSessionConfirmed,
   resolveOwnTagsClient,
   type OwnTagsClient,
@@ -173,6 +174,7 @@ async function readOwn(loginId: string, client: OwnTagsClient, accountId: string
   if (!isAlive(loginId, gen, epoch)) return false;
   if (!metadata) {
     lastRead.delete(loginId);
+    dropSideClient(loginId);
     await setOwnEntry(loginId, {
       status: entryOf(loginId)?.status === 'ready' ? 'ready' : 'unavailable',
       readFailedAt: Date.now(),
@@ -260,6 +262,7 @@ async function sendOwn(loginId: string, client: OwnTagsClient, accountId: string
       lastRead.delete(loginId);
       if (error instanceof ClientMovedError) return;
       if (conflict && conflicts++ < 5) continue;
+      dropSideClient(loginId);
       if (useNetworkStore.getState().online) scheduleUnsentRetry(loginId);
       return;
     }
