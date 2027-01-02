@@ -307,6 +307,10 @@ export const SwipeableRow = React.memo(function SwipeableRow({
         decided.value = false;
       })
       .onTouchesMove((e, stateManager) => {
+        if (Platform.OS === 'ios' && e.numberOfTouches > 1 && !started.value) {
+          stateManager.fail();
+          return;
+        }
         if (decided.value) return;
         const touch = e.allTouches[0] ?? e.changedTouches[0];
         if (!touch) return;

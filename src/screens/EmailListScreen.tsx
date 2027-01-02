@@ -26,6 +26,7 @@ import { openMailDrawer } from '../stores/drawer-store';
 import { MailListSubheader, MailPhoneHeader, MailSearchPill } from '../components/MailListHeader';
 import SenderAvatar from '../components/SenderAvatar';
 import { SwipeableRow } from '../components/SwipeableRow';
+import { useDragSelection } from '../components/useDragSelection';
 import { SwipeLockedFlatList } from '../components/SwipeLockedFlatList';
 import { RowHoverActions, useRowHoverList } from '../components/RowHoverActions';
 import { rowHoverActions, type RowHoverAction } from '../lib/row-hover-actions';
@@ -914,6 +915,10 @@ export default function EmailListScreen({
   const emailsRef = React.useRef(emails);
   React.useLayoutEffect(() => { emailsRef.current = emails; }, [emails]);
 
+  const dragSelection = useDragSelection(
+    listRef, visibleEmails, emailKeyExtractor, selectedIds, setSelectedIds, viewKey,
+    rowHoverListProps.onScroll,
+  );
   const toggleSelect = React.useCallback((id: string) => {
     setSelectedIds((prev) => {
       const next = new Set(prev);
@@ -2382,6 +2387,7 @@ export default function EmailListScreen({
           refreshing={pullRefresh.refreshing}
           onRefresh={pullRefresh.onRefresh}
           {...rowHoverListProps}
+          {...dragSelection}
           {...prefetchListProps}
         />
         );

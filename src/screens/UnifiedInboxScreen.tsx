@@ -19,6 +19,7 @@ import { MailListSubheader, MailPhoneHeader, MailSearchPill } from '../component
 import { HeaderMenuButton, screenHeaderRow } from '../components/ScreenHeader';
 import { ComposeFab, LIST_BOTTOM_CLEARANCE } from '../components/ComposeFab';
 import { SwipeableRow } from '../components/SwipeableRow';
+import { useDragSelection } from '../components/useDragSelection';
 import { isDraftEmail } from '../lib/draft-context';
 import { useMessagePrefetch } from '../lib/use-message-prefetch';
 import { SwipeLockedFlatList } from '../components/SwipeLockedFlatList';
@@ -545,6 +546,10 @@ export default function UnifiedInboxScreen({ navigation, role = 'inbox', view, w
     () => emails.filter((e) => selected.has(rowKey(e))),
     [emails, selected],
   );
+  const dragSelection = useDragSelection(
+    listRef, emails, rowKey, selected, setSelected, JSON.stringify([accountIds, fetchOpts]),
+    rowHoverListProps.onScroll,
+  );
   const toggleSelect = (email: UnifiedEmail) => {
     setSelected((prev) => {
       const next = new Set(prev);
@@ -920,6 +925,7 @@ export default function UnifiedInboxScreen({ navigation, role = 'inbox', view, w
           ) : null}
           contentContainerStyle={styles.listContent}
           {...rowHoverListProps}
+          {...dragSelection}
           {...prefetchListProps}
         />
       )}
