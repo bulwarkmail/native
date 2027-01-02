@@ -114,6 +114,8 @@ class NotificationMailActionsTest {
 
     @Test
     fun `shows at most three actions in the webmail's order`() {
+        assertEquals(listOf("markRead", "delete", "reply"), BulwarkFcmModule.mailActions(false, true, preferMarkRead = true))
+        assertEquals(listOf("copyCode", "markRead", "delete"), BulwarkFcmModule.mailActions(true, true, preferMarkRead = true))
         assertEquals(listOf("markRead", "delete", "reply"), BulwarkFcmModule.mailActions(hasCode = false, archive = false))
         assertEquals(listOf("archive", "delete", "reply"), BulwarkFcmModule.mailActions(hasCode = false, archive = true))
         assertEquals(listOf("copyCode", "markRead", "delete"), BulwarkFcmModule.mailActions(hasCode = true, archive = false))

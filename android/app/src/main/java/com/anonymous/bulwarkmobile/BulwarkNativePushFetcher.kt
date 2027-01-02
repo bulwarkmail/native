@@ -1504,6 +1504,9 @@ object BulwarkNativePushFetcher {
                     val strings = readLocalizedStrings(context, account)
                     val faviconsEnabled = isSenderFaviconsEnabledInSettings(settingsJson)
                     val archiveLabel = if (isArchiveEnabledForAccount(account)) strings.archive else null
+                    val preferMarkRead = runCatching {
+                        JSONObject(settingsJson ?: "{}").optBoolean("preferMarkReadNotification", false)
+                    }.getOrDefault(false)
                     val codesShown = isShowVerificationCodesInSettings(settingsJson)
                     val groupKey = "bulwark-mail:$localAccountId"
                     val groupTitle = label ?: localAccountId.substringBefore('@').ifBlank { localAccountId }
@@ -1588,6 +1591,7 @@ object BulwarkNativePushFetcher {
                             replyLabel = strings.reply,
                             deleteNeedsUnlock = !result.hasTrash,
                             archiveLabel = archiveLabel,
+                            preferMarkRead = preferMarkRead,
                             copyCode = (email.verificationCode ?: bodyCodes[email.id])?.takeIf { codesShown }?.let {
                                 NotificationCopyCode(it, strings.copyCode.replace("{code}", it), strings.codeCopied)
                             },
