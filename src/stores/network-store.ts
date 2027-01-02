@@ -9,21 +9,24 @@ interface NetworkState {
   /** Lower-level connection flag. True if a network interface is up, regardless
    *  of whether the internet is actually reachable. */
   connected: boolean;
+  unmetered: boolean;
 
   init: () => () => void;
 }
 
-function fromNetInfo(state: NetInfoState): { online: boolean; connected: boolean } {
+function fromNetInfo(state: NetInfoState): Pick<NetworkState, 'online' | 'connected' | 'unmetered'> {
   const connected = state.isConnected === true;
   // isInternetReachable is `null` until tested; treat null as "we don't know"
   // and fall back to connected.
   const online = state.isInternetReachable === false ? false : connected;
-  return { online, connected };
+  const unmetered = connected && state.type !== 'cellular' && state.details?.isConnectionExpensive === false;
+  return { online, connected, unmetered };
 }
 
 export const useNetworkStore = create<NetworkState>((set) => ({
   online: true,
   connected: true,
+  unmetered: false,
 
   init: () => {
     const unsubscribe = NetInfo.addEventListener((state) => {
