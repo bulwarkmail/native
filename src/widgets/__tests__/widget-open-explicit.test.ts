@@ -26,7 +26,7 @@ describe('a tap that opens the app from a widget', () => {
     expect(open(links.inbox())).toEqual({ clickAction: 'OPEN_URI', clickActionData: { uri: 'bulwarkmobile://mail/folder/inbox' } });
   });
 
-  it('is sent to this app’s own package, so no chooser offers another build', async () => {
+  it('keeps internal links in this build but lets Android resolve HTTP(S) meeting links', async () => {
     const { parsePatchFile } = await import(path.join(root, 'node_modules/patch-package/dist/patch/parse.js'));
     const { executeEffects } = await import(path.join(root, 'node_modules/patch-package/dist/patch/apply.js'));
     const effects = parsePatchFile(fs.readFileSync(patchFile, 'utf8'))
@@ -48,7 +48,14 @@ describe('a tap that opens the app from a widget', () => {
     }
     const patched = fs.readFileSync(target, 'utf8');
     const openUri = patched.slice(patched.indexOf('private void openUri'), patched.indexOf('startActivity'));
-    expect(openUri).toMatch(/intent\.setPackage\(context\.getPackageName\(\)\);/);
+    expect(openUri).toContain('Uri target = Uri.parse(uri).normalizeScheme();');
+    expect(openUri).toContain('new Intent(Intent.ACTION_VIEW, target)');
+    expect(openUri.match(/intent\.setPackage/g)).toHaveLength(1);
+    expect(openUri).toContain([
+      'if (!"https".equals(target.getScheme()) && !"http".equals(target.getScheme())) {',
+      '                intent.setPackage(context.getPackageName());',
+      '            }',
+    ].join('\n'));
     fs.rmSync(dir, { recursive: true, force: true });
   });
 });
