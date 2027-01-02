@@ -1,6 +1,15 @@
+import { useAccountStore } from '../stores/account-store';
 import { useOfflineCacheStore, type OfflineChoice } from '../stores/offline-cache-store';
 import { deviceRulesFor } from './device-rules';
 import type { OrgDevices } from './org-organisation';
+
+/**
+ * Device-wide offline mail budget in MB, divided equally among signed-in
+ * accounts that have offline mail enabled so their combined caches stay below
+ * Android's 1,024 MB AsyncStorage database limit without one account evicting
+ * another's mail.
+ */
+export const OFFLINE_CACHE_DEVICE_BUDGET_MB = 900;
 
 // What an account keeps on this device (webmail lib/offline/scope.ts), from
 // three sources in this order: the organisation's device policy, the
@@ -59,6 +68,19 @@ export function effectiveOfflineScope(
 /** The scope of an account (local registry id) right now. */
 export function offlineScopeFor(accountId: string, defaults: OfflineDefaults): OfflineScope {
   return effectiveOfflineScope(useOfflineCacheStore.getState().choices[accountId], defaults, deviceRulesFor(accountId));
+}
+
+/** Number of signed-in accounts that allow offline mail (counting at least `activeAccountId`). */
+export function offlineEnabledAccountCount(activeAccountId: string): number {
+  const accounts = useAccountStore.getState().accounts;
+  const enabled = accounts.filter((a) => !deviceRulesFor(a.id).noOffline);
+  const includesActive = enabled.some((a) => a.id === activeAccountId);
+  return Math.max(1, includesActive ? enabled.length : enabled.length + 1);
+}
+
+/** Per-account share of the device-wide offline mail budget, in MB. */
+export function offlineAccountShareMB(accountCount: number): number {
+  return OFFLINE_CACHE_DEVICE_BUDGET_MB / Math.max(1, accountCount);
 }
 
 /** The choices on offer under a cap: the ones below it, and the cap itself when it falls between them. */

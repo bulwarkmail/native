@@ -6,12 +6,12 @@
 
 import { jmapClient } from '../api/jmap-client';
 import { queryEmailsByFilter, getFullEmails, getEmailFlags } from '../api/email';
-import { useOfflineCacheStore, cacheKey, OFFLINE_CACHE_DEVICE_MAX_MB } from '../stores/offline-cache-store';
+import { useOfflineCacheStore, cacheKey } from '../stores/offline-cache-store';
 import { t } from '../stores/locale-store';
 import { isAccountAccessDenial, jmapErrorType } from '../api/jmap-result';
 import type { Email } from '../api/types';
 import { generateAccountId } from './account-utils';
-import { offlineScopeFor } from './offline-scope';
+import { offlineAccountShareMB, offlineEnabledAccountCount, offlineScopeFor } from './offline-scope';
 
 // The sync reads through the JMAP client and writes into the cache's loaded
 // bucket. During an account switch the two name different accounts for a
@@ -107,7 +107,9 @@ async function syncOnce(defaults: RunOptions): Promise<void> {
   if (!cache.choicesHydrated) await cache.hydrateChoices();
   const scope = offlineScopeFor(account, { enabled: true, days: defaults.days, maxMB: defaults.maxMB ?? 0 });
   if (!scope.enabled) return;
-  const opts: RunOptions = { days: scope.days, maxMB: scope.maxMB || undefined };
+  const shareMB = offlineAccountShareMB(offlineEnabledAccountCount(account));
+  const maxMB = scope.maxMB > 0 ? Math.min(scope.maxMB, shareMB) : shareMB;
+  const opts: RunOptions = { days: scope.days, maxMB };
   cache.resetSync();
 
   const startedAt = Date.now();
@@ -200,14 +202,11 @@ async function syncOnce(defaults: RunOptions): Promise<void> {
   }
   if (!onAccount(account)) return;
 
-  const deviceMaxBytes = OFFLINE_CACHE_DEVICE_MAX_MB * 1024 * 1024;
   if (toFetchCount === 0) {
     if (opts.maxMB) {
       await cache.evictToFit(opts.maxMB * 1024 * 1024);
       if (!onAccount(account)) return;
     }
-    await cache.evictDeviceToFit(deviceMaxBytes);
-    if (!onAccount(account)) return;
     cache.setSyncState({
       phase: 'done',
       finishedAt: Date.now(),
@@ -286,12 +285,10 @@ async function syncOnce(defaults: RunOptions): Promise<void> {
       if (opts.maxMB) {
         await cache.evictToFit(opts.maxMB * 1024 * 1024);
         if (!onAccount(account)) return;
-      }
-      await cache.evictDeviceToFit(deviceMaxBytes);
-      if (!onAccount(account)) return;
-      if (emails.some((email) => !cache.has(email.id, tgt.accountId))) {
-        completed += tgt.ids.length - (i + chunk.length);
-        break;
+        if (emails.some((email) => !cache.has(email.id, tgt.accountId))) {
+          completed += tgt.ids.length - (i + chunk.length);
+          break;
+        }
       }
     }
   }
@@ -303,8 +300,6 @@ async function syncOnce(defaults: RunOptions): Promise<void> {
     await cache.evictToFit(opts.maxMB * 1024 * 1024);
     if (!onAccount(account)) return;
   }
-  await cache.evictDeviceToFit(deviceMaxBytes);
-  if (!onAccount(account)) return;
 
   cache.setSyncState({
     phase: 'done',

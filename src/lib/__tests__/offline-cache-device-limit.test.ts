@@ -4,6 +4,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 const { client } = vi.hoisted(() => ({
   client: {
     served: 'u0@mail.example.org' as string | null,
+    ids: ['m1', 'm2'] as string[],
     bodyChars: 0,
   },
 }));
@@ -18,7 +19,7 @@ vi.mock('../../api/jmap-client', () => ({
   },
 }));
 
-const queryEmailsByFilter = vi.fn(async () => ['m1', 'm2']);
+const queryEmailsByFilter = vi.fn(async () => client.ids);
 const getFullEmails = vi.fn(async (ids: string[]) =>
   ids.map((id) => ({
     id,
@@ -36,50 +37,64 @@ vi.mock('../../api/email', () => ({
   getEmailFlags: () => getEmailFlags(),
 }));
 
+import { useAccountStore } from '../../stores/account-store';
 import { useOfflineCacheStore } from '../../stores/offline-cache-store';
 import { runOfflineSync } from '../offline-sync';
 
 const indexKey = (acc: string) => `webmail:offline-cache:index:v2:${acc}`;
 const entryKey = (acc: string, id: string) => `webmail:offline-cache:entry:v2:${acc}:${id}`;
 
+function seedAccounts(count: number) {
+  useAccountStore.setState({
+    accounts: Array.from({ length: count }, (_, i) => ({
+      id: `u${i}@mail.example.org`,
+      serverUrl: 'https://mail.example.org',
+      username: `u${i}`,
+      displayName: `User ${i}`,
+      email: `u${i}@example.org`,
+      avatarColor: '#336699',
+      lastLoginAt: 1,
+      isConnected: i === 0,
+      hasError: false,
+      isDefault: i === 0,
+    })),
+    activeAccountId: 'u0@mail.example.org',
+    defaultAccountId: 'u0@mail.example.org',
+  });
+}
+
 beforeEach(async () => {
   vi.clearAllMocks();
   await AsyncStorage.clear();
   client.served = 'u0@mail.example.org';
+  client.ids = ['m1', 'm2'];
   client.bodyChars = 0;
+  seedAccounts(1);
   await useOfflineCacheStore.getState().setAccount(null);
   await useOfflineCacheStore.getState().setAccount('u0@mail.example.org');
 });
 
-describe('device-wide offline mail limit and storage-full reporting', () => {
-  it('evicts oldest cached mail from inactive accounts so all accounts stay within the device-wide cap', async () => {
-    // Seed 49 inactive accounts with 12 MB each (588 MB total > 500 MB cap).
+describe('per-account share of the device offline budget and storage-full reporting', () => {
+  it('caps each account at 900 MB divided by accounts with offline mail without touching other accounts', async () => {
+    seedAccounts(50);
+    // Another account already holds 15 MB of cached mail; syncing u0 must not take anything from it.
     const MB = 1024 * 1024;
-    for (let i = 1; i < 50; i++) {
-      const acc = `u${i}@mail.example.org`;
-      const receivedAt = new Date(Date.UTC(2026, 0, 1) + i * 86400_000).toISOString();
-      await AsyncStorage.setItem(entryKey(acc, 'old'), JSON.stringify({ id: 'old', receivedAt }));
-      await AsyncStorage.setItem(indexKey(acc), JSON.stringify({
-        entries: { old: { id: 'old', receivedAt, size: 12 * MB, cachedAt: i } },
-      }));
-    }
+    await AsyncStorage.setItem(entryKey('u1@mail.example.org', 'other'), JSON.stringify({ id: 'other', receivedAt: '2026-01-01T00:00:00Z' }));
+    await AsyncStorage.setItem(indexKey('u1@mail.example.org'), JSON.stringify({
+      entries: { other: { id: 'other', receivedAt: '2026-01-01T00:00:00Z', size: 15 * MB, cachedAt: 1 } },
+    }));
 
-    // Active account caches two small messages and sync enforces the 500 MB device cap.
+    // Six 5 MB messages (30 MB) with user choice 50 MB across 50 accounts -> share is 900 / 50 = 18 MB (fits 3 messages = 15 MB).
+    client.ids = ['m1', 'm2', 'm3', 'm4', 'm5', 'm6'];
+    client.bodyChars = 5 * MB;
+
     await runOfflineSync({ days: 30, maxMB: 50 });
 
-    // Sum cached sizes across all 50 accounts' persisted indexes.
-    const keys = (await AsyncStorage.getAllKeys()) as string[];
-    let totalBytes = 0;
-    for (const k of keys) {
-      if (!k.startsWith('webmail:offline-cache:index:v2:')) continue;
-      const parsed = JSON.parse((await AsyncStorage.getItem(k)) ?? '{"entries":{}}');
-      for (const e of Object.values(parsed.entries) as Array<{ size: number }>) totalBytes += e.size;
-    }
-    expect(totalBytes).toBeLessThanOrEqual(500 * MB);
-    // Oldest inactive account (u1) was evicted first; newest (u49) and active account (u0) survived.
-    expect(await AsyncStorage.getItem(entryKey('u1@mail.example.org', 'old'))).toBeNull();
-    expect(await AsyncStorage.getItem(entryKey('u49@mail.example.org', 'old'))).not.toBeNull();
-    expect(useOfflineCacheStore.getState().totalCount()).toBe(2);
+    // u0 is capped at its 18 MB share (3 of 6 messages = ~15 MB), not its 50 MB choice.
+    expect(useOfflineCacheStore.getState().totalCount()).toBe(3);
+    expect(useOfflineCacheStore.getState().totalSize()).toBeLessThanOrEqual(18 * MB);
+    // u1's cached mail was never touched.
+    expect(await AsyncStorage.getItem(entryKey('u1@mail.example.org', 'other'))).not.toBeNull();
   });
 
   it('stops syncing and surfaces a clear storage-full message when AsyncStorage refuses a write', async () => {
