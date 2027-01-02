@@ -8,7 +8,7 @@ import { createElement } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('react-native', async () => (await import('./render-native')).reactNativeMock());
-vi.mock('react-native-svg', () => ({ default: 'Svg', Path: 'Path' }));
+vi.mock('react-native-svg', () => ({ RNSVGPath: 'Path', RNSVGSvgAndroid: 'Svg', RNSVGSvgIOS: 'Svg' }));
 const findEventsByUid = vi.fn();
 vi.mock('../../../../api/calendar', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../../../api/calendar')>()),

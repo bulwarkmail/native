@@ -14,7 +14,7 @@ import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import type { RootStackParamList } from '../navigation/types';
 import SenderAvatar from '../components/SenderAvatar';
 import MessagePane from '../components/MessagePane';
-import SidebarDrawer from '../components/SidebarDrawer';
+import { openMailDrawer } from '../stores/drawer-store';
 import { MailListSubheader, MailPhoneHeader, MailSearchPill } from '../components/MailListHeader';
 import { HeaderMenuButton, screenHeaderRow } from '../components/ScreenHeader';
 import { ComposeFab, LIST_BOTTOM_CLEARANCE } from '../components/ComposeFab';
@@ -149,8 +149,6 @@ export default function UnifiedInboxScreen({ navigation, role = 'inbox', view, w
   const [searchInput, setSearchInput] = React.useState('');
   const [query, setQuery] = React.useState('');
   const [selected, setSelected] = React.useState<Set<string>>(new Set());
-  const [drawerOpen, setDrawerOpen] = React.useState(false);
-  const [drawerOpenAccountMenu, setDrawerOpenAccountMenu] = React.useState(false);
   const positionsRef = React.useRef<Record<string, number>>({});
   const hasMoreRef = React.useRef(false);
   // The view the rows on screen were read for.
@@ -744,11 +742,6 @@ export default function UnifiedInboxScreen({ navigation, role = 'inbox', view, w
     );
   };
 
-  const openDrawer = (accountMenu: boolean) => {
-    setDrawerOpenAccountMenu(accountMenu);
-    setDrawerOpen(true);
-  };
-
   const searchPill = (compact: boolean) => (
     <MailSearchPill
       value={searchInput}
@@ -830,7 +823,7 @@ export default function UnifiedInboxScreen({ navigation, role = 'inbox', view, w
       ) : !layout.isSplit ? (
         <MailPhoneHeader
           sidebarDocked={sidebarDocked}
-          onOpenDrawer={openDrawer}
+          onOpenDrawer={openMailDrawer}
           action={opening ? {
             icon: <ActivityIndicator size="small" color={c.primary} />,
             label: t('email_list.loading', 'Loading…'),
@@ -851,7 +844,7 @@ export default function UnifiedInboxScreen({ navigation, role = 'inbox', view, w
         <View style={besideControls([styles.header, sidebarDocked && styles.headerWithoutMenu])}>
           {!sidebarDocked && (
             <HeaderMenuButton
-              onPress={() => openDrawer(false)}
+              onPress={() => openMailDrawer(false)}
               accessibilityLabel={t('sidebar.mobile.toggle_menu', 'Toggle menu')}
             />
           )}
@@ -923,16 +916,6 @@ export default function UnifiedInboxScreen({ navigation, role = 'inbox', view, w
         />
       )}
       <ComposeFab onPress={onComposePress} split={layout.isSplit} />
-      {!sidebarDocked && (
-        <SidebarDrawer
-          visible={drawerOpen}
-          openAccountMenu={drawerOpenAccountMenu}
-          onClose={() => {
-            setDrawerOpen(false);
-            setDrawerOpenAccountMenu(false);
-          }}
-        />
-      )}
     </>
   );
 
