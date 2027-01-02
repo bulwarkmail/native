@@ -2747,19 +2747,6 @@ export async function refreshPushSubscriptionTypes(accountId: string): Promise<v
   }
 }
 
-/**
- * Keep push alive for the signed-in accounts the app is not showing (webmail #1054).
- * The launch-time resync works on the loaded account only, and Stalwart keeps
- * a subscription for seven days from its last refresh, so another account's
- * push stopped about a week after the user last switched to it.
- *
- * Accounts whose relay URL and device token/endpoint are unchanged (and were
- * confirmed within RELAY_RECONFIRM_MS), whose recorded subscription still has
- * at least six days left, and that have no pending subscription deletes are
- * skipped with no network requests. When in doubt (missing expiry, missing
- * registration fingerprint, token/endpoint/relay change, or pending cleanup),
- * the account renews, a few at a time.
- */
 function isPushUnreachableError(err: unknown): boolean {
   if (!(err instanceof Error)) return false;
   if (err.constructor?.name === 'RefreshUnavailableError' || err.name === 'RefreshUnavailableError') return false;
@@ -2773,6 +2760,19 @@ function isPushNeutralError(err: unknown): boolean {
   return err.message === 'No stored credentials' || err.message === 'Account signed out';
 }
 
+/**
+ * Keep push alive for the signed-in accounts the app is not showing (webmail #1054).
+ * The launch-time resync works on the loaded account only, and Stalwart keeps
+ * a subscription for seven days from its last refresh, so another account's
+ * push stopped about a week after the user last switched to it.
+ *
+ * Accounts whose relay URL and device token/endpoint are unchanged (and were
+ * confirmed within RELAY_RECONFIRM_MS), whose recorded subscription still has
+ * at least six days left, and that have no pending subscription deletes are
+ * skipped with no network requests. When in doubt (missing expiry, missing
+ * registration fingerprint, token/endpoint/relay change, or pending cleanup),
+ * the account renews, a few at a time.
+ */
 export async function renewOtherPushAccounts(): Promise<void> {
   const username = jmapClient.username;
   const serverUrl = jmapClient.serverUrl;
