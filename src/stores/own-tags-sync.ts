@@ -1,8 +1,8 @@
-// Lifecycle around a login's own tags (stores/keywords-store.ts):
+// Lifecycle around a login's own tags:
 // - Hydrates on start and loads the active login's own tags once its session
 //   and organisation policy are settled.
-// - Moves the device's list once into an account (Rule 8), or folds waiting
-//   changes into the device list on a server without metadata (Rule 14).
+// - Moves the device's list once into an account, or folds waiting changes
+//   into the device list on a server without metadata.
 // - Re-reads then sends when coming back to the foreground or back online.
 // - Listens for Mailbox StateChange pushes on the own Inbox (throttled to at
 //   most once a minute, skipping our own write's newState).

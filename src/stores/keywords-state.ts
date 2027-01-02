@@ -54,7 +54,6 @@ export const isAlive = (loginId: string, gen: number, epoch: number) =>
 
 const refusedListeners = new Set<(loginId: string) => void>();
 
-/** Subscribe to "account has no room for more tags" refusals (fires once per refused change). */
 export function onOwnTagsRefused(listener: (loginId: string) => void): () => void {
   refusedListeners.add(listener);
   return () => { refusedListeners.delete(listener); };
@@ -66,7 +65,6 @@ export function noteOwnTagsRefused(loginId: string): void {
   }
 }
 
-// The admin's default tags of the active account's policy (null: the built-in ones).
 let policyDefault: KeywordDef[] | null = null;
 export const startingTags = (adminTags?: KeywordDef[] | null) => adminTags ?? policyDefault ?? DEFAULT_KEYWORDS;
 
@@ -86,7 +84,6 @@ export function ownerFor(loginId: string, entry?: OwnTagsEntry): OwnTagsOwner {
 }
 
 export function resolveOwnTagsFrom(
-  loginId: string | null | undefined,
   policy: TagPolicy,
   entry: OwnTagsEntry | undefined,
   deviceKeywords: KeywordDef[],
@@ -97,21 +94,17 @@ export function resolveOwnTagsFrom(
   return entry && copyOf(entry) ? entry.tags : fallback;
 }
 
-export function persistDeviceList(keywords: KeywordDef[], moved?: Record<string, true | string>): void {
-  void AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(keywords)).catch((err) => {
-    console.warn('[keywords-store] persist failed', err);
-  });
-  if (moved !== undefined) {
-    void AsyncStorage.setItem(MOVED_STORAGE_KEY, JSON.stringify(moved)).catch((err) => {
-      console.warn('[keywords-store] persist moved failed', err);
-    });
-  }
-}
-
 export function persistMoved(moved: Record<string, true | string>): void {
   void AsyncStorage.setItem(MOVED_STORAGE_KEY, JSON.stringify(moved)).catch((err) => {
     console.warn('[keywords-store] persist moved failed', err);
   });
+}
+
+export function persistDeviceList(keywords: KeywordDef[], moved?: Record<string, true | string>): void {
+  void AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(keywords)).catch((err) => {
+    console.warn('[keywords-store] persist failed', err);
+  });
+  if (moved !== undefined) persistMoved(moved);
 }
 
 let lastKeyAt = 0;
@@ -164,7 +157,7 @@ export function setOwnEntry(loginId: string, patch: Partial<OwnTagsEntry>, optio
     const ownEntries = { ...state.ownEntries, [loginId]: next };
     const active = activeTagsLogin();
     const keywords = active === loginId
-      ? resolveOwnTagsFrom(active, tagPolicy(active), next, state.deviceKeywords, state.chosen)
+      ? resolveOwnTagsFrom(tagPolicy(active), next, state.deviceKeywords, state.chosen)
       : state.keywords;
     return {
       ownEntries,
@@ -175,18 +168,13 @@ export function setOwnEntry(loginId: string, patch: Partial<OwnTagsEntry>, optio
   return writeOwnTags(loginId, recordOf(loginId, savedEntry));
 }
 
-function omitPending({ pending: _pending, ...rest }: Partial<OwnTagsEntry>): Partial<OwnTagsEntry> {
-  void _pending;
-  return rest;
-}
-
 export function finish(loginId: string, changes: SharedTagChange[], patch: Partial<OwnTagsEntry> = {}): Promise<void> {
   const over = new Set(changes.map((change) => change.key));
   doneKeys.set(loginId, latestKeys(doneKeys.get(loginId) ?? [], changes.map((change) => change.key!)));
   const currentPending = patch.pending ?? entryOf(loginId)?.pending ?? [];
   return setOwnEntry(loginId, {
+    ...patch,
     pending: currentPending.filter((change) => !over.has(change.key)),
-    ...omitPending(patch),
   });
 }
 
@@ -204,7 +192,6 @@ export function takeRecordIntoMemory(loginId: string, record: OwnTagsRecord): vo
   }, { persist: false });
 }
 
-/** Loads the matching persisted OwnTagsRecord for `loginId` into memory without writing back. */
 export function loadOwnTagsRecordFromStorage(loginId: string, explicitOwner?: Partial<OwnTagsOwner>): void {
   const combined = combineRecordsForOwner(readOwnTags()[loginId], explicitOwner ?? {}, ownerFor(loginId, entryOf(loginId)));
   if (combined) takeRecordIntoMemory(loginId, combined);
@@ -242,41 +229,26 @@ export function tellNoRoom(loginId: string, keys: string[]): void {
 }
 
 export interface KeywordsState {
-  /** The active login's own tags (from its account, or this device's list). */
   keywords: KeywordDef[];
-  /** Bumped whenever policy or active account visibility refreshes. */
   policyVersion: number;
-  /** This device's own list (never mirrored with an account's copy). */
   deviceKeywords: KeywordDef[];
-  /** Which device-list tag ids moved into an account (`true`) or belong to a non-metadata login (`loginId`). */
   moved: Record<string, true | string>;
-  /** Per-login own-tags entries, keyed by registry login id. */
   ownEntries: Record<string, OwnTagsEntry>;
   hydrated: boolean;
-  /** The user has tags of their own on this device (stored, or changed since). */
   chosen: boolean;
-  /** The admin's default tags, null for none; see lib/policy-keywords. */
   applyPolicyDefault: (keywords: KeywordDef[] | null) => void;
-  /** Nested tags on: `work/clients` is drawn under `work`. */
   nested: boolean;
   setNested: (nested: boolean) => void;
-  /** Shared tag definitions of group accounts, keyed by `${login}|${jmapAccountId}`. */
   sharedTags: Record<string, SharedTagsEntry>;
-  /** Read a group account's shared tags from its Inbox metadata. */
   loadSharedTags: (accountId: string, options?: { force?: boolean }) => Promise<void>;
   hydrate: () => Promise<void>;
-  /** Read a specific login's own tags (defaults to active login). Read-only, safe in widgets. */
   ownTagsFor: (loginId?: string | null, serverUrl?: string | null) => KeywordDef[];
   add: (kw: KeywordDef, loginId?: string | null) => boolean;
   update: (id: string, patch: Partial<Omit<KeywordDef, 'id'>>, loginId?: string | null, options?: { colorPicked?: boolean }) => boolean;
   remove: (id: string, loginId?: string | null) => boolean;
-  /** Puts a tag back at `index` (the Undo after deleting it). */
   insert: (kw: KeywordDef, index: number, loginId?: string | null) => boolean;
-  /** Move a tag one step up (-1) or down (+1). */
   move: (id: string, delta: -1 | 1, loginId?: string | null) => boolean;
-  /** Replace the tag order/list for the login. */
   reorder: (next: KeywordDef[], loginId?: string | null) => boolean;
-  /** Sort the login's tags A–Z by display label. */
   sortAlphabetically: (loginId?: string | null) => boolean;
   resetDefaults: (loginId?: string | null) => boolean;
 }
@@ -299,7 +271,7 @@ export const useKeywordsStore = create<KeywordsState>((set, get) => ({
     const state = get();
     const nextDevice = state.hydrated && !state.chosen ? startingTags() : state.deviceKeywords;
     const active = activeTagsLogin();
-    const nextKeywords = resolveOwnTagsFrom(active, tagPolicy(active), active ? state.ownEntries[active] : undefined, nextDevice, state.chosen);
+    const nextKeywords = resolveOwnTagsFrom(tagPolicy(active), active ? state.ownEntries[active] : undefined, nextDevice, state.chosen);
     set({
       deviceKeywords: nextDevice,
       keywords: sameTags(nextKeywords, state.keywords) ? state.keywords : nextKeywords,
@@ -353,8 +325,6 @@ export const useKeywordsStore = create<KeywordsState>((set, get) => ({
           }
         }
 
-        // Join pre-hydration in-memory changes with what was on disk, and load
-        // every other signed-in login's cached own-tags record read-only.
         const storedAll = readOwnTags();
         const toPersist: Array<[string, OwnTagsRecord]> = [];
         for (const login of [...preHydrationLogins]) {
@@ -392,7 +362,7 @@ export const useKeywordsStore = create<KeywordsState>((set, get) => ({
           loadOwnTagsRecordFromStorage(active);
         }
         const activeEntry = active ? get().ownEntries[active] : undefined;
-        const keywords = resolveOwnTagsFrom(active, tagPolicy(active), activeEntry, deviceKeywords, chosen);
+        const keywords = resolveOwnTagsFrom(tagPolicy(active), activeEntry, deviceKeywords, chosen);
         for (const [login, rec] of toPersist) {
           void writeOwnTags(login, rec);
         }
@@ -439,7 +409,7 @@ export const useKeywordsStore = create<KeywordsState>((set, get) => ({
         }
       }
     }
-    return resolveOwnTagsFrom(login, tagPolicy(login), entry, state.deviceKeywords, state.chosen);
+    return resolveOwnTagsFrom(tagPolicy(login), entry, state.deviceKeywords, state.chosen);
   },
 
   add: unboundAction,

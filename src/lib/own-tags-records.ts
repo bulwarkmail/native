@@ -23,7 +23,6 @@ import {
 
 export type OwnTagsStatus = 'loading' | 'unsupported' | 'unavailable' | 'ready';
 
-/** A login's own tags, as read from its Inbox metadata plus any unsent changes. */
 export interface OwnTagsEntry {
   status: OwnTagsStatus;
   tags: KeywordDef[];
@@ -93,7 +92,7 @@ export function withoutNewTags(pending: SharedTagChange[]): SharedTagChange[] {
   return pending.filter((change) => !actions.has(actionOf(change)) && !ids.has(change.id.toLowerCase()));
 }
 
-/** The tags of the device list that may go into `login`'s account: not ones created for another non-metadata login. */
+/** Device-list tags allowed to move into `login`'s account (excludes tags created for another non-metadata login). */
 export function listForAccount(
   login: string,
   tags: KeywordDef[],
@@ -103,6 +102,17 @@ export function listForAccount(
     const mark = moved[tag.id.toLowerCase()];
     return typeof mark !== 'string' || mark === login;
   });
+}
+
+function mergePending(changes: SharedTagChange[], done: ReadonlySet<string>): SharedTagChange[] {
+  const seen = new Set<string>();
+  const out: SharedTagChange[] = [];
+  for (const change of changes) {
+    if (!change.key || done.has(change.key) || seen.has(change.key)) continue;
+    seen.add(change.key);
+    out.push(change);
+  }
+  return out;
 }
 
 export function combineRecordsForOwner(
@@ -121,22 +131,16 @@ export function combineRecordsForOwner(
   const owner: OwnTagsOwner = { server, accountId };
   const matches = kept.filter((r) => belongsTo(r, owner));
   if (matches.length === 0) return null;
-  // Combine any pre-connect record (accountId === '') with the account's record.
   const primary = matches.find((r) => r.accountId === accountId) ?? matches[0];
   const preConnect = matches.filter((r) => r !== primary);
-  if (preConnect.length === 0) {
-    return { ...primary, ...owner };
-  }
+  if (preConnect.length === 0) return { ...primary, ...owner };
+
   const done = new Set([...primary.done, ...preConnect.flatMap((r) => r.done)]);
-  let pending = [...primary.pending, ...preConnect.flatMap((r) => r.pending)]
-    .filter((c) => !done.has(c.key!))
-    .sort((a, b) => (a.key! < b.key! ? -1 : a.key! > b.key! ? 1 : 0));
-  const seenKeys = new Set<string>();
-  pending = pending.filter((c) => {
-    if (seenKeys.has(c.key!)) return false;
-    seenKeys.add(c.key!);
-    return true;
-  });
+  let pending = mergePending(
+    [...primary.pending, ...preConnect.flatMap((r) => r.pending)]
+      .sort((a, b) => (a.key! < b.key! ? -1 : a.key! > b.key! ? 1 : 0)),
+    done,
+  );
   let stored = primary.stored;
   let unsaved = primary.unsaved;
   if (!stored) {
@@ -167,8 +171,7 @@ export function combineRecordsForOwner(
 /**
  * Joins changes made in memory (before disk finished reading or before the
  * JMAP account id was known) with a record already on disk, keeping disk's
- * pending changes first and settling memory's changes behind them by the rules
- * of `settleChanges` and `rebaseChanges`.
+ * pending changes first and settling memory's changes behind them.
  */
 export function joinRecordWithMemory(
   loginId: string,
@@ -187,8 +190,7 @@ export function joinRecordWithMemory(
       ? rebaseChanges(mem.pending, mem.stored, diskCurrent)
       : mem.pending;
     if (mem.unsaved && mem.stored) {
-      // Positions in `memPending` were computed against a pre-hydration fallback list,
-      // not `disk`'s real positions; place newly made tags behind `disk`'s last tag.
+      // Positions in `memPending` came from a pre-hydration fallback list; place new tags behind `disk`'s last tag.
       let maxPos = 0;
       for (const entry of Object.values(diskCurrent.entries)) {
         if (typeof entry.position === 'number' && Number.isFinite(entry.position) && entry.position > maxPos) {
@@ -201,14 +203,7 @@ export function joinRecordWithMemory(
         return { ...change, value: { ...change.value, position: maxPos } };
       });
     }
-    const doneSet = new Set([...disk.done, ...memDone]);
-    const seen = new Set<string>();
-    const combined: SharedTagChange[] = [];
-    for (const change of [...disk.pending, ...memPending]) {
-      if (!change.key || doneSet.has(change.key) || seen.has(change.key)) continue;
-      seen.add(change.key);
-      combined.push(change);
-    }
+    const combined = mergePending([...disk.pending, ...memPending], new Set([...disk.done, ...memDone]));
     const { left, gone } = settleChanges(disk.stored, combined);
     return {
       server: disk.server || owner.server,
@@ -224,22 +219,13 @@ export function joinRecordWithMemory(
   }
   if (disk) {
     // `disk.stored` is null (e.g. after keepUnsent sign-out). Never settle
-    // waiting changes against `mem.stored` (stock tags): keep them intact
-    // until the login's real list arrives from the server.
-    const doneSet = new Set([...disk.done, ...memDone]);
-    const seen = new Set<string>();
-    const combined: SharedTagChange[] = [];
-    for (const change of [...disk.pending, ...mem.pending]) {
-      if (!change.key || doneSet.has(change.key) || seen.has(change.key)) continue;
-      seen.add(change.key);
-      combined.push(change);
-    }
+    // waiting changes against stock tags: keep them until the real list arrives.
     return {
       server: disk.server || owner.server,
       accountId: disk.accountId || owner.accountId,
       stored: null,
       knownAt: disk.knownAt,
-      pending: combined,
+      pending: mergePending([...disk.pending, ...mem.pending], new Set([...disk.done, ...memDone])),
       done: latestKeys(disk.done, memDone),
       ...(disk.held ? { held: disk.held } : {}),
       told: latestKeys(disk.told, memTold),

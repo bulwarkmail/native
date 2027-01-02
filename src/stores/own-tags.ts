@@ -1,6 +1,6 @@
-// Own-tags actions and device-list migration (mirrors webmail stores/own-tags.ts):
-// planning edits against the account or device list, raw tag Undo snapshots,
-// moving the device list once into an account, and refreshing visible tags.
+// Own-tags actions and device-list migration: planning edits against the
+// account or device list, raw tag Undo snapshots, moving the device list once
+// into an account, and refreshing visible tags.
 
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { MetadataTooLargeError } from '../api/bulwark-metadata';
@@ -25,7 +25,7 @@ import {
 } from '../lib/shared-tags';
 import {
   copyOf,
-  listForAccount as listForAccountWithMoved,
+  listForAccount,
   wasRead,
   type RawOwnTagSnapshot,
 } from '../lib/own-tags-records';
@@ -62,7 +62,7 @@ function changeDeviceList(tags: KeywordDef[], login: string | null): void {
     const active = activeTagsLogin();
     const keywords = !active
       ? tags
-      : resolveOwnTagsFrom(active, tagPolicy(active), state.ownEntries[active], tags, true);
+      : resolveOwnTagsFrom(tagPolicy(active), state.ownEntries[active], tags, true);
     return {
       deviceKeywords: tags,
       chosen: true,
@@ -71,11 +71,6 @@ function changeDeviceList(tags: KeywordDef[], login: string | null): void {
     };
   });
   persistDeviceList(tags, nextMoved === moved ? undefined : nextMoved);
-}
-
-/** The tags of the device list that may go into `login`'s account: not ones created for another non-metadata login. */
-export function listForAccount(login: string, tags: KeywordDef[], moved = useKeywordsStore.getState().moved): KeywordDef[] {
-  return listForAccountWithMoved(login, tags, moved);
 }
 
 function keepsTagsInAccount(login: string): boolean {
@@ -94,12 +89,12 @@ function planOwnChange(
   login: string | null,
   options?: TagsChangeOptions,
 ): { changes: SharedTagChange[]; first?: { stored: StoredSharedTags } } | null {
-  if (!login) return null;
-  if (!keepsTagsInAccount(login)) return null;
-  const entry = entryOf(login);
+  if (!login || !keepsTagsInAccount(login)) return null;
+  const state = useKeywordsStore.getState();
+  const entry = state.ownEntries[login];
   const pending = entry?.pending ?? [];
   const copy = copyOf(entry);
-  const before = useKeywordsStore.getState().ownTagsFor(login);
+  const before = state.ownTagsFor(login);
   const after = change(before);
   if (after === before) return { changes: [] };
   if (copy) {
@@ -108,7 +103,7 @@ function planOwnChange(
     return { changes };
   }
   const seen = storedFromList(before);
-  const stored = storedFromList(listForAccount(login, before));
+  const stored = storedFromList(listForAccount(login, before, state.moved));
   const changes = rebaseChanges(ownTagChanges(seen, after, nowInSeconds(), options), seen, stored);
   if (changes.length === 0) return { changes };
   try {
@@ -121,19 +116,6 @@ function planOwnChange(
   return { changes, first: { stored } };
 }
 
-/** Whether the account has room for `change`; notifies listeners once if not. */
-export function hasRoomForTags(change: TagsChange, loginId?: string | null, options?: TagsChangeOptions): boolean {
-  const login = loginId === undefined ? activeTagsLogin() : loginId;
-  try {
-    planOwnChange(change, login, options);
-    return true;
-  } catch (error) {
-    if (!(error instanceof MetadataTooLargeError)) throw error;
-    if (login) noteOwnTagsRefused(login);
-    return false;
-  }
-}
-
 /**
  * Changes a login's own tags (the active one's when omitted). Shows at once
  * and sends to the account as soon as it can. Returns false when refused by
@@ -141,8 +123,17 @@ export function hasRoomForTags(change: TagsChange, loginId?: string | null, opti
  */
 export function changeOwnTags(change: TagsChange, loginId?: string | null, options?: TagsChangeOptions): boolean {
   const login = loginId === undefined ? activeTagsLogin() : loginId;
-  if (!tagPolicy(login).allowed || !hasRoomForTags(change, login, options)) return false;
-  const plan = planOwnChange(change, login, options);
+  if (!tagPolicy(login).allowed) return false;
+  let plan: { changes: SharedTagChange[]; first?: { stored: StoredSharedTags } } | null;
+  try {
+    plan = planOwnChange(change, login, options);
+  } catch (error) {
+    if (error instanceof MetadataTooLargeError) {
+      if (login) noteOwnTagsRefused(login);
+      return false;
+    }
+    throw error;
+  }
   if (plan) {
     if (plan.changes.length > 0) changeOwnEntry(login!, plan.changes, plan.first);
     return true;
@@ -197,7 +188,6 @@ export function restoreRawOwnTag(
   return true;
 }
 
-/** As many of `tags` as fit behind `shown`. */
 function thatFit(
   stored: StoredSharedTags,
   pending: SharedTagChange[],
@@ -217,15 +207,14 @@ function thatFit(
 }
 
 /**
- * Moves the device's list once into the active login's account (Rule 8), or
- * folds waiting changes into the device list if the server keeps no metadata (Rule 14).
+ * Moves the device's list once into the active login's account, or folds
+ * waiting changes into the device list when the server keeps no metadata.
  */
 export function moveDeviceList(): void {
   const login = activeTagsLogin();
   if (!login) return;
   const state = useKeywordsStore.getState();
-  if (!state.hydrated) return;
-  if (!isSessionConfirmed(login)) return;
+  if (!state.hydrated || !isSessionConfirmed(login)) return;
   const { allowed, settled, adminTags } = tagPolicy(login);
   if (!allowed || !settled) return;
 
@@ -252,7 +241,6 @@ export function moveDeviceList(): void {
     try {
       planSharedTagsSave(stored, []);
     } catch {
-      // Too many for an account: stay on the device.
       return;
     }
     changeOwnEntry(login, [], { stored });
@@ -276,11 +264,7 @@ export function moveDeviceList(): void {
   else tellNoRoom(login, missing.map((tag) => `list:${tag.id.toLowerCase()}`));
 }
 
-/**
- * When the last account signs out, reset the device list back to defaults if
- * every tag in it has already moved into an account, so the next person on
- * this device doesn't see the previous person's tag names.
- */
+/** Resets the device list back to defaults on last sign-out if every tag moved into an account. */
 export async function forgetMovedDeviceList(): Promise<void> {
   if (!useKeywordsStore.getState().hydrated) await useKeywordsStore.getState().hydrate();
   const { chosen, deviceKeywords, moved } = useKeywordsStore.getState();
@@ -295,12 +279,12 @@ export async function forgetMovedDeviceList(): Promise<void> {
   await AsyncStorage.multiRemove([STORAGE_KEY, MOVED_STORAGE_KEY]).catch(() => undefined);
 }
 
-/** Recompute the top-level `keywords` (active login's own tags) after an account or policy change. */
+/** Recompute the active login's visible `keywords` after an account or policy change. */
 export function refreshVisibleOwnTags(): void {
   const active = activeTagsLogin();
   if (useKeywordsStore.getState().hydrated && active && !entryOf(active)) loadOwnTagsRecordFromStorage(active);
   useKeywordsStore.setState((state) => {
-    const next = resolveOwnTagsFrom(active, tagPolicy(active), active ? state.ownEntries[active] : undefined, state.deviceKeywords, state.chosen);
+    const next = resolveOwnTagsFrom(tagPolicy(active), active ? state.ownEntries[active] : undefined, state.deviceKeywords, state.chosen);
     return {
       policyVersion: state.policyVersion + 1,
       ...(sameTags(next, state.keywords) ? {} : { keywords: next }),

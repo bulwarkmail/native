@@ -1,9 +1,4 @@
 // Public tag store and React hooks for every signed-in login and group account.
-// - Core state & hydration: stores/keywords-state.ts
-// - Server reading & sending: stores/shared-tags-store.ts
-// - Edits, Undo snapshots & device-list move: stores/own-tags.ts
-// - Active & background JMAP clients: stores/own-tags-client.ts
-// - Record joining & persistence: lib/own-tags-records.ts, lib/own-tags-storage.ts
 
 import React from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -30,18 +25,14 @@ import {
 } from '../lib/own-tags-records';
 import { useAccountStore } from './account-store';
 import {
-  clearOwnTagsAuthRefusal,
   resetOwnTagsClientForTests,
   setOwnTagsClientProvider,
-  setOwnTagsSessionConfirmedProvider,
   wrapJmapClientForOwnTags,
   type OwnTagsClient,
 } from './own-tags-client';
 import {
   activeTagsLogin,
   entryOf,
-  loadOwnTagsRecordFromStorage,
-  noteOwnTagsRefused,
   onOwnTagsRefused,
   resetKeywordsStateForTests,
   resolveOwnTagsFrom,
@@ -50,16 +41,9 @@ import {
   useKeywordsStore,
 } from './keywords-state';
 import {
-  OWN_PUSH_READ_MS,
-  PUSH_DEBOUNCE_MS,
-  UNSENT_RETRY_MS,
-  changeOwnEntry,
-  clearOwnTagsLastRead,
-  dropUnsentOwnTags,
   flushOwnTags,
   forgetOwnTagsForLogin,
   forgetOwnTagsServerState,
-  handleOwnTagsMailboxStateChange,
   loadOwnTags,
   loginsWithUnsentOwnTags,
   resetSharedTagsStoreForTests,
@@ -67,22 +51,18 @@ import {
 import {
   changeOwnTags,
   forgetMovedDeviceList,
-  hasRoomForTags,
-  listForAccount,
   moveDeviceList,
   refreshVisibleOwnTags,
   restoreRawOwnTag,
   snapshotRawOwnTag,
 } from './own-tags';
 
-/** Shared tags older than this are read again when a view asks for them. */
-export const SHARED_TAGS_STALE_MS = 2 * 60_000;
+const SHARED_TAGS_STALE_MS = 2 * 60_000;
 
-export function sharedTagsKey(login: string, accountId: string): string {
+function sharedTagsKey(login: string, accountId: string): string {
   return `${login}|${accountId}`;
 }
 
-/** The login the JMAP client is connected as, '' before a session. */
 export function currentTagsLogin(): string {
   const user = jmapClient.username;
   const server = jmapClient.serverUrl;
@@ -104,31 +84,15 @@ const sharedReadAt = new Map<string, number>();
 export {
   DEFAULT_KEYWORDS,
   FALLBACK_KEYWORD_COLOR,
-  UNSENT_RETRY_MS,
-  PUSH_DEBOUNCE_MS,
-  OWN_PUSH_READ_MS,
   keywordToken,
-  sameTags,
   wrapJmapClientForOwnTags,
   setOwnTagsClientProvider,
-  clearOwnTagsAuthRefusal,
-  setOwnTagsSessionConfirmedProvider,
   onOwnTagsRefused,
-  noteOwnTagsRefused,
-  activeTagsLogin,
-  resolveOwnTagsFrom,
-  loadOwnTagsRecordFromStorage,
   loadOwnTags,
   flushOwnTags,
   loginsWithUnsentOwnTags,
-  clearOwnTagsLastRead,
-  handleOwnTagsMailboxStateChange,
   forgetOwnTagsForLogin,
   forgetOwnTagsServerState,
-  dropUnsentOwnTags,
-  changeOwnEntry,
-  listForAccount,
-  hasRoomForTags,
   changeOwnTags,
   snapshotRawOwnTag,
   restoreRawOwnTag,
@@ -233,7 +197,6 @@ useKeywordsStore.setState({
   },
 });
 
-/** React hook: the own tags of `loginId` (or the active login when omitted). */
 export function useOwnTags(loginId?: string | null): KeywordDef[] {
   const active = useAccountStore((s) => s.activeAccountId);
   const accounts = useAccountStore((s) => s.accounts);
@@ -243,17 +206,15 @@ export function useOwnTags(loginId?: string | null): KeywordDef[] {
   const chosen = useKeywordsStore((s) => s.chosen);
   const policyVersion = useKeywordsStore((s) => s.policyVersion);
   return React.useMemo(
-    () => resolveOwnTagsFrom(login, tagPolicy(login), entry, deviceKeywords, chosen),
+    () => resolveOwnTagsFrom(tagPolicy(login), entry, deviceKeywords, chosen),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [login, accounts, entry, deviceKeywords, chosen, policyVersion],
   );
 }
 
 /**
- * The tag definitions for messages of a JMAP account: a group account's
- * shared tags first (read from its Inbox metadata, Stalwart 1.0), then the
- * login's own tags; just the login's own tags for their own account or before
- * the shared ones are known. `accountId` undefined means the user's own.
+ * Tag definitions for a JMAP account: a group account's shared tags first,
+ * then the login's own tags. `accountId` undefined means the user's own.
  */
 export function useAccountKeywordDefs(accountId: string | undefined, loginId?: string | null): KeywordDef[] {
   const personal = useOwnTags(loginId);
@@ -271,7 +232,6 @@ export function useAccountKeywordDefs(accountId: string | undefined, loginId?: s
   );
 }
 
-/** Test hook: reset all in-memory own-tag and shared-tag state. */
 export function resetKeywordsStoreForTests(): void {
   sharedInflight.clear();
   sharedReadAt.clear();

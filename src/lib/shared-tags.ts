@@ -1,45 +1,24 @@
-// Tags kept in an account: the shared tags of a group account, whose names
-// and colours every member of a shared mailbox sees, and the tags of a login's
-// own account. Both are in the metadata of the account's Inbox (namespace
-// `org.bulwarkmail.tags`, src/api/bulwark-metadata.ts). Port of the webmail's
-// lib/shared-tags.ts (#2716).
+// Pure rules for tags kept in an account's Inbox metadata (`org.bulwarkmail.tags`):
+// shared tags of group accounts and a login's own tags.
 //
-// Stored as a map by tag id, `{ "tags": { "<id>": { "label", "color", ... } } }`,
-// so a change patches one tag and two devices changing different tags at the
-// same time both keep theirs. Fields this version doesn't know (such as
-// `addedBy` or custom hex colours) are kept. Earlier shapes (`{ "list": [...] }`
-// or a bare array) are read, and converted once by the first save.
-//
-// A login's own tags also carry `position` (number, smaller first), a map
-// `deleted` of deleted lowercase ids beside `tags`, and `made` on every tag a
-// person made (absent on tags moved from a device list). Numbers in `made` and
-// `deleted` are times in seconds, always above the last one seen for that id.
-// No two clocks are compared: a change says what the person saw (settleChanges).
-//
-// Pure functions only.
+// Stored as a map by tag id (`{ "tags": { "<id>": { "label", "color", ... } } }`),
+// so each change patches one tag and unknown fields (`addedBy`, hex colours) are
+// preserved. Earlier `{ "list": [...] }` and bare-array shapes are converted on
+// the first save. Own tags add `position`, a `deleted` map of lowercase ids, and
+// `made` on user-created tags; numbers in `made` and `deleted` increase per id
+// without comparing clocks across devices.
 
 import { isTagColorName } from '../theme/data-palettes';
 import { MAX_METADATA_ENTRY_BYTES, MetadataTooLargeError, metadataValueBytes } from '../api/bulwark-metadata';
 import { FALLBACK_KEYWORD_COLOR, type KeywordColor, type KeywordDef, type KeywordVisibility } from './keyword-types';
 
-/** The metadata key (namespace `org.bulwarkmail.tags`). */
 export const SHARED_TAGS_KEY = 'tags';
-
-/** Longest name a shared tag keeps (groups). */
 export const MAX_SHARED_TAG_LABEL = 30;
-
-/** Longest name an own tag keeps (matches webmail MAX_KEYWORD_LABEL_LENGTH). */
 export const MAX_KEYWORD_LABEL_LENGTH = 255;
 
 // RFC 8621 keywords are at most 128 bytes, `$label:` included.
 const MAX_KEYWORD_ID_LENGTH = 128 - '$label:'.length;
-
 const VISIBILITIES: readonly KeywordVisibility[] = ['show', 'hide', 'unread'];
-
-/**
- * Characters RFC 8621 keywords can't hold (and whitespace), so a tag id
- * from the server that could never be on a message is dropped.
- */
 const BAD_ID_CHARS = /[\s(){\]%*"\\]/;
 
 function isKeywordSafe(id: string): boolean {
@@ -56,28 +35,18 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
 
 const hasOwn = (obj: object, key: string): boolean => Object.prototype.hasOwnProperty.call(obj, key);
 
-/** Raw server entry of a single tag, preserving unknown fields. */
 export type RawSharedTag = Record<string, unknown>;
 
-/** What the server holds, as read. */
 export interface StoredSharedTags {
-  /** The raw entry of each tag by id, unknown fields included. */
   entries: Record<string, RawSharedTag>;
-  /** Other values of the namespace next to `tags`, kept as they are. */
   extra: Record<string, unknown>;
-  /** The map shape is on the server, so changes can patch one tag. */
+  /** True once stored in the map shape so changes can patch individual tags. */
   patchable: boolean;
 }
 
 export const EMPTY_SHARED_TAGS: StoredSharedTags = { entries: {}, extra: {}, patchable: false };
-/** A login's own tags before there are any. */
 export const NO_OWN_TAGS: StoredSharedTags = { entries: {}, extra: { deleted: {} }, patchable: false };
 
-/**
- * Reads the namespace value: the map shape, or the earlier `{ list }` and
- * bare-array shapes (converted to entries; `patchable` stays false so the
- * first save writes the map shape).
- */
 export function readSharedTags(value: unknown): StoredSharedTags {
   if (isRecord(value) && isRecord(value.tags)) {
     const entries: Record<string, Record<string, unknown>> = {};
@@ -103,19 +72,13 @@ export function readSharedTags(value: unknown): StoredSharedTags {
   return { entries, extra: {}, patchable: false };
 }
 
-/**
- * The app's colour for a webmail palette key. The webmail has a light and a
- * dark shade of each colour (`blue-light`, `blue-dark`) and custom `#rrggbb`
- * hex colours; the app has one shade per palette colour and shows anything
- * else as grey while keeping the stored colour untouched.
- */
+/** Maps webmail shades (`blue-light`, `blue-dark`) to the base colour and unknown/hex values to grey. */
 export function keywordColorFromPalette(color: unknown): KeywordColor {
   if (typeof color !== 'string') return FALLBACK_KEYWORD_COLOR;
   const base = color.replace(/-(?:light|dark)$/, '');
   return isTagColorName(base) ? base : FALLBACK_KEYWORD_COLOR;
 }
 
-/** One tag as the app shows it. */
 function definitionOf(id: string, entry: Record<string, unknown>, maxLabel = MAX_SHARED_TAG_LABEL): KeywordDef {
   const label = typeof entry.label === 'string' ? entry.label.trim().slice(0, maxLabel) : '';
   const color = keywordColorFromPalette(entry.color);
@@ -126,14 +89,12 @@ function definitionOf(id: string, entry: Record<string, unknown>, maxLabel = MAX
   return definition;
 }
 
-/** The shared definitions, by name (a map has no order of its own). */
 export function sharedDefinitions(stored: StoredSharedTags): KeywordDef[] {
   return Object.entries(stored.entries)
     .map(([id, entry]) => definitionOf(id, entry))
     .sort((a, b) => a.label.localeCompare(b.label) || a.id.localeCompare(b.id));
 }
 
-/** The shared definitions in the namespace's value, by name. */
 export function parseSharedTags(value: unknown): KeywordDef[] {
   return sharedDefinitions(readSharedTags(value));
 }
@@ -141,7 +102,6 @@ export function parseSharedTags(value: unknown): KeywordDef[] {
 const positionOf = (entry: Record<string, unknown>): number | undefined =>
   (typeof entry.position === 'number' && Number.isFinite(entry.position) ? entry.position : undefined);
 
-/** A login's own definitions in the order the person gave them; tags without a position come last, by name. */
 export function ownDefinitions(stored: StoredSharedTags): KeywordDef[] {
   return Object.entries(stored.entries)
     .map(([id, entry]) => ({
@@ -153,41 +113,25 @@ export function ownDefinitions(stored: StoredSharedTags): KeywordDef[] {
     .map(({ tag }) => tag);
 }
 
-/** The fields of an entry a change can set. */
 export type SharedTagValue = Partial<Omit<KeywordDef, 'id'>> & { position?: number };
 
-/**
- * One change: the fields a tag gets; null deletes the tag. Other fields of
- * the entry are kept.
- */
 export interface SharedTagChange {
   id: string;
   value: SharedTagValue | null;
-  /**
-   * Only for a tag that is there, field by field: two devices can change
-   * different things of it, and a tag deleted meanwhile stays deleted.
-   */
+  /** Field-by-field edit of an existing tag; skips tags deleted meanwhile. */
   edit?: true;
-  /**
-   * The number a change of a login's own tags leaves: a deleted tag's note, or
-   * `made`. Left out for a tag nobody made just now: it came with a list.
-   */
+  /** Timestamp number in seconds: deletion note or `made`. Omitted for moved device-list tags. */
   at?: number;
-  /** `made` of the tag that is deleted, as the person saw it; left out when it had none. */
+  /** `made` of the deleted tag as seen; omitted when it had none. */
   of?: unknown;
-  /**
-   * Names a waiting change of a login's own tags; later ones sort behind.
-   * The part before the dot is the same for what was done in one go.
-   */
+  /** Waiting-change key; prefix before `.` groups one user action. */
   key?: string;
-  /** Names the requests it went out with, as long as nobody knows whether they arrived. */
+  /** Request keys that went out with this change while its outcome is unknown. */
   tried?: string[];
 }
 
-/** Whether a change makes a tag, and doesn't only edit or delete one. */
 export const makesTag = (change: SharedTagChange): boolean => change.value !== null && !change.edit;
 
-/** The id under which `id` is stored, in any case, or `id` itself. */
 function storedId(entries: Record<string, unknown>, id: string): string {
   const folded = id.toLowerCase();
   return Object.keys(entries).find((key) => key.toLowerCase() === folded) ?? id;
@@ -198,16 +142,13 @@ const secondsIn = (value: unknown): number => (typeof value === 'number' && Numb
 const deletedMap = (stored: StoredSharedTags): Record<string, unknown> =>
   (isRecord(stored.extra.deleted) ? stored.extra.deleted : {});
 
-/** The number that says the tag was deleted; undefined when nothing does. */
 const noteOf = (stored: StoredSharedTags, id: string): number | undefined =>
   (wasTagDeleted(stored, id) ? secondsIn(deletedMap(stored)[id.toLowerCase()]) : undefined);
 
-/** Whether the tag was deleted from the login's own tags. */
 export function wasTagDeleted(stored: StoredSharedTags, id: string): boolean {
   return hasOwn(deletedMap(stored), id.toLowerCase());
 }
 
-/** The stored tags with the changes applied, nothing else touched. */
 export function applySharedTagChanges(stored: StoredSharedTags, changes: SharedTagChange[]): StoredSharedTags {
   const entries = { ...stored.entries };
   const deleted = { ...deletedMap(stored) };
@@ -235,13 +176,9 @@ export function applySharedTagChanges(stored: StoredSharedTags, changes: SharedT
 }
 
 /**
- * Whether a waiting change of a login's own tags still holds against what the
- * account has. The person decided about what they saw: a delete is only for
- * that very tag, and making a tag never writes over one that is there. A
- * change that never went out can't have arrived, so a tag made without a
- * connection is made, also when another one of that name was deleted
- * meanwhile. One that may have arrived has been deleted since when the note is
- * above its number: a delete always notes more than the `made` it saw.
+ * Whether a waiting change still holds against the server's state. A delete
+ * applies only to the tag with the `made` it saw; making a tag never overwrites
+ * an existing one, and a tried make is dropped if a higher deletion note exists.
  */
 function stillHolds(stored: StoredSharedTags, change: SharedTagChange): boolean {
   if (change.edit) return true;
@@ -253,11 +190,7 @@ function stillHolds(stored: StoredSharedTags, change: SharedTagChange): boolean 
   return change.at !== undefined && (!change.tried || note <= change.at);
 }
 
-/**
- * Raises the numbers of waiting changes, one after the other, so that those of
- * one id go on going up: a delete further back also names the new number of
- * the tag it is for. A tag that may have arrived keeps the number it had there.
- */
+/** Keeps per-id numbers rising and updates `of` on later deletes; tried makes keep their number. */
 function renumberer(): (change: SharedTagChange, least?: number, other?: number) => SharedTagChange {
   const renamed = new Map<string, number>();
   const last = new Map<string, number>();
@@ -278,11 +211,6 @@ function renumberer(): (change: SharedTagChange, least?: number, other?: number)
   };
 }
 
-/**
- * Which waiting changes of a login's own tags still hold, one after the other,
- * against what the server has now. A tag that goes over a note nobody here had
- * seen gets a number above it, unless it may have arrived with the one it has.
- */
 export function settleChanges(stored: StoredSharedTags, changes: SharedTagChange[]): { left: SharedTagChange[]; gone: SharedTagChange[] } {
   const left: SharedTagChange[] = [];
   const gone: SharedTagChange[] = [];
@@ -301,14 +229,11 @@ export function settleChanges(stored: StoredSharedTags, changes: SharedTagChange
   return { left, gone };
 }
 
-/** So many requests without an answer say enough: with each try more a list would only grow. */
 const MAX_TRIED = 3;
 
-/** The changes as they go out with the request `name`: from here on they may have arrived. */
 export const markTried = (changes: SharedTagChange[], name: string): SharedTagChange[] =>
   changes.map((change) => ((change.tried?.length ?? 0) < MAX_TRIED ? { ...change, tried: [...(change.tried ?? []), name] } : change));
 
-/** The changes without the requests that are known not to have arrived. */
 export const unmarkTried = (changes: SharedTagChange[], refused: { has: (name: string) => boolean }): SharedTagChange[] =>
   changes.map((change) => {
     if (!change.tried?.some((name) => refused.has(name))) return change;
@@ -318,10 +243,8 @@ export const unmarkTried = (changes: SharedTagChange[], refused: { has: (name: s
   });
 
 /**
- * Changes made to the list `from`, for a list `to` that lacks some of its
- * tags: the first change to such a tag makes it there, with the name and colour
- * the person saw. A mere new place doesn't, nor does it bring back one that was
- * deleted there.
+ * Rebases edits made against `from` onto `to`: the first non-position edit of
+ * a tag missing from `to` (and not deleted there) creates it with the fields seen.
  */
 export function rebaseChanges(changes: SharedTagChange[], from: StoredSharedTags, to: StoredSharedTags): SharedTagChange[] {
   const made = new Set<string>();
@@ -338,10 +261,7 @@ export function rebaseChanges(changes: SharedTagChange[], from: StoredSharedTags
   });
 }
 
-/**
- * A device's list with waiting changes made in it, for a login whose server
- * keeps no tags. The tags the changes don't touch are the same objects.
- */
+/** Applies waiting changes to a device list while preserving untouched tag object identities. */
 export function listWithChanges(list: KeywordDef[], changes: SharedTagChange[]): KeywordDef[] {
   const stored = storedFromList(list);
   const { left } = settleChanges(stored, changes);
@@ -358,7 +278,7 @@ export function listWithChanges(list: KeywordDef[], changes: SharedTagChange[]):
 const namespaceOf = (stored: StoredSharedTags) => ({ ...stored.extra, tags: stored.entries });
 const fits = (stored: StoredSharedTags) => metadataValueBytes(namespaceOf(stored)) <= MAX_METADATA_ENTRY_BYTES;
 
-/** Lets go of the oldest notes about deleted tags where they take the room the tags need. */
+/** Drops the oldest deletion notes to fit within the 8 KB metadata entry limit. */
 export function withRoom(stored: StoredSharedTags): StoredSharedTags {
   let next = stored;
   while (!fits(next)) {
@@ -370,21 +290,12 @@ export function withRoom(stored: StoredSharedTags): StoredSharedTags {
   return next;
 }
 
-/** The members that differ, null for one that is gone. */
 function changedMembers(before: Record<string, unknown>, after: Record<string, unknown>): Array<[string, unknown]> {
   return [...new Set([...Object.keys(before), ...Object.keys(after)])]
     .filter((key) => before[key] !== after[key])
     .map((key) => [key, after[key] ?? null]);
 }
 
-/**
- * The Mailbox/set patches for the changes, and what the server holds after
- * them. On the map shape each changed tag is one patch (an edit one per
- * field) and no other tag is written; on an older shape (or none) the whole
- * namespace is written once in the map shape. Throws MetadataTooLargeError
- * when the result would take more than the 8 KB of one namespace (UTF-8
- * bytes of its JSON).
- */
 export function planSharedTagsSave(
   stored: StoredSharedTags,
   changes: SharedTagChange[],
@@ -397,7 +308,7 @@ export function planSharedTagsSave(
   const whole = new Set(changes.filter((change) => !change.edit).map((change) => change.id.toLowerCase()));
   const spellings = [...new Set([...Object.keys(stored.entries), ...Object.keys(next.entries)])];
   for (const folded of new Set(changes.map((change) => change.id.toLowerCase()))) {
-    // A tag deleted and made again can come back in another spelling: both are written.
+    // A tag deleted and recreated in a different case writes both spellings.
     const ids = spellings.filter((id) => id.toLowerCase() === folded);
     if (ids.length === 0 && whole.has(folded)) ids.push(changes.find((change) => change.id.toLowerCase() === folded)!.id);
     for (const id of ids) {
@@ -419,10 +330,8 @@ export function planSharedTagsSave(
   return { patches, result: next };
 }
 
-/** Between two neighbours, so that a tag moved between them is one patch. */
 const POSITION_GAP = 1000;
 
-/** The longest run of these positions that already goes up, as indexes. */
 function risingIndexes(positions: Array<number | undefined>): Set<number> {
   const length: number[] = [];
   const previous: number[] = [];
@@ -445,7 +354,7 @@ function risingIndexes(positions: Array<number | undefined>): Set<number> {
   return kept;
 }
 
-/** The positions that change when the tags get this order: as few as possible. */
+/** Computes the minimal position updates needed to realize `order`. */
 export function positionsFor(order: string[], positions: Record<string, number | undefined>): Record<string, number> {
   const have = order.map((id) => positions[id]);
   const kept = risingIndexes(have);
@@ -459,7 +368,6 @@ export function positionsFor(order: string[], positions: Record<string, number |
     const low = start > 0 ? have[start - 1]! : high !== undefined ? high - (count + 1) * POSITION_GAP : 0;
     const step = high === undefined ? POSITION_GAP : Math.floor((high - low) / (count + 1));
     if (step < 1) {
-      // No room left between the neighbours: everything gets a new place.
       return Object.fromEntries(order.map((id, i) => [id, (i + 1) * POSITION_GAP]).filter(([id, at]) => positions[id as string] !== at));
     }
     for (let i = 0; i < count; i++) changed[order[start + i]] = low + step * (i + 1);
@@ -469,11 +377,8 @@ export function positionsFor(order: string[], positions: Record<string, number |
 }
 
 /**
- * What takes a login's own tags from `stored` to the list `after`. `now` in
- * seconds; null when nobody does this now and the tags come from a list. New
- * ids that no message can carry are left out. When `pickedColors` names an
- * edited tag id, its `color` is always written even when it matches the mapped
- * display colour of a shade (`blue-dark`) or hex colour (`#a1b2c3`).
+ * Computes own-tag changes from `stored` to `after`. `pickedColors` forces
+ * writing `color` even when it matches the base display colour of a shade or hex value.
  */
 export function ownTagChanges(
   stored: StoredSharedTags,
@@ -481,7 +386,6 @@ export function ownTagChanges(
   now: number | null,
   options?: { pickedColors?: ReadonlySet<string> },
 ): SharedTagChange[] {
-  // Above the last number of this id, whatever the clocks say: whoever saw that one can tell the two apart.
   const numberAfter = (last: unknown) => (now === null ? {} : { at: Math.max(now, secondsIn(last) + 1) });
   const before = ownDefinitions(stored);
   const old = new Map(before.map((tag) => [tag.id, tag]));
@@ -515,12 +419,7 @@ export function ownTagChanges(
   return changes;
 }
 
-/**
- * Changes that put a deleted raw tag entry back at `index` as a tag made again
- * over any deletion note, keeping every field it had (exact colour, `addedBy`,
- * visibility, unknown fields) intact. Returns `[]` if a tag with the same id
- * already exists again.
- */
+/** Restores a deleted raw tag entry at `index` over any deletion note, keeping unknown fields intact. */
 export function restoreTagChanges(
   stored: StoredSharedTags,
   id: string,
@@ -570,17 +469,10 @@ export function restoreTagChanges(
   return changes;
 }
 
-/** A device's list as an account keeps it, not written yet. */
 export function storedFromList(tags: KeywordDef[]): StoredSharedTags {
   return applySharedTagChanges(NO_OWN_TAGS, ownTagChanges(NO_OWN_TAGS, tags, null));
 }
 
-/**
- * What a message of a group account is tagged with: the shared definitions
- * first, then the member's own for ids nobody shared, so a tag on a team
- * message never loses its name just because the team didn't define it.
- * Ids compare without case, as keywords do.
- */
 export function mergeSharedTags(shared: readonly KeywordDef[], personal: readonly KeywordDef[]): KeywordDef[] {
   if (shared.length === 0) return personal as KeywordDef[];
   const named = new Set(shared.map((d) => d.id.toLowerCase()));

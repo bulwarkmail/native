@@ -1,7 +1,6 @@
-// Reading and sending each login's own tags at its mail server (mirrors
-// webmail stores/shared-tags-store.ts): per-login turns, `tried` persistence
-// before requests, conflict retries, size backoff, push throttling, and
-// sign-out / server-replacement cleanup.
+// Reading and sending each login's own tags at its mail server: per-login
+// turns, `tried` persistence before requests, conflict retries, size backoff,
+// push throttling, and sign-out / server-replacement cleanup.
 
 import { jmapClient } from '../api/jmap-client';
 import {
@@ -75,12 +74,9 @@ import {
   useKeywordsStore,
 } from './keywords-state';
 
-/** Own tags the server hasn't taken are tried again after this, then exponentially up to 30 min. */
-export const UNSENT_RETRY_MS = 60_000;
-/** Push-triggered reloads wait this long for quiet. */
-export const PUSH_DEBOUNCE_MS = 5_000;
-/** Pushes make a login's own tags be read at most this often: each new mail brings one. */
-export const OWN_PUSH_READ_MS = 60_000;
+const UNSENT_RETRY_MS = 60_000;
+const PUSH_DEBOUNCE_MS = 5_000;
+const OWN_PUSH_READ_MS = 60_000;
 
 const inflightOwn = new Map<string, Promise<void>>();
 const turns = new Map<string, Promise<unknown>>();
@@ -111,7 +107,7 @@ function nextOffer(loginId: string, entry: OwnTagsEntry): SharedTagChange[] | nu
   const print = printOf(entry);
   if (entry.held?.print === print) {
     if (bytesRead(loginId) >= entry.held.bytes) return null;
-    // There is less in the mailbox than at the refusal: everything is offered once more.
+    // There is less in the mailbox than at the refusal: offer everything once more.
     offers.delete(loginId);
     void setOwnEntry(loginId, { held: undefined, knownAt: timeAfter(loginId, 0) });
   }
@@ -133,7 +129,7 @@ function nextOffer(loginId: string, entry: OwnTagsEntry): SharedTagChange[] | nu
   return null;
 }
 
-/** Persists `tried` to AsyncStorage BEFORE the request leaves the device. */
+/** Persists `tried` to disk before the request leaves the device. */
 async function noteTried(loginId: string, offer: SharedTagChange[]): Promise<string> {
   const request = newKey();
   const sent = new Set(offer.map((change) => change.key));
@@ -144,7 +140,6 @@ async function noteTried(loginId: string, offer: SharedTagChange[]): Promise<str
   return request;
 }
 
-/** Removes `request` from `tried` after a definite refusal (or nothing sent). */
 async function noteRefused(loginId: string, request: string): Promise<void> {
   doneKeys.set(loginId, latestKeys(doneKeys.get(loginId) ?? [], [request]));
   await setOwnEntry(loginId, { pending: unmarkTried(entryOf(loginId)?.pending ?? [], new Set([request])) });
@@ -212,7 +207,6 @@ async function sendOwn(loginId: string, client: OwnTagsClient, accountId: string
     const entry = entryOf(loginId);
     const policy = tagPolicy(loginId);
     if (!entry || !isUnsent(entry) || entry.status === 'unsupported' || !policy.allowed || !policy.settled) return;
-    // Without a connection or a confirmed session nothing goes out, so nothing counts as tried.
     if (!useNetworkStore.getState().online || !isSessionConfirmed(loginId)) return;
     if (!lastRead.has(loginId)) {
       const ok = await readOwn(loginId, client, accountId, gen, epoch);
@@ -229,10 +223,8 @@ async function sendOwn(loginId: string, client: OwnTagsClient, accountId: string
     try {
       const plan = planSharedTagsSave({ ...entry.stored, patchable: entry.stored.patchable && !entry.unsaved }, offer);
       if (plan.patches.length > 0) {
-        // A map written whole must not go over what another device wrote since the read.
         const isWhole = plan.patches.some(({ path }) => path.length < 2);
         const since = lastRead.get(loginId);
-        // Persist `tried` BEFORE the request goes out so a kill mid-request preserves it.
         request = await noteTried(loginId, offer);
         if (!isAlive(loginId, gen, epoch)) return;
         if (
@@ -274,42 +266,57 @@ async function sendOwn(loginId: string, client: OwnTagsClient, accountId: string
   }
 }
 
+/**
+ * Waits for disk hydration, checks policy, connectivity and session confirmation,
+ * and opens the active or side client for `loginId`.
+ */
+async function prepareClientForOwnTags(
+  loginId: string,
+  gen: number,
+  epoch: number,
+  options?: { openSide?: boolean; requireUnsent?: boolean },
+): Promise<OwnTagsClient | null> {
+  await useKeywordsStore.getState().hydrate();
+  if (!isAlive(loginId, gen, epoch)) return null;
+  if (options?.requireUnsent && !isUnsent(entryOf(loginId))) return null;
+  if (!useNetworkStore.getState().online || !isSessionConfirmed(loginId)) return null;
+  let policy = tagPolicy(loginId);
+  if (!policy.allowed && policy.settled) return null;
+  if (!policy.settled && !(options?.openSide && policy.needsSession)) return null;
+
+  const { client, retryable } = await resolveOwnTagsClient(loginId, { openSide: options?.openSide });
+  if (!isAlive(loginId, gen, epoch)) return null;
+  if (!client || !client.accountId) {
+    if (retryable && isUnsent(entryOf(loginId)) && useNetworkStore.getState().online && isSessionConfirmed(loginId)) {
+      scheduleUnsentRetry(loginId);
+    }
+    return null;
+  }
+  if (!policy.settled) {
+    policy = tagPolicy(loginId);
+    if (policy.settled && !policy.allowed) {
+      dropUnsentOwnTags(loginId);
+      return null;
+    }
+    if (!policy.settled || !policy.allowed) return null;
+  }
+  return client;
+}
+
 /** Reads a login's own tags from its account and sends any unsent changes. */
 export function loadOwnTags(
   loginId: string,
   options: { force?: boolean; openSide?: boolean } = {},
 ): Promise<void> {
-  if (!useNetworkStore.getState().online) return Promise.resolve();
-  if (!isSessionConfirmed(loginId)) return Promise.resolve();
+  if (!useNetworkStore.getState().online || !isSessionConfirmed(loginId)) return Promise.resolve();
   const running = inflightOwn.get(loginId);
   if (running && !options.force) return running;
   const gen = loginGen.get(loginId) ?? 0;
   const epoch = getStoreEpoch();
 
   const run = (async () => {
-    await useKeywordsStore.getState().hydrate();
-    if (!isAlive(loginId, gen, epoch)) return;
-    if (!useNetworkStore.getState().online || !isSessionConfirmed(loginId)) return;
-    let policy = tagPolicy(loginId);
-    if (!policy.allowed && policy.settled) return;
-    if (!policy.settled && !(options.openSide && policy.needsSession)) return;
-
-    const { client, retryable } = await resolveOwnTagsClient(loginId, { openSide: options.openSide });
-    if (!isAlive(loginId, gen, epoch)) return;
-    if (!client || !client.accountId) {
-      if (retryable && isUnsent(entryOf(loginId)) && useNetworkStore.getState().online && isSessionConfirmed(loginId)) {
-        scheduleUnsentRetry(loginId);
-      }
-      return;
-    }
-    if (!policy.settled) {
-      policy = tagPolicy(loginId);
-      if (policy.settled && !policy.allowed) {
-        dropUnsentOwnTags(loginId);
-        return;
-      }
-      if (!policy.settled || !policy.allowed) return;
-    }
+    const client = await prepareClientForOwnTags(loginId, gen, epoch, { openSide: options.openSide });
+    if (!client) return;
     const accountId = client.accountId;
     const server = normalizeServerUrl(client.serverUrl || useAccountStore.getState().getAccountById(loginId)?.serverUrl);
     const current = entryOf(loginId);
@@ -358,29 +365,8 @@ export function loadOwnTags(
 export async function flushOwnTags(loginId: string, options?: { openSide?: boolean }): Promise<void> {
   const gen = loginGen.get(loginId) ?? 0;
   const epoch = getStoreEpoch();
-  await useKeywordsStore.getState().hydrate();
-  if (!isAlive(loginId, gen, epoch)) return;
-  if (!isUnsent(entryOf(loginId))) return;
-  let policy = tagPolicy(loginId);
-  if (!policy.allowed && policy.settled) return;
-  if (!policy.settled && !(options?.openSide && policy.needsSession)) return;
-  if (!useNetworkStore.getState().online || !isSessionConfirmed(loginId)) return;
-  const { client, retryable } = await resolveOwnTagsClient(loginId, { openSide: options?.openSide });
-  if (!isAlive(loginId, gen, epoch)) return;
-  if (!client || !client.accountId) {
-    if (retryable && isUnsent(entryOf(loginId)) && useNetworkStore.getState().online && isSessionConfirmed(loginId)) {
-      scheduleUnsentRetry(loginId);
-    }
-    return;
-  }
-  if (!policy.settled) {
-    policy = tagPolicy(loginId);
-    if (policy.settled && !policy.allowed) {
-      dropUnsentOwnTags(loginId);
-      return;
-    }
-    if (!policy.settled || !policy.allowed) return;
-  }
+  const client = await prepareClientForOwnTags(loginId, gen, epoch, { openSide: options?.openSide, requireUnsent: true });
+  if (!client) return;
   if (!client.advertisesMetadata(client.accountId)) {
     await setOwnEntry(loginId, { status: 'unsupported', loadedAt: Date.now() }, { persist: false });
     return;
@@ -388,26 +374,22 @@ export async function flushOwnTags(loginId: string, options?: { openSide?: boole
   await inTurn(loginId, () => sendOwn(loginId, client, client.accountId, gen, epoch));
 }
 
-/** Logins that currently have unsent own-tag changes in memory. */
 export function loginsWithUnsentOwnTags(): string[] {
   return Object.entries(useKeywordsStore.getState().ownEntries)
     .filter(([, entry]) => isUnsent(entry))
     .map(([login]) => login);
 }
 
-/** Forget cached reads so the next send reads fresh from the server first. */
 export function clearOwnTagsLastRead(): void {
   lastRead.clear();
 }
 
-/** Handles a Mailbox StateChange push for the active login's own account. */
 export function handleOwnTagsMailboxStateChange(jmapAccountId: string, state: string): void {
   const login = servedLoginOf(jmapClient);
   if (!login) return;
   const entry = entryOf(login);
   const expectedAccount = entry?.accountId || jmapClient.connectedAccountId;
   if (!expectedAccount || expectedAccount !== jmapAccountId) return;
-  // Skip the push caused by our own write.
   if (ownStates.get(login)?.delete(state)) return;
   if (entry && entry.status !== 'ready' && entry.status !== 'unavailable') return;
   if (pushTimers.has(login)) return;
@@ -438,7 +420,7 @@ export function clearMemoryForLogin(loginId: string, { bumpGen = true } = {}): v
     void _gone;
     const active = activeTagsLogin();
     const keywords = active === loginId
-      ? resolveOwnTagsFrom(active, tagPolicy(active), undefined, state.deviceKeywords, state.chosen)
+      ? resolveOwnTagsFrom(tagPolicy(active), undefined, state.deviceKeywords, state.chosen)
       : state.keywords;
     return {
       ownEntries,
@@ -447,11 +429,6 @@ export function clearMemoryForLogin(loginId: string, { bumpGen = true } = {}): v
   });
 }
 
-/**
- * Drops a login's own-tags copy from memory and device storage on sign-out.
- * With `keepUnsent`, what the server has is removed while unsent changes stay
- * for that login's next sign-in.
- */
 export async function forgetOwnTagsForLogin(loginId: string, options?: { keepUnsent?: boolean }): Promise<void> {
   const preHydrationMem = preHydrationLogins.has(loginId) ? entryOf(loginId) : undefined;
   const preDone = preHydrationMem ? (doneKeys.get(loginId) ?? []) : [];
@@ -470,13 +447,11 @@ export async function forgetOwnTagsForLogin(loginId: string, options?: { keepUns
   await forgetOwnTags(loginId, options);
 }
 
-/** Drops server-derived own-tag state when the server behind an account is replaced. */
 export async function forgetOwnTagsServerState(loginId: string, previousJmapAccountId?: string | null): Promise<void> {
   clearMemoryForLogin(loginId);
   await forgetOwnTagsForServer(loginId, previousJmapAccountId);
 }
 
-/** Drops unsent changes for `loginId` (e.g. policy turned own tags off, or unsupported server took them into device list). */
 export function dropUnsentOwnTags(loginId: string): void {
   if (!useKeywordsStore.getState().hydrated) return;
   const entry = entryOf(loginId);
@@ -484,7 +459,6 @@ export function dropUnsentOwnTags(loginId: string): void {
   void finish(loginId, entry.pending, entry.unsaved ? { stored: null, unsaved: false, knownAt: timeAfter(loginId) } : {});
 }
 
-/** Adds changes to a login's own entry, updates the UI at once, and kicks off sending. */
 export function changeOwnEntry(
   loginId: string,
   changes: SharedTagChange[],
