@@ -315,6 +315,7 @@
     "tag_name_placeholder": "新しいタグ名",
     "unnamed": "名前なし",
     "delete_confirm_title": "連絡先を削除",
+    "deselect_contact": "{name} の選択を解除",
     "directory": {
       "restricted_hint": "メールサーバーには、グループのメンバーや共有相手など、すでにやり取りのあるアカウントだけが表示されます。",
       "restricted_queries_off": "メールサーバーには、グループのメンバーや共有相手など、すでにやり取りのあるアカウントだけが表示されます。管理者がディレクトリ検索を有効にすると、全員が表示されます。"
@@ -496,6 +497,8 @@
     "outbox_failed": "{count}件の変更をサーバーに保存できませんでした。",
     "recent_searches": "最近の検索",
     "remove_filter": "フィルター「{label}」を解除",
+    "removed_from_folder": "フォルダーから削除しました",
+    "removed_from_folder_count": "{count, plural, other {#件のメール}}をフォルダーから削除しました",
     "scope_all_folders": "すべてのフォルダー",
     "scope_this_folder": "このフォルダー",
     "search_placeholder": "メールを検索...",
@@ -550,6 +553,7 @@
     "forwarded": "転送済み",
     "import_email": ".eml または .zip をインポート",
     "load_failed": "メールの読み込みに失敗しました",
+    "load_failed_retry": "このメッセージを読み込めませんでした。接続を確認して、もう一度お試しください。",
     "preview": {
       "open_external": "アプリで開く",
       "pdf_external": "PDF はこのデバイスの PDF ビューアーで開きます。",
@@ -590,6 +594,7 @@
     "view_dark_mode": "ダークモードで表示",
     "view_light_mode": "ライトモードで表示",
     "not_spam_short": "迷惑メールでない",
+    "offline_uncached": "オフラインです。このメッセージはまだダウンロードされていません。接続してから、もう一度お試しください。",
     "spam_short": "迷惑メール",
     "quick_reply_login_switched": "このメッセージは別のアカウントにあります。返信するには、そのアカウントに戻してください。",
     "quick_reply_unconfirmed": "サーバーから送信の確認がありませんでした。再送信する前に送信済みフォルダーを確認してください。",
@@ -826,6 +831,7 @@
   "offline": {
     "banner": "オフラインです",
     "discarded_changes": "メールサーバーが変わったため、{count, plural, other {オフラインでの変更#件}}を破棄しました",
+    "load_failed": "オフラインです。接続してから、もう一度お試しください。",
     "queued_changes": "{count, plural, other {#件の変更}}は再接続時に同期されます",
     "sync": {
       "cached_count": "{count, plural, other {#件の新着メッセージをキャッシュしました}} • {size}",
@@ -918,7 +924,14 @@
         "regular_no_avatars": "標準（アバターなし）"
       },
       "widget_opacity": {
-        "default": "デフォルト"
+        "default": "デフォルト",
+        "description": "不透明度を下げると、ホーム画面のウィジェット越しに壁紙が見えるようになります。",
+        "label": "ウィジェットの背景の不透明度",
+        "opaque": "100%（不透明）",
+        "per_widget": "ウィジェットごとの不透明度",
+        "per_widget_description": "ウィジェットごとに異なる不透明度を設定します。",
+        "title": "ホーム画面のウィジェット",
+        "transparent": "0%（透明）"
       }
     },
     "badges": {
@@ -990,6 +1003,7 @@
       "rationale_title_calendar": "カレンダーへのアクセスを許可",
       "rationale_title_contacts": "連絡先へのアクセスを許可",
       "read_only": "読み取り専用",
+      "read_only_on_device": "このデバイスでは読み取り専用",
       "reminder_owner_bulwark": "Bulwark",
       "reminder_owner_device": "カレンダーアプリ",
       "reminder_question_message": "同期した予定のリマインダーは、このデバイスのカレンダーアプリか Bulwark のどちらかから通知できます。重複して通知されないよう、どちらか一方を選んでください。後で変更できます。",
@@ -1120,7 +1134,9 @@
         "label": "既定で配信通知を要求する"
       },
       "message_zoom": {
-        "default": "100%（デフォルト）"
+        "default": "100%（デフォルト）",
+        "description": "この端末でメッセージ本文を表示するときの、デフォルトの拡大率です。",
+        "label": "メッセージの拡大率"
       }
     },
     "experimental": {
@@ -1128,6 +1144,8 @@
     },
     "filters": {
       "apply_existing_regex": "正規表現を使うルールは既存のメッセージには適用できません。",
+      "plugin_section_label": "{id} のルール",
+      "plugin_sections_title": "プラグインがなくなったルール",
       "remove_action": "アクションを削除",
       "remove_condition": "条件を削除",
       "sieve_editor": {
@@ -1227,9 +1245,11 @@
       "unified_cross_account": "アカウントをまたいだ統合ビュー",
       "unified_cross_account_description": "サインイン中のすべてのアカウントを「すべての受信トレイ」にまとめます。オフにすると、統合ビューはアクティブなアカウントとその共有フォルダー内に限定されます。",
       "open_at_start": {
+        "description": "アプリを新しく起動したときに開くタブを選択します。通知やリンクをタップした場合は、これまでどおり直接開きます。",
         "label": "起動時に開く"
       },
       "visible_tabs": {
+        "description": "この端末に表示するタブを選択します。「メール」と「設定」は常に表示されます。",
         "title": "ナビゲーション"
       }
     },
@@ -1254,7 +1274,9 @@
         "mute_account": "このアカウントをミュート",
         "mute_account_desc": "このアカウントの新着メールを通知しません。フォルダーごとにミュートまたはミュート解除するには、サイドバーでフォルダーを長押しします。",
         "do_not_disturb": "通知を一時停止",
+        "do_not_disturb_desc": "オフにするまで、メールの通知と予定のリマインダーを鳴らしません",
         "quiet_hours": "おやすみ時間",
+        "quiet_hours_desc": "毎日決まった時間帯、この端末でメールの通知を鳴らしません",
         "quiet_hours_end": "終了",
         "quiet_hours_start": "開始"
       },
@@ -1263,6 +1285,8 @@
         "description_mobile": "アプリが閉じているときに新着メールのシステム通知を受信します。Bulwark プッシュリレー経由で配信され、リレーがメール内容を見ることはありません。",
         "err_fcm_unavailable": "このバージョンのアプリでは Firebase 経由のプッシュ通知を利用できません。",
         "err_fcm_empty": "Firebase が空のデバイストークンを返しました。",
+        "err_fcm_play_services": "この端末では Google Play 開発者サービスを利用できないため、Firebase によるプッシュ通知を有効にできません。ntfy などの UnifiedPush ディストリビューターをインストールし、配信方法を UnifiedPush に切り替えてください。",
+        "err_fcm_play_services_up": "この端末では Google Play 開発者サービスを利用できません。代わりに、配信方法を UnifiedPush に切り替えてください。",
         "err_fcm_token": "Firebase がデバイストークンを発行できませんでした（{detail}）。FCM によるプッシュには、このデバイスに Google Play 開発者サービスが必要です。",
         "err_fcm_token_up": "Firebase がデバイストークンを発行できませんでした（{detail}）。FCM によるプッシュには、このデバイスに Google Play 開発者サービスが必要です。このデバイスには UnifiedPush ディストリビューターがインストールされているため、代わりに配信方法を UnifiedPush に切り替えてください。",
         "err_forbidden": "メールサーバーは、このアカウントのバックグラウンド通知を許可していません。",
@@ -1452,12 +1476,24 @@
         "title": "画面のプライバシー"
       },
       "app_lock": {
+        "description": "Bulwark を開くときに、指紋、顔、または端末の PIN による認証を求めます。有効にしている間は、ロック画面に通知の内容を表示しません。",
+        "disable_title": "画面ロックによる保護をオフにする",
+        "enable_title": "画面ロックによる保護をオンにする",
+        "failed": "端末の認証を確認できませんでした。",
         "grace_label": "ロックまでの時間",
+        "label": "画面ロックの解除を必須にする",
+        "locked_title": "Bulwark はロックされています",
+        "prompt_subtitle": "続けるには、端末の認証を行ってください。",
+        "prompt_title": "Bulwark のロックを解除",
+        "title": "画面ロック",
+        "unavailable": "先に端末の設定で、PIN、パターン、指紋、または顔認証を設定してください。",
         "unlock": "ロック解除",
         "grace_15m": "15分",
         "grace_1m": "1分",
         "grace_30s": "30秒",
-        "grace_5m": "5分"
+        "grace_5m": "5分",
+        "grace_description": "Bulwark がバックグラウンドに移ってから、再びロックするまでの時間です。",
+        "grace_immediate": "すぐに"
       }
     },
     "sidebar_apps": {
@@ -1617,6 +1653,7 @@
       },
       "text_size": {
         "description_mobile": "デバイスの文字サイズを基準に、アプリの文字を拡大・縮小します。100% はデバイスと同じサイズです。",
+        "description_mobile_device": "サイズを選ぶと、この端末にだけ適用されます。「デフォルト」では、アカウントで同期されたサイズに、端末の文字サイズ設定が加わります。",
         "follow_account": "デフォルト（{size}）"
       },
       "toast_duration": {
