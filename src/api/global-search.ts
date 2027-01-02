@@ -415,7 +415,9 @@ export const calendarProvider: SearchProvider = {
     // The store holds occurrences; a matching series shows once.
     const seen = new Set<string>();
     for (const event of events) {
-      if (!matchesTerms(parsed.terms, eventFields(event))) continue;
+      if (parsed.terms.length
+        ? !matchesTerms(parsed.terms, eventFields(event))
+        : !event.start || !(parsed.after || parsed.before)) continue;
       const day = event.start?.slice(0, 10);
       if (parsed.after && day && day < parsed.after) continue;
       if (parsed.before && day && day > parsed.before) continue;

@@ -1,4 +1,5 @@
 import { describe, it, expect, afterEach } from 'vitest';
+import { invitationOccurrence, loadInvitationOccurrence } from '../invitation-occurrence';
 import { format } from 'date-fns';
 import type { CalendarEvent, Email } from '../../api/types';
 import { useSettingsStore } from '../../stores/settings-store';
@@ -322,6 +323,33 @@ describe('what a method asks for', () => {
     expect(isResponseOnly(counter)).toBe(true);
     expect(asksForAnswer('request')).toBe(true);
     expect(isResponseOnly('publish')).toBe(false);
+  });
+});
+
+describe('a single-date request', () => {
+  const request = { uid: 'meeting', start: '2026-03-26T14:00:00', recurrenceId: '2026-03-02T08:00:00', timeZone: 'UTC' };
+  const date = { id: 'one', uid: request.uid, recurrenceId: '2026-03-02T09:00:00', timeZone: 'Europe/Berlin' } as CalendarEvent;
+
+  it('finds only the requested date in our calendar, even before the move lands', async () => {
+    const others = [
+      { ...date, recurrenceId: '2026-03-09T09:00:00' }, { ...date, isShared: true },
+      { ...date, uid: 'other' }, { ...date, recurrenceId: undefined },
+    ];
+    const found = await loadInvitationOccurrence(request, async (after) =>
+      after.startsWith('2026-03-01') ? [...others, date] : others);
+    expect(found).toBe(date);
+  });
+
+  it('skips duplicate window lookups when start equals recurrenceId', async () => {
+    let calls = 0;
+    const sameDate = { uid: 'meeting', start: '2026-03-02T08:00:00', recurrenceId: '2026-03-02T08:00:00', timeZone: 'UTC' };
+    expect(await loadInvitationOccurrence(sameDate, async () => { calls++; return []; })).toBeNull();
+    expect(calls).toBe(1);
+  });
+
+  it('refuses ambiguous matches and never substitutes the master', () => {
+    expect(invitationOccurrence([date, { ...date, id: 'two' }], request)).toBeNull();
+    expect(invitationOccurrence([{ ...date, recurrenceId: undefined }], request)).toBeUndefined();
   });
 });
 

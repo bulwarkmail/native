@@ -112,6 +112,32 @@ describe('hydrateRecurrenceInstances', () => {
     expect(overridden.utcEnd).toBe('2026-03-09T11:00:00.000Z');
   });
 
+  it('shifts inherited calendar-day durations in the event timezone across DST', () => {
+    const dayBases = new Map([['base-day', {
+      id: 'base-day',
+      recurrenceRules: [{ frequency: 'weekly' }],
+      recurrenceOverrides: { '2026-03-28T12:00:00': { title: 'Moved' } },
+      showWithoutTime: false,
+      timeZone: 'Europe/Berlin',
+      duration: 'P1D',
+    } as Partial<CalendarEvent>]]);
+    const [hydrated] = hydrateRecurrenceInstances([
+      ev({
+        id: 's-dst',
+        baseEventId: 'base-day',
+        recurrenceId: '2026-03-28T12:00:00',
+        start: '2026-03-28T12:00:00',
+        timeZone: 'Europe/Berlin',
+        duration: 'PT1H',
+        utcStart: '2026-03-28T11:00:00Z',
+        utcEnd: '2026-03-28T12:00:00Z',
+      }),
+    ], dayBases);
+
+    expect(hydrated.duration).toBe('P1D');
+    expect(hydrated.utcEnd).toBe('2026-03-29T10:00:00.000Z');
+  });
+
   it('restores the all-day flag the expansion dropped', () => {
     const allDay = new Map([['b2', { id: 'b2', showWithoutTime: true, timeZone: null, duration: 'P1D' }]]);
     const [hydrated] = hydrateRecurrenceInstances(

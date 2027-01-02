@@ -1,12 +1,13 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
-const { client, detached, mailStore } = vi.hoisted(() => ({
+const { client, detached, mailStore, calendarStore } = vi.hoisted(() => ({
   // Another login: its session, and how its server answers a call.
   detached: {
     session: null as unknown,
     answer: (_call: [string, Record<string, any>, string]): unknown => undefined,
   },
   mailStore: { emails: [] as unknown[], mailboxes: [] as unknown[] },
+  calendarStore: { events: [] as unknown[], calendars: [] as unknown[] },
   client: {
     isConnected: true,
     username: 'me@example.org',
@@ -35,7 +36,7 @@ vi.mock('../../stores/auth-store', () => ({ useAuthStore: { getState: () => ({ a
 vi.mock('../../stores/account-store', () => ({ useAccountStore: { getState: () => ({ accounts: [] }) } }));
 vi.mock('../../stores/email-store', () => ({ useEmailStore: { getState: () => mailStore } }));
 vi.mock('../../stores/contacts-store', () => ({ useContactsStore: { getState: () => ({ contacts: [], addressBooks: [] }) } }));
-vi.mock('../../stores/calendar-store', () => ({ useCalendarStore: { getState: () => ({ events: [], calendars: [] }) } }));
+vi.mock('../../stores/calendar-store', () => ({ useCalendarStore: { getState: () => calendarStore } }));
 
 import { accountsFor, mailProvider, contactsProvider, calendarProvider, filesProvider, resetGlobalSearchCache } from '../global-search';
 import { parseSearchQuery } from '../../lib/global-search/query-parser';
@@ -316,5 +317,24 @@ describe('a shared account that refuses the search', () => {
   it('still fails when the own account refuses', async () => {
     client.request.mockResolvedValue({ methodResponses: refused('own', ['q', 'g', 'b']) });
     await expect(contactsProvider.remote(parseSearchQuery('anna'), live, options())).rejects.toThrow('You do not have access to account own');
+  });
+
+  it('matches in-range local calendar events on date-only queries and skips undated ones', () => {
+    calendarStore.calendars = [{ id: 'k1', name: 'Home' }];
+    calendarStore.events = [
+      { id: 'e-before', uid: 'u-before', calendarIds: { k1: true }, title: 'May sync', start: '2026-05-31T10:00:00' },
+      { id: 'e-in', uid: 'u-in', calendarIds: { k1: true }, title: 'June sync', start: '2026-06-15T10:00:00' },
+      { id: 'e-after', uid: 'u-after', calendarIds: { k1: true }, title: 'July sync', start: '2026-07-01T10:00:00' },
+      { id: 'e-undated', uid: 'u-undated', calendarIds: { k1: true }, title: 'Undated', start: '' },
+    ];
+    try {
+      const parsed = parseSearchQuery('in:events after:2026-06-01 before:2026-06-30');
+      const hits = calendarProvider.local(parsed, [live], 10);
+      expect(hits.map((h) => h.id)).toEqual(['e-in']);
+      expect(calendarProvider.local(parseSearchQuery('in:events'), [live], 10)).toEqual([]);
+    } finally {
+      calendarStore.calendars = [];
+      calendarStore.events = [];
+    }
   });
 });

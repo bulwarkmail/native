@@ -15,6 +15,7 @@ vi.mock('@react-native-community/netinfo', () => ({
 const client = vi.hoisted(() => ({ served: null as string | null }));
 vi.mock('../../api/jmap-client', () => ({
   jmapClient: {
+    accountId: 'personal',
     get isConnected() { return client.served !== null; },
     get username() { return client.served ? client.served.split('@')[0] : null; },
     get serverUrl() { return client.served ? `https://${client.served.split('@')[1]}` : null; },
@@ -85,6 +86,14 @@ describe('drafts kept on the device', () => {
       expect.objectContaining({ subject: 'Plans' }), 'drafts', 'd1', undefined, undefined,
     );
     await vi.waitFor(() => expect(useToastStore.getState().toasts.map((t) => t.title)).toContain('Saved to Drafts'));
+  });
+
+  it('replaces the personal draft when recovery saves to a group with overlapping ids', async () => {
+    await rescueDraft(ACCOUNT, kept('c1', { jmapAccountId: 'group' }));
+    await flushed();
+    expect(saveDraftVersion).toHaveBeenCalledWith(
+      expect.objectContaining({ subject: 'Plans' }), 'drafts', 'd1', 'group', 'personal',
+    );
   });
 
   it('go to the Drafts folder of a changed server without replacing anything there', async () => {

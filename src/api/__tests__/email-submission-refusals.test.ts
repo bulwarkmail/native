@@ -101,7 +101,7 @@ describe('a send from an account without a Drafts folder', () => {
 
     const copies = [...server.emails.values()];
     expect(copies).toEqual([expect.objectContaining({ mailboxIds: { sent: true }, keywords: { $seen: true, $draft: true } })]);
-    expect(verdictFromCopies(copies)).toEqual({ kind: 'resend', staleIds: [copies[0].id] });
+    expect(verdictFromCopies(copies)).toEqual({ kind: 'check', draftIds: [copies[0].id] });
   });
 
   it('takes $draft off the copy once the submission went through', async () => {

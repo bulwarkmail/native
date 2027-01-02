@@ -17,6 +17,14 @@ describe('send target wiring', () => {
     expect(held.slice(0, 300)).not.toContain('primaryIdentity.id');
   });
 
+  it('uses the mailbox for self-sent detection in both reply senders', () => {
+    for (const file of ['../../screens/ComposeScreen.tsx', '../../components/email/QuickReplyBox.tsx']) {
+      const source = read(file);
+      const identity = source.slice(source.indexOf('const resolved = resolveReplyIdentity('));
+      expect(identity.slice(0, identity.indexOf(');'))).toContain('ownEmails: selfSentEmails');
+    }
+  });
+
   it('sends a quick reply through the target the composer would pick', () => {
     const source = read('../../components/email/QuickReplyBox.tsx');
     expect(source).toMatch(/const target = await sendTargetFor\(identity, identity\.email, mailboxes\)/);
