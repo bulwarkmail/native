@@ -100,6 +100,69 @@ describe('boundEmailCache', () => {
     const json = JSON.stringify(boundEmailCache(cache(account(folders, 'f0'))));
     expect(json.length).toBeLessThan(1_000_000);
   });
+
+  it('bounds persisted mailboxes across 50 accounts under Android\'s 2 MB row limit while keeping each account\'s Inbox unread count', () => {
+    const makeMailboxes = (accIndex: number, count: number): Mailbox[] =>
+      Array.from({ length: count }, (_, i) => ({
+        id: `acc-${accIndex}-mb-${i}`,
+        name: i === 0 ? 'Inbox' : `Projects / 2026 / Folder ${accIndex}-${i}`,
+        parentId: i > 0 ? `acc-${accIndex}-mb-0` : null,
+        role: i === 0 ? 'inbox' : null,
+        sortOrder: i,
+        totalEmails: 100,
+        unreadEmails: i === 0 ? accIndex + 1 : 0,
+        totalThreads: 80,
+        unreadThreads: i === 0 ? accIndex + 1 : 0,
+        myRights: {
+          mayReadItems: true,
+          mayAddItems: true,
+          mayRemoveItems: true,
+          maySetSeen: true,
+          maySetKeywords: true,
+          mayCreateChild: true,
+          mayRename: true,
+          mayDelete: true,
+          maySubmit: true,
+        },
+        isSubscribed: true,
+        accountId: `jmap-${accIndex}`,
+        isShared: false,
+      }));
+
+    const active = {
+      ...account({ inbox: rows('a', 100), archive: rows('b', 100) }, 'inbox'),
+      mailboxes: makeMailboxes(0, 80),
+      mailboxState: 'state-0',
+    };
+    const others: Record<string, AccountSnapshot> = {};
+    for (let i = 1; i < 50; i++) {
+      others[`acc-${i}`] = {
+        ...account({ inbox: rows(`o${i}-`, 20) }, 'inbox'),
+        mailboxes: makeMailboxes(i, 80),
+        mailboxState: `state-${i}`,
+      };
+    }
+
+    const rawBytes = JSON.stringify(cache(active, others)).length;
+    expect(rawBytes).toBeGreaterThan(2_000_000);
+
+    const bounded = boundEmailCache(cache(active, others));
+    const boundedBytes = JSON.stringify(bounded).length;
+    expect(boundedBytes).toBeLessThan(1_500_000);
+
+    // Active account keeps its full folder list and state.
+    expect(bounded.mailboxes).toHaveLength(80);
+    expect(bounded.mailboxState).toBe('state-0');
+
+    // Every inactive account keeps at least its own Inbox so the switcher's unread badge works,
+    // and any trimmed account clears mailboxState so switching to it runs a full Mailbox/get.
+    for (let i = 1; i < 50; i++) {
+      const snap = bounded.accountSnapshots[`acc-${i}`];
+      const inbox = snap.mailboxes.find((m) => m.role === 'inbox' && !m.isShared);
+      expect(inbox?.unreadEmails).toBe(i + 1);
+      if (snap.mailboxes.length < 80) expect(snap.mailboxState).toBeUndefined();
+    }
+  });
 });
 
 const INBOX = { id: 'inbox', name: 'Inbox', role: 'inbox', isShared: false } as unknown as Mailbox;

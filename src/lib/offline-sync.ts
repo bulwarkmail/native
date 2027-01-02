@@ -6,7 +6,8 @@
 
 import { jmapClient } from '../api/jmap-client';
 import { queryEmailsByFilter, getFullEmails, getEmailFlags } from '../api/email';
-import { useOfflineCacheStore, cacheKey } from '../stores/offline-cache-store';
+import { useOfflineCacheStore, cacheKey, OFFLINE_CACHE_DEVICE_MAX_MB } from '../stores/offline-cache-store';
+import { t } from '../stores/locale-store';
 import { isAccountAccessDenial, jmapErrorType } from '../api/jmap-result';
 import type { Email } from '../api/types';
 import { generateAccountId } from './account-utils';
@@ -199,11 +200,14 @@ async function syncOnce(defaults: RunOptions): Promise<void> {
   }
   if (!onAccount(account)) return;
 
+  const deviceMaxBytes = OFFLINE_CACHE_DEVICE_MAX_MB * 1024 * 1024;
   if (toFetchCount === 0) {
     if (opts.maxMB) {
       await cache.evictToFit(opts.maxMB * 1024 * 1024);
       if (!onAccount(account)) return;
     }
+    await cache.evictDeviceToFit(deviceMaxBytes);
+    if (!onAccount(account)) return;
     cache.setSyncState({
       phase: 'done',
       finishedAt: Date.now(),
@@ -250,7 +254,19 @@ async function syncOnce(defaults: RunOptions): Promise<void> {
       for (const email of emails) {
         if (!onAccount(account)) return;
         const size = approxSize(email);
-        await cache.put(email, size, tgt.accountId, account);
+        const stored = await cache.put(email, size, tgt.accountId, account);
+        if (!stored) {
+          if (!onAccount(account)) return;
+          cache.setSyncState({
+            phase: 'error',
+            message: t(
+              'offlineStorage.storage_full_text',
+              'Bulwark has stopped saving mail here. Keep less mail or clear this account to make room.',
+            ),
+            finishedAt: Date.now(),
+          });
+          return;
+        }
         fetched += 1;
         bytes += size;
         completed += 1;
@@ -270,10 +286,12 @@ async function syncOnce(defaults: RunOptions): Promise<void> {
       if (opts.maxMB) {
         await cache.evictToFit(opts.maxMB * 1024 * 1024);
         if (!onAccount(account)) return;
-        if (emails.some((email) => !cache.has(email.id, tgt.accountId))) {
-          completed += tgt.ids.length - (i + chunk.length);
-          break;
-        }
+      }
+      await cache.evictDeviceToFit(deviceMaxBytes);
+      if (!onAccount(account)) return;
+      if (emails.some((email) => !cache.has(email.id, tgt.accountId))) {
+        completed += tgt.ids.length - (i + chunk.length);
+        break;
       }
     }
   }
@@ -285,6 +303,8 @@ async function syncOnce(defaults: RunOptions): Promise<void> {
     await cache.evictToFit(opts.maxMB * 1024 * 1024);
     if (!onAccount(account)) return;
   }
+  await cache.evictDeviceToFit(deviceMaxBytes);
+  if (!onAccount(account)) return;
 
   cache.setSyncState({
     phase: 'done',

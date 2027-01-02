@@ -6,7 +6,7 @@
 // window the user had paged through, in every folder and account, and rows
 // seeded from the offline body cache carried their full bodies.
 
-import type { Email } from '../api/types';
+import type { Email, Mailbox } from '../api/types';
 import type { AccountSnapshot, MailboxSnapshot } from './email-store';
 
 /**
@@ -17,6 +17,14 @@ import type { AccountSnapshot, MailboxSnapshot } from './email-store';
 export const PERSISTED_ROWS_PER_FOLDER = 100;
 /** Rows kept across all folders and accounts. */
 export const PERSISTED_ROWS_TOTAL = 500;
+/**
+ * Folders kept across all accounts. With up to 50 accounts, uncapped folder
+ * lists can pass ~2 MB on their own and break Android's CursorWindow read.
+ * Accounts past the budget keep only their own Inbox so the account switcher's
+ * unread count still works, and drop `mailboxState` so the next switch runs a
+ * full Mailbox/get.
+ */
+export const PERSISTED_MAILBOXES_TOTAL = 1_000;
 
 /**
  * What the email-store persists: the active account's view in the shape an
@@ -43,18 +51,51 @@ function listRow(email: Email): Email {
   return row;
 }
 
+function ownInboxOf(mailboxes: readonly Mailbox[]): Mailbox | undefined {
+  return mailboxes.find((m) => m.role === 'inbox' && !m.isShared);
+}
+
 /**
- * Caps the cache at {@link PERSISTED_ROWS_PER_FOLDER} rows per folder and
- * {@link PERSISTED_ROWS_TOTAL} overall. The active account's current folder
- * is filled first, then its other folders, then the other accounts'. A
- * window is cut to a prefix, which keeps its queryState valid; a folder the
- * budget can't reach is dropped and loads from the server when opened. The
- * active account's entry in `accountSnapshots` is a stale copy of the view
- * and is left out.
+ * Caps the cache at {@link PERSISTED_ROWS_PER_FOLDER} rows per folder,
+ * {@link PERSISTED_ROWS_TOTAL} rows overall, and {@link PERSISTED_MAILBOXES_TOTAL}
+ * folders overall. The active account's current folder and folder list are
+ * filled first, then the other accounts'. A window is cut to a prefix, which
+ * keeps its queryState valid; a folder the row budget can't reach is dropped
+ * and loads from the server when opened. An account whose folder list does not
+ * fit keeps only its own Inbox (for switcher unread badges) and clears
+ * `mailboxState` so switching to it runs a full Mailbox/get. The active
+ * account's entry in `accountSnapshots` is a stale copy of the view and is
+ * left out.
  */
 export function boundEmailCache(cache: PersistedEmailCache): PersistedEmailCache {
-  let budget = PERSISTED_ROWS_TOTAL;
-  const bound = (account: AccountSnapshot): AccountSnapshot => {
+  let rowBudget = PERSISTED_ROWS_TOTAL;
+  let mailboxBudget = PERSISTED_MAILBOXES_TOTAL;
+
+  const boundMailboxes = (account: AccountSnapshot, isActive: boolean): Pick<AccountSnapshot, 'mailboxes' | 'mailboxState'> => {
+    const list = account.mailboxes ?? [];
+    if (list.length <= mailboxBudget) {
+      mailboxBudget -= list.length;
+      return { mailboxes: list, mailboxState: account.mailboxState };
+    }
+    if (isActive && mailboxBudget > 0) {
+      const kept: Mailbox[] = [];
+      const add = (m: Mailbox | undefined) => {
+        if (m && !kept.includes(m) && kept.length < mailboxBudget) kept.push(m);
+      };
+      add(ownInboxOf(list));
+      if (account.currentMailboxId) add(list.find((m) => m.id === account.currentMailboxId));
+      for (const m of list) {
+        if (kept.length >= mailboxBudget) break;
+        add(m);
+      }
+      mailboxBudget = 0;
+      return { mailboxes: kept, mailboxState: undefined };
+    }
+    const inbox = ownInboxOf(list);
+    return { mailboxes: inbox ? [inbox] : [], mailboxState: undefined };
+  };
+
+  const bound = (account: AccountSnapshot, isActive: boolean): AccountSnapshot => {
     const ids = Object.keys(account.mailboxSnapshots);
     const current = account.currentMailboxId;
     if (current && ids.includes(current)) {
@@ -64,19 +105,19 @@ export function boundEmailCache(cache: PersistedEmailCache): PersistedEmailCache
     const mailboxSnapshots: Record<string, MailboxSnapshot> = {};
     for (const id of ids) {
       const snap = account.mailboxSnapshots[id];
-      const rows = Math.min(snap.emails.length, PERSISTED_ROWS_PER_FOLDER, budget);
+      const rows = Math.min(snap.emails.length, PERSISTED_ROWS_PER_FOLDER, rowBudget);
       if (rows === 0 && snap.emails.length > 0) continue;
-      budget -= rows;
+      rowBudget -= rows;
       mailboxSnapshots[id] = { ...snap, emails: snap.emails.slice(0, rows).map(listRow) };
     }
-    return { ...account, mailboxSnapshots };
+    return { ...account, ...boundMailboxes(account, isActive), mailboxSnapshots };
   };
 
   const { accountSnapshots, activeAccountId, ...active } = cache;
-  const view = bound(active);
+  const view = bound(active, true);
   const others: Record<string, AccountSnapshot> = {};
   for (const [id, account] of Object.entries(accountSnapshots)) {
-    if (id !== activeAccountId) others[id] = bound(account);
+    if (id !== activeAccountId) others[id] = bound(account, false);
   }
   return { ...view, accountSnapshots: others, activeAccountId };
 }

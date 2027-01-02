@@ -19,6 +19,14 @@ const INDEX_KEY_PREFIX = 'webmail:offline-cache:index:v2:';
 const CHOICES_KEY = 'webmail:offline-cache:choices:v1';
 const ENTRY_KEY_PREFIX = 'webmail:offline-cache:entry:v2:';
 
+/**
+ * Total offline mail kept across all accounts on the device, in MB. Leaves
+ * room below Android's 1,024 MB AsyncStorage database cap for SQLite overhead
+ * and the app's other stores while keeping 10 accounts at the 50 MB default
+ * (or one account at the 500 MB maximum choice) unchanged.
+ */
+export const OFFLINE_CACHE_DEVICE_MAX_MB = 500;
+
 function indexKey(accountId: string): string {
   return `${INDEX_KEY_PREFIX}${accountId}`;
 }
@@ -102,9 +110,10 @@ interface OfflineCacheState {
   /**
    * Cache a body in the loaded bucket. `forAccountId` names the account the
    * caller read it for; the put is dropped when another bucket is loaded by
-   * then (an account switch during a sync).
+   * then (an account switch during a sync). Returns false when AsyncStorage
+   * refused the write (e.g. storage full).
    */
-  put: (email: Email, approxBytes: number, jmapAccountId?: string, forAccountId?: string) => Promise<void>;
+  put: (email: Email, approxBytes: number, jmapAccountId?: string, forAccountId?: string) => Promise<boolean>;
   // Apply a change to a cached email (no-op when not cached). Used to keep the
   // cached body consistent with an optimistic/queued mutation so a re-open
   // while offline reflects the new keywords / mailboxIds. `keywords` is a
@@ -120,6 +129,9 @@ interface OfflineCacheState {
   // Evict oldest-received entries until the cache fits within maxBytes. Keeps
   // the persisted cache from growing without bound on a noisy account.
   evictToFit: (maxBytes: number) => Promise<void>;
+  // Evict oldest-received entries across all accounts (inactive accounts
+  // first) until the combined offline cache fits within maxTotalBytes.
+  evictDeviceToFit: (maxTotalBytes: number) => Promise<void>;
   clearAll: () => Promise<void>;
   // Drop every cached body of `accountId`, whether or not its bucket is the
   // loaded one: bodies are keyed by message id, and a different server can
@@ -341,8 +353,8 @@ export const useOfflineCacheStore = create<OfflineCacheState>((set, get) => ({
   put: async (email, approxBytes, jmapAccountId, forAccountId) => {
     const state = get();
     const accountId = state.activeAccountId;
-    if (!accountId) return;
-    if (forAccountId !== undefined && forAccountId !== accountId) return;
+    if (!accountId) return true;
+    if (forAccountId !== undefined && forAccountId !== accountId) return true;
     const epoch = bucketEpoch;
     const key = cacheKey(email.id, jmapAccountId);
     const indexed = key in state.index.entries;
@@ -350,7 +362,7 @@ export const useOfflineCacheStore = create<OfflineCacheState>((set, get) => ({
       await AsyncStorage.setItem(entryKey(accountId, key), JSON.stringify(email));
     } catch (err) {
       console.warn('[offline-cache] put failed', email.id, err);
-      return;
+      return false;
     }
     // Re-read the active account in case it changed while we were awaiting
     // AsyncStorage — don't stamp the new account's index with the old
@@ -360,7 +372,7 @@ export const useOfflineCacheStore = create<OfflineCacheState>((set, get) => ({
     if (epoch !== bucketEpoch || get().activeAccountId !== accountId) {
       const loaded = get().activeAccountId === accountId && key in get().index.entries;
       if (!indexed && !loaded) await AsyncStorage.removeItem(entryKey(accountId, key)).catch(() => undefined);
-      return;
+      return true;
     }
     const nextEntries = {
       ...get().index.entries,
@@ -375,6 +387,7 @@ export const useOfflineCacheStore = create<OfflineCacheState>((set, get) => ({
     const index = { entries: nextEntries };
     set({ index });
     persistIndex(accountId, index);
+    return true;
   },
 
   patch: async (id, changes, jmapAccountId) => {
@@ -445,6 +458,77 @@ export const useOfflineCacheStore = create<OfflineCacheState>((set, get) => ({
     for (const [jmapAccountId, ids] of byAccount) {
       if (epoch !== bucketEpoch || get().activeAccountId !== accountId) return;
       await get().remove(ids, jmapAccountId);
+    }
+  },
+
+  evictDeviceToFit: async (maxTotalBytes) => {
+    if (!Number.isFinite(maxTotalBytes) || maxTotalBytes <= 0) return;
+    const activeId = get().activeAccountId;
+    const epoch = bucketEpoch;
+    let keys: readonly string[];
+    try {
+      keys = await AsyncStorage.getAllKeys();
+    } catch {
+      return;
+    }
+    const otherIds = keys
+      .filter((k) => k.startsWith(INDEX_KEY_PREFIX))
+      .map((k) => k.slice(INDEX_KEY_PREFIX.length))
+      .filter((id) => id !== activeId);
+
+    const otherIndexes = new Map<string, CacheIndex>();
+    let total = get().totalSize();
+    for (const id of otherIds) {
+      if (epoch !== bucketEpoch || get().activeAccountId !== activeId) return;
+      const idx = await loadIndex(id);
+      otherIndexes.set(id, idx);
+      for (const e of Object.values(idx.entries)) total += e.size;
+    }
+    if (total <= maxTotalBytes) return;
+
+    // Shed oldest mail from inactive accounts first so the account the user is
+    // currently syncing keeps its recent mail whenever possible.
+    const candidates: Array<{ accountId: string; key: string; entry: OfflineCacheIndexEntry; at: number }> = [];
+    for (const [accountId, idx] of otherIndexes) {
+      for (const [key, entry] of Object.entries(idx.entries)) {
+        candidates.push({
+          accountId,
+          key,
+          entry,
+          at: entry.receivedAt ? new Date(entry.receivedAt).getTime() : 0,
+        });
+      }
+    }
+    candidates.sort((a, b) => a.at - b.at);
+
+    const touched = new Map<string, string[]>();
+    for (const item of candidates) {
+      if (total <= maxTotalBytes) break;
+      const list = touched.get(item.accountId);
+      if (list) list.push(item.key);
+      else touched.set(item.accountId, [item.key]);
+      total -= item.entry.size;
+    }
+
+    for (const [accountId, removeKeys] of touched) {
+      if (epoch !== bucketEpoch || get().activeAccountId !== activeId) return;
+      await settleIndexWrites(accountId);
+      const current = await loadIndex(accountId);
+      const nextEntries = { ...current.entries };
+      for (const key of removeKeys) delete nextEntries[key];
+      await Promise.all(
+        removeKeys.map((key) => AsyncStorage.removeItem(entryKey(accountId, key)).catch(() => undefined)),
+      );
+      if (Object.keys(nextEntries).length === 0) {
+        await AsyncStorage.removeItem(indexKey(accountId)).catch(() => undefined);
+      } else {
+        await AsyncStorage.setItem(indexKey(accountId), JSON.stringify({ entries: nextEntries })).catch(() => undefined);
+      }
+    }
+
+    if (epoch !== bucketEpoch || get().activeAccountId !== activeId) return;
+    if (get().totalSize() > maxTotalBytes) {
+      await get().evictToFit(maxTotalBytes);
     }
   },
 
