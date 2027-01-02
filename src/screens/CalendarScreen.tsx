@@ -66,6 +66,7 @@ import {
 } from '../components/calendar/RecurrenceScopeDialog';
 import { CalendarSidebarDrawer, type DrawerViewOption } from '../components/calendar/CalendarSidebarDrawer';
 import { ScreenDrawer } from '../components/Drawers';
+import { DrawerEdgeSwipe } from '../components/DrawerEdgeSwipe';
 import { closeDrawer, openDrawer } from '../stores/drawer-store';
 import { useStableHandler } from '../lib/use-stable-handler';
 import { CalendarFab } from '../components/calendar/CalendarFab';
@@ -1170,7 +1171,7 @@ export default function CalendarScreen() {
     [jumpTo, visibleDate, focus.date],
   );
 
-  return (
+  const screen = (
     <SafeAreaView style={styles.container} edges={['top', 'left', 'right']}>
       <View style={besideControls(styles.header)}>
         {showBackToMonth ? (
@@ -1559,6 +1560,7 @@ export default function CalendarScreen() {
       />
     </SafeAreaView>
   );
+  return <DrawerEdgeSwipe drawer="calendar">{screen}</DrawerEdgeSwipe>;
 }
 
 function makeStyles(c: ThemePalette) {

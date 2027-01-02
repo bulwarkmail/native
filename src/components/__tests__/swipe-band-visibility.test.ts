@@ -84,6 +84,7 @@ function mountSwipeableRow(initialProps: {
   rightAction: string;
   mode?: 'instant' | 'reveal';
   context: { unread: boolean; starred: boolean; pinned: boolean; inJunk?: boolean; inArchive?: boolean };
+  edgePull?: boolean;
 }) {
   const states: unknown[] = [];
   const refs: Array<{ current: unknown }> = [];
@@ -104,6 +105,8 @@ function mountSwipeableRow(initialProps: {
 
   const scrollLockContext = {};
   const scrollGestureContext = {};
+  const drawerEdgeContext = {};
+  const { edgePull = false, ...rowProps } = initialProps;
   const reactMock = {
     __esModule: true,
     default: null as unknown,
@@ -131,7 +134,10 @@ function mountSwipeableRow(initialProps: {
       return prev.value as T;
     },
     useEffect: () => undefined,
-    useContext: (ctx: unknown) => (ctx === scrollGestureContext ? [] : { hold: () => () => undefined }),
+    useContext: (ctx: unknown) => {
+      if (ctx === drawerEdgeContext) return edgePull ? { rowHitSlop: { left: -24 } } : null;
+      return ctx === scrollGestureContext ? [] : { hold: () => () => undefined };
+    },
     memo: <T,>(component: T) => component,
   };
   reactMock.default = reactMock;
@@ -231,6 +237,7 @@ function mountSwipeableRow(initialProps: {
       enabled: () => api,
       manualActivation: () => api,
       blocksExternalGesture: () => api,
+      hitSlop: (slop: unknown) => { callbacks.__hitSlop = () => slop; return api; },
       activeOffsetX: () => api,
       failOffsetY: () => api,
       onTouchesDown: (cb: (...args: unknown[]) => unknown) => { callbacks.onTouchesDown = cb; return api; },
@@ -293,6 +300,7 @@ function mountSwipeableRow(initialProps: {
     if (id === '../lib/haptics') return { haptic: () => undefined };
     if (id === './swipe-gesture') return swipeGesture;
     if (id === './swipe-press-guard') return swipePressGuard;
+    if (id === './drawer-edge') return { DrawerEdgeSwipeContext: drawerEdgeContext };
     if (id === './SwipeLockedFlatList') {
       return { SwipeScrollLockContext: scrollLockContext, SwipeScrollGestureContext: scrollGestureContext };
     }
@@ -306,7 +314,7 @@ function mountSwipeableRow(initialProps: {
 
   const firedActions: string[] = [];
   let props: Record<string, unknown> = {
-    ...initialProps,
+    ...rowProps,
     onAction: (action: string) => firedActions.push(action),
     children: makeElement('RowContent', {}),
   };
@@ -738,5 +746,25 @@ describe('swipe action band visibility', () => {
     gesture.onUpdate?.({ translationX: -30, translationY: 0 });
     expect(armedProgress.value).toBe(0);
     expect(fillHandle!.current.backgroundColor).toBe(mutedArchiveColor);
+  });
+
+  it.each(['instant', 'reveal'] as const)('leaves a swipe that starts at the screen edge to the drawer (%s rows)', (mode) => {
+    const mount = (edgePull: boolean) => mountSwipeableRow({
+      leftAction: 'archive',
+      rightAction: 'read',
+      mode,
+      context: { unread: true, starred: false, pinned: false },
+      edgePull,
+    });
+    const row = mount(true);
+    expect(row.getGesture().__hitSlop?.()).toEqual({ left: -24 });
+    row.getGesture().onBegin?.();
+    row.getGesture().onStart?.();
+    row.getGesture().onUpdate?.({ translationX: -120, translationY: 0 });
+    row.getGesture().onEnd?.({ translationY: 0, velocityX: 0 }, true);
+    row.getSpringCallbacks().forEach((done) => (done as (finished: boolean) => void)?.(true));
+    row.render();
+    expect(row.getGesture().__hitSlop?.()).toEqual({ left: -24 });
+    expect(mount(false).getGesture().__hitSlop).toBeUndefined();
   });
 });

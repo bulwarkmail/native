@@ -22,6 +22,7 @@ import {
 } from './swipe-gesture';
 import { createSwipePressGuard } from './swipe-press-guard';
 import { SwipeScrollGestureContext, SwipeScrollLockContext } from './SwipeLockedFlatList';
+import { DrawerEdgeSwipeContext } from './drawer-edge';
 
 interface SwipeableRowProps {
   children: React.ReactNode;
@@ -171,6 +172,7 @@ export const SwipeableRow = React.memo(function SwipeableRow({
   const hasClaimX = useSharedValue(false);
   const decided = useSharedValue(false);
   const rowWidth = useSharedValue(Dimensions.get('window').width || EXIT_DISTANCE);
+  const edgeHitSlop = useContext(DrawerEdgeSwipeContext)?.rowHitSlop;
   const started = useSharedValue(false);
   const leftIconWidth = useSharedValue(0);
   const rightIconWidth = useSharedValue(0);
@@ -418,10 +420,11 @@ export const SwipeableRow = React.memo(function SwipeableRow({
         runOnJS(releaseScroll)();
         if (!started.value) runOnJS(unmountBandsAtRest)();
       });
-    return scrollGestures.length > 0 ? gesture.blocksExternalGesture(...scrollGestures) : gesture;
+    const trimmed = edgeHitSlop ? gesture.hitSlop(edgeHitSlop) : gesture;
+    return scrollGestures.length > 0 ? trimmed.blocksExternalGesture(...scrollGestures) : trimmed;
   }, [
     leftAction, rightAction, mode, preferScroll, openSide, leaving, scrollGestures, tx, armed, armedProgress, armedSide,
-    startTx, downX, downY, claimX, hasClaimX, decided, started, rowWidth,
+    startTx, downX, downY, claimX, hasClaimX, decided, started, rowWidth, edgeHitSlop,
     prepare, begin, endDrag, setOpen, startLeaving, afterFly, fireInPlace, releaseScroll, unmountBandsAtRest,
   ]);
 

@@ -19,3 +19,25 @@ export function closesOnRelease(progress: number, velocityX: number): boolean {
   if (Math.abs(velocityX) >= FLICK_VELOCITY) return velocityX < 0;
   return progress < 0.5;
 }
+
+export const DRAWER_EDGE_WIDTH = 24;
+const EDGE_SWIPE_START = 8;
+const EDGE_SCROLL_START = 10;
+
+export function edgeHitSlop(rtl: boolean) {
+  return rtl ? { right: 0, width: DRAWER_EDGE_WIDTH } : { left: 0, width: DRAWER_EDGE_WIDTH };
+}
+
+export function rowHitSlop(rtl: boolean, startInset: number) {
+  const trim = Math.min(0, startInset - DRAWER_EDGE_WIDTH);
+  return rtl ? { right: trim } : { left: trim };
+}
+
+export function edgeSwipeOffsets(rtl: boolean) {
+  const sign = rtl ? -1 : 1;
+  return {
+    activeOffsetX: sign * EDGE_SWIPE_START,
+    failOffsetX: -sign * EDGE_SWIPE_START,
+    failOffsetY: [-EDGE_SCROLL_START, EDGE_SCROLL_START] as [number, number],
+  };
+}

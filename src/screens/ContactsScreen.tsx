@@ -55,6 +55,7 @@ import { selectionRecipients } from '../lib/contact-bulk';
 import { toast } from '../stores/toast-store';
 import ContactsSidebarDrawer from '../components/contacts/ContactsSidebarDrawer';
 import { ScreenDrawer } from '../components/Drawers';
+import { DrawerEdgeSwipe } from '../components/DrawerEdgeSwipe';
 import { closeDrawer, openDrawer } from '../stores/drawer-store';
 import { DirectoryBrowser } from '../components/contacts/DirectoryBrowser';
 import { supportsSharing } from '../api/files';
@@ -459,7 +460,7 @@ export default function ContactsScreen({ onOpenContact, activeContactId = null }
   const allSelected = visible.length > 0 && visible.every((c) => selection.has(c.id));
   const showSubheader = showDirectory || selectedCategory.type !== 'all';
 
-  return (
+  const screen = (
     <SafeAreaView style={styles.container} edges={['top', 'left', 'right']}>
       <ScreenDrawer name="contacts">{CONTACTS_DRAWER}</ScreenDrawer>
 
@@ -809,6 +810,7 @@ export default function ContactsScreen({ onOpenContact, activeContactId = null }
       />
     </SafeAreaView>
   );
+  return <DrawerEdgeSwipe drawer="contacts">{screen}</DrawerEdgeSwipe>;
 }
 
 function makeStyles(c: ThemePalette) {
