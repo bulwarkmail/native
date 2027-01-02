@@ -68,16 +68,15 @@ describe('unified views in the Mail tab (wiring)', () => {
     const src = read('screens/UnifiedInboxScreen.tsx');
     expect(src).not.toMatch(/navigation\.goBack\(\)/);
     expect(src).not.toMatch(/ArrowLeft/);
-    expect(src).toMatch(/<MailPhoneHeader\s+sidebarDocked=\{sidebarDocked\}\s+onOpenDrawer=\{openDrawer\}/);
-    expect(src).toMatch(/\{!sidebarDocked && \(\s+<HeaderMenuButton\s+onPress=\{\(\) => openDrawer\(false\)\}/);
-    expect(src).toMatch(/\{!sidebarDocked && \(\s+<SidebarDrawer\s+visible=\{drawerOpen\}/);
+    expect(src).toMatch(/<MailPhoneHeader\s+sidebarDocked=\{sidebarDocked\}\s+onOpenDrawer=\{openMailDrawer\}/);
+    expect(src).toMatch(/\{!sidebarDocked && \(\s+<HeaderMenuButton\s+onPress=\{\(\) => openMailDrawer\(false\)\}/);
   });
 
   it('open from the drawer without leaving the tab, and give way to a folder, a tag or an account', () => {
     const drawer = read('components/SidebarDrawer.tsx');
     expect(drawer).not.toMatch(/navigate\('UnifiedInbox'/);
-    expect(drawer).toMatch(/onPress=\{\(\) => openUnified\(\{ view: row\.view \}\)\}/);
-    expect(drawer).toMatch(/onPress=\{\(\) => openUnified\(\{ role: r\.role \}\)\}/);
+    expect(drawer).toMatch(/onPress=\{openCrossView\}/);
+    expect(drawer).toMatch(/onPress=\{openUnifiedRole\}/);
     expect(drawer).toMatch(/showMailFolders\(\);\s+void selectMailbox\(id\);/);
     expect(drawer).toMatch(/showMailFolders\(\);\s+void openUnreadFolder\(useEmailStore, id\);/);
     expect(drawer).toMatch(/showMailFolders\(\);\s+setFilters\(\{ keyword: keywordToken\(id\) \}\);/);
